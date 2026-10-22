@@ -32,9 +32,9 @@ import { useSelectedScanResultDetail } from "../hooks/useSelectedScanResultDetai
 import { useAppConfig } from "../server/useAppConfig";
 import { useHasTranscript } from "../server/useHasTranscript";
 import { resultCollapseKey } from "../transcript/collapseScopes";
-import { isTranscriptInput, ScanResultData } from "../types";
+import { ScanResultData } from "../types";
 import { getScanDisplayName } from "../utils/scan";
-import { getTranscriptDisplayName } from "../utils/transcript";
+import { formatTaskName } from "../utils/transcript";
 import { useScansDir } from "../utils/useScansDir";
 import { useTranscriptsDir } from "../utils/useTranscriptsDir";
 import { ValidationCaseEditor } from "../validation/components/ValidationCaseEditor";
@@ -154,10 +154,16 @@ export const ScannerResultPanel: FC = () => {
   const inputData = detail.data?.input;
   const detailScanEvents = detail.data?.scanEvents;
 
-  // Set document title with task name and scan location
+  // Set document title with task name and scan location. The task name comes
+  // from the row's columns: a reference row's input has no task_set, or may
+  // not load at all.
   const taskName =
-    inputData && isTranscriptInput(inputData)
-      ? getTranscriptDisplayName(inputData.input)
+    selectedResult?.inputType === "transcript"
+      ? formatTaskName({
+          taskSet: selectedResult.transcriptTaskSet,
+          taskId: selectedResult.transcriptTaskId,
+          taskRepeat: selectedResult.transcriptTaskRepeat,
+        })
       : undefined;
   useDocumentTitle(
     taskName,
