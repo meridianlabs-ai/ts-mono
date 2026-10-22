@@ -30,6 +30,8 @@ export const ResultPanel: FC<ResultPanelProps> = ({
         title="Error Loading Input"
         error={{ message: detail.error.message }}
       />
+    ) : !resultData.uuid ? (
+      <NoContentsPanel text="No input for this result" />
     ) : detail.loading ? (
       <NoContentsPanel text="Loading input" busy />
     ) : (
