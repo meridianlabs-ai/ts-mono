@@ -37,6 +37,8 @@ export const ResultPanel: FC<ResultPanelProps> = ({
         inputCollapseKey={inputCollapseKey}
         resultData={resultData}
         inputData={detail.data.input}
+        inputStorage={detail.data.inputStorage}
+        inputError={detail.data.inputError}
       />
     )}
   </div>
