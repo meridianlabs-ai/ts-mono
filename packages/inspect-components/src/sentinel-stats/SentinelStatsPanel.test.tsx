@@ -132,7 +132,7 @@ describe("SentinelStatsPanel", () => {
     );
     expect(screen.getByRole("region", { name: "guard" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "pii" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "pii" }));
+    fireEvent.click(screen.getByRole("button", { name: "pii · remote" }));
     const entry = screen.getByRole("region", { name: "pii" });
     expect(entry.textContent).toContain("remote");
     expect(figure(entry, "Recorded")).toBe(

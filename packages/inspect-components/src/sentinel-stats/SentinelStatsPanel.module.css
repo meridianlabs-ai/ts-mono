@@ -10,23 +10,6 @@
   --sentinel-figure-min: 170px;
 }
 
-.head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 24px;
-  flex-wrap: wrap;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--bs-light-border-subtle);
-}
-
-.headLeft {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
 .meta {
   display: flex;
   align-items: baseline;
@@ -67,12 +50,12 @@
 .entry {
   display: flex;
   flex-direction: column;
-  padding: 16px 0 4px;
+  padding: 0 0 4px;
 }
 
 .entryHead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 24px;

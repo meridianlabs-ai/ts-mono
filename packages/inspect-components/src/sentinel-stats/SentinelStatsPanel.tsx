@@ -131,35 +131,33 @@ export const SentinelStatsPanel: FC<SentinelStatsPanelProps> = (props) => {
         props.className
       )}
     >
-      {/* the tab's pill names the panel, so the row holds only the switch
-          and the eval's figures, and is left out when it has neither */}
-      {entries.length > 1 || meta.length > 0 ? (
-        <div className={styles.head}>
-          <div className={styles.headLeft}>
-            {entries.length > 1 ? (
-              <SegmentedControl
-                segments={entries.map((e) => ({ id: e.name, label: e.name }))}
-                selectedId={entry.name}
-                onSegmentChange={(id) => setPicked(id)}
-              />
-            ) : null}
-          </div>
-          {meta.length > 0 ? <Meta items={meta} /> : null}
-        </div>
-      ) : null}
       <section className={styles.entry} aria-label={entry.name}>
         <div className={styles.entryHead}>
-          <div className={styles.entryName}>
-            <span className={styles.name}>{entry.name}</span>
-            <span
-              className={clsx(
-                styles.badge,
-                entry.remote ? styles.remoteBadge : styles.localBadge
-              )}
-            >
-              {entry.remote ? "remote" : "in eval"}
-            </span>
-          </div>
+          {/* the tab's pill names the panel, so one row says which sentinel
+              this is (or switches between several) and holds the figures:
+              the sentinel's own, then the eval's */}
+          {entries.length > 1 ? (
+            <SegmentedControl
+              segments={entries.map((e) => ({
+                id: e.name,
+                label: `${e.name} · ${where(e)}`,
+              }))}
+              selectedId={entry.name}
+              onSegmentChange={(id) => setPicked(id)}
+            />
+          ) : (
+            <div className={styles.entryName}>
+              <span className={styles.name}>{entry.name}</span>
+              <span
+                className={clsx(
+                  styles.badge,
+                  entry.remote ? styles.remoteBadge : styles.localBadge
+                )}
+              >
+                {where(entry)}
+              </span>
+            </div>
+          )}
           <Meta
             items={[
               ...((entry.remote?.version ?? configured?.version) != null
@@ -175,6 +173,7 @@ export const SentinelStatsPanel: FC<SentinelStatsPanelProps> = (props) => {
               ...(entry.remote?.release
                 ? [{ label: "Release", value: entry.remote.release }]
                 : []),
+              ...meta,
             ]}
           />
         </div>
@@ -210,6 +209,9 @@ export const SentinelStatsPanel: FC<SentinelStatsPanelProps> = (props) => {
     </div>
   );
 };
+
+/** Where a sentinel ran: inside the eval, or remote behind the sentinel proxy. */
+const where = (entry: Entry): string => (entry.remote ? "remote" : "in eval");
 
 /** The config describes the one sentinel inside the eval; a remote sentinel's checks aren't in the log. */
 const configuredFor = (

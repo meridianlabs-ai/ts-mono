@@ -7,8 +7,9 @@ card each judged step gets in the transcript.
 ## Sub-features
 
 - `sentinels-eval-tab` is the log workspace tab, shown only when
-  `EvalStats.sentinel_stats` has an entry: a switch per sentinel, its
-  activity (checked, decisions, human review, recorded calls), configuration
+  `EvalStats.sentinel_stats` has an entry: one row naming the sentinel (or a
+  switch, labelled `name · in eval` or `name · remote`, where there are
+  several) with its figures and the eval's, then its activity (checked, decisions, human review, recorded calls), configuration
   (stages, the stack from `EvalConfig.sentinel`) and the samples worth opening
   (terminated, not checked, left out as incomplete).
 - `sentinels-sample-panel` is the same panel for one sample, in the sample's
