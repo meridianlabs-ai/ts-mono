@@ -71,6 +71,7 @@ import {
   useDocumentTitleText,
   useElementHeight,
   useEventListener,
+  useOpenEventFocus,
   useProperty,
   useUnmount,
   useVisitId,
@@ -120,6 +121,7 @@ import {
   useFullSampleMessageUrlBuilder,
   useLogOrSampleRouteParams,
   useRoutePrefix,
+  useSampleEventFocusUrlBuilder,
   useSampleUrlBuilder,
 } from "../routing/url";
 
@@ -526,6 +528,19 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     }
     setSelectedTab(kSampleTranscriptTabId);
     navigate(url);
+  };
+  // The Sentinels tab's steps open on their own, in the single-event focus
+  // page; modifier clicks open it in a new browser tab.
+  const getEventFocusUrl = useSampleEventFocusUrlBuilder();
+  const openEventFocus = useOpenEventFocus();
+  const openStepInFocus = (uuid: string, event: MouseEvent) => {
+    const href = getEventFocusUrl(uuid);
+    if (!href) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+      openRouteInNewTab(href.slice(1));
+      return;
+    }
+    openEventFocus(href);
   };
   const sampleUsages = usageViewsForSample(`${baseId}-${id}`, sample, evalSpec);
 
@@ -1290,7 +1305,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
                     stats={sample.sentinel_stats}
                     config={evalSpec?.config.sentinel}
                     steps={notableSteps(sampleEvents)}
-                    onOpenEvent={openEventInTranscript}
+                    onOpenEvent={openStepInFocus}
                   />
                 </div>
               </TabPanel>
