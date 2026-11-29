@@ -27,12 +27,6 @@
   flex-wrap: wrap;
 }
 
-.title {
-  margin: 0;
-  font-size: var(--inspect-font-size-small);
-  font-weight: 600;
-}
-
 .meta {
   display: flex;
   align-items: baseline;

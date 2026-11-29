@@ -131,21 +131,22 @@ export const SentinelStatsPanel: FC<SentinelStatsPanelProps> = (props) => {
         props.className
       )}
     >
-      <div className={styles.head}>
-        <div className={styles.headLeft}>
-          <div className={clsx("text-style-label", styles.title)}>
-            Sentinels
+      {/* the tab's pill names the panel, so the row holds only the switch
+          and the eval's figures, and is left out when it has neither */}
+      {entries.length > 1 || meta.length > 0 ? (
+        <div className={styles.head}>
+          <div className={styles.headLeft}>
+            {entries.length > 1 ? (
+              <SegmentedControl
+                segments={entries.map((e) => ({ id: e.name, label: e.name }))}
+                selectedId={entry.name}
+                onSegmentChange={(id) => setPicked(id)}
+              />
+            ) : null}
           </div>
-          {entries.length > 1 ? (
-            <SegmentedControl
-              segments={entries.map((e) => ({ id: e.name, label: e.name }))}
-              selectedId={entry.name}
-              onSegmentChange={(id) => setPicked(id)}
-            />
-          ) : null}
+          {meta.length > 0 ? <Meta items={meta} /> : null}
         </div>
-        {meta.length > 0 ? <Meta items={meta} /> : null}
-      </div>
+      ) : null}
       <section className={styles.entry} aria-label={entry.name}>
         <div className={styles.entryHead}>
           <div className={styles.entryName}>
