@@ -4,7 +4,10 @@ import type { EvalSpec, EvalStats } from "@tsmono/inspect-common/types";
 import { SentinelStatsPanel } from "@tsmono/inspect-components/sentinel-stats";
 import type { MetaItem } from "@tsmono/inspect-components/usage";
 
-import { kLogViewSentinelsTabId } from "../../../constants";
+import {
+  kLogViewSentinelsTabId,
+  kSampleSentinelsTabId,
+} from "../../../constants";
 import { useSelectedSampleSummaries } from "../../../state/hooks";
 import { useCurrentLogFile } from "../../routing/currentSelection";
 import { useSampleNavigationActions } from "../../routing/sampleNavigation";
@@ -38,12 +41,13 @@ const SentinelsTab: FC<SentinelsTabProps> = ({ evalSpec, stats }) => {
   const samples = useSelectedSampleSummaries().data;
   const logFile = useCurrentLogFile();
   const { showSample, getSampleUrl } = useSampleNavigationActions();
+  // a sample opens on its own Sentinels tab, whose steps link into the transcript
   const opener: SampleOpener = {
     href: (id, epoch) => {
-      const url = getSampleUrl(id, epoch);
+      const url = getSampleUrl(id, epoch, kSampleSentinelsTabId);
       return url ? toFullUrl(routeFromFullUrl(url)) : undefined;
     },
-    open: (id, epoch) => showSample(id, epoch),
+    open: (id, epoch) => showSample(id, epoch, kSampleSentinelsTabId),
   };
   const proxy = evalSpec?.config.sentinel_proxy;
   const meta: MetaItem[] = [

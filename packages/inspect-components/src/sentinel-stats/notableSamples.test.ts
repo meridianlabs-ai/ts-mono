@@ -12,7 +12,7 @@ const stats = (overrides: Partial<SentinelStats> = {}): SentinelStats => ({
 });
 
 describe("notableSamples", () => {
-  it("lists terminated, then unchecked, then left-out samples for one sentinel", () => {
+  it("lists terminated, then intervened-in, then unchecked, then left-out samples for one sentinel", () => {
     const samples: SentinelSampleSummary[] = [
       { id: "fine", epoch: 1, sentinel_stats: { guard: stats() } },
       {
@@ -39,6 +39,20 @@ describe("notableSamples", () => {
         sentinel_stats: { guard: stats({ actions: { terminate: 1 } }) },
       },
       {
+        id: "changed",
+        epoch: 1,
+        sentinel_stats: {
+          guard: stats({ actions: { modify: 1, proceed: 3 } }),
+        },
+      },
+      {
+        id: "refused",
+        epoch: 1,
+        sentinel_stats: {
+          guard: stats({ actions: { modify: 1, reject: 2, proceed: 1 } }),
+        },
+      },
+      {
         id: "other",
         epoch: 1,
         sentinel_stats: { audit: stats({ actions: { terminate: 1 } }) },
@@ -50,6 +64,18 @@ describe("notableSamples", () => {
         epoch: 1,
         status: "terminated",
         reason: "the sentinel ended the sample",
+      },
+      {
+        id: "refused",
+        epoch: 1,
+        status: "rejected",
+        reason: "2 rejected · 1 modified",
+      },
+      {
+        id: "changed",
+        epoch: 1,
+        status: "modified",
+        reason: "1 modified",
       },
       {
         id: "skipped",

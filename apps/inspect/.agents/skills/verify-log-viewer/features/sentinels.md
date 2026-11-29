@@ -11,11 +11,12 @@ card each judged step gets in the transcript.
   switch, labelled `name · in eval` or `name · remote`, where there are
   several) with its figures and the eval's, then its activity (checked, decisions, human review, recorded calls), configuration
   (stages, the stack from `EvalConfig.sentinel`) and the samples worth opening
-  (terminated, not checked, left out as incomplete).
+  (terminated, rejected, modified, escalated, not checked, left out as
+  incomplete), whose `open →` lands on the sample's Sentinels tab.
 - `sentinels-sample-panel` is the same panel for one sample, in the sample's
   own Sentinels tab (shown only when it has `sentinel_stats`; a link to it on
-  another sample opens Info), listing its notable steps
-  with links into the transcript.
+  another sample opens Info), listing its notable steps, whose
+  `show step →` opens the step in the single-event focus page.
 - `sentinel-step-card` is the inset in a tool card (or a standalone
   `Sentinel` row): verdict, labelled time, remote chip, the check tree with
   per-check bars, and each check's detail table.
@@ -23,7 +24,7 @@ card each judged step gets in the transcript.
 ## How to get to it (user POV)
 
 - Open a log whose sentinels recorded stats and choose `Sentinels`; switch
-  sentinels with the segmented control beside the title; follow `open →`.
+  sentinels with the segmented control; follow `open →`.
 - Open a sample, choose `Sentinels`, and follow `show step →` from the Steps list.
 - In a sample's `Transcript`, open a tool card's `N checks` pill and a check
   row.

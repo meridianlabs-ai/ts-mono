@@ -63,7 +63,7 @@ describe("SentinelStatsPanel", () => {
     );
     const entry = screen.getByRole("region", { name: "guard" });
     expect(figure(entry, "Checked")).toBe("Checked8 of 989%steps");
-    expect(figure(entry, "Decisions")).toContain("Stepped in on 2 of 8 · 25%");
+    expect(figure(entry, "Decisions")).toContain("Intervened in 2 of 8 · 25%");
     expect(figure(entry, "Decisions")).toContain(
       "1 rejected1 modified6 proceeded"
     );

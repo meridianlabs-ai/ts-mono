@@ -8,7 +8,7 @@ import {
 import { notableSteps } from "./notableSteps";
 
 describe("notableSteps", () => {
-  it("lists the steps a sentinel stepped in on or didn't check, naming their tool", () => {
+  it("lists the steps a sentinel intervened in or didn't check, naming their tool", () => {
     const events = [
       testSentinelEvent({
         uuid: "a",

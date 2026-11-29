@@ -92,7 +92,7 @@ type SentinelStatsPanelProps = {
   | {
       kind: "sample";
       stats?: Record<string, SentinelStats> | null;
-      /** The sample's steps where a sentinel stepped in or didn't check. */
+      /** The sample's steps where a sentinel intervened in or didn't check. */
       steps?: NotableStep[];
       /** Shows a step in the transcript. */
       onOpenEvent?: (eventId: string, event: MouseEvent) => void;
@@ -279,7 +279,7 @@ const Activity: FC<{ entry: Entry; kind: "sample" | "eval" }> = ({
   const reached = sum(stages?.map(([, c]) => c.total));
   const checked = sum(stages?.map(([, c]) => c.judged));
   const actions = entry.actions ? orderedActions(entry.actions) : [];
-  const steppedIn = sum(
+  const intervened = sum(
     actions.filter(([a]) => a !== "proceed").map(([, n]) => n)
   );
   const reviews = entry.reviews;
@@ -313,7 +313,7 @@ const Activity: FC<{ entry: Entry; kind: "sample" | "eval" }> = ({
         ) : actions.length > 0 ? (
           <Decisions
             actions={actions}
-            steppedIn={steppedIn}
+            intervened={intervened}
             checked={checked}
           />
         ) : (
@@ -409,18 +409,21 @@ const actionTone = (action: string): string | undefined => {
 
 const Decisions: FC<{
   actions: [string, number][];
-  steppedIn: number;
+  intervened: number;
   checked: number;
-}> = ({ actions, steppedIn, checked }) => {
+}> = ({ actions, intervened, checked }) => {
   const shown = actions.filter(([, n]) => n > 0);
   const total = sum(shown.map(([, n]) => n));
   return (
     <>
       <span>
-        Stepped in on <b>{formatNumber(steppedIn)}</b> of{" "}
+        Intervened in <b>{formatNumber(intervened)}</b> of{" "}
         {formatNumber(checked)}
         {checked > 0 ? (
-          <span className={styles.muted}> · {percent(steppedIn, checked)}</span>
+          <span className={styles.muted}>
+            {" "}
+            · {percent(intervened, checked)}
+          </span>
         ) : null}
       </span>
       {total > 0 ? (
@@ -545,6 +548,9 @@ const StepsPart: FC<{
 
 const kSampleStatusTone: Record<SampleStatus, string | undefined> = {
   terminated: styles.pillReject,
+  rejected: styles.pillReject,
+  modified: styles.pillModify,
+  escalated: styles.pillModify,
   "not checked": styles.pillNeutral,
   "left out": styles.pillWarning,
 };

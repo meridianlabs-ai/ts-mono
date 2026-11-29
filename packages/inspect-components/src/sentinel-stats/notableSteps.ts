@@ -9,7 +9,7 @@ import {
 export type NotableStatus =
   "rejected" | "terminated" | "modified" | "escalated" | "not checked";
 
-/** A step where a sentinel stepped in or didn't check, with what a reader needs to find it. */
+/** A step where a sentinel intervened in or didn't check, with what a reader needs to find it. */
 export interface NotableStep {
   /** The uuid of the step's first event, which the transcript scrolls to; unset when the log recorded none. */
   eventId?: string;
@@ -39,7 +39,7 @@ const statusOf = (step: SentinelStep): NotableStatus | undefined => {
   }
 };
 
-/** The sample's steps where a sentinel stepped in or didn't check, in transcript order. */
+/** The sample's steps where a sentinel intervened in or didn't check, in transcript order. */
 export const notableSteps = (events: readonly Event[]): NotableStep[] => {
   const tools = new Map<string, string>();
   for (const event of events) {
