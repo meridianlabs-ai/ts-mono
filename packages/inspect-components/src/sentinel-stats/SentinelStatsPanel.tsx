@@ -300,7 +300,7 @@ const Activity: FC<{ entry: Entry; kind: "sample" | "eval" }> = ({
           ) : null}
         </Figure>
       ) : null}
-      <Figure label="What it decided" wide>
+      <Figure label="Decisions" wide>
         {!stages ? (
           <span className={styles.sub}>
             {remote

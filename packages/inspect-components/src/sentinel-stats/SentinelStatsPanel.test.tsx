@@ -57,16 +57,14 @@ const part = (entry: HTMLElement, label: string): string =>
     ?.textContent ?? "";
 
 describe("SentinelStatsPanel", () => {
-  it("says how much a sample's sentinel checked and what it decided", () => {
+  it("says how much a sample's sentinel checked and the decisions it took", () => {
     renderPanel(
       <SentinelStatsPanel kind="sample" stats={{ guard: sampleStats }} />
     );
     const entry = screen.getByRole("region", { name: "guard" });
     expect(figure(entry, "Checked")).toBe("Checked8 of 989%steps");
-    expect(figure(entry, "What it decided")).toContain(
-      "Stepped in on 2 of 8 · 25%"
-    );
-    expect(figure(entry, "What it decided")).toContain(
+    expect(figure(entry, "Decisions")).toContain("Stepped in on 2 of 8 · 25%");
+    expect(figure(entry, "Decisions")).toContain(
       "1 rejected1 modified6 proceeded"
     );
     expect(figure(entry, "Human review")).toBe(
