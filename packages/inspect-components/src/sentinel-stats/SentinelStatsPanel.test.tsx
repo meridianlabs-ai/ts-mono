@@ -268,7 +268,7 @@ describe("SentinelStatsPanel", () => {
       within(entry).getAllByRole("button", { name: /^open / });
     expect(opens()).toHaveLength(10);
     expect(part(entry, "Samples")).toContain(
-      "terminateds0 · epoch 1the sentinel ended the sampleopen s0"
+      "terminateds0 · epoch 1the sentinel ended the sample · 1 step not checked (cancelled before judging finished)open s0"
     );
     fireEvent.click(within(entry).getByRole("button", { name: "show all 12" }));
     expect(opens()).toHaveLength(12);

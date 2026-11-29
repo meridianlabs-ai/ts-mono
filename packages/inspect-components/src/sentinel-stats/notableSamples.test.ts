@@ -53,6 +53,19 @@ describe("notableSamples", () => {
         },
       },
       {
+        id: "mixed",
+        epoch: 1,
+        sentinel_stats: {
+          guard: stats({
+            steps: {
+              tool_call: { total: 3, judged: 2, unjudged: { cancelled: 1 } },
+            },
+            actions: { reject: 1, proceed: 1 },
+            complete: false,
+          }),
+        },
+      },
+      {
         id: "other",
         epoch: 1,
         sentinel_stats: { audit: stats({ actions: { terminate: 1 } }) },
@@ -72,6 +85,13 @@ describe("notableSamples", () => {
         reason: "2 rejected · 1 modified",
       },
       {
+        id: "mixed",
+        epoch: 1,
+        status: "rejected",
+        reason:
+          "1 rejected · 1 step not checked (cancelled before judging finished) · incomplete, so not in the numbers above",
+      },
+      {
         id: "changed",
         epoch: 1,
         status: "modified",
@@ -81,13 +101,13 @@ describe("notableSamples", () => {
         id: "skipped",
         epoch: 2,
         status: "not checked",
-        reason: "2 steps · cancelled before judging finished",
+        reason: "2 steps not checked (cancelled before judging finished)",
       },
       {
         id: "partial",
         epoch: 1,
         status: "left out",
-        reason: "sentinel data incomplete · not in the numbers above",
+        reason: "incomplete, so not in the numbers above",
       },
     ]);
   });
