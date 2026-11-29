@@ -33,12 +33,18 @@ interface Entry {
 
 const asEntry = (value: unknown): Entry | undefined => {
   if (!isRecord(value) || typeof value.name !== "string") return undefined;
+  // a config file names nested layers by keys beside `params`; the log
+  // records them inside `params`, beside the factory's other arguments
+  const params = isRecord(value.params) ? Object.values(value.params) : [];
   return {
     name: value.name,
     version: typeof value.version === "number" ? value.version : undefined,
-    nested: Object.entries(value)
-      .filter(([key]) => !kEntryKeys.has(key))
-      .map(([, layer]) => layer),
+    nested: [
+      ...Object.entries(value)
+        .filter(([key]) => !kEntryKeys.has(key))
+        .map(([, layer]) => layer),
+      ...params.filter((param) => instancesOf(param).length > 0),
+    ],
   };
 };
 

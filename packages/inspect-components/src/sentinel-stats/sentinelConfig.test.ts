@@ -49,6 +49,26 @@ describe("configuredSentinel", () => {
     ]);
   });
 
+  it("draws the nested layers the log records inside params", () => {
+    // as inspect_ai logs threshold(auto_mode(policy), reject_at=0.5)
+    const config = {
+      name: "threshold",
+      params: {
+        monitors: {
+          type: "monitor",
+          name: "inspect_sentinel/auto_mode",
+          params: { policy: { environment: ["$defaults"] } },
+        },
+        reject_at: 0.5,
+        thresholds: { risk: 0.5 },
+      },
+    };
+    expect(rows(config)).toEqual([
+      "(top) threshold",
+      "└─ auto_mode inspect_sentinel/auto_mode",
+    ]);
+  });
+
   it("reads nothing from a config it can't parse", () => {
     expect(configuredSentinel(undefined)).toBeUndefined();
     expect(configuredSentinel("a_registry_name")).toBeUndefined();
