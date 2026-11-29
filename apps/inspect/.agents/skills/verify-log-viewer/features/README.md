@@ -44,7 +44,7 @@ The viewer is a hash-routed React app (`#/...` URLs). Prefer, in order:
 Deep-link instead of clicking through when the feature under proof isn't the
 navigation itself:
 `/#/logs/<encodeURIComponent(file)>/samples/sample/<id>/<epoch>/<tab>`.
-Sample tab ids: `messages transcript scoring activity usage metadata error retries json`.
+Sample tab ids: `messages transcript scoring activity sentinels usage metadata error retries json`.
 Log workspace tab ids: `samples json info models sentinels task timeline error` (the
 `timeline` tab is labeled "Activity" in the UI; the id is unchanged).
 

@@ -13,7 +13,7 @@ import {
 } from "react";
 import { useNavigate } from "react-router";
 
-import { EvalSample, EvalSpec, Event } from "@tsmono/inspect-common/types";
+import { EvalSample, EvalSpec } from "@tsmono/inspect-common/types";
 import { modelRoleNames } from "@tsmono/inspect-common/utils";
 import {
   ChatViewRowsVirtualList,
@@ -91,6 +91,7 @@ import {
   kSampleMessagesTabId,
   kSampleRetriesTabId,
   kSampleScoringTabId,
+  kSampleSentinelsTabId,
   kSampleTerminalsTabId,
   kSampleTranscriptTabId,
   sampleTabAlias,
@@ -277,10 +278,16 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   // it on another sample shows the Transcript, with the Transcript's controls.
   const hasCommunicationTab = hasCommunicationEvents(sampleEvents);
   const aliasedTab = routedTab ? sampleTabAlias(routedTab) : routedTab;
+  // Only samples a sentinel watched get the Sentinels tab; a link to it on
+  // another sample shows Info, where the sample's usage is.
+  const hasSentinelsTab =
+    !!sample?.sentinel_stats && Object.keys(sample.sentinel_stats).length > 0;
   const effectiveSelectedTab =
     aliasedTab === kSampleCommunicationTabId && !hasCommunicationTab
       ? kSampleTranscriptTabId
-      : aliasedTab;
+      : aliasedTab === kSampleSentinelsTabId && !hasSentinelsTab
+        ? kSampleInfoTabId
+        : aliasedTab;
 
   // The Messages tab's rows, assembled by the data layer. Which feed serves
   // the conversation (monolith fetch, chunked hydration, live stream) is
@@ -520,13 +527,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     setSelectedTab(kSampleTranscriptTabId);
     navigate(url);
   };
-  const sampleUsages = usageViewsForSample(
-    `${baseId}-${id}`,
-    sample,
-    evalSpec,
-    sampleEvents,
-    openEventInTranscript
-  );
+  const sampleUsages = usageViewsForSample(`${baseId}-${id}`, sample, evalSpec);
 
   const api = getApi();
   const downloadFiles = useStore((state) => state.capabilities.downloadFiles);
@@ -1273,6 +1274,27 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
                 </div>
               </TabPanel>
             ) : null}
+            {hasSentinelsTab && sample.sentinel_stats ? (
+              <TabPanel
+                key={kSampleSentinelsTabId}
+                id={kSampleSentinelsTabId}
+                className={clsx("sample-tab")}
+                title="Sentinels"
+                onSelected={onSelectedTab}
+                href={sampleTabHref(kSampleSentinelsTabId)}
+                selected={effectiveSelectedTab === kSampleSentinelsTabId}
+              >
+                <div className={clsx(styles.padded, styles.fullWidth)}>
+                  <SentinelStatsPanel
+                    kind="sample"
+                    stats={sample.sentinel_stats}
+                    config={evalSpec?.config.sentinel}
+                    steps={notableSteps(sampleEvents)}
+                    onOpenEvent={openEventInTranscript}
+                  />
+                </div>
+              </TabPanel>
+            ) : null}
             <TabPanel
               id={kSampleInfoTabId}
               className={clsx("sample-tab")}
@@ -1513,9 +1535,7 @@ const SampleUsagePanel: FC<SampleUsagePanelProps> = ({
 const usageViewsForSample = (
   id: string,
   sample?: EvalSample,
-  evalSpec?: EvalSpec,
-  events: Event[] = [],
-  onOpenEvent?: (uuid: string, event: MouseEvent) => void
+  evalSpec?: EvalSpec
 ) => {
   if (!sample) return [];
   const views = [];
@@ -1530,19 +1550,6 @@ const usageViewsForSample = (
         id={id}
         sample={sample}
         evalSpec={evalSpec}
-      />
-    );
-  }
-
-  if (sample.sentinel_stats && Object.keys(sample.sentinel_stats).length > 0) {
-    views.push(
-      <SentinelStatsPanel
-        kind="sample"
-        key={`sample-sentinel-stats-${id}`}
-        stats={sample.sentinel_stats}
-        config={evalSpec?.config.sentinel}
-        steps={notableSteps(events)}
-        onOpenEvent={onOpenEvent}
       />
     );
   }

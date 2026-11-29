@@ -29,6 +29,7 @@ export const kSampleCommunicationTabId = `communication`;
 export const kSampleTerminalsTabId = `terminals`;
 export const kSampleScoringTabId = `scoring`;
 export const kSampleActivityTabId = `activity`;
+export const kSampleSentinelsTabId = `sentinels`;
 export const kSampleInfoTabId = `info`;
 // Usage and Metadata were merged into Info; their ids stay routable so
 // existing links open Info (see `sampleTabAlias`).
@@ -55,6 +56,7 @@ export const kSampleTabIds = [
   kSampleTerminalsTabId,
   kSampleScoringTabId,
   kSampleActivityTabId,
+  kSampleSentinelsTabId,
   kSampleInfoTabId,
   kSampleUsageTabId,
   kSampleMetdataTabId,

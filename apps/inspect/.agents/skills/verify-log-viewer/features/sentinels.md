@@ -1,8 +1,8 @@
 # Sentinels
 
 What a sentinel (`inspect_sentinel`, inside the eval or remote behind a model
-proxy) did: the eval's Sentinels tab, a sample's sentinel panel in its Info
-tab, and the step card each judged step gets in the transcript.
+proxy) did: the eval's Sentinels tab, a sample's Sentinels tab, and the step
+card each judged step gets in the transcript.
 
 ## Sub-features
 
@@ -11,8 +11,9 @@ tab, and the step card each judged step gets in the transcript.
   activity (checked, decisions, human review, recorded calls), configuration
   (stages, the stack from `EvalConfig.sentinel`) and the samples worth opening
   (terminated, not checked, left out as incomplete).
-- `sentinels-sample-panel` is the same panel for one sample, under Usage in
-  the Info tab, from the sample's `sentinel_stats`, listing its notable steps
+- `sentinels-sample-panel` is the same panel for one sample, in the sample's
+  own Sentinels tab (shown only when it has `sentinel_stats`; a link to it on
+  another sample opens Info), listing its notable steps
   with links into the transcript.
 - `sentinel-step-card` is the inset in a tool card (or a standalone
   `Sentinel` row): verdict, labelled time, remote chip, the check tree with
@@ -22,7 +23,7 @@ tab, and the step card each judged step gets in the transcript.
 
 - Open a log whose sentinels recorded stats and choose `Sentinels`; switch
   sentinels with the segmented control beside the title; follow `open →`.
-- Open a sample, choose `Info`, and follow `show step →` from the Steps list.
+- Open a sample, choose `Sentinels`, and follow `show step →` from the Steps list.
 - In a sample's `Transcript`, open a tool card's `N checks` pill and a check
   row.
 
@@ -33,6 +34,8 @@ tab, and the step card each judged step gets in the transcript.
   inspect_ai's log API, and gate the drive with `test.skip` when it's absent.
 - Deep-link to `/#/logs/<file>/sentinels`; assert the sentinel's name, its
   "N of M" checked figure and a sample id from the Samples list.
+- Deep-link to `/#/logs/<file>/samples/sample/<id>/<epoch>/sentinels` for a
+  sample's panel; on a sample without `sentinel_stats` it opens Info.
 - Assert a step card's `judged in` label and a check row's duration; open a
   row and assert the detail table's labels (Working time, Request).
 - Locate the switch segments and links by role and visible label.
