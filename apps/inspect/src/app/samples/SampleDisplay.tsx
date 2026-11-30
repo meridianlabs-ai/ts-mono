@@ -95,7 +95,6 @@ import {
   kSampleSentinelsTabId,
   kSampleTerminalsTabId,
   kSampleTranscriptTabId,
-  sampleTabAlias,
 } from "../../constants";
 import {
   kDefaultMessageRowOptions,
@@ -190,7 +189,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   const evalSpec = logDetails?.eval;
   useDocumentTitleText(documentTitle({ evalSpec, sample }));
 
-  const routedTab = useSampleTab(sampleData);
+  const effectiveSelectedTab = useSampleTab(sampleData);
   const isChunked = sampleData.chunked !== undefined;
   const setSelectedTab = useStore((state) => state.appActions.setSampleTab);
 
@@ -262,20 +261,11 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   });
 
   // Only samples whose agents communicated (inspect_swarm's swarms) get the
-  // Communication tab; chunked samples' shell events hide it too. A link to
-  // it on another sample shows the Transcript, with the Transcript's controls.
+  // Communication tab; chunked samples' shell events hide it too.
   const hasCommunicationTab = hasCommunicationEvents(sampleEvents);
-  const aliasedTab = sampleTabAlias(routedTab);
-  // Only samples a sentinel watched get the Sentinels tab; a link to it on
-  // another sample shows Info, where the sample's usage is.
+  // Only samples a sentinel watched get the Sentinels tab.
   const hasSentinelsTab =
     !!sample?.sentinel_stats && Object.keys(sample.sentinel_stats).length > 0;
-  const effectiveSelectedTab =
-    aliasedTab === kSampleCommunicationTabId && !hasCommunicationTab
-      ? kSampleTranscriptTabId
-      : aliasedTab === kSampleSentinelsTabId && !hasSentinelsTab
-        ? kSampleInfoTabId
-        : aliasedTab;
 
   // The Messages tab's rows, assembled by the data layer. Which feed serves
   // the conversation (monolith fetch, chunked hydration, live stream) is
