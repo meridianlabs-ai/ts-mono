@@ -207,7 +207,8 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
       setSearchParams((prevParams) => {
         const newParams = new URLSearchParams(prevParams);
         newParams.set("tab", tabId);
-        // Deep-link params outrank ?tab, so drop them for the clicked tab
+        // An event link outranks ?tab, and a message link would scroll the
+        // clicked tab to its message, so drop both
         newParams.delete("event");
         newParams.delete("message");
         return newParams;
@@ -612,12 +613,14 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
 
   return (
     <DisplayModeContext.Provider value={displayModeContextValue}>
+      {/* Before the tab set, so the lane selection's URL write lands last. */}
       {linkedTabSearch && (
         <Navigate
           replace
           to={{
             pathname: location.pathname,
             search: linkedTabSearch,
+            hash: location.hash,
           }}
         />
       )}
