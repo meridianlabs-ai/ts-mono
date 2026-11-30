@@ -29,6 +29,10 @@ import {
 } from "@tsmono/inspect-components/sample-activity";
 import { SelectTool } from "@tsmono/inspect-components/selection";
 import {
+  notableSteps,
+  SentinelStatsPanel,
+} from "@tsmono/inspect-components/sentinel-stats";
+import {
   dynamicDefaultExcludeEvents,
   eventsToStr,
   type TranscriptLayoutRightRailProps,
@@ -67,6 +71,7 @@ import {
   useDocumentTitleText,
   useElementHeight,
   useEventListener,
+  useOpenEventFocus,
   useProperty,
   useUnmount,
   useVisitId,
@@ -87,6 +92,7 @@ import {
   kSampleMessagesTabId,
   kSampleRetriesTabId,
   kSampleScoringTabId,
+  kSampleSentinelsTabId,
   kSampleTerminalsTabId,
   kSampleTranscriptTabId,
   sampleTabAlias,
@@ -115,6 +121,7 @@ import {
   useFullSampleMessageUrlBuilder,
   useLogOrSampleRouteParams,
   useRoutePrefix,
+  useSampleEventFocusUrlBuilder,
   useSampleUrlBuilder,
 } from "../routing/url";
 
@@ -271,10 +278,16 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   // it on another sample shows the Transcript, with the Transcript's controls.
   const hasCommunicationTab = hasCommunicationEvents(sampleEvents);
   const aliasedTab = routedTab ? sampleTabAlias(routedTab) : routedTab;
+  // Only samples a sentinel watched get the Sentinels tab; a link to it on
+  // another sample shows Info, where the sample's usage is.
+  const hasSentinelsTab =
+    !!sample?.sentinel_stats && Object.keys(sample.sentinel_stats).length > 0;
   const effectiveSelectedTab =
     aliasedTab === kSampleCommunicationTabId && !hasCommunicationTab
       ? kSampleTranscriptTabId
-      : aliasedTab;
+      : aliasedTab === kSampleSentinelsTabId && !hasSentinelsTab
+        ? kSampleInfoTabId
+        : aliasedTab;
 
   // The Messages tab's rows, assembled by the data layer. Which feed serves
   // the conversation (monolith fetch, chunked hydration, live stream) is
@@ -380,7 +393,6 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
         (agent) => agent.id === pickedTerminalAgent
       ) ?? terminalSample.agents[0])
     : undefined;
-  const sampleUsages = usageViewsForSample(`${baseId}-${id}`, sample, evalSpec);
   const sampleMetadatas = metadataRecordsForSample(sample);
 
   const tabsetId = `task-sample-details-tab-${id}`;
@@ -505,6 +517,20 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     setSelectedTab(kSampleTranscriptTabId);
     navigate(url);
   };
+  // The Sentinels tab's steps open on their own, in the single-event focus
+  // page; modifier clicks open it in a new browser tab.
+  const getEventFocusUrl = useSampleEventFocusUrlBuilder();
+  const openEventFocus = useOpenEventFocus();
+  const openStepInFocus = (uuid: string, event: MouseEvent) => {
+    const href = getEventFocusUrl(uuid);
+    if (!href) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+      openRouteInNewTab(href.slice(1));
+      return;
+    }
+    openEventFocus(href);
+  };
+  const sampleUsages = usageViewsForSample(`${baseId}-${id}`, sample, evalSpec);
 
   const api = getApi();
   const downloadFiles = useStore((state) => state.capabilities.downloadFiles);
@@ -1246,6 +1272,27 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
                     scrollRef={scrollRef}
                     persistScope={activityPersistScope}
                     onOpenEvent={openEventInTranscript}
+                  />
+                </div>
+              </TabPanel>
+            ) : null}
+            {hasSentinelsTab && sample.sentinel_stats ? (
+              <TabPanel
+                key={kSampleSentinelsTabId}
+                id={kSampleSentinelsTabId}
+                className={clsx("sample-tab")}
+                title="Sentinels"
+                onSelected={onSelectedTab}
+                href={sampleTabHref(kSampleSentinelsTabId)}
+                selected={effectiveSelectedTab === kSampleSentinelsTabId}
+              >
+                <div className={clsx(styles.padded, styles.fullWidth)}>
+                  <SentinelStatsPanel
+                    kind="sample"
+                    stats={sample.sentinel_stats}
+                    config={evalSpec?.config.sentinel}
+                    steps={notableSteps(sampleEvents)}
+                    onOpenEvent={openStepInFocus}
                   />
                 </div>
               </TabPanel>
