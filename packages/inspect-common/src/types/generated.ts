@@ -4643,6 +4643,8 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             } | null;
+            /** Origin */
+            origin?: string | null;
             /** Pending */
             pending?: boolean | null;
             /** Result */
