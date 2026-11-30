@@ -18,7 +18,7 @@ import { useSampleDetailNavigation } from "../routing/sampleNavigation";
 
 import styles from "./InlineSampleDisplay.module.css";
 import { SampleDisplay } from "./SampleDisplay";
-import { useSampleTab } from "./useSampleTab";
+import { useSampleTabs } from "./useSampleTabs";
 
 interface InlineSampleDisplayProps {
   className?: string | string[];
@@ -40,7 +40,7 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
 
   const localScrollRef = useRef<HTMLDivElement>(null);
   const scrollRef = externalScrollRef ?? localScrollRef;
-  const sampleTab = useSampleTab(sampleData);
+  const sampleTab = useSampleTabs(sampleData).selectedTab;
   const sampleDetailNavigation = useSampleDetailNavigation();
   // The Transcript/Messages tabs each mount a VirtualList with its own
   // snapshot-based restore on this same scroller; this hook must stand down

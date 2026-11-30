@@ -16,9 +16,6 @@ export interface AppSlice {
     setShowingTranscriptFilterDialog: (showing: boolean) => void;
     setShowingOptionsDialog: (showing: boolean) => void;
 
-    setSampleTab: (tab: string) => void;
-    clearSampleTab: () => void;
-
     getScrollPosition: (name: string) => number | undefined;
     setScrollPosition: (name: string, value: number) => void;
 
@@ -63,7 +60,6 @@ const initialState: AppState = {
     transcriptFilter: false,
     options: false,
   },
-  tabs: {},
   scrollPositions: {},
   listPositions: {},
   visibleRanges: {},
@@ -132,16 +128,6 @@ export const createAppSlice = (
         }
         set((state) => {
           state.app.dialogs.options = showing;
-        });
-      },
-      setSampleTab: (tab: string) => {
-        set((state) => {
-          state.app.tabs.clickedSample = tab;
-        });
-      },
-      clearSampleTab: () => {
-        set((state) => {
-          state.app.tabs.clickedSample = undefined;
         });
       },
       getScrollPosition: (name: string) => {

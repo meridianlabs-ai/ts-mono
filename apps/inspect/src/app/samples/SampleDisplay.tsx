@@ -23,10 +23,7 @@ import {
   DisplayModeContext,
   RecordTree,
 } from "@tsmono/inspect-components/content";
-import {
-  hasEventTimestamps,
-  SampleActivityPanel,
-} from "@tsmono/inspect-components/sample-activity";
+import { SampleActivityPanel } from "@tsmono/inspect-components/sample-activity";
 import { SelectTool } from "@tsmono/inspect-components/selection";
 import {
   notableSteps,
@@ -73,7 +70,6 @@ import {
   useEventListener,
   useOpenEventFocus,
   useProperty,
-  useUnmount,
   useVisitId,
 } from "@tsmono/react/hooks";
 import { IconName } from "@tsmono/react/icons";
@@ -124,7 +120,6 @@ import {
   useSampleUrlBuilder,
 } from "../routing/url";
 
-import { hasCommunicationEvents } from "./communication/communicationEntries";
 import { CommunicationView } from "./communication/CommunicationView";
 import { CommunicationViewOptions } from "./communication/CommunicationViewOptions";
 import styles from "./SampleDisplay.module.css";
@@ -153,7 +148,7 @@ import {
   useEvidenceSelection,
   type EvidenceFormat,
 } from "./useEvidenceSelection";
-import { useSampleTab } from "./useSampleTab";
+import { useSampleTabs } from "./useSampleTabs";
 
 interface SampleDisplayProps {
   id: string;
@@ -189,9 +184,13 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   const evalSpec = logDetails?.eval;
   useDocumentTitleText(documentTitle({ evalSpec, sample }));
 
-  const effectiveSelectedTab = useSampleTab(sampleData);
+  const {
+    selectedTab: effectiveSelectedTab,
+    hasCommunicationTab,
+    hasSentinelsTab,
+    hasActivityTab,
+  } = useSampleTabs(sampleData);
   const isChunked = sampleData.chunked !== undefined;
-  const setSelectedTab = useStore((state) => state.appActions.setSampleTab);
 
   // Per-tab scroll positions persist while tabbing within one VISIT to a
   // sample: each tab's VirtualList snapshot is keyed by the visit, so a
@@ -248,24 +247,12 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     sampleTabId,
   } = useLogOrSampleRouteParams();
 
-  // Reset tab to default when this sample view unmounts
-  const clearSampleTab = useStore((state) => state.appActions.clearSampleTab);
   const hideFind = useStore((state) => state.appActions.hideFind);
   const [communicationMultiline, setCommunicationMultiline] = useProperty(
     "sample-communication",
     "multiline",
     { defaultValue: false }
   );
-  useUnmount(() => {
-    clearSampleTab();
-  });
-
-  // Only samples whose agents communicated (inspect_swarm's swarms) get the
-  // Communication tab; chunked samples' shell events hide it too.
-  const hasCommunicationTab = hasCommunicationEvents(sampleEvents);
-  // Only samples a sentinel watched get the Sentinels tab.
-  const hasSentinelsTab =
-    !!sample?.sentinel_stats && Object.keys(sample.sentinel_stats).length > 0;
 
   // The Messages tab's rows, assembled by the data layer. Which feed serves
   // the conversation (monolith fetch, chunked hydration, live stream) is
@@ -304,7 +291,6 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     (e: MouseEvent<HTMLElement>) => {
       const el = e.currentTarget;
       const id = el.id;
-      setSelectedTab(id);
 
       // Use navigation hook to update URL with tab
       if (id !== sampleTabId && urlLogPath) {
@@ -312,15 +298,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
         navigate(url);
       }
     },
-    [
-      setSelectedTab,
-      sampleTabId,
-      urlLogPath,
-      sampleUrlBuilder,
-      urlSampleId,
-      urlEpoch,
-      navigate,
-    ]
+    [sampleTabId, urlLogPath, sampleUrlBuilder, urlSampleId, urlEpoch, navigate]
   );
 
   // Absolute URL (origin + host path + hash route): ChatMessage copies this
@@ -463,9 +441,6 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     useTranscriptFilter(defaultExcludeEvents);
 
   // ── Activity tab ──────────────────────────────────────────────────────
-  // Hidden entirely for old logs whose events lack timestamps (design spec);
-  // chunked samples carry an empty shell events array, so they hide it too.
-  const hasActivityTab = hasEventTimestamps(sampleEvents);
   // Durable Activity UI state (band toggles, filters, selection) is keyed
   // per log + sample so it survives tab switches without leaking across
   // samples.
@@ -492,7 +467,6 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
       openRouteInNewTab(url);
       return;
     }
-    setSelectedTab(kSampleTranscriptTabId);
     navigate(url);
   };
   // The Sentinels tab's steps open on their own, in the single-event focus
@@ -1040,14 +1014,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
               title="Transcript"
               onSelected={onSelectedTab}
               href={sampleTabHref(kSampleTranscriptTabId)}
-              selected={
-                effectiveSelectedTab === kSampleTranscriptTabId ||
-                // A shared /activity URL on a log whose events lack
-                // timestamps hides that tab — fall back here rather than
-                // leaving no panel selected.
-                (effectiveSelectedTab === kSampleActivityTabId &&
-                  !hasActivityTab)
-              }
+              selected={effectiveSelectedTab === kSampleTranscriptTabId}
               scrollable={false}
             >
               <TranscriptFilterPopover
@@ -1254,7 +1221,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
                 </div>
               </TabPanel>
             ) : null}
-            {hasSentinelsTab && sample.sentinel_stats ? (
+            {hasSentinelsTab && sample?.sentinel_stats ? (
               <TabPanel
                 key={kSampleSentinelsTabId}
                 id={kSampleSentinelsTabId}

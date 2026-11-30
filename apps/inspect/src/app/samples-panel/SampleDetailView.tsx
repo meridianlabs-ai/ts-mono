@@ -1,7 +1,6 @@
 import { FC, useMemo } from "react";
 import { useNavigate } from "react-router";
 
-import { useUnmount } from "@tsmono/react/hooks";
 import { directoryRelativeUrl } from "@tsmono/util";
 
 import { useAppConfig, useLogDir } from "../../app_config";
@@ -43,9 +42,6 @@ export const SampleDetailView: FC = () => {
   const displayedSamples = useStore(
     (state) => state.logs.samplesListState.displayedSamples
   );
-
-  // Cleanup actions
-  const clearSampleTab = useStore((state) => state.appActions.clearSampleTab);
 
   // Find current sample in displayed samples list
   const currentIndex = useMemo(() => {
@@ -89,8 +85,6 @@ export const SampleDetailView: FC = () => {
   const handleNext = () => {
     if (nextRoute) navigate(nextRoute);
   };
-
-  useUnmount(clearSampleTab);
 
   return (
     <SampleDetailComponent
