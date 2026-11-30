@@ -34,17 +34,35 @@ export const useSampleTabs = (sampleData: EvalSampleData) => {
     !!sample?.sentinel_stats && Object.keys(sample.sentinel_stats).length > 0;
   const hasActivityTab = hasEventTimestamps(events);
 
+  const tabs = { hasCommunicationTab, hasSentinelsTab, hasActivityTab };
+  return {
+    selectedTab: selectSampleTab(sampleTabId, hasNoTranscript, tabs),
+    ...tabs,
+  };
+};
+
+export const selectSampleTab = (
+  urlTab: string | undefined,
+  hasNoTranscript: boolean,
+  tabs: {
+    hasCommunicationTab: boolean;
+    hasSentinelsTab: boolean;
+    hasActivityTab: boolean;
+  }
+): string => {
   const tab = sampleTabAlias(
-    sampleTabId ||
-      (hasNoTranscript ? kSampleMessagesTabId : kSampleTranscriptTabId)
+    urlTab || (hasNoTranscript ? kSampleMessagesTabId : kSampleTranscriptTabId)
   );
-  // A link to a tab this sample lacks shows the closest one that exists.
-  const selectedTab =
-    (tab === kSampleCommunicationTabId && !hasCommunicationTab) ||
-    (tab === kSampleActivityTabId && !hasActivityTab)
-      ? kSampleTranscriptTabId
-      : tab === kSampleSentinelsTabId && !hasSentinelsTab
-        ? kSampleInfoTabId
-        : tab;
-  return { selectedTab, hasCommunicationTab, hasSentinelsTab, hasActivityTab };
+  // A link to one of these tabs on a sample without it shows the closest tab
+  // that exists. Error, Retries and Terminals have no fallback yet.
+  if (
+    (tab === kSampleCommunicationTabId && !tabs.hasCommunicationTab) ||
+    (tab === kSampleActivityTabId && !tabs.hasActivityTab)
+  ) {
+    return kSampleTranscriptTabId;
+  }
+  if (tab === kSampleSentinelsTabId && !tabs.hasSentinelsTab) {
+    return kSampleInfoTabId;
+  }
+  return tab;
 };

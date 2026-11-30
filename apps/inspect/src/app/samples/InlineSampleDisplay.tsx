@@ -56,13 +56,6 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
   const visitId = useVisitId(
     `${logFile}-${sampleHandle?.id}-${sampleHandle?.epoch}`
   );
-  useStatefulScrollPosition(
-    scrollRef,
-    `inline-sample-scroller-${visitId}-${sampleTab}`,
-    1000,
-    !isVirtualizedTab
-  );
-
   // A new visit starts at the top: the scroller survives sample hops (same
   // route element), so the previous sample's scrollTop would otherwise carry
   // over whenever the content swap never passes through an empty commit.
@@ -81,6 +74,15 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
       scrollRef.current?.scrollTo({ top: 0 });
     }
   }, [visitId, scrollRef, isVirtualizedTab, deepLinkRef]);
+
+  // Declared after the reset above so a tab with a saved position is
+  // restored after the reset, not scrolled back to the top by it.
+  useStatefulScrollPosition(
+    scrollRef,
+    `inline-sample-scroller-${visitId}-${sampleTab}`,
+    1000,
+    !isVirtualizedTab
+  );
 
   return (
     <div className={clsx(className, styles.container)}>

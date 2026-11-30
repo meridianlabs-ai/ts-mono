@@ -188,7 +188,8 @@ params and this layer binds them.
 
 ### UI state (leaf)
 
-Filters, tab preferences, highlighted rows, and grid state belong in zustand.
+Filters, highlighted rows, and grid state belong in zustand. The sample tab
+lives only in the URL.
 The current log/sample belongs to the router; `CurrentSelectionProvider`
 resolves the route through the configuration trust boundary and derives the
 single-sample inline case from summaries. Its context contains no writable
