@@ -203,7 +203,20 @@ export const ScannerResultPanel: FC = () => {
   }, [detailScanEvents]);
 
   const hasError = selectedResult?.scanError !== undefined;
-  const selectedTab = selectResultTab(searchParams, hasError);
+  const defaultTab = hasError ? kTabIdError : kTabIdResult;
+  // Events stays selectable while the detail loads, so an Events link doesn't
+  // flash the default first.
+  const selectedTab = selectResultTab(
+    searchParams,
+    [
+      defaultTab,
+      ...(showEvents || detailLoading ? [kTabIdTranscript] : []),
+      kTabIdMetadata,
+      kTabIdInfo,
+      kTabIdJson,
+    ],
+    defaultTab
+  );
 
   const highlightLabeled = useStore((state) => state.highlightLabeled);
   const setHighlightLabeled = useStore((state) => state.setHighlightLabeled);

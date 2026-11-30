@@ -72,22 +72,18 @@ export const kTranscriptEventsTabId = "transcript-events";
 export const kTranscriptMetadataTabId = "transcript-metadata";
 export const kTranscriptInfoTabId = "transcript-info";
 
-// An event link opens Events, and a message link with no ?tab opens Messages.
-// Without either, ?tab wins, then Events if the transcript has any.
+// An event link opens Events over ?tab; a message link opens Messages unless
+// ?tab names another tab.
 export const selectTranscriptTab = (
   searchParams: URLSearchParams,
-  hasEvents: boolean
+  available: readonly string[],
+  defaultTab: string
 ): string => {
-  const defaultTab = hasEvents
+  const requested = searchParams.get("event")
     ? kTranscriptEventsTabId
-    : kTranscriptMessagesTabId;
-  const tab = searchParams.get("event")
-    ? kTranscriptEventsTabId
-    : searchParams.get("tab") ||
-      (searchParams.get("message") ? kTranscriptMessagesTabId : defaultTab);
-  return tab === kTranscriptEventsTabId && !hasEvents
-    ? kTranscriptMessagesTabId
-    : tab;
+    : (searchParams.get("tab") ??
+      (searchParams.get("message") ? kTranscriptMessagesTabId : null));
+  return requested && available.includes(requested) ? requested : defaultTab;
 };
 
 interface TranscriptBodyProps {
@@ -151,9 +147,19 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
   );
 
   const hasEvents = transcript.events.length > 0;
+  const hasMetadata = Object.keys(transcript.metadata).length > 0;
+  const defaultTab = hasEvents
+    ? kTranscriptEventsTabId
+    : kTranscriptMessagesTabId;
   const resolvedSelectedTranscriptTab = selectTranscriptTab(
     searchParams,
-    hasEvents
+    [
+      ...(hasEvents ? [kTranscriptEventsTabId] : []),
+      kTranscriptMessagesTabId,
+      ...(hasMetadata ? [kTranscriptMetadataTabId] : []),
+      kTranscriptInfoTabId,
+    ],
+    defaultTab
   );
   const searchScope: TranscriptSearchScope | undefined =
     resolvedSelectedTranscriptTab === kTranscriptMessagesTabId
@@ -524,7 +530,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
   // Events tab first when available, then Messages
   const tabPanels = [...(eventsPanel ? [eventsPanel] : []), messagesPanel];
 
-  if (Object.keys(transcript.metadata).length > 0) {
+  if (hasMetadata) {
     tabPanels.push(
       <TabPanel
         key="transcript-metadata"

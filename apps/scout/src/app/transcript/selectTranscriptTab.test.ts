@@ -2,37 +2,70 @@ import { describe, expect, it } from "vitest";
 
 import { selectTranscriptTab } from "./TranscriptBody";
 
+const withEvents = [
+  "transcript-events",
+  "transcript-messages",
+  "transcript-info",
+];
+const noEvents = [
+  "transcript-messages",
+  "transcript-metadata",
+  "transcript-info",
+];
+
 describe("selectTranscriptTab", () => {
   it.each([
-    { query: "", hasEvents: true, expected: "transcript-events" },
-    { query: "", hasEvents: false, expected: "transcript-messages" },
+    {
+      query: "",
+      item: "a transcript with events",
+      tabs: withEvents,
+      expected: "transcript-events",
+    },
+    {
+      query: "",
+      item: "a transcript without events",
+      tabs: noEvents,
+      expected: "transcript-messages",
+    },
     {
       query: "tab=transcript-info",
-      hasEvents: true,
+      item: "a transcript with events",
+      tabs: withEvents,
       expected: "transcript-info",
     },
     {
       query: "tab=transcript-events",
-      hasEvents: false,
+      item: "a transcript without events",
+      tabs: noEvents,
       expected: "transcript-messages",
     },
-    { query: "message=m-1", hasEvents: true, expected: "transcript-messages" },
+    {
+      query: "tab=transcript-metadata",
+      item: "a transcript with events",
+      tabs: withEvents,
+      expected: "transcript-events",
+    },
+    {
+      query: "message=m-1",
+      item: "a transcript with events",
+      tabs: withEvents,
+      expected: "transcript-messages",
+    },
     {
       query: "tab=transcript-events&message=m-1",
-      hasEvents: true,
+      item: "a transcript with events",
+      tabs: withEvents,
       expected: "transcript-events",
     },
     {
       query: "tab=transcript-info&event=e-1",
-      hasEvents: true,
+      item: "a transcript with events",
+      tabs: withEvents,
       expected: "transcript-events",
     },
-  ])(
-    "?$query with events $hasEvents shows $expected",
-    ({ query, hasEvents, expected }) => {
-      expect(selectTranscriptTab(new URLSearchParams(query), hasEvents)).toBe(
-        expected
-      );
-    }
-  );
+  ])("?$query on $item shows $expected", ({ query, tabs, expected }) => {
+    expect(
+      selectTranscriptTab(new URLSearchParams(query), tabs, tabs[0] ?? "")
+    ).toBe(expected);
+  });
 });

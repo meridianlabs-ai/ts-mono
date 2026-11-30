@@ -14,14 +14,11 @@ export interface TranscriptState {
   validationSidebarCollapsed?: boolean;
 }
 
-// One open transcript: event collapse state, outline, search panels, and the
-// detail properties cleared when switching transcripts.
+// One open transcript: event collapse state, outline, and search panels.
 export interface TranscriptSlice {
   transcriptCollapsedEvents: Record<string, Record<string, boolean>>;
   transcriptOutlineId?: string;
   searchPanelStates: Record<string, SearchPanelState | undefined>;
-
-  // Transcript Detail properties (clear when switching transcripts)
 
   // Transcript Detail Data
   transcriptState: TranscriptState;
