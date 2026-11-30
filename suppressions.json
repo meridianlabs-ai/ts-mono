@@ -7,11 +7,6 @@
       "count": 1
     }
   },
-  "apps/inspect/src/app/log-list/grid/LogListGrid.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "apps/inspect/src/app/log-list/listing/useLogsListingQuery.ts": {
     "tsmono/no-raw-use-effect": {
       "count": 1
@@ -33,11 +28,6 @@
   "apps/inspect/src/app/log-view/tabs/timeline/timelineData.test.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
-    }
-  },
-  "apps/inspect/src/app/log-view/title-view/EditMetadataDialog.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
     }
   },
   "apps/inspect/src/app/log-view/title-view/TagStrip.tsx": {
@@ -87,7 +77,7 @@
   },
   "apps/inspect/src/app/samples/SampleDisplay.tsx": {
     "tsmono/no-raw-use-effect": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/inspect/src/app/samples/transcript/chunked/ChunkedTranscriptPanel.tsx": {
@@ -226,7 +216,7 @@
   },
   "apps/inspect/src/state/hooks.ts": {
     "tsmono/no-raw-use-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/inspect/src/state/logsSlice.test.ts": {
@@ -282,7 +272,7 @@
   },
   "apps/scout/src/app/scan/scanners/dataframe/ScannerDataframeColumnsPopover.tsx": {
     "tsmono/no-raw-use-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/scout/src/app/scan/scanners/list/ScannerResultsList.tsx": {
@@ -296,11 +286,6 @@
     }
   },
   "apps/scout/src/app/scan/ScanPanelBody.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
-  "apps/scout/src/app/scans/ScansGrid.tsx": {
     "tsmono/no-raw-use-effect": {
       "count": 1
     }
@@ -372,11 +357,6 @@
   },
   "packages/inspect-common/src/utils/effectiveConfig.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "packages/inspect-components/src/chat/ChatViewVirtualList.tsx": {
-    "tsmono/no-raw-use-effect": {
       "count": 1
     }
   },
@@ -526,11 +506,6 @@
       "count": 1
     }
   },
-  "packages/inspect-components/src/transcript/state/StateEventView.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "packages/inspect-components/src/transcript/timeline/components/TimelineSwimLanes.tsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
@@ -547,11 +522,6 @@
     }
   },
   "packages/inspect-components/src/transcript/TranscriptViewNodes.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 2
-    }
-  },
-  "packages/inspect-components/src/transcript/TranscriptVirtualListComponent.tsx": {
     "tsmono/no-raw-use-effect": {
       "count": 2
     }
@@ -574,7 +544,7 @@
       "count": 1
     },
     "tsmono/no-raw-use-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/react/src/components/ExpandablePanel.tsx": {

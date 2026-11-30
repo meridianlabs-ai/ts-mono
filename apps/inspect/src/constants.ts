@@ -6,6 +6,7 @@ export const kLogViewSamplesTabId = "samples";
 export const kLogViewJsonTabId = "json";
 export const kLogViewInfoTabId = "info";
 export const kLogViewModelsTabId = "models";
+export const kLogViewSentinelsTabId = "sentinels";
 export const kLogViewTaskTabId = "task";
 export const kLogViewTimelineTabId = "timeline";
 export const kLogViewErrorTabId = "error";
@@ -15,6 +16,7 @@ export const kWorkspaceTabs = [
   kLogViewJsonTabId,
   kLogViewInfoTabId,
   kLogViewModelsTabId,
+  kLogViewSentinelsTabId,
   kLogViewTaskTabId,
   kLogViewTimelineTabId,
   kLogViewErrorTabId,
@@ -27,6 +29,7 @@ export const kSampleCommunicationTabId = `communication`;
 export const kSampleTerminalsTabId = `terminals`;
 export const kSampleScoringTabId = `scoring`;
 export const kSampleActivityTabId = `activity`;
+export const kSampleSentinelsTabId = `sentinels`;
 export const kSampleInfoTabId = `info`;
 // Usage and Metadata were merged into Info; their ids stay routable so
 // existing links open Info (see `sampleTabAlias`).
@@ -53,6 +56,7 @@ export const kSampleTabIds = [
   kSampleTerminalsTabId,
   kSampleScoringTabId,
   kSampleActivityTabId,
+  kSampleSentinelsTabId,
   kSampleInfoTabId,
   kSampleUsageTabId,
   kSampleMetdataTabId,
