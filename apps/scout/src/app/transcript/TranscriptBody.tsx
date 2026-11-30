@@ -8,7 +8,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import {
+  Navigate,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router";
 
 import type { Event } from "@tsmono/inspect-common/types";
 import {
@@ -81,9 +86,15 @@ export const selectTranscriptTab = (
 ): string => {
   const requested = searchParams.get("event")
     ? kTranscriptEventsTabId
-    : (searchParams.get("tab") ??
-      (searchParams.get("message") ? kTranscriptMessagesTabId : null));
+    : searchParams.get("tab") ||
+      (searchParams.get("message") ? kTranscriptMessagesTabId : null);
   return requested && available.includes(requested) ? requested : defaultTab;
+};
+
+const withTab = (searchParams: URLSearchParams, tab: string): string => {
+  const next = new URLSearchParams(searchParams);
+  next.set("tab", tab);
+  return `?${next.toString()}`;
 };
 
 interface TranscriptBodyProps {
@@ -161,6 +172,16 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     ],
     defaultTab
   );
+
+  // Write the tab an event or message link picked into ?tab, so it outlives
+  // the link params when the timeline or prev/next clears them.
+  const location = useLocation();
+  const linkedTabSearch =
+    (searchParams.get("event") || searchParams.get("message")) &&
+    searchParams.get("tab") !== resolvedSelectedTranscriptTab
+      ? withTab(searchParams, resolvedSelectedTranscriptTab)
+      : undefined;
+
   const searchScope: TranscriptSearchScope | undefined =
     resolvedSelectedTranscriptTab === kTranscriptMessagesTabId
       ? "messages"
@@ -591,6 +612,15 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
 
   return (
     <DisplayModeContext.Provider value={displayModeContextValue}>
+      {linkedTabSearch && (
+        <Navigate
+          replace
+          to={{
+            pathname: location.pathname,
+            search: linkedTabSearch,
+          }}
+        />
+      )}
       {tabSet}
     </DisplayModeContext.Provider>
   );

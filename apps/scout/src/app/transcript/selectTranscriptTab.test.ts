@@ -46,6 +46,12 @@ describe("selectTranscriptTab", () => {
       expected: "transcript-events",
     },
     {
+      query: "tab=&message=m-1",
+      item: "a transcript with events",
+      tabs: withEvents,
+      expected: "transcript-messages",
+    },
+    {
       query: "message=m-1",
       item: "a transcript with events",
       tabs: withEvents,
