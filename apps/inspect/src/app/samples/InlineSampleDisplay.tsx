@@ -10,7 +10,6 @@ import {
 
 import { kSampleMessagesTabId, kSampleTranscriptTabId } from "../../constants";
 import { useSelectedEvalSampleData } from "../../state/hooks";
-import { useStore } from "../../state/store";
 import {
   useCurrentLogFile,
   useCurrentSampleHandle,
@@ -19,6 +18,7 @@ import { useSampleDetailNavigation } from "../routing/sampleNavigation";
 
 import styles from "./InlineSampleDisplay.module.css";
 import { SampleDisplay } from "./SampleDisplay";
+import { useSampleTab } from "./useSampleTab";
 
 interface InlineSampleDisplayProps {
   className?: string | string[];
@@ -40,7 +40,7 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
 
   const localScrollRef = useRef<HTMLDivElement>(null);
   const scrollRef = externalScrollRef ?? localScrollRef;
-  const sampleTab = useStore((state) => state.app.tabs.sample);
+  const sampleTab = useSampleTab();
   const sampleDetailNavigation = useSampleDetailNavigation();
   // The Transcript/Messages tabs each mount a VirtualList with its own
   // snapshot-based restore on this same scroller; this hook must stand down

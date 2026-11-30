@@ -96,7 +96,6 @@ export const SampleDetailView: FC = () => {
     <SampleDetailComponent
       sampleId={sampleId}
       epoch={epoch}
-      tabId={tabId}
       navigation={{
         onPrevious: handlePrevious,
         onNext: handleNext,

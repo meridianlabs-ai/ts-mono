@@ -3,7 +3,6 @@ import { clearDocumentSelection, getOwn } from "@tsmono/util";
 
 import { AppState } from "../app/types";
 import { Capabilities } from "../client/api/types";
-import { kSampleTranscriptTabId } from "../constants";
 
 import { StoreState } from "./store";
 
@@ -58,17 +57,13 @@ export interface AppSlice {
   };
 }
 
-const kDefaultSampleTab = kSampleTranscriptTabId;
-
 const initialState: AppState = {
   showFind: false,
   dialogs: {
     transcriptFilter: false,
     options: false,
   },
-  tabs: {
-    sample: kDefaultSampleTab,
-  },
+  tabs: {},
   scrollPositions: {},
   listPositions: {},
   visibleRanges: {},
@@ -146,7 +141,7 @@ export const createAppSlice = (
       },
       clearSampleTab: () => {
         set((state) => {
-          state.app.tabs.sample = kDefaultSampleTab;
+          state.app.tabs.sample = undefined;
         });
       },
       getScrollPosition: (name: string) => {

@@ -154,6 +154,7 @@ import {
   useEvidenceSelection,
   type EvidenceFormat,
 } from "./useEvidenceSelection";
+import { useSampleTab } from "./useSampleTab";
 
 interface SampleDisplayProps {
   id: string;
@@ -189,20 +190,9 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   const evalSpec = logDetails?.eval;
   useDocumentTitleText(documentTitle({ evalSpec, sample }));
 
-  // Selected tab handling
-  const selectedTab = useStore((state) => state.app.tabs.sample);
-  const setSelectedTab = useStore((state) => state.appActions.setSampleTab);
-
-  // A sample with no events has no transcript to show; default to the
-  // messages tab when its body settles. (Chunked samples carry an empty
-  // shell `events` array but window their transcript separately.)
+  const routedTab = useSampleTab();
   const isChunked = sampleData.chunked !== undefined;
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (sample !== undefined && sample.events.length < 1 && !isChunked) {
-      setSelectedTab(kSampleMessagesTabId);
-    }
-  }, [sample, isChunked, setSelectedTab]);
+  const setSelectedTab = useStore((state) => state.appActions.setSampleTab);
 
   // Per-tab scroll positions persist while tabbing within one VISIT to a
   // sample: each tab's VirtualList snapshot is keyed by the visit, so a
@@ -271,8 +261,6 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     clearSampleTab();
   });
 
-  // Use sampleTabId from parsed route if available, otherwise use the one from state
-  const routedTab = sampleTabId || selectedTab;
   // Only samples whose agents communicated (inspect_swarm's swarms) get the
   // Communication tab; chunked samples' shell events hide it too. A link to
   // it on another sample shows the Transcript, with the Transcript's controls.
