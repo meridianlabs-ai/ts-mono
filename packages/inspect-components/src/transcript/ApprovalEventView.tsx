@@ -34,6 +34,7 @@ export const ApprovalEventView: FC<ApprovalEventViewProps> = ({
   const decision = event.decision;
   const explanation = event.explanation?.trim() ?? "";
   const approver = event.approver;
+  const person = personNote(event);
   const alarming = decision === "reject" || decision === "terminate";
   // Break the explanation out into a markdown block only when it has
   // structure (newlines → paragraphs/lists/code). Otherwise leave it
@@ -61,13 +62,38 @@ export const ApprovalEventView: FC<ApprovalEventViewProps> = ({
       }
     >
       <span className={styles.headline}>
-        <span className={clsx("text-style-secondary")}>({approver})</span>
+        <span className={clsx("text-style-secondary")}>
+          ({approver}
+          {person ? `, ${person}` : ""})
+        </span>
         {explanation && !explanationIsBlock ? (
           <span className={styles.inlineExplanation}>{explanation}</span>
         ) : null}
       </span>
     </EventRow>
   );
+};
+
+/**
+ * Where a person gave the decision, when Inspect's human approver took it
+ * from one (`ApprovalEvent.human`). Never inferred from the approver's name or
+ * explanation, which any approver can choose.
+ */
+export const personNote = (event: ApprovalEvent): string | undefined => {
+  const surface = event.human?.surface;
+  if (surface === undefined) {
+    return undefined;
+  }
+  switch (surface) {
+    case "acp":
+      return "a person answered in an ACP client";
+    case "panel":
+      return "a person answered in the approval panel";
+    case "console":
+      return "a person answered at the console";
+    default:
+      return `a person answered (${surface})`;
+  }
 };
 
 const decisionLabel = (decision: string): string => {
@@ -104,6 +130,16 @@ const decisionIcon = (decision: string): IconName => {
   }
 };
 
+const whoSuffix = (
+  person: string | undefined,
+  escalated: boolean
+): string | undefined => {
+  const parts = [person, escalated ? "after escalation" : undefined].filter(
+    (part): part is string => part !== undefined
+  );
+  return parts.length > 0 ? `, ${parts.join(", ")}` : undefined;
+};
+
 interface ApprovalInsetProps {
   /** The call's approval events in recording order; the last one took effect. */
   chain: EventNode<ApprovalEvent>[];
@@ -134,7 +170,7 @@ export const ApprovalInset: FC<ApprovalInsetProps> = ({ chain }) => {
         verdict={decisionLabel(event.decision)}
         verdictClassName={look.text}
         who={event.approver}
-        whoSuffix={escalated ? ", after escalation" : undefined}
+        whoSuffix={whoSuffix(personNote(event), escalated)}
         reason={event.explanation?.trim() || undefined}
         reasonClassName={look.reason}
         clampReason={chain.length > 1 && collapsed}
@@ -163,6 +199,7 @@ export const ApprovalInset: FC<ApprovalInsetProps> = ({ chain }) => {
                 <span className={styles.chainIndex}>{index + 1}</span>
                 <span className={styles.chainApprover}>
                   {node.event.approver}
+                  {node.event.human ? " (person)" : ""}
                 </span>
                 <span className={clsx(styles.chainDecision, step.text)}>
                   <Icon name={decisionIcon(node.event.decision)} />

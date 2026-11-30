@@ -606,6 +606,7 @@ export interface components {
             execution_id?: string | null;
             /** Explanation */
             explanation?: string | null;
+            human?: components["schemas"]["ApprovalHuman"] | null;
             /** Message */
             message: string;
             /** Metadata */
@@ -624,6 +625,20 @@ export interface components {
             view?: components["schemas"]["ToolCallView"] | null;
             /** Working Start */
             working_start: number;
+        };
+        /**
+         * ApprovalHuman
+         * @description How a person answered an approval through Inspect's built-in human approver.
+         *
+         *     Experimental: not yet a stable API; may change without notice.
+         */
+        ApprovalHuman: {
+            /** Answered */
+            answered: string;
+            /** Asked */
+            asked: string;
+            /** Surface */
+            surface: ("acp" | "panel" | "console") | string;
         };
         /** ApprovalPolicyConfig */
         ApprovalPolicyConfig: {

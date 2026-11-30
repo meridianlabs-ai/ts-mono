@@ -13,6 +13,10 @@ labels; deep links; event selection; and focused-turn view.
   errors, approvals, retry chips, and stop reasons.
 - `score-state-events` show typed score values/reasons and state/store diffs
   that list only the changed paths, not whole before/after documents.
+- `approval-events` show the decision, the approver and its explanation. An
+  approval Inspect's human approver took from a person (`ApprovalEvent.human`)
+  also says where they answered ("a person answered at the console"); the
+  approver's name alone never adds this.
 - `review-events` show a Reviewed/Terminated/Escalated decision on a tool
   result, with the reviewer and explanation.
 - `event-selection`: after Select, each event header has a checkbox for
