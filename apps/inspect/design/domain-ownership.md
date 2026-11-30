@@ -198,7 +198,7 @@ selection. Data consumers bind to that context rather than a store mirror.
 never an active data source. `loadedLog` is no longer stored. The public embed
 hooks subscribe to the actual router outside RouterProvider and derive loaded
 status from the data cache. See [route ownership](../../../design/route-state-ownership.md)
-for VS Code restoration, compatibility, and remaining tab mirrors.
+for VS Code restoration and compatibility.
 
 The store remains known only by components/handlers; nothing writes into it
 from acquisition (engine status flows through its own external store).

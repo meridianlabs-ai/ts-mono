@@ -38,8 +38,9 @@ import type { SamplesViewState } from "./samples/list/samplesView";
 export interface AppState {
   showFind: boolean;
   tabs: {
-    // Unset until the user picks a tab; see useSampleTab.
-    sample?: string;
+    // Only a tab the user clicked; see useSampleTab. Older builds also saved
+    // automatic defaults under `sample`, which nothing reads now.
+    clickedSample?: string;
   };
   dialogs: {
     transcriptFilter: boolean;

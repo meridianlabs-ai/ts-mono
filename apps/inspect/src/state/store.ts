@@ -127,7 +127,4 @@ export const initializeStore = (
   // Purge the legacy Virtuoso list-position bags that pre-#525 sessions
   // persisted; nothing reads or clears them anymore.
   store.getState().appActions.removeBagsByPrefix("listPosition");
-  // Older builds saved automatic defaults here, not just clicked tabs. A
-  // clicked tab is in the URL, which the route checkpoint restores.
-  store.getState().appActions.clearSampleTab();
 };

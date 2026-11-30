@@ -265,7 +265,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   // Communication tab; chunked samples' shell events hide it too. A link to
   // it on another sample shows the Transcript, with the Transcript's controls.
   const hasCommunicationTab = hasCommunicationEvents(sampleEvents);
-  const aliasedTab = routedTab ? sampleTabAlias(routedTab) : routedTab;
+  const aliasedTab = sampleTabAlias(routedTab);
   // Only samples a sentinel watched get the Sentinels tab; a link to it on
   // another sample shows Info, where the sample's usage is.
   const hasSentinelsTab =

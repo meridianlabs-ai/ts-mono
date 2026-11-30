@@ -136,12 +136,12 @@ export const createAppSlice = (
       },
       setSampleTab: (tab: string) => {
         set((state) => {
-          state.app.tabs.sample = tab;
+          state.app.tabs.clickedSample = tab;
         });
       },
       clearSampleTab: () => {
         set((state) => {
-          state.app.tabs.sample = undefined;
+          state.app.tabs.clickedSample = undefined;
         });
       },
       getScrollPosition: (name: string) => {
