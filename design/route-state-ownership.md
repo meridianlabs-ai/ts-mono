@@ -92,8 +92,9 @@ They retain same-log highlighted-row previews on a sample list. An explicit
 sample destination always wins, including unresolved or invalid destinations;
 a stale highlight cannot substitute for it.
 
-Remaining work includes scout's tab preference/route mirroring, derived score state,
-and the Samples grid's remembered navigation order. Those need their own
+Inspect's sample tab and scout's scan, result and transcript tabs live only in
+the URL. Remaining work includes derived score state and the Samples grid's
+remembered navigation order. Those need their own
 behavioral boundaries before removal. Filters, column widths, scroll, and
 expansion are legitimate UI state. Non-route UI persistence remains debounced
 with its existing timing limitations. Do not replace the remaining mirrors

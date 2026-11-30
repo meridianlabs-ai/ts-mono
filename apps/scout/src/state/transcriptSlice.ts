@@ -22,7 +22,6 @@ export interface TranscriptSlice {
   searchPanelStates: Record<string, SearchPanelState | undefined>;
 
   // Transcript Detail properties (clear when switching transcripts)
-  selectedTranscriptTab?: string;
 
   // Transcript Detail Data
   transcriptState: TranscriptState;
@@ -32,7 +31,6 @@ export interface TranscriptSlice {
   setTranscriptOutlineId: (id: string) => void;
   clearTranscriptOutlineId: () => void;
 
-  setSelectedTranscriptTab: (tab: string) => void;
   setSearchPanelState: (
     key: string,
     updater: SearchPanelState | ((prev: SearchPanelState) => SearchPanelState)
@@ -60,7 +58,6 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
 
   clearTranscriptState: () => {
     set((state) => {
-      state.selectedTranscriptTab = undefined;
       state.searchPanelStates = {};
     });
   },
@@ -72,11 +69,6 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
   clearTranscriptOutlineId: () => {
     set((state) => {
       state.transcriptOutlineId = undefined;
-    });
-  },
-  setSelectedTranscriptTab: (tab: string) => {
-    set((state) => {
-      state.selectedTranscriptTab = tab;
     });
   },
   setSearchPanelState: (key, updater) => {

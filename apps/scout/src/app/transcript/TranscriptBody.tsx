@@ -4,7 +4,6 @@ import {
   ReactNode,
   RefObject,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -73,6 +72,24 @@ export const kTranscriptEventsTabId = "transcript-events";
 export const kTranscriptMetadataTabId = "transcript-metadata";
 export const kTranscriptInfoTabId = "transcript-info";
 
+// An event link opens Events, and a message link with no ?tab opens Messages.
+// Without either, ?tab wins, then Events if the transcript has any.
+export const selectTranscriptTab = (
+  searchParams: URLSearchParams,
+  hasEvents: boolean
+): string => {
+  const defaultTab = hasEvents
+    ? kTranscriptEventsTabId
+    : kTranscriptMessagesTabId;
+  const tab = searchParams.get("event")
+    ? kTranscriptEventsTabId
+    : searchParams.get("tab") ||
+      (searchParams.get("message") ? kTranscriptMessagesTabId : defaultTab);
+  return tab === kTranscriptEventsTabId && !hasEvents
+    ? kTranscriptMessagesTabId
+    : tab;
+};
+
 interface TranscriptBodyProps {
   transcript: Transcript;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -119,7 +136,6 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     getEventFocusUrl,
     onOpenEventFocus,
   } = useTranscriptNavigation();
-  const tabParam = searchParams.get("tab");
 
   // Get event or message ID from query params for deep linking
   const eventParam = searchParams.get("event");
@@ -134,19 +150,11 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     `${resolvedTranscriptsDir}\u0000${transcript.transcript_id}`
   );
 
-  // Selected tab — default to Events when the transcript has events
   const hasEvents = transcript.events.length > 0;
-  const defaultTab = hasEvents
-    ? kTranscriptEventsTabId
-    : kTranscriptMessagesTabId;
-  const selectedTranscriptTab = useStore(
-    (state) => state.selectedTranscriptTab
+  const resolvedSelectedTranscriptTab = selectTranscriptTab(
+    searchParams,
+    hasEvents
   );
-  const setSelectedTranscriptTab = useStore(
-    (state) => state.setSelectedTranscriptTab
-  );
-  const resolvedSelectedTranscriptTab =
-    tabParam || selectedTranscriptTab || defaultTab;
   const searchScope: TranscriptSearchScope | undefined =
     resolvedSelectedTranscriptTab === kTranscriptMessagesTabId
       ? "messages"
@@ -169,19 +177,16 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
 
   const handleTabChange = useCallback(
     (tabId: string) => {
-      //  update both store and URL
-      setSelectedTranscriptTab(tabId);
       setSearchParams((prevParams) => {
         const newParams = new URLSearchParams(prevParams);
         newParams.set("tab", tabId);
-        // Clear deep link params so the auto-switch effect doesn't
-        // fight the user's explicit tab choice
+        // Deep-link params outrank ?tab, so drop them for the clicked tab
         newParams.delete("event");
         newParams.delete("message");
         return newParams;
       });
     },
-    [setSelectedTranscriptTab, setSearchParams]
+    [setSearchParams]
   );
 
   const onNavigatedToEvent = useReflectEventNavigationInUrl(setSearchParams);
@@ -198,30 +203,6 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     },
     [getEventUrl, navigate]
   );
-
-  // Auto-switch tab based on deep link params
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    const targetTab = eventParam
-      ? kTranscriptEventsTabId
-      : messageParam && !tabParam
-        ? kTranscriptMessagesTabId
-        : null;
-    if (!targetTab || resolvedSelectedTranscriptTab === targetTab) return;
-    setSelectedTranscriptTab(targetTab);
-    setSearchParams((prevParams) => {
-      const newParams = new URLSearchParams(prevParams);
-      newParams.set("tab", targetTab);
-      return newParams;
-    });
-  }, [
-    eventParam,
-    messageParam,
-    tabParam,
-    resolvedSelectedTranscriptTab,
-    setSelectedTranscriptTab,
-    setSearchParams,
-  ]);
 
   // Transcript Filtering
   const [transcriptFilterButtonEl, setTranscriptFilterButtonEl] =

@@ -285,11 +285,6 @@
       "count": 1
     }
   },
-  "apps/scout/src/app/scan/ScanPanelBody.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "apps/scout/src/app/server/useAdjacentTranscriptIds.ts": {
     "tsmono/no-raw-use-effect": {
       "count": 1
@@ -298,11 +293,6 @@
   "apps/scout/src/app/server/useTopicInvalidation.ts": {
     "tsmono/no-raw-use-effect": {
       "count": 2
-    }
-  },
-  "apps/scout/src/app/transcript/TranscriptBody.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
     }
   },
   "apps/scout/src/app/transcripts/columns.tsx": {

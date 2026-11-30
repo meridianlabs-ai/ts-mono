@@ -13,8 +13,6 @@ export interface ScanSlice {
   selectedScanResult?: string;
 
   // Scan specific properties (clear when switching scans)
-  selectedResultsTab?: string;
-  selectedResultTab?: string;
   selectedScanner?: string;
   selectedResultsView?: string;
   selectedFilter?: string;
@@ -33,8 +31,6 @@ export interface ScanSlice {
   setVisibleScannerResultsCount: (count: number) => void;
   clearScanState: () => void;
 
-  setSelectedResultsTab: (tab: string) => void;
-  setSelectedResultTab: (tab: string) => void;
   setSelectedResultsView: (view: string) => void;
   setSelectedFilter: (filter: string) => void;
   setGroupResultsBy: (groupBy: ResultGroup) => void;
@@ -75,23 +71,11 @@ export const createScanSlice: StoreSlice<ScanSlice> = (set) => ({
   // scan, since it belongs to the scan being left.
   clearScanState: () => {
     set((state) => {
-      state.selectedResultsTab = undefined;
       state.transcriptCollapsedEvents = {};
       state.transcriptOutlineId = undefined;
-      state.selectedResultTab = undefined;
       state.groupResultsBy = undefined;
       state.scansSearchText = undefined;
       state.sortResults = undefined;
-    });
-  },
-  setSelectedResultsTab: (tab: string) => {
-    set((state) => {
-      state.selectedResultsTab = tab;
-    });
-  },
-  setSelectedResultTab: (tab: string) => {
-    set((state) => {
-      state.selectedResultTab = tab;
     });
   },
   setSelectedResultsView: (view: string) => {
