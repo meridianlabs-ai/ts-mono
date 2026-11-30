@@ -92,7 +92,7 @@ describe("persisted state from an older build", () => {
     vi.useFakeTimers();
     const initial = testStoreState();
     const app = structuredClone(initial.app);
-    Reflect.deleteProperty(app.tabs, "sample");
+    Reflect.deleteProperty(app, "displayMode");
     const logFile = "file:///logs/old.eval";
     initializeStore(capabilities, {
       getItem: () => ({
@@ -124,7 +124,7 @@ describe("persisted state from an older build", () => {
     });
 
     const state = storeImplementation?.getState();
-    expect(state?.app.tabs.sample).toBe(initial.app.tabs.sample);
+    expect(state?.app.displayMode).toBe(initial.app.displayMode);
     const view = state?.logs.samplesListState.byLog[logFile];
     expect(view?.multiline).toBe(false);
     expect(view?.columns).toEqual([{ id: "sampleId", visible: true }]);
@@ -153,7 +153,7 @@ describe("persisted state from an older build", () => {
     });
 
     const state = storeImplementation?.getState();
-    expect(state?.app.tabs.sample).toBe(testStoreState().app.tabs.sample);
+    expect(state?.app.displayMode).toBe(testStoreState().app.displayMode);
     expect(state?.logs.samplesListState.byLog).toEqual({});
     expect(state?.log.highlightedSample).toBeUndefined();
     vi.runAllTimers();

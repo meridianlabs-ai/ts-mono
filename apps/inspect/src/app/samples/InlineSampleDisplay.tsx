@@ -10,7 +10,6 @@ import {
 
 import { kSampleMessagesTabId, kSampleTranscriptTabId } from "../../constants";
 import { useSelectedEvalSampleData } from "../../state/hooks";
-import { useStore } from "../../state/store";
 import {
   useCurrentLogFile,
   useCurrentSampleHandle,
@@ -19,6 +18,7 @@ import { useSampleDetailNavigation } from "../routing/sampleNavigation";
 
 import styles from "./InlineSampleDisplay.module.css";
 import { SampleDisplay } from "./SampleDisplay";
+import { useSampleTabs } from "./useSampleTabs";
 
 interface InlineSampleDisplayProps {
   className?: string | string[];
@@ -40,7 +40,7 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
 
   const localScrollRef = useRef<HTMLDivElement>(null);
   const scrollRef = externalScrollRef ?? localScrollRef;
-  const sampleTab = useStore((state) => state.app.tabs.sample);
+  const sampleTab = useSampleTabs(sampleData).selectedTab;
   const sampleDetailNavigation = useSampleDetailNavigation();
   // The Transcript/Messages tabs each mount a VirtualList with its own
   // snapshot-based restore on this same scroller; this hook must stand down
@@ -56,13 +56,6 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
   const visitId = useVisitId(
     `${logFile}-${sampleHandle?.id}-${sampleHandle?.epoch}`
   );
-  useStatefulScrollPosition(
-    scrollRef,
-    `inline-sample-scroller-${visitId}-${sampleTab}`,
-    1000,
-    !isVirtualizedTab
-  );
-
   // A new visit starts at the top: the scroller survives sample hops (same
   // route element), so the previous sample's scrollTop would otherwise carry
   // over whenever the content swap never passes through an empty commit.
@@ -81,6 +74,15 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
       scrollRef.current?.scrollTo({ top: 0 });
     }
   }, [visitId, scrollRef, isVirtualizedTab, deepLinkRef]);
+
+  // Declared after the reset above so a tab with a saved position is
+  // restored after the reset, not scrolled back to the top by it.
+  useStatefulScrollPosition(
+    scrollRef,
+    `inline-sample-scroller-${visitId}-${sampleTab}`,
+    1000,
+    !isVirtualizedTab
+  );
 
   return (
     <div className={clsx(className, styles.container)}>

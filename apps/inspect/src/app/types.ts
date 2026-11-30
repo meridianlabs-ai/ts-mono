@@ -37,9 +37,6 @@ import type { SamplesViewState } from "./samples/list/samplesView";
 
 export interface AppState {
   showFind: boolean;
-  tabs: {
-    sample: string;
-  };
   dialogs: {
     transcriptFilter: boolean;
     options: boolean;

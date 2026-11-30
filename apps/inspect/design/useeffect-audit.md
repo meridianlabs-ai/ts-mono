@@ -12,19 +12,12 @@ history for this file.
 
 ## State mirrors
 
-- `app/samples/SampleDetailComponent.tsx`: URL `tabId` is copied into the
-  store's sample tab for store-only readers. Fix: the reader hook derives
-  `urlTabId ?? storeTab`.
 - `app/samples/transcript/TranscriptPanel.tsx`: the `initialEventId` prop is
   mirrored into `selectedOutlineId`. Fix: set it in the navigation handler that
   produces the deep link, or track the last-applied id during render.
 
 ## Derived or reset state written from effects
 
-- `app/samples/SampleDisplay.tsx`: a sample with zero events forces the
-  messages tab into the global store whenever `sample` identity changes, which
-  can override the user's choice. Fix: the store holds "unset" until the user
-  picks; derive the default during render.
 - `app/samples/list/useSamplesView.ts`: newly seen columns are seeded into the
   store after render, so the first frame is unseeded. Fix: merge at render;
   persist only through user-action writers.
