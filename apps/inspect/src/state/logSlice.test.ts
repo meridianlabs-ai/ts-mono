@@ -141,6 +141,26 @@ describe("persisted state from an older build", () => {
     vi.runAllTimers();
   });
 
+  it("drops a sample tab an older build saved, since it may be an automatic default", () => {
+    vi.useFakeTimers();
+    const initial = testStoreState();
+    initializeStore(capabilities, {
+      getItem: () => ({
+        version: 4,
+        state: {
+          app: { ...initial.app, tabs: { sample: "transcript" } },
+          log: initial.log,
+          logs: initial.logs,
+        },
+      }),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+
+    expect(storeImplementation?.getState().app.tabs.sample).toBeUndefined();
+    vi.runAllTimers();
+  });
+
   it("starts from the initial slices when a blob holds null slices", () => {
     vi.useFakeTimers();
     initializeStore(capabilities, {

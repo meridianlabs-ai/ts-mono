@@ -190,7 +190,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   const evalSpec = logDetails?.eval;
   useDocumentTitleText(documentTitle({ evalSpec, sample }));
 
-  const routedTab = useSampleTab();
+  const routedTab = useSampleTab(sampleData);
   const isChunked = sampleData.chunked !== undefined;
   const setSelectedTab = useStore((state) => state.appActions.setSampleTab);
 
