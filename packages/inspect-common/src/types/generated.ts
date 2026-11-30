@@ -3250,6 +3250,8 @@ export interface components {
              * @enum {string}
              */
             event: "review";
+            /** Execution Id */
+            execution_id?: string | null;
             /** Explanation */
             explanation?: string | null;
             /** Message */
@@ -3838,6 +3840,8 @@ export interface components {
             completed?: string | null;
             /** Conversation */
             conversation: string;
+            /** Covered Digest */
+            covered_digest?: string | null;
             /** Error */
             error?: string | null;
             /**
@@ -4643,6 +4647,8 @@ export interface components {
             pending?: boolean | null;
             /** Result */
             result: string | number | boolean | components["schemas"]["ContentText"] | components["schemas"]["ContentImage"] | components["schemas"]["ContentAudio"] | components["schemas"]["ContentVideo"] | components["schemas"]["ContentDocument"] | (components["schemas"]["ContentText"] | components["schemas"]["ContentImage"] | components["schemas"]["ContentAudio"] | components["schemas"]["ContentVideo"] | components["schemas"]["ContentDocument"])[];
+            /** Review Cancelled */
+            review_cancelled?: boolean | null;
             /** Span Id */
             span_id?: string | null;
             /** Timestamp */
