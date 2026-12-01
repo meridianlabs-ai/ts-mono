@@ -48,6 +48,7 @@ import {
   isValidFilename,
 } from "../utils";
 
+import { getTargetMode } from "./targetMode";
 import styles from "./ValidationCaseEditor.module.css";
 import { ValidationCaseLabelsEditor } from "./ValidationCaseLabelsEditor";
 import {
@@ -210,9 +211,6 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
 
   // Delete case state
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-
-  // Track when "other" mode is selected in the target editor
-  const [isOtherModeSelected, setIsOtherModeSelected] = useState(false);
 
   // Local stand-in while the server has no case for this transcript: the
   // not-yet-saveable new case (no target, no labels) and the first save
@@ -521,11 +519,10 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
                     <ValidationCaseTargetEditor
                       target={caseData?.target}
                       onChange={(target) => handleFieldChange("target", target)}
-                      onModeChange={setIsOtherModeSelected}
                     />
                   </Field>
 
-                  {isOtherModeSelected && (
+                  {getTargetMode(caseData?.target) === "other" && (
                     <Field
                       label="Predicate"
                       helper="Specifies the comparison logic for individual cases (by default, comparison is for equality)."

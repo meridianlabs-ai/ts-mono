@@ -12,9 +12,11 @@ history for this file.
 
 ## State mirrors
 
-- `app/samples/transcript/TranscriptPanel.tsx`: the `initialEventId` prop is
-  mirrored into `selectedOutlineId`. Fix: set it in the navigation handler that
-  produces the deep link, or track the last-applied id during render.
+- `app/samples/transcript/TranscriptPanel.tsx`: `useMirrorToStore` writes the
+  `initialEventId` prop into `selectedOutlineId`, and scroll tracking writes the
+  same field. Whichever lands last wins, so a fresh `?event=` load can end on
+  the tracker's row instead of the linked one. Fix: track the last-applied id
+  during render and let it outrank the tracker until the next scroll.
 
 ## Derived or reset state written from effects
 
