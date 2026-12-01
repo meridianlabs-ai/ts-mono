@@ -1,8 +1,7 @@
 /**
- * Chunked-sample transcript e2e tests: scrolling and jumping in a transcript
- * whose rows load a chunk at a time, read through the zip. Row decoding, row
- * accounting and the scroll-anchor rules are unit-tested alongside the
- * chunked data layer and the panel.
+ * Chunked-sample transcript e2e tests: scrolling a transcript whose rows load
+ * a chunk at a time, read through the zip. Row accounting and the
+ * scroll-anchor rules are unit-tested beside the data layer and the panel.
  */
 
 import { expect, test } from "./fixtures/app";
@@ -27,11 +26,8 @@ const agentTranscript = "/#/logs/solo-agent.eval/samples/sample/1/1/transcript";
 // The tool calls of the sample's last third.
 const lateToolCall = /read_email|browse_products_online|send_email/;
 
-// Real time: a wheel notch's newly revealed chunk gives no DOM signal until
-// its rows load.
+// Real time: nothing in the DOM says a newly revealed chunk has loaded.
 const WHEEL_NOTCH_MS = 100;
-// Real time: nothing in the DOM says the rows under a landing have loaded and
-// the list has re-anchored on them.
 const ROWS_SETTLE_MS = 1000;
 
 const onScreen = (elements: Element[]) =>
@@ -49,8 +45,7 @@ test("wheel scrolling reaches the end of a chunked transcript", async ({
   const firstToolCall = page.getByText("visit_machine").first();
   await expect(firstToolCall).toBeVisible();
 
-  // Twice the transcript's height in travel: a notch that loads a chunk must
-  // not cost the distance already covered.
+  // Twice the transcript's height: loading a chunk must not cost distance.
   await firstToolCall.hover();
   for (let notch = 0; notch < 40; notch++) {
     await page.mouse.wheel(0, 300);
@@ -74,8 +69,7 @@ test("a chunked transcript stays where a long scroll lands while its rows load",
   await page.mouse.wheel(0, 100_000);
   await page.waitForTimeout(ROWS_SETTLE_MS);
 
-  // Row heights are estimates until rows load, so which late row the scroll
-  // lands on is not fixed.
+  // Unloaded rows have estimated heights, so the landing row is not fixed.
   await expect
     .poll(() => page.getByText(lateToolCall).evaluateAll(onScreen))
     .toBeGreaterThan(0);
