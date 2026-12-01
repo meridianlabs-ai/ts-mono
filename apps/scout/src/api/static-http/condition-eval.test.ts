@@ -180,8 +180,9 @@ describe("evaluateCondition", () => {
   });
 
   it("compares an object-valued cell by its JSON text", () => {
-    const r = row({ metadata: { team: "alpha" } });
-    const text = '{"team":"alpha"}';
+    const r = row({ metadata: { team: "alpha", tags: ["a", "b"] } });
+    // Python's json.dumps spacing, as the server stores these columns.
+    const text = '{"team": "alpha", "tags": ["a", "b"]}';
     expect(evaluateCondition(r, tc.field("metadata").eq(text))).toBe(true);
     expect(evaluateCondition(r, tc.field("metadata").ne(text))).toBe(false);
     expect(evaluateCondition(r, tc.field("metadata").in([text]))).toBe(true);
@@ -192,7 +193,9 @@ describe("evaluateCondition", () => {
 
   it("matches LIKE against an object-valued cell's JSON text", () => {
     const r = row({ metadata: { tags: ["alpha", "beta"] } });
-    expect(evaluateCondition(r, tc.field("tags").like('%"beta"%'))).toBe(true);
+    expect(
+      evaluateCondition(r, tc.field("tags").like('%"alpha", "beta"%'))
+    ).toBe(true);
     expect(evaluateCondition(r, tc.field("tags").notLike("%beta%"))).toBe(
       false
     );

@@ -29,6 +29,19 @@ export const resolveCell = (
   return isRecord(metadata) ? metadata[column] : undefined;
 };
 
+// The server stores JSON-backed columns as Python `json.dumps` text, which
+// spaces its separators; filters and suggestions must use the same spelling.
+export const jsonText = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(jsonText).join(", ")}]`;
+  if (isRecord(value)) {
+    const entries = Object.entries(value).map(
+      ([k, v]) => `${JSON.stringify(k)}: ${jsonText(v)}`
+    );
+    return `{${entries.join(", ")}}`;
+  }
+  return JSON.stringify(value);
+};
+
 /**
  * SQL three-valued truth: `null` is "unknown". Comparisons with a NULL
  * operand are unknown (so the row is excluded), and unknown propagates
@@ -63,10 +76,9 @@ const evaluateTruth = (
     return left === null || right === null ? null : false;
   }
 
-  // Object cells compare as JSON text: the server stores and suggests
-  // JSON-backed columns (metadata, packages, scan args) that way.
+  // Object cells compare as the server's JSON text (metadata, packages, ...).
   const raw = resolveCell(row, condition.left);
-  const cell = isRecord(raw) || Array.isArray(raw) ? JSON.stringify(raw) : raw;
+  const cell = isRecord(raw) || Array.isArray(raw) ? jsonText(raw) : raw;
   const target = condition.right;
 
   switch (condition.operator) {
@@ -152,7 +164,7 @@ const comparableString = (v: unknown): string => {
   if (typeof v === "string") return v;
   if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint")
     return v.toString();
-  return JSON.stringify(v);
+  return jsonText(v);
 };
 
 /** SQL-ish ordering: nulls sort first, numbers numerically, rest as strings. */
@@ -185,7 +197,7 @@ const likeRegex = (pattern: string, caseInsensitive: boolean): RegExp => {
 
 // The server casts a non-text cell to its JSON text before LIKE.
 const likeText = (cell: unknown): string =>
-  typeof cell === "string" ? cell : JSON.stringify(cell);
+  typeof cell === "string" ? cell : jsonText(cell);
 
 const likeMatch = (
   cell: unknown,

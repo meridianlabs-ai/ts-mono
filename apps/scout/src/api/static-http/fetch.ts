@@ -37,11 +37,11 @@ export const fetchJsonZst = async <T>(url: string): Promise<T> => {
   return asyncJsonParseBytes<T>(decompressZstd(new Uint8Array(bytes)));
 };
 
-/** True when a resource exists. Only a 404 means "no": other failures
- *  reject so React Query retries instead of caching a false. */
+// 404, or 403 from S3-style hosts that hide missing keys, means "no". Other
+// failures reject so React Query retries instead of caching false.
 export const urlExists = async (url: string): Promise<boolean> => {
   const res = await fetch(url, { method: "HEAD" });
-  if (res.status === 404) return false;
+  if (res.status === 404 || res.status === 403) return false;
   if (!res.ok) {
     throw new Error(`Failed to fetch ${url}: ${res.status} ${res.statusText}`);
   }

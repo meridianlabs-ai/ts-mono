@@ -169,6 +169,11 @@ describe("apiScoutStatic", () => {
         `${baseUrl}/transcripts/items/gone.json.zst`,
         () => new HttpResponse(null, { status: 404 })
       ),
+      // S3 answers 403 for a missing key when listing isn't allowed.
+      http.head(
+        `${baseUrl}/transcripts/items/denied.json.zst`,
+        () => new HttpResponse(null, { status: 403 })
+      ),
       http.head(
         `${baseUrl}/transcripts/items/busy.json.zst`,
         () => new HttpResponse(null, { status: 503 })
@@ -176,6 +181,7 @@ describe("apiScoutStatic", () => {
     );
     const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
     expect(await api.hasTranscript("/transcripts", "gone")).toBe(false);
+    expect(await api.hasTranscript("/transcripts", "denied")).toBe(false);
     await expect(api.hasTranscript("/transcripts", "busy")).rejects.toThrow(
       /503/
     );

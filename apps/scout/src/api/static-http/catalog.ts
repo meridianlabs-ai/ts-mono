@@ -13,6 +13,7 @@ import {
   applyPagination,
   cursorIncludes,
   evaluateCondition,
+  jsonText,
   resolveCell,
   scalarCompare,
 } from "./condition-eval";
@@ -242,8 +243,7 @@ const collectDistinct = (
   const out: ScalarValue[] = [];
   for (const row of rows) {
     const raw = resolveCell(row, column);
-    const value =
-      isRecord(raw) || Array.isArray(raw) ? JSON.stringify(raw) : raw;
+    const value = isRecord(raw) || Array.isArray(raw) ? jsonText(raw) : raw;
     if (!isScalar(value)) continue;
     const key =
       value === null ? "__null__" : `${typeof value}:${String(value)}`;
