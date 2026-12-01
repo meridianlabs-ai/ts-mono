@@ -5,20 +5,18 @@
 // branch in. Prints "none" and leaves the checkout alone when there is
 // nothing to continue.
 //
-// With `--select-only` (the scheduled workflow's gate job) it only selects:
-// nothing is fetched or checked out, and the agent job checks out and
-// merges the branch this script named. When nothing is continued, the
-// `branch` output names a fresh `dependabot-fix/<date>` branch instead, so
-// the workflow — never the agent — decides which branch a run lands on.
-// The `start` output is the commit that run starts from, recorded here
-// before any untrusted code runs: the continued branch's tip as `git
-// ls-remote` read it, or the checkout a fresh branch is cut from (the
-// workflow's github.sha). The agent job refuses a checkout at any other
-// commit and the land job refuses a manifest that names any other start.
+// With `--select-only` (a trusted selection step that runs before an
+// unattended agent) it only selects: nothing is fetched or checked out,
+// and a later step checks out and merges the branch this script named.
+// When nothing is continued, the `branch` output names a fresh
+// `dependabot-fix/<date>` branch instead, so the caller — never the agent —
+// decides which branch a run lands on. The `start` output is the commit
+// that run starts from, recorded here before any untrusted code runs: the
+// continued branch's tip as `git ls-remote` read it, or the checkout a
+// fresh branch is cut from.
 //
-// SECURITY MODEL. The scheduled workflow runs this before the agent and
-// then runs pnpm install / check / build / test on whatever is checked
-// out, and pushes the agent's commits as the org's GitHub App. A
+// SECURITY MODEL. The skill runs this before the agent and then runs
+// pnpm install / check / build / test on whatever is checked out. A
 // head-branch-name match alone is not a safe selection rule: `gh pr list`
 // reports fork PRs with the fork's branch name, so anyone could open a
 // fork PR named dependabot-fix/<x> and have its tree executed here. A
@@ -34,7 +32,7 @@
 // checked out.
 //
 // Node builtins only, like the other gate scripts: no install has run yet
-// when the workflow calls this.
+// when a selection step calls this.
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -73,9 +71,9 @@ export function selectContinuation(candidates) {
 
 // Name for a new batch branch when nothing is continued: the run date, with
 // a numeric suffix when that name is taken — a branch in origin (a batch
-// merged or closed earlier the same day), so the land job never pushes onto
+// merged or closed earlier the same day), so a run never pushes onto
 // a branch whose tip it did not start from, or the head name of any open PR
-// (main() adds those, forks included), so the landing's open-or-adopt step
+// (main() adds those, forks included), so opening the batch PR
 // finds no PR by that name but the one it opens.
 export function newBatchBranch(taken, date = new Date()) {
   const base = `${PREFIX}${date.toISOString().slice(0, 10)}`;
@@ -115,8 +113,8 @@ const listRemoteBranches = () => {
   return tips;
 };
 
-// A start the workflow cannot pin a checkout to is a failed read: fail
-// rather than let a later job fall back to a value it chose itself.
+// A start a caller cannot pin a checkout to is a failed read: fail
+// rather than let a later step fall back to a value it chose itself.
 export function requireSha(sha, what) {
   if (typeof sha !== "string" || !/^[0-9a-f]{40}$/.test(sha)) {
     throw new Error(
@@ -144,7 +142,7 @@ const listOpenPrs = (branch) => {
   return JSON.parse(stdout).filter((pr) => pr.headRefName === branch);
 };
 
-// The merge commit needs an identity; CI has none configured. Don't
+// The merge commit needs an identity; a runner may have none. Don't
 // override a developer's own identity on a local run.
 const gitIdentityArgs = () => {
   const email = run("git", ["config", "user.email"], { allowExit: [0, 1] });
