@@ -14,15 +14,11 @@ export interface TranscriptState {
   validationSidebarCollapsed?: boolean;
 }
 
-// One open transcript: event collapse state, outline, search panels, and the
-// detail properties cleared when switching transcripts.
+// One open transcript: event collapse state, outline, and search panels.
 export interface TranscriptSlice {
   transcriptCollapsedEvents: Record<string, Record<string, boolean>>;
   transcriptOutlineId?: string;
   searchPanelStates: Record<string, SearchPanelState | undefined>;
-
-  // Transcript Detail properties (clear when switching transcripts)
-  selectedTranscriptTab?: string;
 
   // Transcript Detail Data
   transcriptState: TranscriptState;
@@ -32,7 +28,6 @@ export interface TranscriptSlice {
   setTranscriptOutlineId: (id: string) => void;
   clearTranscriptOutlineId: () => void;
 
-  setSelectedTranscriptTab: (tab: string) => void;
   setSearchPanelState: (
     key: string,
     updater: SearchPanelState | ((prev: SearchPanelState) => SearchPanelState)
@@ -60,7 +55,6 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
 
   clearTranscriptState: () => {
     set((state) => {
-      state.selectedTranscriptTab = undefined;
       state.searchPanelStates = {};
     });
   },
@@ -72,11 +66,6 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
   clearTranscriptOutlineId: () => {
     set((state) => {
       state.transcriptOutlineId = undefined;
-    });
-  },
-  setSelectedTranscriptTab: (tab: string) => {
-    set((state) => {
-      state.selectedTranscriptTab = tab;
     });
   },
   setSearchPanelState: (key, updater) => {

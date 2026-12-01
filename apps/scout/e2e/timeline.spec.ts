@@ -85,6 +85,27 @@ test("clicking a swimlane row filters the event list to that agent", async ({
   await expect(exploreCard).toBeHidden();
 });
 
+test("an event link stays on Events after a timeline selection clears the link", async ({
+  page,
+  network,
+}) => {
+  setupTranscriptWithTimeline(network, createTimelineScenario());
+  await page.goto(
+    `${transcriptUrl()}?tab=transcript-messages&event=evt-build-1`
+  );
+  const eventsTab = page.locator("#transcript-events");
+  await expect(eventsTab).toHaveAttribute("aria-selected", "true");
+
+  await page.getByRole("button", { name: "Transcript", exact: true }).click();
+
+  await expect(page).not.toHaveURL(/event=/);
+  // The root's agent cards render only in the Events list.
+  await expect(
+    page.getByText("sub-agent: explore", { exact: true })
+  ).toBeVisible();
+  await expect(eventsTab).toHaveAttribute("aria-selected", "true");
+});
+
 // ---------------------------------------------------------------------------
 // P0: Swimlane row collapse/expand
 // ---------------------------------------------------------------------------

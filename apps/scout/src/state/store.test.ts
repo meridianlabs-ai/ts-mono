@@ -272,7 +272,7 @@ describe("persisted state", () => {
     state.setVisibleScannerResults([]);
     state.setPropertyValue("panel", "open", true);
     state.setTranscriptsDir("transcripts/dir");
-    state.setSelectedTranscriptTab("events");
+    state.setTranscriptOutlineId("outline-node");
     state.setSelectedValidationSetUri("validation://set");
     vi.runAllTimers();
 
@@ -282,9 +282,9 @@ describe("persisted state", () => {
         ...kPersistedKeys,
         "selectedScanLocation",
         "selectedScanner",
-        "selectedTranscriptTab",
         "selectedValidationSetUri",
         "showFind",
+        "transcriptOutlineId",
         "transcriptsDir",
       ].sort()
     );

@@ -46,35 +46,17 @@ import { ResultPanel } from "./result/ResultPanel";
 import { ScannerResultHeader } from "./ScannerResultHeader";
 import { ScannerResultNav } from "./ScannerResultNav";
 import styles from "./ScannerResultPanel.module.css";
-import { TranscriptPanel } from "./transcript/TranscriptPanel";
-
-const kTabIdResult = "Result";
-const kTabIdError = "Error";
-const kTabIdInput = "Input";
-const kTabIdInfo = "Info";
-const kTabIdJson = "JSON";
-const kTabIdTranscript = "transcript";
-const kTabIdMetadata = "Metadata";
-
-const kUrlSelectableTabs = [
-  kTabIdResult,
-  kTabIdInput,
+import {
+  kTabIdError,
   kTabIdInfo,
+  kTabIdInput,
   kTabIdJson,
+  kTabIdMetadata,
+  kTabIdResult,
   kTabIdTranscript,
-];
-
-// The tab the URL asks for, if any. Deep-link params (message/event) imply
-// the Result tab and win over an explicit ?tab; an unknown ?tab is ignored.
-const tabFromSearchParams = (
-  searchParams: URLSearchParams
-): string | undefined => {
-  if (searchParams.get("message") || searchParams.get("event")) {
-    return kTabIdResult;
-  }
-  const tab = searchParams.get("tab");
-  return tab && kUrlSelectableTabs.includes(tab) ? tab : undefined;
-};
+  selectResultTab,
+} from "./selectResultTab";
+import { TranscriptPanel } from "./transcript/TranscriptPanel";
 
 export const ScannerResultPanel: FC = () => {
   const headerCollapsedRef = useRef(false);
@@ -165,12 +147,10 @@ export const ScannerResultPanel: FC = () => {
     });
   }, [setSearchParams]);
 
-  const selectedTab = useStore((state) => state.selectedResultTab);
   const visibleScannerResults = useStore(
     (state) => state.visibleScannerResults
   );
 
-  const setSelectedResultTab = useStore((state) => state.setSelectedResultTab);
   const { data: selectedResult, loading: resultLoading } =
     useSelectedScanResultData(scanResultUuid);
 
@@ -198,23 +178,18 @@ export const ScannerResultPanel: FC = () => {
         : { id: selectedResult.transcriptId, location: resolvedTranscriptsDir }
     );
 
-  // The URL overrides the store's tab whenever it names one.
-  useMirrorToStore(tabFromSearchParams(searchParams), setSelectedResultTab);
-
   const handleTabChange = useCallback(
     (tabId: string) => {
-      setSelectedResultTab(tabId);
       setSearchParams((prevParams) => {
         const newParams = new URLSearchParams(prevParams);
         newParams.set("tab", tabId);
-        // Clear deep-link params so the URL-sync effect doesn't
-        // override the user's explicit tab choice on the next render
+        // Deep-link params outrank ?tab, so drop them for the clicked tab
         newParams.delete("message");
         newParams.delete("event");
         return newParams;
       });
     },
-    [setSelectedResultTab, setSearchParams]
+    [setSearchParams]
   );
 
   const showEvents = useMemo(() => {
@@ -228,6 +203,20 @@ export const ScannerResultPanel: FC = () => {
   }, [detailScanEvents]);
 
   const hasError = selectedResult?.scanError !== undefined;
+  const defaultTab = hasError ? kTabIdError : kTabIdResult;
+  // Events stays selectable while the detail loads, so an Events link doesn't
+  // flash the default first.
+  const selectedTab = selectResultTab(
+    searchParams,
+    [
+      defaultTab,
+      ...(showEvents || detailLoading ? [kTabIdTranscript] : []),
+      kTabIdMetadata,
+      kTabIdInfo,
+      kTabIdJson,
+    ],
+    defaultTab
+  );
 
   const highlightLabeled = useStore((state) => state.highlightLabeled);
   const setHighlightLabeled = useStore((state) => state.setHighlightLabeled);
@@ -333,7 +322,7 @@ export const ScannerResultPanel: FC = () => {
       {hasError ? (
         <TabPanel
           id={kTabIdError}
-          selected={selectedTab === kTabIdError || selectedTab === undefined}
+          selected={selectedTab === kTabIdError}
           title="Error"
           onSelected={() => {
             handleTabChange(kTabIdError);
@@ -348,7 +337,7 @@ export const ScannerResultPanel: FC = () => {
       {!hasError ? (
         <TabPanel
           id={kTabIdResult}
-          selected={selectedTab === kTabIdResult || selectedTab === undefined}
+          selected={selectedTab === kTabIdResult}
           title="Result"
           scrollable={false}
           onSelected={() => {
