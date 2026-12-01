@@ -3,7 +3,6 @@ import clsx from "clsx";
 import {
   FC,
   Fragment,
-  MouseEvent as ReactMouseEvent,
   ReactNode,
   RefObject,
   useDeferredValue,
@@ -18,8 +17,10 @@ import {
   fmtDayClock,
   kConnectionReasonLabel,
 } from "@tsmono/inspect-components/usage";
+import { Icon, IconName } from "@tsmono/react/icons";
 
 import styles from "./HistoryList.module.css";
+import { OpenSampleLink, type SampleOpener } from "./OpenSampleLink";
 import {
   formatShort,
   HistoryCategory,
@@ -33,13 +34,13 @@ import {
 } from "./timelineData";
 
 const kPillClass: Record<HistoryCategory, string> = {
-  config: styles.pillConfig!,
-  connections: styles.pillConnections!,
-  limits: styles.pillLimits!,
-  errors: styles.pillErrors!,
-  cancels: styles.pillCancels!,
-  tags: styles.pillTags!,
-  run: styles.pillRun!,
+  config: styles.pillConfig,
+  connections: styles.pillConnections,
+  limits: styles.pillLimits,
+  errors: styles.pillErrors,
+  cancels: styles.pillCancels,
+  tags: styles.pillTags,
+  run: styles.pillRun,
 };
 
 // The chart-linkable rows: config ◆ and tag/metadata ◆ share the rail.
@@ -84,11 +85,7 @@ export interface HistoryListProps {
   /** Rows washed lavender while their marker is hovered on the rail. */
   washKeys: string[];
   onHoverRow: (key: string | null) => void;
-  onOpenSample?: (
-    id: string | number,
-    epoch: number,
-    event: ReactMouseEvent
-  ) => void;
+  sampleOpener?: SampleOpener;
 }
 
 export const HistoryList: FC<HistoryListProps> = ({
@@ -105,8 +102,10 @@ export const HistoryList: FC<HistoryListProps> = ({
   onSelectEvent,
   washKeys,
   onHoverRow,
-  onOpenSample,
+  sampleOpener,
 }) => {
+  // Opted out of the compiler; the react-hooks/incompatible-library disable in this file says why.
+  "use no memo";
   const counts = useMemo(() => {
     const map = new Map<HistoryCategory, number>();
     for (const row of rows) {
@@ -119,21 +118,24 @@ export const HistoryList: FC<HistoryListProps> = ({
   // Haystacks are built once per row set — rebuilding them per keystroke
   // over thousands of rows is what made search typing lag. The deferred
   // query keeps the input responsive while the filter catches up.
-  const haystacks = useMemo(
-    () => rows.map((row) => rowHaystack(row).toLowerCase()),
+  const searchable = useMemo(
+    () =>
+      rows.map((row) => ({ row, haystack: rowHaystack(row).toLowerCase() })),
     [rows]
   );
   const deferredSearch = useDeferredValue(search);
   const query = deferredSearch.trim().toLowerCase();
   const ordered = useMemo(() => {
-    const visible = rows.filter(
-      (row, index) =>
-        (selectedCategories.size === 0 ||
-          selectedCategories.has(rowCategory(row))) &&
-        (query === "" || haystacks[index]!.includes(query))
-    );
+    const visible = searchable
+      .filter(
+        ({ row, haystack }) =>
+          (selectedCategories.size === 0 ||
+            selectedCategories.has(rowCategory(row))) &&
+          (query === "" || haystack.includes(query))
+      )
+      .map(({ row }) => row);
     return timeDescending ? visible.reverse() : visible;
-  }, [rows, haystacks, selectedCategories, query, timeDescending]);
+  }, [searchable, selectedCategories, query, timeDescending]);
 
   // Rows virtualize against the tab's scroll container; everything above
   // the list (chart, filter row) is accounted for by scrollMargin, kept
@@ -141,6 +143,7 @@ export const HistoryList: FC<HistoryListProps> = ({
   // chart don't leave the visible window computed from a stale offset.
   const listRef = useRef<HTMLDivElement | null>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useLayoutEffect(() => {
     const scrollEl = scrollRef.current;
     const listEl = listRef.current;
@@ -172,6 +175,7 @@ export const HistoryList: FC<HistoryListProps> = ({
   // ref guards re-scrolls when only the row's position changes (sort flip,
   // filter edit).
   const scrolledKey = useRef<string | null>(null);
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     if (selectedEventKey === null) {
       scrolledKey.current = null;
@@ -192,17 +196,15 @@ export const HistoryList: FC<HistoryListProps> = ({
     id: string | number;
     epoch: number;
   }): ReactNode =>
-    onOpenSample ? (
-      <button
-        type="button"
+    sampleOpener ? (
+      <OpenSampleLink
+        opener={sampleOpener}
+        sample={sample}
         className={styles.openSample}
-        onClick={(event) => {
-          event.stopPropagation();
-          onOpenSample(sample.id, sample.epoch, event);
-        }}
+        stopPropagation
       >
         open →
-      </button>
+      </OpenSampleLink>
     ) : null;
 
   // One sentence per row: body colour for the event itself, muted for
@@ -238,9 +240,7 @@ export const HistoryList: FC<HistoryListProps> = ({
                     </span>
                     {/* A knob first set to null is a plain transition —
                         matching limitLifted and changeText. */}
-                    {change.value === null &&
-                    change.previous !== null &&
-                    change.previous !== undefined ? (
+                    {change.value === null && change.previous !== null ? (
                       <span className={styles.muted}> (limit lifted)</span>
                     ) : null}
                   </Fragment>
@@ -419,7 +419,7 @@ export const HistoryList: FC<HistoryListProps> = ({
   };
 
   const allSelected = selectedCategories.size === 0;
-  const sortIcon = timeDescending ? "bi-arrow-down" : "bi-arrow-up";
+  const sortIcon: IconName = timeDescending ? "arrowDown" : "arrowUp";
 
   return (
     <div className={styles.container}>
@@ -477,7 +477,7 @@ export const HistoryList: FC<HistoryListProps> = ({
             onClick={onToggleTimeSort}
           >
             Time
-            <i className={`bi ${sortIcon}`} aria-hidden="true" />
+            <Icon name={sortIcon} />
           </button>
           <span>Kind</span>
           <span>Event</span>
@@ -491,7 +491,8 @@ export const HistoryList: FC<HistoryListProps> = ({
             style={{ height: virtualizer.getTotalSize(), position: "relative" }}
           >
             {virtualizer.getVirtualItems().map((item) => {
-              const row = ordered[item.index]!;
+              const row = ordered[item.index];
+              if (row === undefined) return null;
               const key = rowKey(row);
               const category = rowCategory(row);
               const selected = key !== undefined && selectedEventKey === key;
@@ -526,6 +527,10 @@ export const HistoryList: FC<HistoryListProps> = ({
                   onKeyDown={
                     key !== undefined
                       ? (event) => {
+                          // Only the row itself: keys bubbling up from the
+                          // nested "open →" link keep their own default
+                          // (Enter opens the sample).
+                          if (event.target !== event.currentTarget) return;
                           if (event.key === "Enter" || event.key === " ") {
                             event.preventDefault();
                             onSelectEvent(selected ? null : key);

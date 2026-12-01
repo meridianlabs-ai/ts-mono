@@ -14,6 +14,7 @@ import type {
   TimelineEvent as ServerTimelineEvent,
   TimelineSpan as ServerTimelineSpan,
 } from "@tsmono/inspect-common/types";
+import { expectDefined, isRecord } from "@tsmono/util";
 
 import { codexToolMarkdown } from "../../chat/tools/tool";
 
@@ -40,12 +41,7 @@ interface SpanNode {
 type TreeItem = SpanNode | Event;
 
 function isSpanNode(item: TreeItem): item is SpanNode {
-  return (
-    typeof item === "object" &&
-    item !== null &&
-    "children" in item &&
-    Array.isArray(item.children)
-  );
+  return "children" in item && Array.isArray(item.children);
 }
 
 // =============================================================================
@@ -64,11 +60,14 @@ export class TimelineEvent {
   }
 
   startTime(): Date {
-    return new Date((this.event as { timestamp?: string }).timestamp ?? 0);
+    return new Date(this.event.timestamp);
   }
 
   endTime(): Date {
-    const completed = (this.event as { completed?: string }).completed;
+    const completed =
+      "completed" in this.event && typeof this.event.completed === "string"
+        ? this.event.completed
+        : null;
     return completed ? new Date(completed) : this.startTime();
   }
 
@@ -94,6 +93,30 @@ export class TimelineEvent {
 /**
  * A span of execution — agent, scorer, tool, or root.
  */
+/**
+ * Narrow one node of a timeline's `content`, which mixes spans and events.
+ * Tests reach for `content[0] as TimelineSpan`; these check the discriminant
+ * and report what was actually there.
+ */
+export const asTimelineSpan = (node: unknown): TimelineSpan => {
+  if (!(node instanceof TimelineSpan)) {
+    throw new Error(`expected a TimelineSpan, got ${describeNode(node)}`);
+  }
+  return node;
+};
+
+export const asTimelineEvent = (node: unknown): TimelineEvent => {
+  if (!(node instanceof TimelineEvent)) {
+    throw new Error(`expected a TimelineEvent, got ${describeNode(node)}`);
+  }
+  return node;
+};
+
+const describeNode = (node: unknown): string =>
+  isRecord(node) && typeof node["type"] === "string"
+    ? `a "${node["type"]}" node`
+    : String(node);
+
 export class TimelineSpan {
   readonly type = "span" as const;
   id: string;
@@ -378,10 +401,10 @@ function convertServerSpan(
   server: ServerTimelineSpan,
   lookup: Map<string, Event>
 ): TimelineSpan {
-  const content = (server.content ?? [])
+  const content = server.content
     .map((item) => convertServerContentItem(item, lookup))
     .filter((item): item is TimelineEvent | TimelineSpan => item !== null);
-  const branches = (server.branches ?? [])
+  const branches = server.branches
     .map((b) => convertServerSpan(b, lookup))
     .filter((b) => b.content.length > 0 || b.branches.length > 0);
 
@@ -401,75 +424,124 @@ function convertServerSpan(
 }
 
 // =============================================================================
-// Splice — reconstruct a branch's full event stream
+// Splice — rebuild a branch as a standalone timeline
 // =============================================================================
 
 /**
- * Reconstruct `target`'s full event stream by concatenating ancestor prefixes.
+ * Rebuild `target` as a standalone Timeline that follows its branch path
+ * instead of the sibling branches.
  *
- * For each ancestor, take events up to the `AnchorEvent` matching the next
- * child's `branchedFrom`, strip the `:{span_id}` suffix from span IDs, and
- * concatenate. The result is what a standalone unbranched run of `target`'s
- * lineage would have produced.
+ * The path starts at the span holding `target`'s branch tree, so content
+ * outside that span is left out. Each span on the path contributes its
+ * content up to the `AnchorEvent` the next span forks from (nothing, for a
+ * restart), then `target` contributes all of its content. Child spans are
+ * kept whole, with their own branches, and events lose the per-segment
+ * `:{span_id}` suffix so span begin/end pairs match across segments. Events
+ * are rebuilt with `buildTimeline`, which recovers the structure producers
+ * like Petri record as inline span events: the whole result when it is only
+ * events, otherwise each run of events between child spans.
+ *
+ * Returns null when `canSplice` is false.
  */
-export function splice(root: TimelineSpan, target: TimelineSpan): Event[] {
-  const chain = ancestorChain(root, target);
-  const out: Event[] = [];
-  for (let i = 0; i < chain.length; i++) {
-    const node = chain[i]!;
-    let events = node.content
-      .filter((it): it is TimelineEvent => it.type === "event")
-      .map((it) => it.event);
-    if (i + 1 < chain.length) {
-      const anchor = chain[i + 1]!.branchedFrom;
-      if (!anchor) {
-        out.length = 0;
-        continue;
-      }
-      const cut = events.findIndex(
-        (e) => e.event === "anchor" && e.anchor_id === anchor
-      );
-      if (cut < 0) {
-        throw new Error(
-          `splice: anchor ${anchor} not found in ${node.name} (${node.id})`
-        );
-      }
-      events = events.slice(0, cut + 1);
-    }
-    const suffix = `:${node.id}`;
-    for (const e of events) out.push(stripSuffix(e, suffix, node.id));
-  }
-  return out;
-}
-
-/** Splice `target` and rebuild it as a standalone (unbranched) Timeline. */
 export function spliceToTimeline(
   root: TimelineSpan,
   target: TimelineSpan
-): Timeline {
-  return buildTimeline(splice(root, target));
+): Timeline | null {
+  const path = branchPath(root, target);
+  if (!path) return null;
+  let content: (TimelineEvent | TimelineSpan)[] = [];
+  path.forEach((node, i) => {
+    const next = path[i + 1];
+    if (next && !next.branchedFrom) {
+      content = [];
+      return;
+    }
+    const items = next?.branchedFrom
+      ? node.content.slice(0, forkIndex(node, next.branchedFrom) + 1)
+      : node.content;
+    for (const item of items) {
+      content.push(
+        item.type === "event"
+          ? new TimelineEvent(stripSuffix(item.event, `:${node.id}`, node.id))
+          : item
+      );
+    }
+  });
+  const events = content.flatMap((c) => (c.type === "event" ? [c.event] : []));
+  if (events.length === content.length) return buildTimeline(events);
+  const host = path[0];
+  return {
+    name: host.name,
+    description: "",
+    root: new TimelineSpan({
+      id: host.id,
+      name: host.name,
+      spanType: host.spanType,
+      content: rebuildEventRuns(content),
+    }),
+  };
 }
 
-function ancestorChain(
-  root: TimelineSpan,
+function rebuildEventRuns(
+  content: (TimelineEvent | TimelineSpan)[]
+): (TimelineEvent | TimelineSpan)[] {
+  const result: (TimelineEvent | TimelineSpan)[] = [];
+  let run: Event[] = [];
+  const flush = () => {
+    if (run.length > 0) result.push(...buildTimeline(run).root.content);
+    run = [];
+  };
+  for (const item of content) {
+    if (item.type === "event") {
+      run.push(item.event);
+    } else {
+      flush();
+      result.push(item);
+    }
+  }
+  flush();
+  return result;
+}
+
+/**
+ * True when `target` is in `root`'s tree and every fork point on its branch
+ * path has a matching `AnchorEvent` in the parent's content.
+ */
+export function canSplice(root: TimelineSpan, target: TimelineSpan): boolean {
+  return branchPath(root, target) !== null;
+}
+
+function forkIndex(node: TimelineSpan, anchorId: string): number {
+  return node.content.findIndex(
+    (it) => it.type === "event" && it.matchesForkPoint(anchorId)
+  );
+}
+
+/**
+ * The spans from the one holding `target`'s branch tree (the root, or an
+ * agent span nested in it) down to `target`, matching the transcript's
+ * branch path. Null when `target` isn't found or a fork point doesn't
+ * resolve.
+ */
+function branchPath(
+  node: TimelineSpan,
   target: TimelineSpan
-): TimelineSpan[] {
-  const path: TimelineSpan[] = [];
-  function walk(node: TimelineSpan): boolean {
-    path.push(node);
-    if (node === target || node.id === target.id) return true;
-    for (const child of node.branches) if (walk(child)) return true;
-    path.pop();
-    return false;
+): [TimelineSpan, ...TimelineSpan[]] | null {
+  if (node === target || node.id === target.id) return [node];
+  for (const child of [...node.branches, ...node.content]) {
+    if (child.type !== "span") continue;
+    const rest = branchPath(child, target);
+    if (!rest) continue;
+    if (rest[0] !== child || !node.branches.includes(child)) return rest;
+    const forks =
+      !child.branchedFrom || forkIndex(node, child.branchedFrom) >= 0;
+    return forks ? [node, ...rest] : null;
   }
-  if (!walk(root)) {
-    throw new Error(`TimelineSpan ${target.id} not reachable from root`);
-  }
-  return path;
+  return null;
 }
 
 export function stripSuffix(e: Event, suffix: string, trajId: string): Event {
-  const update: Partial<Event> = {};
+  const update: { span_id?: string; id?: string; parent_id?: string } = {};
   if (e.span_id?.endsWith(suffix)) {
     update.span_id = e.span_id.slice(0, -suffix.length);
   } else if (e.span_id === trajId) {
@@ -477,20 +549,20 @@ export function stripSuffix(e: Event, suffix: string, trajId: string): Event {
   }
   if (e.event === "span_begin" || e.event === "span_end") {
     if (e.id.endsWith(suffix)) {
-      (update as { id: string }).id = e.id.slice(0, -suffix.length);
+      update.id = e.id.slice(0, -suffix.length);
     }
   }
   if (e.event === "span_begin" && e.parent_id != null) {
     if (e.parent_id.endsWith(suffix)) {
-      (update as { parent_id: string }).parent_id = e.parent_id.slice(
-        0,
-        -suffix.length
-      );
+      update.parent_id = e.parent_id.slice(0, -suffix.length);
     } else if (e.parent_id === trajId) {
-      (update as { parent_id: string }).parent_id = "";
+      update.parent_id = "";
     }
   }
-  return Object.keys(update).length > 0 ? ({ ...e, ...update } as Event) : e;
+  if (Object.keys(update).length === 0) return e;
+  // The spread only overwrites fields the branches above proved `e` has, so
+  // the result is the same union member with three strings rewritten.
+  return { ...e, ...update };
 }
 
 // =============================================================================
@@ -502,12 +574,12 @@ export function stripSuffix(e: Event, suffix: string, trajId: string): Event {
  */
 function getEventTokens(event: Event): number {
   if (event.event === "model") {
-    const usage = event.output?.usage;
+    const usage = event.output.usage;
     if (usage) {
-      const inputTokens = usage.input_tokens ?? 0;
+      const inputTokens = usage.input_tokens;
       const cacheRead = usage.input_tokens_cache_read ?? 0;
       const cacheWrite = usage.input_tokens_cache_write ?? 0;
-      const outputTokens = usage.output_tokens ?? 0;
+      const outputTokens = usage.output_tokens;
       return inputTokens + cacheRead + cacheWrite + outputTokens;
     }
   }
@@ -519,14 +591,17 @@ function getEventTokens(event: Event): number {
  * Requires at least one node (all nodes have non-null startTime).
  */
 function minStartTime(nodes: (TimelineEvent | TimelineSpan)[]): Date {
-  const first = nodes[0];
-  if (!first) {
+  // Read each node's time once: re-reading recurses, which doubles the work
+  // per level of single-child nesting.
+  let min: Date | undefined;
+  for (const node of nodes) {
+    const start = node.startTime();
+    if (!min || start < min) min = start;
+  }
+  if (!min) {
     throw new Error("minStartTime requires at least one node");
   }
-  return nodes.reduce(
-    (min, n) => (n.startTime() < min ? n.startTime() : min),
-    first.startTime()
-  );
+  return min;
 }
 
 /**
@@ -534,14 +609,15 @@ function minStartTime(nodes: (TimelineEvent | TimelineSpan)[]): Date {
  * Requires at least one node (all nodes have non-null endTime).
  */
 function maxEndTime(nodes: (TimelineEvent | TimelineSpan)[]): Date {
-  const first = nodes[0];
-  if (!first) {
+  let max: Date | undefined;
+  for (const node of nodes) {
+    const end = node.endTime();
+    if (!max || end > max) max = end;
+  }
+  if (!max) {
     throw new Error("maxEndTime requires at least one node");
   }
-  return nodes.reduce(
-    (max, n) => (n.endTime() > max ? n.endTime() : max),
-    first.endTime()
-  );
+  return max;
 }
 
 /**
@@ -576,20 +652,23 @@ export function computeIdleTime(
     idleMs += child.idleTime() * 1000;
   }
 
+  const [first, ...rest] = sorted;
+  if (!first) return 0;
+
   // Gap: span start → first child
-  const firstGap = sorted[0]!.startTime().getTime() - startTime.getTime();
+  const firstGap = first.startTime().getTime() - startTime.getTime();
   if (firstGap > IDLE_THRESHOLD_MS) idleMs += firstGap;
 
   // Gaps between consecutive children
-  for (let i = 1; i < sorted.length; i++) {
-    const gap =
-      sorted[i]!.startTime().getTime() - sorted[i - 1]!.endTime().getTime();
+  let previous = first;
+  for (const child of rest) {
+    const gap = child.startTime().getTime() - previous.endTime().getTime();
     if (gap > IDLE_THRESHOLD_MS) idleMs += gap;
+    previous = child;
   }
 
   // Gap: last child → span end
-  const lastGap =
-    endTime.getTime() - sorted[sorted.length - 1]!.endTime().getTime();
+  const lastGap = endTime.getTime() - previous.endTime().getTime();
   if (lastGap > IDLE_THRESHOLD_MS) idleMs += lastGap;
 
   return Math.max(0, idleMs / 1000);
@@ -674,12 +753,13 @@ function buildSpanTree(events: Event[]): TreeItem[] {
   // Main loop: build hierarchy and assign events to spans
   for (const event of events) {
     if (event.event === "span_begin") {
-      const span = spansById.get(event.id)!;
+      const span = expectDefined(spansById.get(event.id), "a begun span");
+      const parent = span.parentId ? spansById.get(span.parentId) : undefined;
 
       // Determine where to place this span
-      if (span.parentId && spansById.has(span.parentId)) {
+      if (parent) {
         // Parent span exists - add as child
-        spansById.get(span.parentId)!.children.push(span);
+        parent.children.push(span);
       } else if (spanStack.length > 0) {
         // No explicit parent but we have an open span - add to current span
         const currentSpan = spanStack[spanStack.length - 1];
@@ -703,9 +783,10 @@ function buildSpanTree(events: Event[]): TreeItem[] {
     } else {
       // Regular event - add to appropriate span based on span_id
       const spanId = (event as { span_id?: string | null }).span_id;
+      const owner = spanId ? spansById.get(spanId) : undefined;
 
-      if (spanId && spansById.has(spanId)) {
-        spansById.get(spanId)!.children.push(event);
+      if (owner) {
+        owner.children.push(event);
       } else if (spanStack.length > 0) {
         // No span_id but we have an open span - add to current span
         const currentSpan = spanStack[spanStack.length - 1];
@@ -795,12 +876,19 @@ function containsAgentSpan(span: SpanNode): boolean {
  * Handles ToolEvents that spawn nested agents, recursively processing
  * nested events to detect further agent spawning.
  */
+/**
+ * ToolEvent.events is `unknown[]` in the schema. Shallow check: the timeline
+ * dispatches on `event`, and anything without one can't be placed.
+ */
+const isEvent = (value: unknown): value is Event =>
+  isRecord(value) && typeof value["event"] === "string";
+
 function eventToNode(event: Event): TimelineEvent | TimelineSpan {
   if (event.event === "tool") {
     const agentName = event.agent;
-    const nestedEvents = event.events as Event[] | undefined;
+    const nestedEvents = event.events.filter(isEvent);
 
-    if (agentName && nestedEvents && nestedEvents.length > 0) {
+    if (agentName && nestedEvents.length > 0) {
       // Recursively process nested events to handle nested tool agents
       const nestedContent: (TimelineEvent | TimelineSpan)[] = nestedEvents.map(
         (e) => eventToNode(e)
@@ -973,7 +1061,8 @@ function unwrapSolverSpan(span: SpanNode): SpanNode {
     const agentChildren = span.children.filter(
       (child): child is SpanNode => isSpanNode(child) && child.type === "agent"
     );
-    if (agentChildren.length !== 1) {
+    const [onlyAgent] = agentChildren;
+    if (agentChildren.length !== 1 || !onlyAgent) {
       break;
     }
     // Only collapse the redundant solver→agent nesting when the solver carries
@@ -988,7 +1077,7 @@ function unwrapSolverSpan(span: SpanNode): SpanNode {
     ) {
       break;
     }
-    span = agentChildren[0]!;
+    span = onlyAgent;
   }
   return span;
 }
@@ -1046,8 +1135,8 @@ function buildAgentFromSolversSpan(solversSpan: SpanNode): TimelineSpan | null {
         if (isSpanNode(item) && !isAgentSpan(item)) {
           const orphanContent: (TimelineEvent | TimelineSpan)[] = [];
           unrollSpan(item, orphanContent);
-          for (let i = orphanContent.length - 1; i >= 0; i--) {
-            children.unshift(orphanContent[i]!);
+          for (const orphan of orphanContent.reverse()) {
+            children.unshift(orphan);
           }
         } else {
           const node = treeItemToNode(item);
@@ -1283,7 +1372,6 @@ function normalizeSystemPrompt(prompt: string): string {
  */
 function getSystemPromptForEvent(event: ModelEvent): string | null {
   const input = event.input;
-  if (!input) return null;
   for (const msg of input) {
     if (msg.role === "system") {
       let raw: string;
@@ -1314,14 +1402,7 @@ function getSystemPromptForEvent(event: ModelEvent): string | null {
  * Check whether a ModelEvent's output contains tool calls.
  */
 function hasToolCalls(event: ModelEvent): boolean {
-  const choices = event.output?.choices;
-  if (choices && choices.length > 0) {
-    const msg = choices[0]!.message;
-    if (msg.tool_calls && msg.tool_calls.length > 0) {
-      return true;
-    }
-  }
-  return false;
+  return (event.output.choices[0]?.message.tool_calls?.length ?? 0) > 0;
 }
 
 /**
@@ -1339,6 +1420,11 @@ function hasToolCalls(event: ModelEvent): boolean {
  * foreign-prompt wrapping is skipped entirely (warmup calls are still
  * wrapped; they are identified independently of prompts).
  *
+ * A call whose recorded `origin` is not "agent" is utility and never sets
+ * the primary prompt. A call recorded as "agent" goes through the rules
+ * above, as a call with no `origin` does, since a bridged agent's warm-ups
+ * and helper calls are recorded as "agent".
+ *
  * Operates recursively on the entire span tree.
  */
 function wrapUtilityEvents(agent: TimelineSpan): void {
@@ -1348,7 +1434,7 @@ function wrapUtilityEvents(agent: TimelineSpan): void {
   for (const item of agent.content) {
     if (item.type === "event" && item.event.event === "model") {
       const modelEvt = item.event;
-      if (hasToolCalls(modelEvt)) {
+      if (hasToolCalls(modelEvt) && mayBeTurn(modelEvt)) {
         primaryPrompt = getSystemPromptForEvent(modelEvt);
         break;
       }
@@ -1376,6 +1462,11 @@ function wrapUtilityEvents(agent: TimelineSpan): void {
   for (const [index, item] of agent.content.entries()) {
     if (item.type === "event" && item.event.event === "model") {
       const modelEvt = item.event;
+
+      if (!mayBeTurn(modelEvt)) {
+        newContent.push(utilityWrapper(item, index));
+        continue;
+      }
 
       // Warmup/cache-priming call (max_tokens=1)
       if (isWarmupCall(modelEvt)) {
@@ -1408,13 +1499,27 @@ function wrapUtilityEvents(agent: TimelineSpan): void {
   }
 }
 
+/**
+ * Whether a model call with this origin is one of its conversation's agent
+ * turns; a kind added later reads as not a turn.
+ */
+function isAgentTurn(origin: string | null | undefined): boolean {
+  return origin === "agent";
+}
+
+/**
+ * An agent turn by its recorded origin, or a call that records none.
+ */
+function mayBeTurn(event: ModelEvent): boolean {
+  return event.origin == null || isAgentTurn(event.origin);
+}
+
 function isWarmupCall(event: ModelEvent): boolean {
-  if (event.config?.max_tokens == null || event.config.max_tokens > 1) {
+  if (event.config.max_tokens == null || event.config.max_tokens > 1) {
     return false;
   }
   // Check that the last user message is a single word
   const input = event.input;
-  if (!input) return false;
   for (let i = input.length - 1; i >= 0; i--) {
     const msg = input[i];
     if (msg?.role === "user") {
@@ -1622,8 +1727,9 @@ function extractToolEventResult(result: unknown): string | undefined {
   if (Array.isArray(result)) {
     const parts: string[] = [];
     for (const c of result) {
-      if (c && typeof c === "object" && "text" in c)
-        parts.push((c as { text: string }).text);
+      if (isRecord(c) && typeof c["text"] === "string") {
+        parts.push(c["text"]);
+      }
     }
     return parts.length > 0 ? parts.join("\n") : undefined;
   }
@@ -1640,8 +1746,7 @@ function extractToolEventResult(result: unknown): string | undefined {
  */
 function extractAgentResults(parent: TimelineSpan): void {
   const content = parent.content;
-  for (let i = 0; i < content.length; i++) {
-    const item = content[i]!;
+  for (const [i, item] of content.entries()) {
     if (item.type !== "span") continue;
     if (item.spanType !== "agent") {
       extractAgentResults(item);
@@ -1678,26 +1783,23 @@ function extractAgentResults(parent: TimelineSpan): void {
     const toolCallId = item.id.startsWith("agent-") ? item.id.slice(6) : null;
 
     if (!item.agentResult && toolCallId) {
-      for (let j = i + 1; j < content.length; j++) {
-        const nextItem = content[j]!;
+      for (
+        let j = i + 1, nextItem = content[j];
+        nextItem;
+        nextItem = content[++j]
+      ) {
         if (nextItem.type !== "event") continue;
         if (nextItem.event.event === "model") {
           const modelEvent = nextItem.event;
-          if (modelEvent.input) {
-            for (const msg of modelEvent.input) {
-              if (
-                msg.role === "tool" &&
-                "tool_call_id" in msg &&
-                (msg as { tool_call_id?: string }).tool_call_id === toolCallId
-              ) {
-                const text = extractToolEventResult(msg.content);
-                if (text) {
-                  item.agentResult = codexResultText(
-                    (msg as { function?: string }).function,
-                    msg.content,
-                    text
-                  );
-                }
+          for (const msg of modelEvent.input) {
+            if (msg.role === "tool" && msg.tool_call_id === toolCallId) {
+              const text = extractToolEventResult(msg.content);
+              if (text) {
+                item.agentResult = codexResultText(
+                  msg.function ?? undefined,
+                  msg.content,
+                  text
+                );
               }
             }
           }

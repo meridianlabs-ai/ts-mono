@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import type { JsonValue } from "./json-value";
+import type { JsonObject, JsonValue } from "./json-value";
 import type { JsonRpcParams } from "./jsonrpc";
 import type { HttpProxyRequest, HttpProxyResponse } from "./jsonrpc-fetch";
 import { createJsonRpcFetch, kMethodHttpRequest } from "./jsonrpc-fetch";
@@ -9,7 +9,15 @@ import { createJsonRpcFetch, kMethodHttpRequest } from "./jsonrpc-fetch";
 type RpcClient = (method: string, params?: JsonRpcParams) => Promise<JsonValue>;
 
 function mockRpcClient(response: HttpProxyResponse) {
-  return vi.fn<RpcClient>().mockResolvedValue(response as unknown as JsonValue);
+  const json: JsonObject = {
+    status: response.status,
+    headers: response.headers,
+    body: response.body,
+  };
+  if (response.bodyEncoding !== undefined) {
+    json.bodyEncoding = response.bodyEncoding;
+  }
+  return vi.fn<RpcClient>().mockResolvedValue(json);
 }
 
 // The proxy is always invoked as rpcClient(method, [request]); pull the first
@@ -18,7 +26,29 @@ function firstRequest(
   rpcClient: ReturnType<typeof mockRpcClient>
 ): HttpProxyRequest {
   const params = rpcClient.mock.calls[0]?.[1];
-  return (params as HttpProxyRequest[])[0]!;
+  const request: unknown = Array.isArray(params) ? params[0] : undefined;
+  if (!isHttpProxyRequest(request)) {
+    throw new Error(`not an HttpProxyRequest: ${JSON.stringify(params)}`);
+  }
+  return request;
+}
+
+const kHttpMethods: readonly HttpProxyRequest["method"][] = [
+  "GET",
+  "POST",
+  "PUT",
+  "DELETE",
+];
+
+function isHttpProxyRequest(value: unknown): value is HttpProxyRequest {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "method" in value &&
+    kHttpMethods.some((m) => m === value.method) &&
+    "path" in value &&
+    typeof value.path === "string"
+  );
 }
 
 const validResponse: HttpProxyResponse = {
@@ -185,14 +215,14 @@ describe("createJsonRpcFetch", () => {
       expect(request.body).toBe("binary data");
     });
 
-    it("converts other body types via toString", async () => {
+    it("rejects body types it can't send as text", async () => {
       const rpcClient = mockRpcClient(validResponse);
       const fetch = createJsonRpcFetch(rpcClient);
 
-      await fetch("/api/test", { method: "POST", body: 12345 as never });
-
-      const request = firstRequest(rpcClient);
-      expect(request.body).toBe("12345");
+      await expect(
+        fetch("/api/test", { method: "POST", body: new Blob(["x"]) })
+      ).rejects.toThrow("Unsupported request body: [object Blob]");
+      expect(rpcClient).not.toHaveBeenCalled();
     });
 
     it("handles no body", async () => {

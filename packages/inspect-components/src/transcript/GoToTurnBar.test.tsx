@@ -111,7 +111,9 @@ describe("GoToTurnBar", () => {
     document.body.appendChild(host);
     render(<GoToTurnBar totalTurns={8} onJump={() => {}} />);
 
-    (host.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement).focus();
+    const textarea = host.shadowRoot?.querySelector("textarea");
+    expect(textarea).toBeInstanceOf(HTMLTextAreaElement);
+    textarea?.focus();
     fireEvent.keyDown(document, { key: "g", ctrlKey: true });
     expect(screen.queryByRole("textbox")).toBeNull(); // bar stayed closed
     host.remove();
@@ -140,5 +142,18 @@ describe("GoToTurnBar", () => {
     expect(input.value).toBe("3");
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(1);
+  });
+
+  it("open() on an open bar selects the input text again", () => {
+    const ref = createRef<GoToTurnBarHandle>();
+    render(<GoToTurnBar ref={ref} totalTurns={80} onJump={() => {}} />);
+    act(() => ref.current!.open(3));
+    const input = screen.getByRole<HTMLInputElement>("textbox");
+    fireEvent.change(input, { target: { value: "35" } });
+    input.setSelectionRange(2, 2);
+
+    act(() => ref.current!.open());
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(2);
   });
 });

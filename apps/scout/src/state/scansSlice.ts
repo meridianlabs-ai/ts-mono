@@ -1,0 +1,56 @@
+import { ColumnSizingState, SortingState } from "@tanstack/react-table";
+
+import type { ColumnFilter } from "@tsmono/inspect-components/columnFilter";
+
+import type { ScanColumnKey } from "../app/scans/columns";
+
+import type { StoreSlice } from "./store";
+
+// Scans table UI state
+export interface ScansTableState {
+  columnSizing: ColumnSizingState;
+  columnOrder: ScanColumnKey[];
+  sorting: SortingState;
+  focusedRowId: string | null;
+  columnFilters: Record<string, ColumnFilter>;
+  visibleColumns?: ScanColumnKey[];
+}
+
+// The list of scans (as opposed to one open scan, see scanSlice).
+export interface ScansSlice {
+  scansTableState: ScansTableState;
+
+  setScansTableState: (
+    updater: ScansTableState | ((prev: ScansTableState) => ScansTableState)
+  ) => void;
+  clearScansState: () => void;
+}
+
+export const createScansSlice: StoreSlice<ScansSlice> = (set) => ({
+  scansTableState: {
+    columnSizing: {},
+    columnOrder: [],
+    sorting: [{ id: "timestamp", desc: true }],
+    focusedRowId: null,
+    columnFilters: {},
+  },
+
+  setScansTableState(updater) {
+    set((state) => {
+      state.scansTableState =
+        typeof updater === "function"
+          ? updater(state.scansTableState)
+          : updater;
+    });
+  },
+  // Resets the open-scan selection (scanSlice fields) when leaving the list.
+  clearScansState: () => {
+    set((state) => {
+      state.selectedResultsView = undefined;
+      state.selectedFilter = undefined;
+      state.selectedScanner = undefined;
+      state.selectedScanResult = undefined;
+      state.sortResults = undefined;
+    });
+  },
+});

@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 
+import { normalizeSampleSummary } from "@tsmono/inspect-common/normalize";
+import { testScore } from "@tsmono/inspect-common/testing";
+
+import { testSampleSummary } from "../../../client/api/testClientApi";
 import { SampleSummary } from "../../../client/api/types";
 import type { ScoreLabel } from "../../types";
 import type { SamplesDescriptor } from "../descriptor/samplesDescriptor";
-import type { EvalDescriptor, ScoreDescriptor } from "../descriptor/types";
+import {
+  testEvalDescriptor,
+  testSamplesDescriptor,
+  testScoreDescriptor,
+} from "../descriptor/testDescriptors";
+import type { EvalDescriptor } from "../descriptor/types";
 
 import {
   bannedShortScoreNames,
@@ -16,31 +25,29 @@ import {
 const descriptorWith = (
   scores: Array<{ name: string; scorer: string; scoreType: string }>
 ): EvalDescriptor =>
-  ({
+  testEvalDescriptor({
     scores: scores.map(({ name, scorer }) => ({ name, scorer })),
     scoreDescriptor: ({ name, scorer }: ScoreLabel) => {
       const match = scores.find((s) => s.name === name && s.scorer === scorer);
-      return { scoreType: match?.scoreType ?? "other" } as ScoreDescriptor;
+      return testScoreDescriptor({ scoreType: match?.scoreType ?? "other" });
     },
-  }) as unknown as EvalDescriptor;
+  });
 
 const samplesDescriptorWith = (
   scores: Array<{ name: string; scorer: string; scoreType: string }>
 ): SamplesDescriptor =>
-  ({
+  testSamplesDescriptor({
     evalDescriptor: descriptorWith(scores),
     selectedScorerDescriptor: () => undefined,
-  }) as unknown as SamplesDescriptor;
+  });
 
-const sample = (overrides: Partial<SampleSummary> = {}): SampleSummary => ({
-  id: "s1",
-  epoch: 2,
-  input: "the input",
-  target: "the target",
-  scores: null,
-  completed: true,
-  ...overrides,
-});
+const sample = (overrides: Partial<SampleSummary> = {}): SampleSummary =>
+  testSampleSummary({
+    epoch: 2,
+    input: "the input",
+    target: "the target",
+    ...overrides,
+  });
 
 describe("builtinFilterVariables", () => {
   it("covers every name the per-sample namespace defines", () => {
@@ -81,8 +88,8 @@ describe("filterExpression built-in shadowing", () => {
   ]);
   const s = sample({
     scores: {
-      grader: { value: { epoch: 99 } },
-    } as unknown as SampleSummary["scores"],
+      grader: testScore({ value: { epoch: 99 } }),
+    },
   });
 
   it("a bare built-in name reads the sample, not a score named after it", () => {
@@ -92,6 +99,29 @@ describe("filterExpression built-in shadowing", () => {
 
   it("the colliding score stays reachable via its qualified name", () => {
     expect(filterExpression(sd, s, "grader.epoch == 99").matches).toBe(true);
+  });
+});
+
+describe("filterExpression after score normalization", () => {
+  it.each([
+    { name: "null", entry: { value: null } },
+    { name: "missing", entry: {} },
+  ])("filters samples with a $name whole score value", ({ entry }) => {
+    const normalized = normalizeSampleSummary({
+      ...sample(),
+      scores: { broken: entry, other: testScore({ value: 9 }) },
+    });
+    if (!normalized) throw new Error("Expected a sample summary");
+    const descriptor = samplesDescriptorWith([
+      { name: "k", scorer: "broken", scoreType: "numeric" },
+      { name: "other", scorer: "other", scoreType: "numeric" },
+    ]);
+
+    for (const expression of ["epoch == 2", "other == 9"]) {
+      const result = filterExpression(descriptor, normalized, expression);
+      expect(result.error).toBeUndefined();
+      expect(result.matches).toBe(true);
+    }
   });
 });
 
@@ -113,5 +143,81 @@ describe("sampleFilterItems with built-in collisions", () => {
       ])
     );
     expect(items).toHaveLength(0);
+  });
+});
+
+describe("filterExpression results and errors", () => {
+  const sd = samplesDescriptorWith([
+    { name: "accuracy", scorer: "grader", scoreType: "numeric" },
+  ]);
+  const s = sample({
+    metadata: { difficulty: "hard" },
+    scores: { grader: testScore({ value: { accuracy: 0.75 } }) },
+  });
+  const run = (expression: string) => filterExpression(sd, s, expression);
+
+  it("evaluates sample variables, scores, metadata and functions", () => {
+    expect(run("epoch == 2 and accuracy > 0.5").matches).toBe(true);
+    expect(run('metadata.difficulty == "hard"').matches).toBe(true);
+    expect(run('input_contains("INPUT") and not target_contains("x")')).toEqual(
+      { matches: true, error: undefined }
+    );
+    expect(run("epoch in (1, 2) and epoch not in (3)").matches).toBe(true);
+    expect(run("if has_error then False else True").matches).toBe(true);
+  });
+
+  it("treats a missing metadata key as absent, not as an error", () => {
+    expect(run("metadata.missing == None")).toEqual({
+      matches: false,
+      error: undefined,
+    });
+  });
+
+  it("warns at an unknown variable", () => {
+    expect(run("epoch == 2 and nope > 1")).toEqual({
+      matches: false,
+      error: {
+        from: 15,
+        to: 19,
+        message: "Property “nope” does not exist.",
+        severity: "warning",
+      },
+    });
+  });
+
+  it("marks where a syntax error starts", () => {
+    expect(run("epoch and")).toEqual({
+      matches: false,
+      error: { from: 6, message: "Syntax error", severity: "error" },
+    });
+    expect(run("epoch == 1 #").error).toEqual({
+      from: 11,
+      message: "Syntax error",
+      severity: "error",
+    });
+  });
+
+  it("stops advancing the syntax error marker after 20 characters", () => {
+    expect(run("epoch == 1 and epoch == 2 and epoch ==").error?.from).toBe(23);
+  });
+
+  it("reports runtime errors with their message", () => {
+    expect(run("input > 1").error).toEqual({
+      message: "Expected a number, but got a text instead.",
+      severity: "error",
+    });
+    expect(run("nope(1)").error).toEqual({
+      message: "Unknown function: nope()",
+      severity: "error",
+    });
+    expect(run("epoch + 1").error).toEqual({
+      message: "Filter expression returned a non-boolean value: 3",
+      severity: "error",
+    });
+  });
+
+  it("reads numbers with a leading zero as JavaScript literals did", () => {
+    expect(run("epoch == 02").matches).toBe(true);
+    expect(run("epoch * 4 == 010").matches).toBe(true);
   });
 });

@@ -13,30 +13,51 @@
  * after deserialization.
  */
 
-import { describe, expect, test } from "vitest";
+import { strToU8, zipSync } from "fflate";
+import { beforeEach, describe, expect, test } from "vitest";
 
-import { SampleSummary } from "../api/types";
+import { testEvalPlan, testEvalSpec } from "@tsmono/inspect-common/testing";
+import type { EvalSpec } from "@tsmono/inspect-common/types";
+
+import { notImplemented, testSampleSummary } from "../api/testClientApi";
+import { LogViewAPI, SampleSummary } from "../api/types";
 
 import {
   dedupeSummaries,
   headerFromLogStart,
   LogStart,
+  openRemoteLogFile,
   readJournalConfigUpdatesFrom,
 } from "./remoteLogFile";
 
-const baseEval = {
-  // EvalSpec has more fields, but the helper only touches `tags` and
-  // `metadata`; we cast as needed to avoid building the full shape.
+// Entries of the in-memory .eval served to openRemoteLogFile: entry name →
+// JSON content, or raw bytes for a malformed entry. Zipped when the api is
+// created.
+const zipEntries = new Map<string, unknown>();
+
+const zipBytes = (entries: Map<string, unknown>): Uint8Array =>
+  zipSync(
+    Object.fromEntries(
+      Array.from(entries, ([name, content]) => [
+        name,
+        content instanceof Uint8Array
+          ? content
+          : strToU8(JSON.stringify(content)),
+      ])
+    )
+  );
+
+const baseEval = testEvalSpec({
   task: "test_task",
   task_id: "task_id",
   created: "2026-05-20T00:00:00Z",
-};
+});
 
-function makeStart(eval_: Record<string, unknown>): LogStart {
+function makeStart(eval_: EvalSpec): LogStart {
   return {
     version: 2,
-    eval: eval_ as unknown as LogStart["eval"],
-    plan: {} as LogStart["plan"],
+    eval: eval_,
+    plan: testEvalPlan(),
   };
 }
 
@@ -76,12 +97,22 @@ describe("headerFromLogStart", () => {
 describe("readJournalConfigUpdatesFrom", () => {
   const prefix = "_journal/config_updates/";
 
+  // A minimally-valid ConfigUpdate payload carrying the entry name as its
+  // change name, so ordering assertions can read it back out.
+  const updateFor = (name: string) => ({
+    changes: [{ name, config: "eval", value: 1 }],
+    scope: "task",
+    provenance: { timestamp: "", author: "", metadata: {} },
+  });
+  const changeNames = (updates: { changes: { name: string }[] }[]) =>
+    updates.map((update) => update.changes[0]?.name);
+
   test("orders entries numerically, not lexicographically", async () => {
     const names = [`${prefix}10.json`, `${prefix}2.json`, `${prefix}1.json`];
     const reads: string[] = [];
     const updates = await readJournalConfigUpdatesFrom(names, (name) => {
       reads.push(name);
-      return Promise.resolve({ name });
+      return Promise.resolve(updateFor(name));
     });
     expect(reads).toEqual([
       `${prefix}1.json`,
@@ -99,9 +130,9 @@ describe("readJournalConfigUpdatesFrom", () => {
       `${prefix}2.txt`,
     ];
     const updates = await readJournalConfigUpdatesFrom(names, (name) =>
-      Promise.resolve({ name })
+      Promise.resolve(updateFor(name))
     );
-    expect(updates).toEqual([{ name: `${prefix}1.json` }]);
+    expect(changeNames(updates)).toEqual([`${prefix}1.json`]);
   });
 
   test("stops at the first failed read, not splicing around it", async () => {
@@ -110,9 +141,19 @@ describe("readJournalConfigUpdatesFrom", () => {
     const updates = await readJournalConfigUpdatesFrom(names, (name) =>
       name.endsWith("2.json")
         ? Promise.reject(new Error("corrupt entry"))
-        : Promise.resolve({ name })
+        : Promise.resolve(updateFor(name))
     );
-    expect(updates).toEqual([{ name: `${prefix}1.json` }]);
+    expect(changeNames(updates)).toEqual([`${prefix}1.json`]);
+  });
+
+  test("drops malformed entries instead of poisoning the fold", async () => {
+    const names = [`${prefix}1.json`, `${prefix}2.json`];
+    const updates = await readJournalConfigUpdatesFrom(names, (name) =>
+      Promise.resolve(
+        name.endsWith("1.json") ? { changes: "not-an-array" } : updateFor(name)
+      )
+    );
+    expect(changeNames(updates)).toEqual([`${prefix}2.json`]);
   });
 
   test("returns empty when no journal entries exist", async () => {
@@ -128,9 +169,112 @@ function makeSummary(
   epoch: number,
   error?: string
 ): SampleSummary {
-  // SampleSummary has more fields; the helper only touches id / epoch.
-  return { id, epoch, error } as SampleSummary;
+  return testSampleSummary({ id, epoch, error });
 }
+
+// Serves a real zip of `zipEntries` through the byte-range api, the way a
+// view server serves a .eval.
+const fakeApi = (entries = zipEntries): LogViewAPI => {
+  const bytes = zipBytes(entries);
+  return {
+    client_events: notImplemented("client_events"),
+    get_eval_set: notImplemented("get_eval_set"),
+    get_flow: notImplemented("get_flow"),
+    get_logs: notImplemented("get_logs"),
+    get_log_contents: notImplemented("get_log_contents"),
+    get_log_info: () => Promise.resolve({ size: bytes.length }),
+    get_log_bytes: (_file, start, end) =>
+      Promise.resolve(bytes.slice(start, end + 1)),
+    get_log_summaries: notImplemented("get_log_summaries"),
+    log_message: notImplemented("log_message"),
+    download_file: notImplemented("download_file"),
+    open_log_file: notImplemented("open_log_file"),
+    get_app_config: notImplemented("get_app_config"),
+  };
+};
+
+// Wiring tests for boundary normalization (#555): these fail if the
+// normalizeSampleSummaries call is removed from readSampleSummaries /
+// readFallbackSummaries, not just if the normalizer itself regresses.
+describe("readLogSummary summary normalization", () => {
+  // A finalized 2024-era header; normalizeEvalHeader fills the rest.
+  const vintageHeader = {
+    version: 2,
+    status: "success",
+    eval: {
+      task: "demo",
+      task_id: "t1",
+      run_id: "r1",
+      created: "2024-11-05T13:32:37-05:00",
+      model: "mockllm/model",
+      dataset: {},
+      config: {},
+    },
+  };
+
+  // The five fields real vintage summary rows carry.
+  const vintageRow = {
+    id: "s1",
+    epoch: 1,
+    input: "q",
+    target: "a",
+    scores: null,
+  };
+
+  const expectedFills = {
+    id: "s1",
+    completed: true,
+    metadata: {},
+    model_usage: {},
+    role_usage: {},
+  };
+
+  beforeEach(() => {
+    zipEntries.clear();
+    zipEntries.set("header.json", vintageHeader);
+  });
+
+  test("keeps malformed history errors on stats when loading a .eval header", async () => {
+    zipEntries.set("header.json", {
+      ...vintageHeader,
+      stats: { connection_limit_history: [null] },
+    });
+    zipEntries.set("summaries.json", []);
+    const remoteLog = await openRemoteLogFile(fakeApi(), "log.eval", 1);
+    const details = await remoteLog.readLogSummary();
+    expect(details.stats?.connection_limit_history).toEqual([]);
+    expect(details.stats?.connectionHistoryError).toMatch(
+      "Invalid connection history"
+    );
+    expect(details.eval.task).toBe("demo");
+  });
+
+  test("fills read-time defaults on vintage summaries.json rows", async () => {
+    zipEntries.set("summaries.json", [vintageRow]);
+    const remoteLog = await openRemoteLogFile(fakeApi(), "log.eval", 1);
+    const details = await remoteLog.readLogSummary();
+    expect(details.sampleSummaries).toHaveLength(1);
+    expect(details.sampleSummaries[0]).toMatchObject(expectedFills);
+  });
+
+  test("fills read-time defaults on journal fallback rows", async () => {
+    zipEntries.set("_journal/summaries/1.json", [vintageRow]);
+    const remoteLog = await openRemoteLogFile(fakeApi(), "log.eval", 1);
+    const details = await remoteLog.readLogSummary();
+    expect(details.sampleSummaries).toHaveLength(1);
+    expect(details.sampleSummaries[0]).toMatchObject(expectedFills);
+  });
+});
+
+describe("readEvalBasicInfo", () => {
+  test("names the file when its JSON fails to parse", async () => {
+    const entries = new Map([["header.json", strToU8("{not json")]]);
+    const remoteLog = await openRemoteLogFile(fakeApi(entries), "log.eval", 1);
+    await expect(remoteLog.readEvalBasicInfo()).rejects.toThrow(
+      "Failed to read or parse file header.json"
+    );
+  });
+});
 
 describe("dedupeSummaries", () => {
   test("keeps the last row per (id, epoch)", () => {

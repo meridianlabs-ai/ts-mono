@@ -8,6 +8,8 @@
  * at any time and adapt accordingly.
  */
 
+import "./client/jsonParseWorker";
+
 // Main React App Component
 export { App } from "./app/App";
 
@@ -20,6 +22,12 @@ export { viewServerApi as createViewServerApi } from "./client/api/view-server/a
 // the store and rendering <App/>; setLogRoot re-points the viewer at a
 // different dir (rebuilding the api through the same factory).
 export { setApiFactory, setLogRoot } from "./app_config";
+
+// Embedder react-query provider — wrap chrome that calls the viewer's selection
+// hooks outside <App/> so they resolve the viewer's react-query client.
+// useViewerReady gates that chrome until app config resolves (the hooks throw
+// before then).
+export { InspectQueryClientProvider, useViewerReady } from "./embed";
 
 // Client API - Types
 export type {
@@ -43,12 +51,12 @@ export type {
 // State Store
 export { initializeStore } from "./state/store";
 
-// Selection hooks
+// Selection hooks (also usable by chrome outside RouterProvider)
 export {
-  useSelectedSampleSummary,
   useSelectedScores,
+  useSelectedSampleSummary,
   useLogSelection,
-} from "./state/hooks";
+} from "./embed";
 
 // Selection-related types
 export type { SampleSummary } from "./client/api/types";

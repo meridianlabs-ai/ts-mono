@@ -1,10 +1,10 @@
 import clsx from "clsx";
-import { FC, useEffect, useRef } from "react";
+import { FC, useRef } from "react";
 import { useSearchParams } from "react-router";
 
 import { ChatViewVirtualList } from "@tsmono/inspect-components/chat";
 import { NoContentsPanel } from "@tsmono/react/components";
-import { useChromeNavOwnership } from "@tsmono/react/hooks";
+import { useChromeNavOwnership, useLatestRef } from "@tsmono/react/hooks";
 
 import { useStore } from "../../../state/store";
 import { ScannerInput } from "../../../types/api-types";
@@ -39,10 +39,7 @@ export const ResultBody: FC<ResultBodyProps> = ({ resultData, inputData }) => {
   // chrome (this surface's keyboard nav already stands down for find — see
   // TimelineEventsView's keyboardNavDisabled).
   const showFind = useStore((state) => state.showFind) ?? false;
-  const findActiveRef = useRef(showFind);
-  useEffect(() => {
-    findActiveRef.current = showFind;
-  }, [showFind]);
+  const findActiveRef = useLatestRef(showFind);
 
   // Nav-owned chrome with the ownership contract shared with the transcript
   // page (see useChromeNavOwnership); the single chrome signal re-expands
@@ -95,10 +92,8 @@ interface InputRendererProps {
 const containerClass = (
   inputData: ScannerInput
 ): string | string[] | undefined => {
-  if (isTranscriptInput(inputData)) {
-    return styles.transcriptInputContainer;
-  } else if (isEventsInput(inputData)) {
-    return styles.eventsInputContainer;
+  if (isTranscriptInput(inputData) || isEventsInput(inputData)) {
+    return undefined;
   } else {
     return styles.chatInputContainer;
   }
@@ -117,8 +112,10 @@ const InputRenderer: FC<InputRendererProps> = ({
   onHeadroomResetAnchor,
 }) => {
   if (isTranscriptInput(inputData)) {
-    if (inputData.input.messages && inputData.input.messages.length > 0) {
-      const labels = resultData?.messageReferences.reduce((acc, ref) => {
+    if (inputData.input.messages.length > 0) {
+      const labels = resultData?.messageReferences.reduce<
+        Record<string, string>
+      >((acc, ref) => {
         if (ref.cite) {
           acc[ref.id] = ref.cite;
         }
@@ -127,7 +124,7 @@ const InputRenderer: FC<InputRendererProps> = ({
 
       return (
         <ChatViewVirtualList
-          messages={inputData.input.messages || []}
+          messages={inputData.input.messages}
           id={"scan-input-virtual-list"}
           display={{ indented: true }}
           className={className}
@@ -136,7 +133,7 @@ const InputRenderer: FC<InputRendererProps> = ({
           labels={{ highlight: highlightLabeled, messageLabels: labels }}
         />
       );
-    } else if (inputData.input.events && inputData.input.events.length > 0) {
+    } else if (inputData.input.events.length > 0) {
       return (
         <TimelineEventsView
           events={inputData.input.events}

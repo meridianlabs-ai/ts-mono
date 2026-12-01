@@ -18,7 +18,9 @@ export interface VirtualListHandle {
     align?: "start" | "center" | "end";
     behavior?: "auto" | "smooth";
     onDone?: () => void;
-  }): void;
+    /** Called instead of onDone when a newer scroll or unmount takes over. */
+    onAbandon?: () => void;
+  }): () => void;
   scrollTo(opts: { top: number; behavior?: "auto" | "smooth" }): void;
   getState(callback: (snapshot: VirtualListStateSnapshot) => void): void;
   jumpToStart(): void;
@@ -40,11 +42,36 @@ export interface VirtualListComponents {
 
 export interface VirtualListProps<T> {
   persistenceKey: string;
+  /** Set false when the host owns scroll persistence and restoration. */
+  persistScroll?: boolean;
   ref?: Ref<VirtualListHandle>;
+  /** DOM id applied to the list's root element. */
+  id?: string;
   className?: string;
-  scrollRef?: RefObject<HTMLElement | null>;
+  /** External scroll container: the element itself when the host has already
+   *  resolved it, or a ref for targets that mount late. Omit for a
+   *  self-scrolling list. */
+  scrollRef?: RefObject<HTMLElement | null> | HTMLElement | null;
   data: T[];
   renderRow: (index: number, item: T) => ReactNode;
+  /** Estimated row height (px) used for rows not yet measured. */
+  estimatedItemHeight?: number;
+  /** Rows rendered beyond the visible range (items, not px). */
+  overscan?: number;
+  /** Disable synchronous React flushing when the host changes rows during a commit. */
+  useFlushSync?: boolean;
+  /** The list shares an external scroll container with content ABOVE it:
+   *  measure the list's offset in the container and feed it to the
+   *  virtualizer (TanStack scrollMargin) so windowing lines up with the
+   *  container's scrollTop. Off by default — hosts that already compensate
+   *  for chrome above the list (e.g. the transcript's scrollPaddingStart
+   *  landings) must not have the correction applied twice. */
+  embedded?: boolean;
+  /** When false, a mount with no persisted snapshot leaves the scroll
+   *  container's position alone instead of resetting it to top. Defaults to
+   *  `!embedded`: an embedded list shares a container whose position the host
+   *  owns (e.g. a stateful tab scroller), so resetting would yank it. */
+  resetScrollOnMount?: boolean;
   live?: boolean;
   /** This mount is owned by navigation (a `?event=`/`?message=` deep link, or
    *  an exit-focus landing): the deep-link landing owns the scroll position, so
@@ -58,14 +85,18 @@ export interface VirtualListProps<T> {
   followRequested?: boolean;
   showProgress?: boolean;
   initialIndex?: number;
+  /** Initial content offset supplied by a host that owns scroll persistence. */
+  initialScrollOffset?: number;
   /** Offset (px) subtracted from scroll-to-index landings, e.g. to clear sticky
    * chrome. Forwarded to the virtualizer's scrollPaddingStart so it survives
    * tanstack's scroll reconcile. */
   scrollPaddingStart?: number;
   components?: VirtualListComponents;
   smoothScroll?: boolean;
-  itemSearchText?: (item: T) => string | string[];
-  findScope?: "local" | "none";
+  /** Each item's text as its row renders it, so Find can count matches in
+   *  rows that aren't mounted. `null` keeps the list out of Find; its mounted
+   *  rows are then searched as ordinary page text. */
+  itemSearchText: ((item: T) => string | string[]) | null;
   scrollToTopOnFinish?: boolean;
   /** Called when the rendered range changes, AND replayed with the current
    *  range whenever the callback's identity changes — callers rely on that

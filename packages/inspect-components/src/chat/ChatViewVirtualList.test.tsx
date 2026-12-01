@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import { render } from "@testing-library/react";
-import { useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import {
+  testAssistantMessage,
+  testUserMessage,
+} from "@tsmono/inspect-common/testing";
 import type { ChatMessage } from "@tsmono/inspect-common/types";
 import { ExtendedFindProvider } from "@tsmono/react/components";
-import {
-  ComponentStateProvider,
-  type ComponentStateHooks,
-} from "@tsmono/react/state";
+import { ComponentStateProvider } from "@tsmono/react/state";
+import { makeReactiveStateStore } from "@tsmono/react/testing";
 
 import {
   ChatViewRowsVirtualList,
@@ -16,43 +17,15 @@ import {
 } from "./ChatViewVirtualList";
 import { buildMessageRows, messageRowOptions } from "./rowsModel";
 
-const messages = [
-  { id: "m-1", role: "assistant", content: "one" },
-  { id: "m-2", role: "assistant", content: "two" },
-] as unknown as ChatMessage[];
+const messages: ChatMessage[] = [
+  testAssistantMessage({ id: "m-1", content: "one" }),
+  testAssistantMessage({ id: "m-2", content: "two" }),
+];
 
 // jsdom has no scrollTo; VirtualList calls it during mount/follow.
 beforeEach(() => {
   Element.prototype.scrollTo = function () {};
 });
-
-/** An inspectable in-memory ComponentStateHooks store. */
-function makeStateStore() {
-  const store = new Map<string, unknown>();
-  const listeners = new Set<() => void>();
-  let version = 0;
-  const key = (id: string, prop: string) => `${id}::${prop}`;
-  const write = (id: string, prop: string, value: unknown) => {
-    store.set(key(id, prop), value);
-    version++;
-    listeners.forEach((l) => l());
-  };
-  const hooks: ComponentStateHooks = {
-    useValue: (id, prop, defaultValue) => {
-      useSyncExternalStore(
-        (cb) => (listeners.add(cb), () => listeners.delete(cb)),
-        () => version
-      );
-      return store.has(key(id, prop)) ? store.get(key(id, prop)) : defaultValue;
-    },
-    useSetValue: () => write,
-    useRemoveValue: () => (id, prop) => write(id, prop, undefined),
-    useEntries: () => undefined,
-    useRemoveAll: () => () => {},
-    useRemoveByPrefix: () => () => {},
-  };
-  return { store, hooks };
-}
 
 /** Mounts the list over an inspectable store and returns the persisted follow flag. */
 function mountFollow(props: {
@@ -60,7 +33,7 @@ function mountFollow(props: {
   initialMessageId?: string;
   followRequested?: boolean;
 }) {
-  const { store, hooks } = makeStateStore();
+  const { store, hooks } = makeReactiveStateStore();
 
   render(
     <ComponentStateProvider hooks={hooks}>
@@ -75,11 +48,9 @@ function mountFollow(props: {
 describe("ChatViewRowsVirtualList paging", () => {
   const rowsOf = (count: number) =>
     buildMessageRows(
-      Array.from({ length: count }, (_, i): ChatMessage => ({
-        id: `m-${i}`,
-        role: "user",
-        content: `message ${i}`,
-      })),
+      Array.from({ length: count }, (_, i) =>
+        testUserMessage({ id: `m-${i}`, content: `message ${i}` })
+      ),
       messageRowOptions()
     );
 
@@ -88,7 +59,7 @@ describe("ChatViewRowsVirtualList paging", () => {
     hasMoreRows?: boolean;
     onLoadMoreRows?: () => void;
   }) => {
-    const { hooks } = makeStateStore();
+    const { hooks } = makeReactiveStateStore();
     const ui = (p: typeof props) => (
       <ComponentStateProvider hooks={hooks}>
         <ExtendedFindProvider>

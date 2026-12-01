@@ -2,10 +2,15 @@ import clsx from "clsx";
 import { FC, Fragment } from "react";
 
 import { formatConfigValue } from "@tsmono/inspect-common/utils";
-import { formatNumber } from "@tsmono/util";
+import { formatCurrency, formatNumber } from "@tsmono/util";
 
 import styles from "./ModelTokenTable.module.css";
 import { ModelUsageData } from "./ModelUsagePanel";
+import {
+  compositionTotal,
+  usageTotal,
+  visibleOutputTokens,
+} from "./tokenTotals";
 
 interface ModelTokenTableProps {
   model_usage?: Record<string, ModelUsageData>;
@@ -38,11 +43,11 @@ const CAT_LABEL: Record<CategoryKey, string> = {
 };
 
 const CAT_SWATCH: Record<CategoryKey, string> = {
-  input: styles.catInput!,
-  cacheRead: styles.catCacheRead!,
-  cacheWrite: styles.catCacheWrite!,
-  output: styles.catOutput!,
-  reasoning: styles.catReasoning!,
+  input: styles.catInput,
+  cacheRead: styles.catCacheRead,
+  cacheWrite: styles.catCacheWrite,
+  output: styles.catOutput,
+  reasoning: styles.catReasoning,
 };
 
 const categoryValue = (usage: ModelUsageData, key: CategoryKey): number => {
@@ -54,17 +59,11 @@ const categoryValue = (usage: ModelUsageData, key: CategoryKey): number => {
     case "cacheWrite":
       return usage.input_tokens_cache_write ?? 0;
     case "output":
-      return usage.output_tokens ?? 0;
+      return visibleOutputTokens(usage);
     case "reasoning":
       return usage.reasoning_tokens ?? 0;
   }
 };
-
-const compositionTotal = (usage: ModelUsageData): number =>
-  CAT_ORDER.reduce((a, k) => a + categoryValue(usage, k), 0);
-
-const usageTotal = (usage: ModelUsageData): number =>
-  usage.total_tokens || compositionTotal(usage);
 
 export const ModelTokenTable: FC<ModelTokenTableProps> = ({
   model_usage,
@@ -112,7 +111,12 @@ export const ModelTokenTable: FC<ModelTokenTableProps> = ({
                 : 0;
             const outputRate =
               usage && total > 0
-                ? Math.round(((usage.output_tokens ?? 0) / total) * 100)
+                ? Math.round(
+                    ((visibleOutputTokens(usage) +
+                      (usage.reasoning_tokens ?? 0)) /
+                      total) *
+                      100
+                  )
                 : 0;
             return (
               <Fragment key={modelId}>
@@ -128,6 +132,11 @@ export const ModelTokenTable: FC<ModelTokenTableProps> = ({
                       <span className={styles.modelTotal}>
                         {formatNumber(total)}
                         <small>tokens</small>
+                      </span>
+                    )}
+                    {showTokenColumns && usage?.total_cost != null && (
+                      <span className={styles.modelCost}>
+                        {formatCurrency(usage.total_cost)}
                       </span>
                     )}
                     {(() => {
@@ -230,6 +239,16 @@ export const ModelTokenTable: FC<ModelTokenTableProps> = ({
                     <td className={clsx(styles.num, styles.perSampleCell)}>
                       {formatNumber(Math.round(total / samples))}
                       <span className={styles.perSampleSub}>avg / sample</span>
+                      {usage.total_cost != null && (
+                        <>
+                          <span className={styles.perSampleCost}>
+                            {formatCurrency(usage.total_cost / samples)}
+                          </span>
+                          <span className={styles.perSampleSub}>
+                            avg cost / sample
+                          </span>
+                        </>
+                      )}
                     </td>
                   )}
                 </tr>

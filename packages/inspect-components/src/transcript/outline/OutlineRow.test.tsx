@@ -2,6 +2,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  testModelEvent,
+  testSpanBeginEvent,
+} from "@tsmono/inspect-common/testing";
+
 import { eventNode } from "../testHelpers";
 
 import { OutlineLoadingRow, OutlineRow } from "./OutlineRow";
@@ -34,8 +39,8 @@ describe("OutlineRow collapse chevron", () => {
   afterEach(() => cleanup());
 
   const parentNode = () =>
-    eventNode({ event: "span_begin", name: "phase one", type: null }, [
-      eventNode({ event: "model" }),
+    eventNode(testSpanBeginEvent({ name: "phase one", type: null }), [
+      eventNode(testModelEvent()),
     ]);
 
   it("shows a down chevron on expanded rows and toggles to collapsed", () => {
@@ -74,7 +79,7 @@ describe("OutlineRow collapse chevron", () => {
     const setCollapsed = vi.fn<(id: string, collapsed: boolean) => void>();
     const { container } = render(
       <OutlineRow
-        node={eventNode({ event: "model" })}
+        node={eventNode(testModelEvent())}
         getCollapsed={() => false}
         setCollapsed={setCollapsed}
       />
@@ -95,8 +100,8 @@ describe("OutlineRow keyboard activation", () => {
   afterEach(() => cleanup());
 
   const parentNode = () =>
-    eventNode({ event: "span_begin", name: "phase one", type: null }, [
-      eventNode({ event: "model" }),
+    eventNode(testSpanBeginEvent({ name: "phase one", type: null }), [
+      eventNode(testModelEvent()),
     ]);
 
   it("activates the row when the row itself takes the key press", () => {
@@ -135,5 +140,57 @@ describe("OutlineRow keyboard activation", () => {
 
     expect(onSelect).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(false);
+  });
+});
+
+describe("OutlineRow event link", () => {
+  afterEach(() => cleanup());
+
+  const renderLinked = () => {
+    const onSelect = vi.fn<(id: string) => void>();
+    const onNavigateToEvent = vi.fn<(id: string) => void>();
+    const node = eventNode(testModelEvent());
+    render(
+      <OutlineRow
+        node={node}
+        onSelect={onSelect}
+        onNavigateToEvent={onNavigateToEvent}
+        getCollapsed={() => false}
+        getEventUrl={(id) => `#/logs/a.eval?event=${id}`}
+      />
+    );
+    return {
+      link: screen.getByRole("link"),
+      node,
+      onSelect,
+      onNavigateToEvent,
+    };
+  };
+
+  it("jumps to the event on a plain click of the label", () => {
+    const { link, node, onSelect } = renderLinked();
+    fireEvent.click(link);
+    expect(onSelect).toHaveBeenCalledWith(node.id);
+  });
+
+  it.each(["metaKey", "ctrlKey", "shiftKey"] as const)(
+    "leaves a %s-click on the label to the link without jumping this transcript",
+    (modifier) => {
+      const { link, onSelect, onNavigateToEvent } = renderLinked();
+      fireEvent.click(link, { [modifier]: true });
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(onNavigateToEvent).not.toHaveBeenCalled();
+    }
+  );
+
+  it("still jumps inside the VS Code webview, which has no browser tabs", () => {
+    document.body.setAttribute("data-vscode-theme-kind", "vscode-dark");
+    try {
+      const { link, node, onSelect } = renderLinked();
+      fireEvent.click(link, { metaKey: true });
+      expect(onSelect).toHaveBeenCalledWith(node.id);
+    } finally {
+      document.body.removeAttribute("data-vscode-theme-kind");
+    }
   });
 });

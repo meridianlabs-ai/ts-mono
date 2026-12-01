@@ -11,6 +11,7 @@ import type {
 const EVAL_CONFIG_KEYS: Record<keyof EvalConfig, true> = {
   acp_server: true,
   approval: true,
+  review: true,
   continue_on_fail: true,
   cost_limit: true,
   epochs: true,
@@ -34,8 +35,11 @@ const EVAL_CONFIG_KEYS: Record<keyof EvalConfig, true> = {
   sample_id: true,
   sample_shuffle: true,
   sandbox_cleanup: true,
+  sandbox_prebuilt: true,
   score_display: true,
   score_on_error: true,
+  sentinel: true,
+  sentinel_proxy: true,
   time_limit: true,
   token_limit: true,
   token_limit_type: true,
@@ -53,6 +57,7 @@ const GENERATE_CONFIG_KEYS: Record<keyof GenerateConfig, true> = {
   effort: true,
   extra_body: true,
   extra_headers: true,
+  fail_on_refusal: true,
   fallback_models: true,
   frequency_penalty: true,
   internal_tools: true,
@@ -75,6 +80,7 @@ const GENERATE_CONFIG_KEYS: Record<keyof GenerateConfig, true> = {
   response_schema: true,
   seed: true,
   stop_seqs: true,
+  stream_idle_timeout: true,
   system_message: true,
   temperature: true,
   timeout: true,
@@ -90,16 +96,17 @@ const GENERATE_CONFIG_KEYS: Record<keyof GenerateConfig, true> = {
 const isChangeRecord = (change: unknown): change is object =>
   typeof change === "object" && change !== null;
 
-const foldConfig = <T extends object>(
-  launch: T,
-  updates: ConfigUpdate[] | null | undefined,
+const foldConfigRecord = (
+  launch: object,
+  updates: ConfigUpdate[],
   family: "eval" | "generate",
   knownKeys: Record<string, true>
-): T => {
-  if (!updates || updates.length === 0) {
-    return launch;
-  }
-  const launchRecord = launch as Record<string, unknown>;
+): Record<string, unknown> => {
+  // Copying through entries is what gives the fold an indexable view of a
+  // generated config interface, which has no index signature of its own.
+  const launchRecord: Record<string, unknown> = Object.fromEntries(
+    Object.entries(launch)
+  );
   const result: Record<string, unknown> = { ...launchRecord };
   for (const update of updates) {
     // Journal entries are cast, not validated — a malformed `changes`
@@ -124,7 +131,20 @@ const foldConfig = <T extends object>(
       }
     }
   }
-  return result as T;
+  return result;
+};
+
+const foldConfig = <T extends object>(
+  launch: T,
+  updates: ConfigUpdate[] | null | undefined,
+  family: "eval" | "generate",
+  knownKeys: Record<string, true>
+): T => {
+  if (!updates || updates.length === 0) {
+    return launch;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the fold returns launch's own keys with journal overrides applied, which TypeScript cannot express as T over a generic interface
+  return foldConfigRecord(launch, updates, family, knownKeys) as T;
 };
 
 /**
@@ -189,13 +209,9 @@ const changesFor = (
         previous: change.previous,
         cleared: change.cleared,
         limitLifted:
-          !change.cleared &&
-          change.value === null &&
-          change.previous !== null &&
-          change.previous !== undefined,
+          !change.cleared && change.value === null && change.previous !== null,
         scope: update.scope,
-        // provenance?. — the cast doesn't guarantee it exists either.
-        inherited: update.provenance?.metadata?.["inherited"] === true,
+        inherited: update.provenance.metadata["inherited"] === true,
         provenance: update.provenance,
       });
     }
@@ -245,7 +261,7 @@ export const concurrencyChanges = (
         cleared: change.cleared,
         limitLifted: false,
         scope: update.scope,
-        inherited: update.provenance?.metadata?.["inherited"] === true,
+        inherited: update.provenance.metadata["inherited"] === true,
         provenance: update.provenance,
       });
     }

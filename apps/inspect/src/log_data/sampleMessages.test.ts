@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -11,7 +12,7 @@ import {
   testHandle as handle,
   testMessages as makeMessages,
   makeWrapper,
-  testModelEvent as modelEvent,
+  testModelEventWithIds as modelEvent,
   sequenceReaderOver,
   settledData,
   testChunkedSample,

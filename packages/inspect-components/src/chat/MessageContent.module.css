@@ -12,12 +12,6 @@
   overflow-wrap: anywhere;
 }
 
-.data {
-  border: solid var(--bs-light-border-subtle) 1px;
-  padding: 1em;
-  margin-bottom: 0.5em;
-}
-
 .breakable {
   overflow-wrap: break-word;
   min-width: 0;
@@ -33,6 +27,7 @@
   padding: 0;
 }
 
+/* !important beats Prism's white-space, word-wrap and word-break. */
 .codePanelPre code {
   white-space: pre-wrap !important;
   overflow-wrap: break-word !important;

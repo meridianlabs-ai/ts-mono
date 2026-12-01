@@ -1,6 +1,16 @@
+/** First segment of a relative path ("" when empty). */
+export const rootName = (relativePath: string): string =>
+  relativePath.split("/")[0] ?? "";
+
+const encodePathSegments = (path: string): string =>
+  path
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+
 export const directoryRelativeUrl = (file: string, dir?: string): string => {
   if (!dir) {
-    return encodeURIComponent(file);
+    return encodePathSegments(file);
   }
 
   // Normalize paths to ensure consistent directory separators
@@ -14,21 +24,10 @@ export const directoryRelativeUrl = (file: string, dir?: string): string => {
 
   // Check if file is within the log directory
   if (normalizedFile.startsWith(dirWithSlash)) {
-    // Get the relative path
-    const relativePath = normalizedFile.substring(dirWithSlash.length);
-
-    // Split the path into segments and encode each segment
-    const segments = relativePath.split("/");
-    const encodedSegments = segments.map((segment) =>
-      encodeURIComponent(segment)
-    );
-
-    // Join the encoded segments back together
-    return encodedSegments.join("/");
+    return encodePathSegments(normalizedFile.substring(dirWithSlash.length));
   }
 
-  // If path can't be made relative, return undefined
-  return encodeURIComponent(file);
+  return encodePathSegments(normalizedFile);
 };
 
 export const join = (file: string, dir?: string): string => {
@@ -48,8 +47,36 @@ export const join = (file: string, dir?: string): string => {
     ? normalizedLogDir
     : normalizedLogDir + "/";
 
+  if (
+    normalizedFile + "/" === dirWithSlash ||
+    normalizedFile.startsWith(dirWithSlash)
+  ) {
+    return normalizedFile;
+  }
+
   return dirWithSlash + normalizedFile;
 };
+
+/**
+ * `decodeURIComponent` that returns the input unchanged when it is not valid
+ * percent-encoding (a name literally containing `100%done`), instead of
+ * throwing URIError.
+ */
+export const tryDecodeURIComponent = (value: string): string => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+// Decoding first keeps already-encoded input idempotent; a raw "%" that
+// fails to decode is part of the name and gets encoded as-is.
+const encodePathSegmentsIdempotent = (path: string): string =>
+  path
+    .split("/")
+    .map((segment) => encodeURIComponent(tryDecodeURIComponent(segment)))
+    .join("/");
 
 /**
  * Encodes the path segments of a URL or relative path to ensure special characters
@@ -62,25 +89,15 @@ export const join = (file: string, dir?: string): string => {
 export function encodePathParts(url: string): string {
   if (!url) return url; // Handle empty strings
 
+  let fullUrl: URL;
   try {
-    // Parse a full Uri
-    const fullUrl = new URL(url);
-    fullUrl.pathname = fullUrl.pathname
-      .split("/")
-      .map((segment) =>
-        segment ? encodeURIComponent(decodeURIComponent(segment)) : ""
-      )
-      .join("/");
-    return fullUrl.toString();
+    fullUrl = new URL(url);
   } catch {
     // This is a relative path that isn't parseable as Uri
-    return url
-      .split("/")
-      .map((segment) =>
-        segment ? encodeURIComponent(decodeURIComponent(segment)) : ""
-      )
-      .join("/");
+    return encodePathSegmentsIdempotent(url);
   }
+  fullUrl.pathname = encodePathSegmentsIdempotent(fullUrl.pathname);
+  return fullUrl.toString();
 }
 
 /**

@@ -19,7 +19,7 @@ import { RecordTree } from "../content/RecordTree";
 
 import styles from "./ChatMessage.module.css";
 import { MessageContent } from "./MessageContent";
-import { defaultContext, MessageContents } from "./MessageContents";
+import { MessageContents } from "./MessageContents";
 import { hasServerToolUse, Message } from "./messages";
 import { ServerToolCall } from "./server-tools/ServerToolCall";
 import {
@@ -40,6 +40,9 @@ interface ChatMessageProps {
   references?: MarkdownReference[];
   /** Optional position-label chip, rendered at the far right of the role line. */
   label?: ReactNode;
+  /** Optional leading element rendered before the role text (e.g. a
+   *  selection checkbox while evidence selection mode is on). */
+  headerLeading?: ReactNode;
 }
 
 export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
@@ -49,13 +52,13 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
   linking,
   references,
   label,
+  headerLeading,
 }) {
   const indented = display?.indented ?? false;
   const unlabeledRoles = display?.unlabeledRoles;
   const formatDateTime = display?.formatDateTime;
   const linkingEnabled = linking?.enabled ?? false;
   const getMessageUrl = linking?.getMessageUrl;
-  const linkIcon = linking?.icon ?? "bi bi-link-45deg";
   const displayMode = useDisplayMode();
 
   const messageUrl = getMessageUrl?.(message.id || "");
@@ -68,11 +71,6 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
     message.function !== "task" &&
     message.function !== "Agent" &&
     message.function !== "agent";
-  const collapse =
-    message.role === "system" ||
-    message.role === "user" ||
-    message.role === "assistant" ||
-    message.role === "tool";
   const hideRole = unlabeledRoles?.includes(message.role) ?? false;
 
   // Codex tool results get friendlier rendering in rendered mode:
@@ -80,12 +78,7 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
   // → markdown. Raw mode keeps the original message content.
   let toolSearchNamespaces: ToolSearchNamespaceEntry[] | undefined;
   let toolMarkdown: string | undefined;
-  if (
-    displayMode === "rendered" &&
-    isNonSubagentTool &&
-    message.role === "tool" &&
-    message.function
-  ) {
+  if (displayMode === "rendered" && isNonSubagentTool && message.function) {
     if (message.function === "tool_search") {
       toolSearchNamespaces = parseToolSearchCatalog(message.content);
     } else {
@@ -127,6 +120,9 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
       )}
     >
       <div>
+        {headerLeading ? (
+          <span className={styles.headerLeading}>{headerLeading}</span>
+        ) : null}
         {message.role}
         {message.role === "tool"
           ? message.function
@@ -135,7 +131,7 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
           : ""}
         {linkingEnabled && messageUrl ? (
           <CopyButton
-            icon={linkIcon}
+            icon="link"
             value={messageUrl}
             className={clsx(styles.copyLink)}
           />
@@ -176,7 +172,6 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
   // flush tool block row, separated by hairlines.
   const segments = segmentTurnContent(message);
   if (segments) {
-    const context = defaultContext();
     return (
       <div
         data-message-id={message.id || undefined}
@@ -215,12 +210,11 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
               {segment.contents.length > 0 ? (
                 <ExpandablePanel
                   id={`${id}-message-${index}`}
-                  collapse={collapse}
+                  collapse={true}
                   lines={25}
                 >
                   <MessageContent
                     contents={segment.contents}
-                    context={context}
                     references={references}
                   />
                 </ExpandablePanel>
@@ -245,7 +239,6 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
         "text-size-base",
         styles.message,
         message.role === "system" ? styles.systemRole : undefined,
-        message.role === "user" ? styles.userRole : undefined,
         mouseOver ? styles.hover : undefined
       )}
       onMouseEnter={() => setMouseOver(true)}
@@ -260,15 +253,13 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
       >
         <ExpandablePanel
           id={`${id}-message`}
-          collapse={collapse}
+          collapse={true}
           lines={
             message.role === "tool"
               ? 30
               : message.role === "assistant"
                 ? 25
-                : collapse
-                  ? 15
-                  : 25
+                : 15
           }
         >
           {isNonSubagentTool ? (

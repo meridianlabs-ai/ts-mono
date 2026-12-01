@@ -9,6 +9,9 @@ import {
   useState,
 } from "react";
 
+import { useLatestRef } from "../hooks/useLatestRef";
+import { useResizeObserver } from "../hooks/useResizeObserver";
+
 interface StickyScrollProps {
   children: ReactNode;
   scrollRef: RefObject<HTMLElement | null>;
@@ -64,15 +67,13 @@ export const StickyScroll = forwardRef<HTMLDivElement, StickyScrollProps>(
     const [preStickHeight, setPreStickHeight] = useState(0);
 
     // Stable ref for the callback to avoid re-running the effect on identity changes.
-    const onStickyChangeRef = useRef(onStickyChange);
-    useEffect(() => {
-      onStickyChangeRef.current = onStickyChange;
-    }, [onStickyChange]);
+    const onStickyChangeRef = useLatestRef(onStickyChange);
 
     // Detect sticky state by comparing the element's position to the scroll
     // container on each scroll event. When the element is "stuck," its top
     // edge aligns with the container's top edge + offsetTop (within 1px).
     // This avoids a sentinel element that would break grid/flex layouts.
+    // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
     useEffect(() => {
       const content = contentRef.current;
       const scrollContainer = scrollRef.current;
@@ -103,26 +104,17 @@ export const StickyScroll = forwardRef<HTMLDivElement, StickyScrollProps>(
         passive: true,
       });
       return () => scrollContainer.removeEventListener("scroll", checkSticky);
-    }, [scrollRef, offsetTop, preserveHeight]);
+    }, [scrollRef, offsetTop, preserveHeight, onStickyChangeRef]);
 
     // Track the content's natural height while sticky so that intentional
     // resizes (e.g. the user collapsing the swimlane) update the preserved
     // height instead of leaving a whitespace gap.
-    const childMeasureRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-      if (!preserveHeight) return;
-      const el = childMeasureRef.current;
-      if (!el) return;
-
-      const observer = new ResizeObserver(() => {
-        if (!isStickyRef.current) return;
-        const h = el.getBoundingClientRect().height;
-        setPreStickHeight(h);
-      });
-      observer.observe(el);
-      return () => observer.disconnect();
-    }, [preserveHeight]);
+    // The callback closes over preserveHeight so the observer re-attaches
+    // when the measuring wrapper mounts or unmounts with it.
+    const childMeasureRef = useResizeObserver((entry) => {
+      if (!preserveHeight || !isStickyRef.current) return;
+      setPreStickHeight(entry.target.getBoundingClientRect().height);
+    });
 
     const stickyStyle: CSSProperties = {
       position: "sticky",

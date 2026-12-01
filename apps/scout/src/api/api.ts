@@ -40,8 +40,11 @@ export interface SearchResultScope {
   events?: "all";
 }
 
-/** Topic versions: maps topic name to timestamp. */
-export type TopicVersions = Record<InvalidationTopic, string>;
+/**
+ * Topic versions: maps topic name to timestamp. Partial — a frame carries only
+ * the topics whose version the server is reporting.
+ */
+export type TopicVersions = Partial<Record<InvalidationTopic, string>>;
 
 export interface ScoutApiV2 {
   getConfig(): Promise<AppConfig>;
@@ -142,9 +145,9 @@ export interface ScoutApiV2 {
 }
 
 export const NoPersistence: ClientStorage = {
-  getItem: (_name: string): string | null => {
+  getItem: (): string | null => {
     return null;
   },
-  setItem: (_name: string, _value: string): void => {},
-  removeItem: (_name: string): void => {},
+  setItem: (): void => {},
+  removeItem: (): void => {},
 };

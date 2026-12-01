@@ -1,39 +1,32 @@
 import { skipToken } from "@tanstack/react-query";
 import { VscodeSplitLayout } from "@vscode-elements/react-elements";
 import { clsx } from "clsx";
-import {
-  FC,
-  ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { FC, ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
+import { trustContentSetting } from "@tsmono/inspect-components/content";
 import {
+  ContentTrustProvider,
   JSONPanel,
   LoadingBar,
   TabPanel,
   TabSet,
   ToolButton,
 } from "@tsmono/react/components";
-import { useDocumentTitle } from "@tsmono/react/hooks";
+import { useDocumentTitle, useMirrorToStore } from "@tsmono/react/hooks";
+import { openRouteInNewTab } from "@tsmono/react/routing";
 
 import { useStaticBundle } from "../../api/useStaticBundle";
-import { ApplicationIcons } from "../../icons";
 import {
-  getScannerParam,
   getValidationParam,
-  openRouteInNewTab,
   transcriptRoute,
   updateValidationParam,
 } from "../../router/url";
+import { useScannerParam } from "../../router/useScannerParam";
+import { useScanRoute } from "../../router/useScanRoute";
 import { useStore } from "../../state/store";
 import { ScansNavbar } from "../components/ScansNavbar";
 import { useEnsureVisibleScannerResults } from "../hooks/useEnsureVisibleScannerResults";
-import { useScanRoute } from "../hooks/useScanRoute";
 import { useSelectedScan } from "../hooks/useSelectedScan";
 import { useSelectedScanResultData } from "../hooks/useSelectedScanResultData";
 import { useSelectedScanResultDetail } from "../hooks/useSelectedScanResultDetail";
@@ -54,15 +47,17 @@ import { ResultPanel } from "./result/ResultPanel";
 import { ScannerResultHeader } from "./ScannerResultHeader";
 import { ScannerResultNav } from "./ScannerResultNav";
 import styles from "./ScannerResultPanel.module.css";
+import {
+  kTabIdError,
+  kTabIdInfo,
+  kTabIdInput,
+  kTabIdJson,
+  kTabIdMetadata,
+  kTabIdResult,
+  kTabIdTranscript,
+  selectResultTab,
+} from "./selectResultTab";
 import { TranscriptPanel } from "./transcript/TranscriptPanel";
-
-const kTabIdResult = "Result";
-const kTabIdError = "Error";
-const kTabIdInput = "Input";
-const kTabIdInfo = "Info";
-const kTabIdJson = "JSON";
-const kTabIdTranscript = "transcript";
-const kTabIdMetadata = "Metadata";
 
 export const ScannerResultPanel: FC = () => {
   const headerCollapsedRef = useRef(false);
@@ -91,7 +86,10 @@ export const ScannerResultPanel: FC = () => {
     const kScrollThreshold = 100;
 
     const onScroll = (e: Event) => {
-      const target = e.target as Element;
+      const target = e.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
       const scrolled = target.scrollTop > kScrollThreshold;
       if (scrolled && !headerCollapsedRef.current) {
         // Collapsing frees vertical space (~140px). If the container's
@@ -130,30 +128,13 @@ export const ScannerResultPanel: FC = () => {
   const { loading: scanLoading, data: selectedScan } = useSelectedScan();
   const { displayScansDir, resolvedScansDirSource, setScansDir } =
     useScansDir(true);
-  // Sync URL query param with store state
-  const setSelectedScanner = useStore((state) => state.setSelectedScanner);
-  useEffect(() => {
-    const scannerParam = getScannerParam(searchParams);
-    if (scannerParam) {
-      setSelectedScanner(scannerParam);
-    }
-  }, [searchParams, setSelectedScanner]);
+  useScannerParam();
 
-  // Sync displayed result with URL - this ensures both selectedScanResult
-  // (for list highlighting) and displayedScanResult (for route restoration)
-  // stay in sync with what's actually being viewed
+  // Keep the last highlighted row when returning to the list.
   const setSelectedScanResult = useStore(
     (state) => state.setSelectedScanResult
   );
-  const setDisplayedScanResult = useStore(
-    (state) => state.setDisplayedScanResult
-  );
-  useEffect(() => {
-    if (scanResultUuid) {
-      setSelectedScanResult(scanResultUuid);
-      setDisplayedScanResult(scanResultUuid);
-    }
-  }, [scanResultUuid, setSelectedScanResult, setDisplayedScanResult]);
+  useMirrorToStore(scanResultUuid, setSelectedScanResult);
 
   const appConfig = useAppConfig();
 
@@ -169,12 +150,10 @@ export const ScannerResultPanel: FC = () => {
     });
   }, [setSearchParams]);
 
-  const selectedTab = useStore((state) => state.selectedResultTab);
   const visibleScannerResults = useStore(
     (state) => state.visibleScannerResults
   );
 
-  const setSelectedResultTab = useStore((state) => state.setSelectedResultTab);
   const { data: selectedResult, loading: resultLoading } =
     useSelectedScanResultData(scanResultUuid);
 
@@ -202,45 +181,18 @@ export const ScannerResultPanel: FC = () => {
         : { id: selectedResult.transcriptId, location: resolvedTranscriptsDir }
     );
 
-  // Deep-link params for message/event navigation
-  const messageParam = searchParams.get("message");
-  const eventParam = searchParams.get("event");
-
-  // Resolve the effective tab from URL params. Deep-link params (message/event)
-  // imply the Result tab, overriding an explicit ?tab param. An explicit ?tab
-  // param overrides the store. This single derivation replaces two competing
-  // effects that could fight each other across async URL updates.
-  const validTabs = useMemo(
-    () => [kTabIdResult, kTabIdInput, kTabIdInfo, kTabIdJson, kTabIdTranscript],
-    []
-  );
-  useEffect(() => {
-    // Deep-link params take priority — they imply the Result tab
-    if (messageParam || eventParam) {
-      setSelectedResultTab(kTabIdResult);
-      return;
-    }
-    // Otherwise, sync from explicit ?tab param
-    const tabParam = searchParams.get("tab");
-    if (tabParam && validTabs.includes(tabParam)) {
-      setSelectedResultTab(tabParam);
-    }
-  }, [searchParams, messageParam, eventParam, validTabs, setSelectedResultTab]);
-
   const handleTabChange = useCallback(
     (tabId: string) => {
-      setSelectedResultTab(tabId);
       setSearchParams((prevParams) => {
         const newParams = new URLSearchParams(prevParams);
         newParams.set("tab", tabId);
-        // Clear deep-link params so the URL-sync effect doesn't
-        // override the user's explicit tab choice on the next render
+        // Deep-link params outrank ?tab, so drop them for the clicked tab
         newParams.delete("message");
         newParams.delete("event");
         return newParams;
       });
     },
-    [setSelectedResultTab, setSearchParams]
+    [setSearchParams]
   );
 
   const showEvents = useMemo(() => {
@@ -253,9 +205,21 @@ export const ScannerResultPanel: FC = () => {
     return hasNonSpanEvents;
   }, [detailScanEvents]);
 
-  const hasError =
-    selectedResult?.scanError !== undefined &&
-    selectedResult?.scanError !== null;
+  const hasError = selectedResult?.scanError !== undefined;
+  const defaultTab = hasError ? kTabIdError : kTabIdResult;
+  // Events stays selectable while the detail loads, so an Events link doesn't
+  // flash the default first.
+  const selectedTab = selectResultTab(
+    searchParams,
+    [
+      defaultTab,
+      ...(showEvents || detailLoading ? [kTabIdTranscript] : []),
+      kTabIdMetadata,
+      kTabIdInfo,
+      kTabIdJson,
+    ],
+    defaultTab
+  );
 
   const highlightLabeled = useStore((state) => state.highlightLabeled);
   const setHighlightLabeled = useStore((state) => state.setHighlightLabeled);
@@ -274,7 +238,6 @@ export const ScannerResultPanel: FC = () => {
       if (e.metaKey || e.ctrlKey) {
         openRouteInNewTab(route);
       } else {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
         navigate(route);
       }
     },
@@ -288,11 +251,11 @@ export const ScannerResultPanel: FC = () => {
     if (
       selectedTab === kTabIdInput &&
       selectedResult?.inputType === "transcript" &&
-      selectedResult?.messageReferences.length > 0
+      selectedResult.messageReferences.length > 0
     ) {
       toolButtons.push(
         <ToolButton
-          icon={ApplicationIcons.highlight}
+          icon="highlight"
           key="highlight-labeled"
           latched={!!highlightLabeled}
           onClick={toggleHighlightLabeled}
@@ -311,7 +274,7 @@ export const ScannerResultPanel: FC = () => {
         <ToolButton
           key="transcript-navigate"
           label="Transcript"
-          icon={ApplicationIcons.transcript}
+          icon="transcript"
           onClick={handleNavigateToTranscript}
           title="View complete transcript (Cmd/Ctrl+click to open in new tab)"
           subtle={true}
@@ -325,7 +288,7 @@ export const ScannerResultPanel: FC = () => {
         <ToolButton
           key="validation-sidebar-toggle"
           label="Validation"
-          icon={ApplicationIcons.edit}
+          icon="edit"
           onClick={toggleValidationSidebar}
           title={
             validationSidebarCollapsed
@@ -363,7 +326,7 @@ export const ScannerResultPanel: FC = () => {
       {hasError ? (
         <TabPanel
           id={kTabIdError}
-          selected={selectedTab === kTabIdError || selectedTab === undefined}
+          selected={selectedTab === kTabIdError}
           title="Error"
           onSelected={() => {
             handleTabChange(kTabIdError);
@@ -378,10 +341,7 @@ export const ScannerResultPanel: FC = () => {
       {!hasError ? (
         <TabPanel
           id={kTabIdResult}
-          selected={
-            selectedTab === kTabIdResult ||
-            (!hasError && selectedTab === undefined)
-          }
+          selected={selectedTab === kTabIdResult}
           title="Result"
           scrollable={false}
           onSelected={() => {
@@ -389,7 +349,7 @@ export const ScannerResultPanel: FC = () => {
           }}
           className={styles.fullHeight}
         >
-          {resultData && inputData && (
+          {inputData && (
             <ResultPanel resultData={resultData} inputData={inputData} />
           )}
         </TabPanel>
@@ -441,7 +401,6 @@ export const ScannerResultPanel: FC = () => {
           id="scan-result-json-contents"
           data={resultData}
           simple={true}
-          className={styles.json}
         />
       </TabPanel>
     </TabSet>
@@ -461,61 +420,70 @@ export const ScannerResultPanel: FC = () => {
           scanLoading || resultLoading || detailLoading || hasTranscriptLoading
         }
       />
-      <ScannerResultHeader
-        inputData={inputData}
-        resultData={selectedResult}
-        scan={selectedScan}
-        appConfig={appConfig}
-        collapsed={headerCollapsed}
-        onShowAllScores={() => setScoresDialogResultId(scanResultUuid)}
-      />
-      {selectedResult && (
-        <div
-          ref={contentRef}
-          className={clsx(
-            styles.contentArea,
-            !validationSidebarCollapsed && styles.withValidation
-          )}
-        >
-          {validationSidebarCollapsed || !selectedResult.transcriptId ? (
-            <div className={styles.tabSetWrapper}>
-              {renderTabSet(selectedResult)}
-            </div>
-          ) : (
-            <VscodeSplitLayout
-              className={styles.splitLayout}
-              fixedPane="end"
-              initialHandlePosition="80%"
-              minEnd="180px"
-              minStart="200px"
-            >
-              <div slot="start" className={styles.splitStart}>
+      {/* Untrusted until the result (and so its transcript's trust) loads. */}
+      <ContentTrustProvider
+        value={
+          selectedResult
+            ? trustContentSetting(selectedResult.transcriptTrustContent)
+            : "untrusted"
+        }
+      >
+        <ScannerResultHeader
+          inputData={inputData}
+          resultData={selectedResult}
+          scan={selectedScan}
+          appConfig={appConfig}
+          collapsed={headerCollapsed}
+          onShowAllScores={() => setScoresDialogResultId(scanResultUuid)}
+        />
+        {selectedResult && (
+          <div
+            ref={contentRef}
+            className={clsx(
+              styles.contentArea,
+              !validationSidebarCollapsed && styles.withValidation
+            )}
+          >
+            {validationSidebarCollapsed || !selectedResult.transcriptId ? (
+              <div className={styles.tabSetWrapper}>
                 {renderTabSet(selectedResult)}
               </div>
-              <div slot="end" className={styles.validationSidebar}>
-                <ValidationCaseEditor
-                  transcriptId={selectedResult.transcriptId}
-                  taskId={
-                    selectedResult.transcriptTaskId != null
-                      ? String(selectedResult.transcriptTaskId)
-                      : undefined
-                  }
-                  taskRepeat={selectedResult.transcriptTaskRepeat}
-                />
-              </div>
-            </VscodeSplitLayout>
-          )}
-        </div>
-      )}
-      {selectedResult?.transcriptScore != null && (
-        <AllScoresDialog
-          showing={scoresDialogResultId === scanResultUuid}
-          setShowing={(show) =>
-            setScoresDialogResultId(show ? scanResultUuid : undefined)
-          }
-          score={selectedResult.transcriptScore}
-        />
-      )}
+            ) : (
+              <VscodeSplitLayout
+                className={styles.splitLayout}
+                fixedPane="end"
+                initialHandlePosition="80%"
+                minEnd="180px"
+                minStart="200px"
+              >
+                <div slot="start" className={styles.splitStart}>
+                  {renderTabSet(selectedResult)}
+                </div>
+                <div slot="end" className={styles.validationSidebar}>
+                  <ValidationCaseEditor
+                    transcriptId={selectedResult.transcriptId}
+                    taskId={
+                      selectedResult.transcriptTaskId != null
+                        ? String(selectedResult.transcriptTaskId)
+                        : undefined
+                    }
+                    taskRepeat={selectedResult.transcriptTaskRepeat}
+                  />
+                </div>
+              </VscodeSplitLayout>
+            )}
+          </div>
+        )}
+        {selectedResult?.transcriptScore != null && (
+          <AllScoresDialog
+            showing={scoresDialogResultId === scanResultUuid}
+            setShowing={(show) =>
+              setScoresDialogResultId(show ? scanResultUuid : undefined)
+            }
+            score={selectedResult.transcriptScore}
+          />
+        )}
+      </ContentTrustProvider>
     </div>
   );
 };

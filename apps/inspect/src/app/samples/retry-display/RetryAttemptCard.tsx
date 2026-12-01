@@ -9,8 +9,10 @@ import {
 import {
   ANSIDisplay,
   ExpandablePanel,
+  Segment,
   SegmentedControl,
 } from "@tsmono/react/components";
+import { Icon } from "@tsmono/react/icons";
 import { formatDateTime } from "@tsmono/util";
 
 import { attemptStartTime, deriveErrorType } from "./retryAttempt";
@@ -18,9 +20,12 @@ import styles from "./RetryAttemptCard.module.css";
 
 export type RetryView = "error" | "events";
 
-const kViewSegments = [
-  { id: "error", label: "Error", icon: "bi bi-exclamation-triangle" },
-  { id: "events", label: "Events", icon: "bi bi-list-ul" },
+const isRetryView = (value: string): value is RetryView =>
+  value === "error" || value === "events";
+
+const kViewSegments: Segment[] = [
+  { id: "error", label: "Error", icon: "warning" },
+  { id: "events", label: "Events", icon: "listView" },
 ];
 
 export interface RetryAttemptCardProps {
@@ -75,13 +80,9 @@ export const RetryAttemptCard: FC<RetryAttemptCardProps> = ({
         {startTime && (
           <span className={styles.timestamp}>{formatDateTime(startTime)}</span>
         )}
-        <i
-          className={clsx(
-            "bi",
-            isOpen ? "bi-chevron-down" : "bi-chevron-right",
-            styles.chevron
-          )}
-          aria-hidden="true"
+        <Icon
+          name={isOpen ? "chevronDown" : "chevronRight"}
+          className={styles.chevron}
         />
       </div>
 
@@ -97,7 +98,9 @@ export const RetryAttemptCard: FC<RetryAttemptCardProps> = ({
                 <SegmentedControl
                   segments={kViewSegments}
                   selectedId={view}
-                  onSegmentChange={(id) => setView(id as RetryView)}
+                  onSegmentChange={(id) => {
+                    if (isRetryView(id)) setView(id);
+                  }}
                 />
               </div>
               <span className={styles.hairline} aria-hidden="true" />
@@ -134,9 +137,7 @@ const RetryEventsView: FC<{
   listId: string;
   scrollRef: RefObject<HTMLDivElement | null>;
 }> = ({ retry, listId, scrollRef }) => {
-  // Pre-seed collapsed state for state/store events so their collapsibleContent
-  // bodies start hidden — mirrors the main transcript, where they're hidden
-  // inside collapsed parent containers.
+  // State/store bodies stay collapsed through the opening expand-all.
   const initialCollapsed = useMemo(() => {
     const ids: Record<string, boolean> = {};
     for (const event of retry.events || []) {
@@ -150,31 +151,28 @@ const RetryEventsView: FC<{
   const [transcriptCollapsed, setTranscriptCollapsed] = useState<
     Record<string, boolean> | undefined
   >(undefined);
+  // Opens everything else, including generated groups that have no uuid.
   const [bulkCollapse, setBulkCollapse] = useState<
     "collapse" | "expand" | undefined
   >("expand");
 
-  const effectiveCollapsed = useMemo(
-    () =>
-      transcriptCollapsed
-        ? { ...initialCollapsed, ...transcriptCollapsed }
-        : Object.keys(initialCollapsed).length > 0
-          ? initialCollapsed
-          : undefined,
-    [transcriptCollapsed, initialCollapsed]
-  );
-
   const collapseState = useMemo<TranscriptCollapseState>(
     () => ({
-      transcript: effectiveCollapsed,
+      transcript: transcriptCollapsed ?? initialCollapsed,
       onCollapseTranscript: (nodeId: string, collapsed: boolean) =>
-        setTranscriptCollapsed((prev) => ({ ...prev, [nodeId]: collapsed })),
+        setTranscriptCollapsed((prev) => ({
+          ...(prev ?? initialCollapsed),
+          [nodeId]: collapsed,
+        })),
       onSetTranscriptCollapsed: (ids: Record<string, boolean>) => {
-        setTranscriptCollapsed(ids);
+        // StrictMode can run the opening expand-all twice; merge on each.
+        setTranscriptCollapsed(
+          bulkCollapse === "expand" ? { ...ids, ...initialCollapsed } : ids
+        );
         setBulkCollapse(undefined);
       },
     }),
-    [effectiveCollapsed]
+    [transcriptCollapsed, initialCollapsed, bulkCollapse]
   );
 
   return (

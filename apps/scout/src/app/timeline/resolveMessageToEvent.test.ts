@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
+import {
+  testAssistantMessage,
+  testChatCompletionChoice,
+  testModelEvent,
+  testModelOutput,
+  testToolEvent,
+  testToolMessage,
+  testUserMessage,
+} from "@tsmono/inspect-common/testing";
 import type { Event } from "@tsmono/inspect-common/types";
 import {
   resolveMessageToEvent,
@@ -46,87 +55,38 @@ function makeModelEvent(opts: {
   inputToolMessages?: Array<{
     id: string;
     tool_call_id: string;
-    role: "tool";
   }>;
 }): Event {
-  const input: Array<Record<string, unknown>> = [];
-  for (const id of opts.inputIds ?? []) {
-    input.push({
-      id,
-      role: "user",
-      content: "test",
-      source: null,
-      metadata: null,
-    });
-  }
-  for (const msg of opts.inputToolMessages ?? []) {
-    input.push({
-      id: msg.id,
-      role: "tool",
-      tool_call_id: msg.tool_call_id,
-      content: "tool result",
-      function: null,
-      error: null,
-      source: null,
-      metadata: null,
-    });
-  }
+  const input = [
+    ...(opts.inputIds ?? []).map((id) =>
+      testUserMessage({ id, content: "test" })
+    ),
+    ...(opts.inputToolMessages ?? []).map((msg) =>
+      testToolMessage({
+        id: msg.id,
+        tool_call_id: msg.tool_call_id,
+        content: "tool result",
+      })
+    ),
+  ];
 
-  const choices: Array<Record<string, unknown>> = [];
-  if (opts.outputId) {
-    choices.push({
-      message: {
-        id: opts.outputId,
-        role: "assistant",
-        content: "response",
-        source: null,
-        metadata: null,
-        tool_calls: null,
-        internal: null,
-      },
-      stop_reason: "stop",
-      logprobs: null,
-    });
-  }
+  const choices = opts.outputId
+    ? [
+        testChatCompletionChoice({
+          message: testAssistantMessage({
+            id: opts.outputId,
+            content: "response",
+          }),
+        }),
+      ]
+    : [];
 
-  return {
-    event: "model",
+  return testModelEvent({
     uuid: opts.uuid,
-    model: "test-model",
     input,
-    output: {
-      model: "test-model",
-      choices,
-      usage: {
-        input_tokens: 0,
-        output_tokens: 0,
-        total_tokens: 0,
-        input_tokens_cache_read: null,
-        input_tokens_cache_write: null,
-      },
-      error: null,
-      metadata: null,
-      time: null,
-      completion: "",
-    },
-    config: {} as Event & { event: "model" } extends { config: infer C }
-      ? C
-      : never,
-    tools: [],
-    tool_choice: "auto",
+    output: testModelOutput({ choices }),
     timestamp: kBaseDate.toISOString(),
-    span_id: null,
-    pending: null,
-    metadata: null,
-    role: null,
-    completed: null,
-    error: null,
-    cache: null,
-    call: null,
-    retries: null,
-    traceback: null,
-    working_start: 0,
-  } as unknown as Event;
+  });
 }
 
 function makeToolEvent(opts: {
@@ -134,26 +94,14 @@ function makeToolEvent(opts: {
   messageId?: string;
   agentSpanId?: string;
 }): Event {
-  return {
-    event: "tool",
+  return testToolEvent({
     uuid: opts.uuid,
     id: `tool-call-${opts.uuid}`,
-    function: "test_tool",
     message_id: opts.messageId ?? null,
     agent_span_id: opts.agentSpanId ?? null,
     result: "tool result text",
-    span_id: null,
-    pending: null,
-    metadata: null,
     timestamp: kBaseDate.toISOString(),
-    completed: null,
-    error: null,
-    events: [],
-    failed: null,
-    truncated: null,
-    view: null,
-    working_start: 0,
-  } as unknown as Event;
+  });
 }
 
 // =============================================================================
@@ -337,9 +285,7 @@ describe("resolveMessageToEvent", () => {
       });
       const model = makeModelEvent({
         uuid: "model-after",
-        inputToolMessages: [
-          { id: "msg-bridge-result", tool_call_id: "tc123", role: "tool" },
-        ],
+        inputToolMessages: [{ id: "msg-bridge-result", tool_call_id: "tc123" }],
       });
       const root = makeRoot([agentSpan, makeTimelineEvent(model)]);
 
@@ -361,9 +307,7 @@ describe("resolveMessageToEvent", () => {
       });
       const model = makeModelEvent({
         uuid: "model-after",
-        inputToolMessages: [
-          { id: "msg-result", tool_call_id: "tc456", role: "tool" },
-        ],
+        inputToolMessages: [{ id: "msg-result", tool_call_id: "tc456" }],
         inputIds: [],
       });
       const root = makeRoot([agentSpan, makeTimelineEvent(model)]);
@@ -486,7 +430,7 @@ describe("resolveMessageToEvent", () => {
       const model = makeModelEvent({
         uuid: "model-after",
         inputToolMessages: [
-          { id: "msg-tool-result", tool_call_id: "tc-bash-123", role: "tool" },
+          { id: "msg-tool-result", tool_call_id: "tc-bash-123" },
         ],
       });
       const root = makeRoot([
@@ -499,6 +443,42 @@ describe("resolveMessageToEvent", () => {
       expect(result).toEqual({
         eventId: "tool-bash",
         agentSpanId: null,
+      });
+    });
+
+    it("redirects a host tool result inside an agent span to the host tool event", () => {
+      // The sandbox bridge records a host tool call in the span of the model
+      // event that proposed it, so it is a sibling of the model event whose
+      // input carries its result; the agent's own call has no tool event.
+      const host = testToolEvent({
+        uuid: "host-event",
+        id: "tc-host",
+        span_id: "agent-sub",
+        metadata: { bridge: { proposal_id: "tc-host", grant: "consumed" } },
+        timestamp: kBaseDate.toISOString(),
+      });
+      const model = makeModelEvent({
+        uuid: "model-after",
+        inputToolMessages: [
+          { id: "msg-host-result", tool_call_id: "tc-host" },
+          { id: "msg-agent-result", tool_call_id: "tc-agent" },
+        ],
+      });
+      const root = makeRoot([
+        makeSpan({
+          id: "agent-sub",
+          spanType: "agent",
+          content: [makeTimelineEvent(host), makeTimelineEvent(model)],
+        }),
+      ]);
+
+      expect(resolveMessageToEvent("msg-host-result", root)).toEqual({
+        eventId: "host-event",
+        agentSpanId: "agent-sub",
+      });
+      expect(resolveMessageToEvent("msg-agent-result", root)).toEqual({
+        eventId: "model-after",
+        agentSpanId: "agent-sub",
       });
     });
 
@@ -515,9 +495,7 @@ describe("resolveMessageToEvent", () => {
 
       const model = makeModelEvent({
         uuid: "model-after",
-        inputToolMessages: [
-          { id: "msg-result", tool_call_id: "tc456", role: "tool" },
-        ],
+        inputToolMessages: [{ id: "msg-result", tool_call_id: "tc456" }],
       });
       const root = makeRoot([
         agentSpan,
@@ -541,9 +519,7 @@ describe("resolveMessageToEvent", () => {
 
       const model1 = makeModelEvent({
         uuid: "model-1",
-        inputToolMessages: [
-          { id: "msg-bridge", tool_call_id: "tc-xyz", role: "tool" },
-        ],
+        inputToolMessages: [{ id: "msg-bridge", tool_call_id: "tc-xyz" }],
       });
       // A second model event also has the same message in its input
       const model2 = makeModelEvent({

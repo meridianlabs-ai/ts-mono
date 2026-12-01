@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 
+import { useScanRoute } from "../../router/useScanRoute";
 import { useStore } from "../../state/store";
 
 import { useScanResultSummaries } from "./useScanResultSummaries";
-import { useScanRoute } from "./useScanRoute";
 import { useSelectedScanDataframe } from "./useSelectedScanDataframe";
 
 /**
@@ -36,6 +36,7 @@ export const useEnsureVisibleScannerResults = (): void => {
     (state) => state.setVisibleScannerResultsCount
   );
 
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     if (isPopulated || summaries.length === 0) {
       return;

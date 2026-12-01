@@ -1,8 +1,10 @@
+// @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import type { ExtendedColumnDef } from "../data-grid/columnTypes";
+import type { ExtendedColumnDef } from "@tsmono/inspect-components/dataGrid";
 
+import { buildSampleColumns } from "./columns";
 import { SamplesGrid } from "./SamplesGrid";
 import type { SampleRow } from "./types";
 
@@ -32,7 +34,9 @@ const getRowId = (row: SampleRow) => `${row.sampleId}-${row.epoch}`;
 // header sort state via `aria-sort`.
 const displayedInputs = (spy: ReturnType<typeof vi.fn>): string[] => {
   const lastCall = spy.mock.calls.at(-1);
-  return ((lastCall?.[0] ?? []) as SampleRow[]).map((r) => r.input ?? "");
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the spy is an untyped vi.fn(); these are the rows SamplesGrid passed to onDisplayedRowsChange
+  const rows = (lastCall?.[0] ?? []) as SampleRow[];
+  return rows.map((r) => r.input ?? "");
 };
 
 const headerFor = (label: string) =>
@@ -99,5 +103,36 @@ describe("SamplesGrid controlled sorting", () => {
     // A header click flips to descending locally (asc → desc).
     fireEvent.click(screen.getByText("Input"));
     expect(displayedInputs(displayed)).toEqual(["banana", "apple"]);
+  });
+});
+
+describe("SamplesGrid cost column", () => {
+  const costRows: SampleRow[] = [
+    { logFile: "a.eval", sampleId: 1, epoch: 1, input: "unpriced" },
+    { logFile: "a.eval", sampleId: 2, epoch: 1, input: "cheap", cost: 0.1 },
+    { logFile: "a.eval", sampleId: 3, epoch: 1, input: "pricey", cost: 0.5 },
+  ];
+  const costColumns = buildSampleColumns({
+    viewMode: "grid",
+    multiLog: true,
+  }).filter((c) => c.id === "cost");
+
+  test.each([
+    [false, ["cheap", "pricey", "unpriced"]],
+    [true, ["pricey", "cheap", "unpriced"]],
+  ])("sorts samples without a cost last (desc=%s)", (desc, expected) => {
+    const displayed = vi.fn();
+    render(
+      <SamplesGrid
+        rowData={costRows}
+        columnDefs={costColumns}
+        getRowId={getRowId}
+        onRowOpen={() => {}}
+        sorting={[{ id: "cost", desc }]}
+        onSortingChange={() => {}}
+        onDisplayedRowsChange={displayed}
+      />
+    );
+    expect(displayedInputs(displayed)).toEqual(expected);
   });
 });

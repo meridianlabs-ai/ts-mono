@@ -4,6 +4,7 @@ import { FC, ReactNode, useCallback } from "react";
 
 import { MarkdownReference } from "@tsmono/react/components";
 import { useCollapsibleIds } from "@tsmono/react/hooks";
+import { isRecord } from "@tsmono/util";
 
 import {
   kDefaultResolvedView,
@@ -14,6 +15,7 @@ import {
 import { Explanation } from "./Explanation";
 import { Metadata, MetadataValue } from "./Metadata";
 import styles from "./ScannerResultDetailView.module.css";
+import { isTranscriptExcerpts } from "./transcriptExcerpts";
 import { ScanResultInput } from "./types";
 import { ValidationResult } from "./ValidationResult";
 import { Value } from "./Value";
@@ -98,8 +100,12 @@ const Section: FC<SectionProps> = ({
     (el: HTMLElement | null) => {
       if (!el) return;
       const handler = (e: Event) => {
-        const detail = (e as CustomEvent<{ open: boolean }>).detail;
-        onToggle(id, detail.open);
+        // The web component's toggle event; anything else on this name is not
+        // ours to act on.
+        if (!(e instanceof CustomEvent)) return;
+        const detail: unknown = e.detail;
+        if (!isRecord(detail) || typeof detail["open"] !== "boolean") return;
+        onToggle(id, detail["open"]);
       };
       el.addEventListener("vsc-collapsible-toggle", handler);
       return () => el.removeEventListener("vsc-collapsible-toggle", handler);
@@ -209,10 +215,7 @@ function renderField(
       );
 
     case "validation":
-      if (
-        data.validationResult === undefined ||
-        data.validationResult === null
-      ) {
+      if (data.validationResult === undefined) {
         return null;
       }
       return (
@@ -252,11 +255,17 @@ function renderField(
           open={open}
           onToggle={onToggle}
         >
-          <Explanation
-            explanation={data.explanation}
-            references={references}
-            options={options}
-          />
+          <div
+            data-unsearchable={
+              isTranscriptExcerpts(data.explanation) || undefined
+            }
+          >
+            <Explanation
+              explanation={data.explanation}
+              references={references}
+              options={options}
+            />
+          </div>
         </Section>
       );
 

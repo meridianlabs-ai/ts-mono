@@ -1,14 +1,14 @@
-import { kDefaultExcludeEvents } from "@tsmono/inspect-components/transcript";
-
-import { SampleState } from "../app/types";
+import {
+  EvidenceSelectionState,
+  SampleHandle,
+  SampleState,
+} from "../app/types";
 
 import { StoreState } from "./store";
 
 export interface SampleSlice {
   sample: SampleState;
   sampleActions: {
-    clearSelectedSample: () => void;
-
     setCollapsedEvents: (
       scope: string,
       collapsed: Record<string, boolean>
@@ -21,55 +21,75 @@ export interface SampleSlice {
     clearCollapsedIds: (key: string) => void;
     setCollapsedMode: (mode: "collapsed" | "expanded" | null) => void;
 
-    setFilteredEventTypes: (types: string[]) => void;
+    setFilteredEventTypes: (types: string[] | null) => void;
 
     setVisiblePopover: (id: string) => void;
     clearVisiblePopover: () => void;
 
+    setTerminalsViewOpen: (open: boolean) => void;
+
     setSelectedOutlineId: (id: string) => void;
     clearSelectedOutlineId: () => void;
+
+    /** Turn the mode on/off for the sample tab `key`; a different key starts
+     *  from an empty selection. */
+    setEvidenceSelectionActive: (key: string, active: boolean) => void;
+    setEvidenceSelection: (
+      key: string,
+      selectedIds: string[],
+      lastToggledId: string | null
+    ) => void;
+    /** Drop the selected rows; the mode toggle is left as is. */
+    clearEvidenceSelection: () => void;
+    resetEvidenceSelection: () => void;
 
     setTimelineSelected: (selected: string | null) => void;
     setActiveTimelineIndex: (index: number) => void;
   };
 }
 
+const kNoEvidenceSelection: EvidenceSelectionState = {
+  key: null,
+  active: false,
+  selectedIds: [],
+  lastToggledId: null,
+};
+
+/** Key of the evidence selection for a sample tab. */
+export const evidenceSelectionKey = (
+  handle: SampleHandle | undefined,
+  tabId: string
+): string =>
+  `${handle?.logFile ?? ""}:${handle?.id ?? ""}:${handle?.epoch ?? ""}:${tabId}`;
+
 const initialState: SampleState = {
   visiblePopover: undefined,
+  terminalsViewOpen: false,
 
   collapsedEvents: null,
   collapsedMode: null,
   eventFilter: {
-    filteredTypes: [...kDefaultExcludeEvents],
+    // null = the Default preset, resolved dynamically from the sample's
+    // events (see dynamicDefaultExcludeEvents)
+    filteredTypes: null,
   },
 
   collapsedIdBuckets: {},
   selectedOutlineId: undefined,
+
+  evidenceSelection: kNoEvidenceSelection,
 
   timelineSelected: null,
   activeTimelineIndex: 0,
 };
 
 export const createSampleSlice = (
-  set: (fn: (state: StoreState) => void) => void,
-  _get: () => StoreState,
-  _store: unknown
+  set: (fn: (state: StoreState) => void) => void
 ): SampleSlice => {
   const slice = {
     // Actions
     sample: initialState,
     sampleActions: {
-      clearSelectedSample: () => {
-        set((state) => {
-          state.sample.timelineSelected = null;
-          state.sample.activeTimelineIndex = 0;
-          state.log.selectedSampleHandle = undefined;
-
-          // Clear persisted scroll/list positions
-          delete state.app.propertyBags["scrollPosition"];
-          delete state.app.propertyBags["listPosition"];
-        });
-      },
       setCollapsedEvents: (
         scope: string,
         collapsed: Record<string, boolean>
@@ -98,11 +118,8 @@ export const createSampleSlice = (
             state.sample.collapsedEvents[scope] = {};
           }
 
-          if (collapsed) {
-            state.sample.collapsedEvents[scope][id] = true;
-          } else {
-            delete state.sample.collapsedEvents[scope][id];
-          }
+          // An explicit false overrides a node that starts collapsed.
+          state.sample.collapsedEvents[scope][id] = collapsed;
         });
       },
       setCollapsedIds: (key: string, collapsed: Record<string, true>) => {
@@ -132,7 +149,7 @@ export const createSampleSlice = (
           state.sample.collapsedMode = mode;
         });
       },
-      setFilteredEventTypes: (types: string[]) => {
+      setFilteredEventTypes: (types: string[] | null) => {
         set((state) => {
           state.sample.eventFilter.filteredTypes = types;
         });
@@ -147,6 +164,11 @@ export const createSampleSlice = (
           state.sample.visiblePopover = undefined;
         });
       },
+      setTerminalsViewOpen: (open: boolean) => {
+        set((state) => {
+          state.sample.terminalsViewOpen = open;
+        });
+      },
       setSelectedOutlineId: (id: string) => {
         set((state) => {
           state.sample.selectedOutlineId = id;
@@ -155,6 +177,39 @@ export const createSampleSlice = (
       clearSelectedOutlineId: () => {
         set((state) => {
           state.sample.selectedOutlineId = undefined;
+        });
+      },
+      setEvidenceSelectionActive: (key: string, active: boolean) => {
+        set((state) => {
+          if (state.sample.evidenceSelection.key !== key) {
+            state.sample.evidenceSelection = { ...kNoEvidenceSelection, key };
+          }
+          state.sample.evidenceSelection.active = active;
+        });
+      },
+      setEvidenceSelection: (
+        key: string,
+        selectedIds: string[],
+        lastToggledId: string | null
+      ) => {
+        set((state) => {
+          state.sample.evidenceSelection = {
+            key,
+            active: true,
+            selectedIds,
+            lastToggledId,
+          };
+        });
+      },
+      clearEvidenceSelection: () => {
+        set((state) => {
+          state.sample.evidenceSelection.selectedIds = [];
+          state.sample.evidenceSelection.lastToggledId = null;
+        });
+      },
+      resetEvidenceSelection: () => {
+        set((state) => {
+          state.sample.evidenceSelection = kNoEvidenceSelection;
         });
       },
       setTimelineSelected: (selected: string | null) => {
@@ -171,14 +226,4 @@ export const createSampleSlice = (
   } as const;
 
   return slice;
-};
-
-export const initializeSampleSlice = (
-  set: (fn: (state: StoreState) => void) => void
-) => {
-  set((state) => {
-    if (!state.sample) {
-      state.sample = initialState;
-    }
-  });
 };

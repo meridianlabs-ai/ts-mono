@@ -1,6 +1,12 @@
 import { delay, http, HttpResponse } from "msw";
 
 import { expect, test } from "./fixtures/app";
+import {
+  gridCell,
+  LOG_FILES,
+  setupLogListHandlers,
+  waitForGrid,
+} from "./fixtures/log-list-scenario";
 
 test.describe("Server error state", () => {
   test("shows ErrorPanel when /api/log-files returns 500", async ({
@@ -30,7 +36,7 @@ test.describe("Server error state", () => {
 
     // The grid should NOT be visible
     const grid = page.getByRole("grid");
-    await expect(grid).not.toBeVisible();
+    await expect(grid).toBeHidden();
   });
 
   test("clears error and shows grid on successful retry", async ({
@@ -69,7 +75,7 @@ test.describe("Server error state", () => {
     await expect(page.getByRole("grid")).toBeVisible({ timeout: 10_000 });
   });
 
-  test("shows ActivityBar, Loading..., then ErrorPanel after a delayed 500", async ({
+  test("shows LoadingBar, Loading..., then ErrorPanel after a delayed 500", async ({
     page,
     network,
   }) => {
@@ -94,15 +100,15 @@ test.describe("Server error state", () => {
 
     await page.goto("/");
 
-    // ActivityBar must animate while the request is in-flight.
+    // LoadingBar must animate while the request is in-flight.
     // The inner animated div is a child of [role='progressbar']; its presence
-    // signals animating=true. toBeEmpty() only checks text content so we
+    // signals loading=true. toBeEmpty() only checks text content so we
     // target the child directly.
-    const activityBarChild = page
+    const loadingBarChild = page
       .locator("[role='progressbar']")
       .first()
       .locator("> div");
-    await expect(activityBarChild).toBeVisible({ timeout: 5_000 });
+    await expect(loadingBarChild).toBeVisible({ timeout: 5_000 });
 
     // Grid loading overlay should be visible while loading=1. Exclude the
     // grid's visually-hidden aria-live status, which also announces "Loading…"
@@ -116,7 +122,52 @@ test.describe("Server error state", () => {
       timeout: 10_000,
     });
 
-    // And the ActivityBar must have stopped (child div gone)
-    await expect(activityBarChild).not.toBeVisible({ timeout: 5_000 });
+    // And the LoadingBar must have stopped (child div gone)
+    await expect(loadingBarChild).not.toBeVisible({ timeout: 5_000 });
+  });
+
+  test("keeps the grid and flags viewer options when a re-sync fails", async ({
+    page,
+    network,
+  }) => {
+    setupLogListHandlers(network);
+    await page.goto("/");
+    await waitForGrid(page);
+
+    // Every poll tick now asks for a re-sync, and the re-sync fails.
+    network.use(
+      http.get("*/api/events*", () => HttpResponse.json(["refresh-evals"])),
+      http.get("*/api/log-files*", () =>
+        HttpResponse.json({ error: "Refresh failed" }, { status: 500 })
+      )
+    );
+
+    const options = page.getByRole("button", {
+      name: "Viewer information and options",
+    });
+    await expect(options).toHaveAccessibleDescription(
+      /Listing refresh failed: .*Refresh failed/,
+      { timeout: 15_000 }
+    );
+    await expect(gridCell(page, "task-alpha")).toBeVisible();
+    await expect(page.locator("[data-testid='error-panel']")).toHaveCount(0);
+
+    await options.click();
+    await expect(
+      page.getByText(/Couldn't refresh\. Showing results from \d{1,2}:\d{2}/)
+    ).toBeVisible();
+    await expect(page.getByText("Refresh failed")).toBeVisible();
+
+    // The next successful re-sync clears the flag and keeps the rows.
+    network.use(
+      http.get("*/api/log-files*", () =>
+        HttpResponse.json({ files: LOG_FILES, response_type: "full" })
+      )
+    );
+    await expect(options).not.toHaveAccessibleDescription(
+      /Listing refresh failed/,
+      { timeout: 15_000 }
+    );
+    await expect(gridCell(page, "task-alpha")).toBeVisible();
   });
 });

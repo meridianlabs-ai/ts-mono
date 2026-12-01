@@ -12,7 +12,9 @@ import type {
   SpanBeginEvent,
   SpanEndEvent,
 } from "@tsmono/inspect-common/types";
+import { isRecord } from "@tsmono/util";
 
+import { TYPE_CHECKPOINT } from "../transform/utils";
 import { EventNode } from "../types";
 
 import {
@@ -190,19 +192,22 @@ export function computeMinimapSelection(
   if (!row) return undefined;
 
   // Determine which spans to include
+  const selectedSpan =
+    parsed.spanIndex !== null ? row.spans[parsed.spanIndex] : undefined;
   const spans =
     parsed.spanIndex !== null
-      ? row.spans[parsed.spanIndex]
-        ? [row.spans[parsed.spanIndex]!]
+      ? selectedSpan
+        ? [selectedSpan]
         : []
       : row.spans;
 
   const allAgents = spans.flatMap(getAgents);
-  if (allAgents.length === 0) return undefined;
+  const [firstAgent, ...otherAgents] = allAgents;
+  if (!firstAgent) return undefined;
 
   // Region-scoped minimap: narrow to the region's time range
-  if (parsed.regionIndex !== null && allAgents.length === 1) {
-    const agent = allAgents[0]!;
+  if (parsed.regionIndex !== null && otherAgents.length === 0) {
+    const agent = firstAgent;
     const regions = computeCompactionRegions(agent.content);
     const region = regions[parsed.regionIndex];
     if (region && region.length > 0) {
@@ -218,8 +223,8 @@ export function computeMinimapSelection(
     }
   }
 
-  if (allAgents.length === 1) {
-    const agent = allAgents[0]!;
+  if (otherAgents.length === 0) {
+    const agent = firstAgent;
     return {
       startTime: agent.startTime(false),
       endTime: agent.endTime(false),
@@ -229,10 +234,9 @@ export function computeMinimapSelection(
 
   // Compute envelope with includeBranches=false so each agent contributes
   // only its own time range
-  let envStart = allAgents[0]!.startTime(false);
-  let envEnd = allAgents[0]!.endTime(false);
-  for (let i = 1; i < allAgents.length; i++) {
-    const a = allAgents[i]!;
+  let envStart = firstAgent.startTime(false);
+  let envEnd = firstAgent.endTime(false);
+  for (const a of otherAgents) {
     if (a.startTime(false) < envStart) envStart = a.startTime(false);
     if (a.endTime(false) > envEnd) envEnd = a.endTime(false);
   }
@@ -308,19 +312,21 @@ export function collectRawEvents(
   const branchPrefix = options?.branchPrefix ?? "";
   const events: Event[] = [];
   const sourceSpans = new Map<string, TimelineSpan>();
-  if (spans.length === 1) {
+  const [onlySpan] = spans;
+  if (spans.length === 1 && onlySpan) {
     // When viewing a single agent span, the spawning ToolEvent (which wraps
     // the entire agent execution) duplicates the first MODEL CALL's input and
     // the last ASSISTANT response. Detect and skip it at the top level only.
-    const span = spans[0]!;
+    const span = onlySpan;
     const agentSpanId = span.spanType === "agent" ? span.id : undefined;
 
     // If a region is selected, window the content to that region
     let content: ReadonlyArray<TimelineEvent | TimelineSpan> = span.content;
     if (regionIndex !== null) {
       const regions = computeCompactionRegions(span.content);
-      if (regionIndex >= 0 && regionIndex < regions.length) {
-        content = regions[regionIndex]!;
+      const region = regionIndex >= 0 ? regions[regionIndex] : undefined;
+      if (region) {
+        content = region;
       }
     }
 
@@ -440,8 +446,23 @@ function collectFromContent(
   }
   const emittedBranchedFroms = new Set<string>();
 
+  // Checkpoint spans arrive unrolled as raw span_begin/span_end events and
+  // the turns inside them nest under the checkpoint node. Child spans must
+  // nest there too, or discard_checkpoint_span leaves them after every turn.
+  const openCheckpointIds: string[] = [];
+
   for (const item of content) {
     if (item.type === "event") {
+      if (
+        item.event.event === "span_begin" &&
+        item.event.type === TYPE_CHECKPOINT
+      ) {
+        openCheckpointIds.push(item.event.id);
+      } else if (item.event.event === "span_end") {
+        const index = openCheckpointIds.lastIndexOf(item.event.id);
+        if (index !== -1) openCheckpointIds.splice(index, 1);
+      }
+
       // Skip the spawning ToolEvent when viewing a sub-agent's own content.
       // Match the specific agent_span_id so we only skip the tool that
       // spawned this exact agent, not any other agent-spawning tool.
@@ -457,39 +478,38 @@ function collectFromContent(
       // already shown on the AgentCard, so don't duplicate them inline.
       if (item.event.event === "model" && pendingToolCallIds.size > 0) {
         const modelEvent = item.event;
-        if (modelEvent.input && Array.isArray(modelEvent.input)) {
-          const filteredInput = (
-            modelEvent.input as Array<Record<string, unknown>>
-          ).filter(
-            (msg) =>
-              !(
-                msg.role === "tool" &&
-                typeof msg.tool_call_id === "string" &&
-                pendingToolCallIds.has(msg.tool_call_id)
-              )
+        const filteredInput = (
+          modelEvent.input as Array<Record<string, unknown>>
+        ).filter(
+          (msg) =>
+            !(
+              msg.role === "tool" &&
+              typeof msg.tool_call_id === "string" &&
+              pendingToolCallIds.has(msg.tool_call_id)
+            )
+        );
+        if (filteredInput.length !== modelEvent.input.length) {
+          // Mark the event so ModelEventView knows agent tool results were
+          // filtered and it should not crawl backward through input messages.
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- marker field: `agentResultsFiltered` is a view-layer flag ModelEventView reads, not part of the generated ModelEvent
+          const patched = {
+            ...modelEvent,
+            input: filteredInput,
+            agentResultsFiltered: true,
+          } as unknown as Event;
+          out.push(patched);
+          pendingToolCallIds.clear();
+          // Emit branches forked at this event after the event itself
+          emitInlineBranches(
+            item,
+            branchByBranchedFrom,
+            branches ?? [],
+            emittedBranchedFroms,
+            out,
+            sourceSpans,
+            branchPrefix
           );
-          if (filteredInput.length !== modelEvent.input.length) {
-            // Mark the event so ModelEventView knows agent tool results were
-            // filtered and it should not crawl backward through input messages.
-            const patched = {
-              ...modelEvent,
-              input: filteredInput,
-              agentResultsFiltered: true,
-            } as unknown as Event;
-            out.push(patched);
-            pendingToolCallIds.clear();
-            // Emit branches forked at this event after the event itself
-            emitInlineBranches(
-              item,
-              branchByBranchedFrom,
-              branches ?? [],
-              emittedBranchedFroms,
-              out,
-              sourceSpans,
-              branchPrefix
-            );
-            continue;
-          }
+          continue;
         }
       }
 
@@ -519,7 +539,7 @@ function collectFromContent(
         span_id: item.id,
         type: item.spanType,
         timestamp: item.startTime().toISOString(),
-        parent_id: null,
+        parent_id: openCheckpointIds.at(-1) ?? null,
         pending: false,
         working_start: 0,
         uuid: item.id,
@@ -622,7 +642,7 @@ function emitInlineBranches(
  */
 export function getParentKeyFromBranch(branchKey: string): string | null {
   const match = /^(.+)\/branch-[^/]+$/.exec(branchKey);
-  return match ? match[1]! : null;
+  return match?.[1] ?? null;
 }
 
 // =============================================================================
@@ -645,6 +665,14 @@ export interface ForkNavGroup {
 export interface ForkNavData {
   groups: ForkNavGroup[];
 }
+
+/**
+ * Shallow shape check for fork_nav metadata read off an event. Deliberately
+ * only checks the outer shape — `forkNavToBranchPointProps` returns null for
+ * groups it can't use, so a deep walk here would duplicate that.
+ */
+export const isForkNavData = (value: unknown): value is ForkNavData =>
+  isRecord(value) && Array.isArray(value["groups"]);
 
 export interface EmptyBranchData {
   /** Branch (trajectory) name, for display. */
@@ -681,13 +709,13 @@ function buildPath(rows: SwimlaneRow[], selectedKey: string): PathSegment[] {
     k = parent;
   }
   const segs: PathSegment[] = [];
-  for (let i = 0; i < keys.length; i++) {
-    const span = rowSpan(byKey.get(keys[i]!));
+  for (const [i, key] of keys.entries()) {
+    const span = rowSpan(byKey.get(key));
     if (!span) return segs;
     const next = rowSpan(byKey.get(keys[i + 1] ?? ""));
     segs.push({
       span,
-      rowKey: keys[i]!,
+      rowKey: key,
       cutAnchor: next?.branchedFrom ?? null,
     });
   }
@@ -757,8 +785,11 @@ function emitSyntheticSpan(events: Event[], opts: SyntheticSpanOpts): void {
  */
 function forkNavLabel(groups: ForkNavGroup[]): string {
   const children = groups.flatMap((g) => g.options.slice(1));
-  if (children.length <= 2) return children.map((c) => c.label).join(", ");
-  return `${children[0]!.label} +${children.length - 1}`;
+  const [first] = children;
+  if (children.length <= 2 || !first) {
+    return children.map((c) => c.label).join(", ");
+  }
+  return `${first.label} +${children.length - 1}`;
 }
 
 /**
@@ -783,8 +814,7 @@ export function collectPathWithNavigators(
   // child segment opens with a restart-style fork).
   let lastNavSegIdx: number | null = null;
 
-  for (let segIdx = 0; segIdx < path.length; segIdx++) {
-    const seg = path[segIdx]!;
+  for (const [segIdx, seg] of path.entries()) {
     const nextRowKey = path[segIdx + 1]?.rowKey;
     const forks = branchesByAnchor(seg.span, seg.rowKey);
     const suffix = `:${seg.span.id}`;
@@ -813,8 +843,7 @@ export function collectPathWithNavigators(
       // Anchors are structural markers (hidden by default) — the user
       // perceives two fork navs separated only by anchors as adjacent — so
       // skip them when checking adjacency.
-      let i = events.length - 1;
-      while (i >= 0 && events[i]!.event === "anchor") i--;
+      const i = events.findLastIndex((e) => e.event !== "anchor");
       const last = events[i];
       const prev = events[i - 1];
       if (
@@ -935,8 +964,7 @@ export function buildSpanSelectKeys(
   const keys = new Map<string, SpanSelectKey>();
   for (const row of rows) {
     const hasMultipleSpans = row.spans.length > 1;
-    for (let i = 0; i < row.spans.length; i++) {
-      const rowSpan = row.spans[i]!;
+    for (const [i, rowSpan] of row.spans.entries()) {
       const selectKey = hasMultipleSpans
         ? buildSelectionKey(row.key, i)
         : row.key;
@@ -967,18 +995,14 @@ export function findTerminatorTool(
 ): string | null {
   let begin = -1;
   let end = -1;
-  for (let i = 0; i < events.length; i++) {
-    const e = events[i]!;
+  for (const [i, e] of events.entries()) {
     if (e.span_id !== trajectorySpanId) continue;
     if (e.event === "span_begin" && begin === -1) begin = i;
     else if (e.event === "span_end") end = i;
   }
   if (begin === -1 || end === -1) return null;
-  for (let i = end - 1; i > begin; i--) {
-    const e = events[i]!;
-    if (e.event === "tool") return e.function;
-  }
-  return null;
+  const tool = events.slice(begin + 1, end).findLast((e) => e.event === "tool");
+  return tool?.event === "tool" ? tool.function : null;
 }
 
 /**

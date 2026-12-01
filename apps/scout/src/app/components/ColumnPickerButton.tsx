@@ -1,11 +1,9 @@
 import { clsx } from "clsx";
-import { FC, ReactNode, useRef, useState } from "react";
+import { FC, ReactNode, useState } from "react";
 
 import { ToolButton } from "@tsmono/react/components";
 
-import { ApplicationIcons } from "../../icons";
-
-import styles from "./FilterBar.module.css";
+import styles from "./ColumnPickerButton.module.css";
 
 export interface ColumnPickerRenderProps {
   positionEl: HTMLButtonElement | null;
@@ -29,14 +27,14 @@ export interface ColumnPickerButtonProps {
 export const ColumnPickerButton: FC<ColumnPickerButtonProps> = ({
   children,
 }) => {
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [buttonEl, setButtonEl] = useState<HTMLButtonElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
   return (
     <>
       <ToolButton
-        ref={buttonRef}
-        icon={ApplicationIcons.checkbox.checked}
+        ref={setButtonEl}
+        icon="checkboxChecked"
         label="Choose columns"
         title="Choose columns"
         latched={isOpen}
@@ -45,8 +43,7 @@ export const ColumnPickerButton: FC<ColumnPickerButtonProps> = ({
         className={clsx("text-size-smallest", styles.columnsButton)}
       />
       {children({
-        // eslint-disable-next-line react-hooks/refs -- positionEl accepts null; PopOver/Popper handles this in effects and updates when ref is populated
-        positionEl: buttonRef.current,
+        positionEl: buttonEl,
         isOpen,
         setIsOpen,
       })}

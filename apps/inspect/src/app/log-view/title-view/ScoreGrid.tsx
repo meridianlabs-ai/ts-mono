@@ -1,15 +1,20 @@
 import {
   ColumnDef,
+  columnVisibilityFeature,
+  createSortedRowModel,
   flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
   Header,
+  rowSortingFeature,
+  sortFn_alphanumeric,
+  sortFn_text,
   SortingState,
-  useReactTable,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import clsx from "clsx";
 import { FC, ReactElement, useMemo, useState } from "react";
 
+import { Icon } from "@tsmono/react/icons";
 import { formatPrettyDecimal } from "@tsmono/util";
 
 import { groupMetricRuns, isGroupRun } from "../../../scoring/scores";
@@ -33,7 +38,15 @@ interface ScoreGridRow {
   metrics: (number | undefined)[];
 }
 
-const kScorerColWidth = 180;
+const scoreGridFeatures = tableFeatures({
+  columnVisibilityFeature,
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+  sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
+});
+
+type ScoreGridFeatures = typeof scoreGridFeatures;
+
 const kMetricColWidth = 120;
 const kScorerColWidthCompact = 110;
 const kMetricColWidthCompact = 64;
@@ -45,7 +58,10 @@ export const ScoreGrid: FC<ScoreGridProps> = ({
   compact,
 }) => {
   return (
+    // data-testid: stable hook for tests that assert on this container's
+    // scroll behavior, so they don't depend on the internal wrapper depth
     <div
+      data-testid="score-grid"
       className={clsx(
         className,
         compact ? styles.cardContainer : styles.gridContainer
@@ -74,14 +90,16 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
   showReducer,
   compact,
 }) => {
-  const scorerColWidth = compact ? kScorerColWidthCompact : kScorerColWidth;
+  // The full view's scorer column is content-sized (its minimum lives in
+  // CSS): a fixed <col> width also caps an auto-layout column's width.
+  const scorerColWidth = compact ? kScorerColWidthCompact : undefined;
   const metricColWidth = compact ? kMetricColWidthCompact : kMetricColWidth;
   // Compact card isn't sortable: it's a truncated view — sorting a partial
   // set misleads.
   const sortable = !compact;
   const [sorting, setSorting] = useState<SortingState>([]);
 
-  const { rows, columns, naturalWidth } = useMemo(() => {
+  const { rows, columns, compactWidth } = useMemo(() => {
     // All scorers in a scoreGroup share the same metric signature, so the
     // first scorer's metrics define the column set and metrics align by
     // index across scorers (dict-keys may differ, e.g. simple-list vs
@@ -97,7 +115,10 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
       metrics: score.metrics.map((m) => m.value),
     }));
 
-    const leafCol = (name: string, i: number): ColumnDef<ScoreGridRow> => ({
+    const leafCol = (
+      name: string,
+      i: number
+    ): ColumnDef<ScoreGridFeatures, ScoreGridRow> => ({
       id: `metric_${i}`,
       header: name,
       accessorFn: (row) => row.metrics[i],
@@ -111,10 +132,14 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
     const runs = groupMetricRuns(metrics);
     const grouped = runs.some(isGroupRun);
 
-    const metricColumns: ColumnDef<ScoreGridRow>[] = [];
+    const metricColumns: ColumnDef<ScoreGridFeatures, ScoreGridRow>[] = [];
     let idx = 0;
     for (const [runIdx, run] of runs.entries()) {
-      const children = run.metrics.map((m) => leafCol(m.name, idx++));
+      // Indexing arithmetic (not idx++ in the lambda) keeps this compilable
+      // by React Compiler, which can't lower captured UpdateExpressions.
+      const runStart = idx;
+      const children = run.metrics.map((m, i) => leafCol(m.name, runStart + i));
+      idx += run.metrics.length;
       if (isGroupRun(run)) {
         metricColumns.push({
           id: `group_${runIdx}`,
@@ -126,7 +151,7 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
       }
     }
 
-    const scorerCol: ColumnDef<ScoreGridRow> = {
+    const scorerCol: ColumnDef<ScoreGridFeatures, ScoreGridRow> = {
       id: "scorer",
       header: "Scorer",
       accessorFn: (row) => row.scorer,
@@ -142,7 +167,7 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
       ),
     };
 
-    const columns: ColumnDef<ScoreGridRow>[] = [
+    const columns: ColumnDef<ScoreGridFeatures, ScoreGridRow>[] = [
       grouped
         ? { id: "scorer_group", header: "", columns: [scorerCol] }
         : scorerCol,
@@ -152,21 +177,17 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
     return {
       rows,
       columns,
-      naturalWidth: scorerColWidth + metrics.length * metricColWidth,
+      compactWidth:
+        kScorerColWidthCompact + metrics.length * kMetricColWidthCompact,
     };
-  }, [scoreGroup, showReducer, sortable, scorerColWidth, metricColWidth]);
+  }, [scoreGroup, showReducer, sortable]);
 
-  // useReactTable returns unmemoizable functions
-  // https://github.com/TanStack/table/issues/5567
-  // https://github.com/facebook/react/issues/33057
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({
+  const table = useTable({
+    features: scoreGridFeatures,
     data: rows,
     columns,
     state: { sorting },
     onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
     enableMultiSort: false,
   });
 
@@ -178,7 +199,7 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
     <div className={styles.groupGrid}>
       <table
         className={clsx(styles.table, compact && styles.compact)}
-        style={{ width: naturalWidth }}
+        style={compact ? { width: compactWidth } : undefined}
       >
         <colgroup>
           {leafColumns.map((col) => (
@@ -199,6 +220,7 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
                     key={header.id}
                     header={header}
                     isLast={header.column.id === lastLeafId}
+                    compact={compact}
                   />
                 ))}
               </tr>
@@ -213,6 +235,9 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
                       key={header.id}
                       colSpan={header.colSpan}
                       className={clsx(labeled && styles.groupLabel)}
+                      title={
+                        labeled ? compactTitle(header, compact) : undefined
+                      }
                     >
                       {labeled
                         ? flexRender(
@@ -239,6 +264,11 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
                       : styles.numericCell,
                     cell.column.id === lastLeafId && styles.lastCell
                   )}
+                  title={
+                    compact && cell.column.id === "scorer"
+                      ? cell.row.original.scorer
+                      : undefined
+                  }
                 >
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </td>
@@ -251,24 +281,35 @@ const ScoreGroupTable: FC<ScoreGroupTableProps> = ({
   );
 };
 
+// The compact card's fixed columns ellipsize long names; the title keeps the
+// full text reachable on hover. The full view never truncates, so it skips it.
+const compactTitle = (
+  header: Header<ScoreGridFeatures, ScoreGridRow>,
+  compact: boolean | undefined
+): string | undefined => {
+  const label = header.column.columnDef.header;
+  return compact && typeof label === "string" ? label : undefined;
+};
+
 const LeafHeader = ({
   header,
   isLast,
+  compact,
 }: {
-  header: Header<ScoreGridRow, unknown>;
+  header: Header<ScoreGridFeatures, ScoreGridRow>;
   isLast: boolean;
+  compact: boolean | undefined;
 }): ReactElement => {
   const sorted = header.column.getIsSorted();
   const canSort = header.column.getCanSort();
   const isScorer = header.column.id === "scorer";
   const label = flexRender(header.column.columnDef.header, header.getContext());
-  const arrow = sorted && (
-    <i
-      className={clsx(
-        sorted === "asc" ? "bi bi-arrow-up" : "bi bi-arrow-down",
-        styles.sortIcon
-      )}
-      aria-hidden="true"
+  // Sortable headers reserve the arrow's slot even when unsorted: the full
+  // view's columns are content-sized, so an arrow popping in would widen one.
+  const arrow = canSort && (
+    <Icon
+      name={sorted === "asc" ? "arrowUp" : "arrowDown"}
+      className={clsx(styles.sortIcon, !sorted && styles.sortIconIdle)}
     />
   );
   return (
@@ -282,6 +323,7 @@ const LeafHeader = ({
         sorted ? (sorted === "asc" ? "ascending" : "descending") : undefined
       }
       onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
+      title={compactTitle(header, compact)}
     >
       {/* Arrow goes on the label's un-anchored side — left for right-aligned
           numeric headers, right for the left-aligned scorer — so the text

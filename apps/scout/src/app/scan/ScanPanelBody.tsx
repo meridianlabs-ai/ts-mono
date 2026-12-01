@@ -1,18 +1,18 @@
 import clsx from "clsx";
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import {
+  ContentTrustProvider,
   JSONPanel,
   SegmentedControl,
   TabPanel,
   TabSet,
 } from "@tsmono/react/components";
 
-import { ApplicationIcons } from "../../icons";
+import { GRID_STATE_NAME } from "../../state/dataframeState";
 import { useStore } from "../../state/store";
 import { Status } from "../../types/api-types";
-import { GRID_STATE_NAME } from "../components/DataframeView";
 import { ResultGroup } from "../types";
 import { resultIdentifierStr, resultLog } from "../utils/results";
 
@@ -43,12 +43,10 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
   selectedScan,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedTab = useStore((state) => state.selectedResultsTab);
-  const setSelectedResultsTab = useStore(
-    (state) => state.setSelectedResultsTab
-  );
+  const tabParam = searchParams.get("tab");
+  const selectedTab =
+    tabParam === kTabIdInfo || tabParam === kTabIdJson ? tabParam : kTabIdScans;
 
-  const selectedScanner = useStore((state) => state.selectedScanner);
   const visibleScannerResults = useStore(
     (state) => state.visibleScannerResults
   );
@@ -59,7 +57,9 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
   );
 
   const gridFilter = useStore(
-    (state) => state.gridStates[GRID_STATE_NAME]?.filter
+    (state) =>
+      Object.keys(state.gridStates[GRID_STATE_NAME]?.columnFilters ?? {})
+        .length > 0
   );
 
   // Use a callback ref to capture the button element and trigger re-renders
@@ -68,21 +68,7 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
     setButtonElement(element);
   };
 
-  // Sync URL tab parameter with store on mount and URL changes
-  useEffect(() => {
-    const tabParam = searchParams.get("tab");
-    if (tabParam) {
-      // Valid tab IDs
-      const validTabs = [kTabIdScans, kTabIdInfo, kTabIdJson];
-      if (validTabs.includes(tabParam)) {
-        setSelectedResultsTab(tabParam);
-      }
-    }
-  }, [searchParams, setSelectedResultsTab]);
-
-  // Helper function to update both store and URL
   const handleTabChange = (tabId: string) => {
-    setSelectedResultsTab(tabId);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -101,12 +87,12 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
 
   // Figure out whether grouping should be shown
   const groupOptions: Array<ResultGroup> = useMemo(() => {
-    if (!visibleScannerResults || visibleScannerResults.length === 0) {
+    if (visibleScannerResults.length === 0) {
       return [];
     }
 
     const hasLabel = visibleScannerResults.some(
-      (summary) => summary.label !== undefined && summary.label !== null
+      (summary) => summary.label !== undefined
     );
 
     const logCount = visibleScannerResults.reduce((logs, summary) => {
@@ -152,12 +138,10 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
       options.push("model");
     }
     return options;
-    // TODO: lint react-hooks/exhaustive-deps - refactor to avoid the lint
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedScanner, visibleScannerResults]);
+  }, [visibleScannerResults]);
 
   const tools: ReactNode[] = [];
-  if (selectedTab === kTabIdScans || selectedTab === undefined) {
+  if (selectedTab === kTabIdScans) {
     if (selectedResultsView === kSegmentList) {
       tools.push(<ScannerResultsSearch key={"scan-results-search"} />);
     }
@@ -188,7 +172,9 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
     }
 
     if (selectedResultsView === kSegmentDataframe && gridFilter) {
-      tools.push(<ScannerDataframeClearFiltersButton />);
+      tools.push(
+        <ScannerDataframeClearFiltersButton key="scan-dataframe-clear-filters" />
+      );
     }
 
     if (selectedResultsView === kSegmentList && groupOptions.length > 0) {
@@ -208,15 +194,15 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
           {
             id: kSegmentList,
             label: kSegmentList,
-            icon: ApplicationIcons.file,
+            icon: "file",
           },
           {
-            icon: ApplicationIcons.samples,
+            icon: "samples",
             id: kSegmentDataframe,
             label: kSegmentDataframe,
           },
         ]}
-        onSegmentChange={(segmentId: string, _index: number) => {
+        onSegmentChange={(segmentId: string) => {
           setSelectedResultsView(segmentId);
         }}
       />
@@ -235,7 +221,7 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
       >
         <TabPanel
           id={kTabIdScans}
-          selected={selectedTab === kTabIdScans || selectedTab === undefined}
+          selected={selectedTab === kTabIdScans}
           title="Results"
           onSelected={() => {
             handleTabChange(kTabIdScans);
@@ -263,11 +249,14 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
           }}
           scrollable={true}
         >
-          <JSONPanel
-            id="task-json-contents"
-            data={selectedScan}
-            simple={true}
-          />
+          {/* Scan status is application data; JSON strings can't render as markdown or media. */}
+          <ContentTrustProvider value="trusted">
+            <JSONPanel
+              id="task-json-contents"
+              data={selectedScan}
+              simple={true}
+            />
+          </ContentTrustProvider>
         </TabPanel>
       </TabSet>
       {selectedResultsView === kSegmentDataframe && buttonElement && (

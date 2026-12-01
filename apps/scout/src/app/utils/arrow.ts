@@ -1,9 +1,11 @@
-import { ColumnTable, from } from "arquero";
+import { table as arqueroTable, ColumnTable } from "arquero";
 import JSON5 from "json5";
 
-import { asyncJsonParse } from "@tsmono/util";
+import { asyncJsonParse, castScanValue, isRecord } from "@tsmono/util";
 
 import { ScanResultReference, ScanResultValueType } from "../types";
+
+import { partitionRowIndices, rowRecords } from "./arrowCells";
 
 interface Result {
   uuid?: string | null;
@@ -41,9 +43,10 @@ export async function expandResultsetRows(
     const numRows = columnTable.numRows();
     const identifiers = new Array<string>(numRows);
     if (colNames.includes("uuid")) {
-      const uuids = columnTable.array("uuid") as (string | null | undefined)[];
+      const uuids: ArrayLike<unknown> = columnTable.array("uuid");
       for (let i = 0; i < numRows; i++) {
-        identifiers[i] = uuids[i] ?? crypto.randomUUID();
+        const uuid = uuids[i];
+        identifiers[i] = typeof uuid === "string" ? uuid : crypto.randomUUID();
       }
     } else {
       for (let i = 0; i < numRows; i++) {
@@ -62,33 +65,30 @@ export async function expandResultsetRows(
     return columnTable;
   }
 
-  // Are there any results sets to explode?
-  const resultsetCount = columnTable
-    .filter((d: { value_type: string }) => d.value_type === "resultset")
-    .numRows();
-  if (resultsetCount === 0) {
+  // Split into resultset and non-resultset rows
+  const { matching: resultsetIndices, rest: otherIndices } =
+    partitionRowIndices(
+      columnTable,
+      "value_type",
+      (valueType) => valueType === "resultset"
+    );
+  if (resultsetIndices.length === 0) {
     // No result sets
     return columnTable;
   }
 
-  // Split into resultset and non-resultset rows
-  const resultsetRows = columnTable.filter(
-    (d: { value_type: string }) => d.value_type === "resultset"
-  );
-  const otherRows = columnTable.filter(
-    (d: { value_type: string }) => d.value_type !== "resultset"
-  );
-
   // Parse JSON value strings and expand into multiple rows
-  // (Arquero doesn't support try-catch in derive expressions, so we do this in plain JS)
-  const resultObjs = resultsetRows.objects() as Record<string, unknown>[];
+  const resultObjs = rowRecords(columnTable.reify(resultsetIndices));
   const explodedResultsetRows: Record<string, unknown>[] = [];
 
   for (const row of resultObjs) {
     try {
       // Get the result set value
-      const valueStr = row.value as string;
-      const results = valueStr ? JSON5.parse<Result[]>(valueStr) : [];
+      const valueStr = row.value;
+      const results =
+        typeof valueStr === "string" && valueStr
+          ? JSON5.parse<Result[] | null>(valueStr)
+          : [];
 
       // If the row has an empty result set, just leave it
       // intact
@@ -131,9 +131,12 @@ export async function expandResultsetRows(
         const valueType = result.type ?? inferType(result.value);
         expandedRow.value_type = valueType;
 
-        // Cast the value based on its type
-        const value = maybeSerializeValue(result.value);
-        expandedRow.value = value;
+        // Expanded rows are built after decodeArrowBytes cast the table, so
+        // they get the same per-value cast here.
+        expandedRow.value = castScanValue(
+          maybeSerializeValue(result.value),
+          valueType
+        );
 
         // Split into message_references and event_references
         const references = result.references ?? [];
@@ -164,20 +167,46 @@ export async function expandResultsetRows(
 
   // Combine with non-resultset rows
   if (explodedResultsetRows.length === 0) {
-    return otherRows;
+    return columnTable.reify(otherIndices);
   } else {
-    // Create an array merging all the rows and convert back to a column table
-    const otherRowsArray = otherRows.objects() as Record<string, unknown>[];
-
-    const allRowsArray = [
-      ...otherRowsArray,
+    return appendRows(columnTable, otherIndices, [
       ...explodedResultsetRows,
       ...syntheticRows,
-    ];
-
-    // Create new table from combined array
-    return from(allRowsArray);
+    ]);
   }
+}
+
+/**
+ * The table's rows at `indices` followed by `rows`, without a record per
+ * table row: most rows of a large scan aren't resultsets, and copying their
+ * columns is far cheaper than making records. The columns are the table's
+ * plus any key only `rows` carry (e.g. `answer`), which those table rows
+ * leave undefined.
+ */
+function appendRows(
+  table: ColumnTable,
+  indices: number[],
+  rows: Record<string, unknown>[]
+): ColumnTable {
+  const names = new Set(table.columnNames());
+  for (const row of rows) {
+    for (const name of Object.keys(row)) names.add(name);
+  }
+  const columns: Record<string, unknown[]> = {};
+  for (const name of names) {
+    const source = table.column(name);
+    // Preallocated: pushing makes a 200k-row scan about 2x slower.
+    const cells = new Array<unknown>(indices.length + rows.length);
+    let next = 0;
+    for (const index of indices) {
+      cells[next++] = source?.at(index);
+    }
+    for (const row of rows) {
+      cells[next++] = row[name];
+    }
+    columns[name] = cells;
+  }
+  return arqueroTable(columns, [...names]);
 }
 
 async function extractLabelValidation(
@@ -192,15 +221,9 @@ async function extractLabelValidation(
     const parsedValidation = await asyncJsonParse<unknown>(validationResultStr);
 
     // Check if this is label-based validation (dict of label -> bool)
-    if (
-      typeof parsedValidation === "object" &&
-      parsedValidation !== null &&
-      !Array.isArray(parsedValidation)
-    ) {
+    if (isRecord(parsedValidation)) {
       // Extract the validation result for this specific label
-      const validationDict = parsedValidation as Record<string, boolean>;
-      const labelValidation = validationDict[row.label];
-      return labelValidation ?? null;
+      return parsedValidation[row.label] ?? null;
     }
 
     // Not label-based, return as-is
@@ -245,15 +268,11 @@ async function createSyntheticRows(
     const parsedTarget = await asyncJsonParse<unknown>(
       firstRow.validation_target
     );
-    if (
-      typeof parsedTarget !== "object" ||
-      parsedTarget === null ||
-      Array.isArray(parsedTarget)
-    ) {
+    if (!isRecord(parsedTarget)) {
       return [];
     }
 
-    const validationTarget = parsedTarget as Record<string, unknown>;
+    const validationTarget = parsedTarget;
 
     // Parse validation_result
     const parsedResult = firstRow.validation_result
@@ -263,10 +282,9 @@ async function createSyntheticRows(
             : JSON.stringify(firstRow.validation_result)
         )
       : {};
-    const validationResults =
-      typeof parsedResult === "object" && !Array.isArray(parsedResult)
-        ? (parsedResult as Record<string, unknown>)
-        : {};
+    const validationResults: Record<string, unknown> = isRecord(parsedResult)
+      ? parsedResult
+      : {};
 
     // Get all labels present in expanded rows
     const presentLabels = new Set(
@@ -285,13 +303,13 @@ async function createSyntheticRows(
 
     // Create synthetic rows for missing labels with negative expected values
     const syntheticRows: Record<string, unknown>[] = [];
-    const negativeValues = [false, null, "NONE", "none", 0, ""];
+    const negativeValues: unknown[] = [false, null, "NONE", "none", 0, ""];
 
     for (const label of missingLabels) {
       const expectedValue = validationTarget[label];
 
       // Only create synthetic row if expected value is negative
-      if (!negativeValues.includes(expectedValue as never)) {
+      if (!negativeValues.includes(expectedValue)) {
         continue;
       }
 

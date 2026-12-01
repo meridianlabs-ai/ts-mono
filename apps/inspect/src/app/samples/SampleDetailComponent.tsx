@@ -1,4 +1,4 @@
-import { FC, useCallback, useEffect, useMemo } from "react";
+import { FC, useCallback, useMemo } from "react";
 
 import {
   ExtendedFindProvider,
@@ -28,8 +28,6 @@ export interface SampleDetailComponentProps {
   sampleId: string | undefined;
   /** The epoch from URL params */
   epoch: string | undefined;
-  /** The tab ID from URL params (for sample tabs like transcript, messages, etc.) */
-  tabId: string | undefined;
   /** Navigation configuration for prev/next sample */
   navigation: SampleNavigationConfig;
   /** Navbar configuration for breadcrumb and back navigation */
@@ -44,7 +42,6 @@ export interface SampleDetailComponentProps {
  * - Keyboard shortcuts (Ctrl+F for find; arrow-key sample nav lives in
  *   SampleNavbar)
  * - Find band integration
- * - Sample tab synchronization (URL → state)
  * - Navigation controls UI (prev/next buttons + sample info)
  * - Sample content rendering via InlineSampleDisplay
  *
@@ -56,7 +53,6 @@ export interface SampleDetailComponentProps {
 export const SampleDetailComponent: FC<SampleDetailComponentProps> = ({
   sampleId,
   epoch,
-  tabId,
   navigation,
   navbarConfig,
 }) => {
@@ -78,23 +74,11 @@ export const SampleDetailComponent: FC<SampleDetailComponentProps> = ({
   const showFind = useStore((state) => state.app.showFind);
   const setShowFind = useStore((state) => state.appActions.setShowFind);
   const hideFind = useStore((state) => state.appActions.hideFind);
-  const nativeFind = useStore((state) => state.app.nativeFind);
-
-  // Sample tab synchronization
-  const setSampleTab = useStore((state) => state.appActions.setSampleTab);
-
-  useEffect(() => {
-    // Set the sample tab if specified in the URL
-    if (tabId) {
-      setSampleTab(tabId);
-    }
-  }, [tabId, setSampleTab]);
 
   const openFind = useCallback(() => setShowFind(true), [setShowFind]);
   useFindBandShortcut(openFind, {
     onClose: hideFind,
     isOpen: showFind,
-    enabled: !nativeFind,
   });
 
   return (

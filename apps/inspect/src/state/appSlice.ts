@@ -1,9 +1,8 @@
 import type { VirtualListStateSnapshot } from "@tsmono/react/virtual";
-import { clearDocumentSelection } from "@tsmono/util";
+import { clearDocumentSelection, getOwn } from "@tsmono/util";
 
 import { AppState } from "../app/types";
 import { Capabilities } from "../client/api/types";
-import { kLogViewSamplesTabId, kSampleTranscriptTabId } from "../constants";
 
 import { StoreState } from "./store";
 
@@ -13,22 +12,9 @@ export interface AppSlice {
   appActions: {
     setShowFind: (show: boolean) => void;
     hideFind: () => void;
-    setNativeFind: (nativeFind: boolean) => void;
 
     setShowingTranscriptFilterDialog: (showing: boolean) => void;
     setShowingOptionsDialog: (showing: boolean) => void;
-    setWorkspaceTab: (tab: string) => void;
-    clearWorkspaceTab: () => void;
-
-    setInitialState: (
-      log: string,
-      sample_id?: string,
-      sample_epoch?: string
-    ) => void;
-    clearInitialState: () => void;
-
-    setSampleTab: (tab: string) => void;
-    clearSampleTab: () => void;
 
     getScrollPosition: (name: string) => number | undefined;
     setScrollPosition: (name: string, value: number) => void;
@@ -53,7 +39,6 @@ export interface AppSlice {
 
     getMessageVisible: (name: string, defaultValue?: boolean) => boolean;
     setMessageVisible: (name: string, value: boolean) => void;
-    clearMessageVisible: (name: string) => void;
 
     getPropertyValue: <T>(bagName: string, key: string, defaultValue?: T) => T;
     setPropertyValue: <T>(bagName: string, key: string, value: T) => void;
@@ -62,26 +47,17 @@ export interface AppSlice {
     removeBagsByPrefix: (bagNamePrefix: string) => void;
     removeByPrefix: (bagName: string, prefix: string) => void;
 
-    setUrlHash: (urlHash: string) => void;
-
     setDisplayMode: (mode: "raw" | "rendered") => void;
 
     setLogsSampleView: (logsSampleView: boolean) => void;
   };
 }
 
-const kDefaultWorkspaceTab = kLogViewSamplesTabId;
-const kDefaultSampleTab = kSampleTranscriptTabId;
-
 const initialState: AppState = {
   showFind: false,
   dialogs: {
     transcriptFilter: false,
     options: false,
-  },
-  tabs: {
-    workspace: kDefaultWorkspaceTab,
-    sample: kDefaultSampleTab,
   },
   scrollPositions: {},
   listPositions: {},
@@ -95,8 +71,7 @@ const initialState: AppState = {
 
 export const createAppSlice = (
   set: (fn: (state: StoreState) => void) => void,
-  get: () => StoreState,
-  _store: unknown
+  get: () => StoreState
 ): AppSlice => {
   const getBoolRecord = (
     record: Record<string, boolean>,
@@ -113,7 +88,13 @@ export const createAppSlice = (
   const slice = {
     // State
     app: initialState,
-    capabilities: {} as Capabilities,
+    // Replaced by initializeStore; nothing is available until it runs.
+    capabilities: {
+      downloadFiles: false,
+      downloadLogs: false,
+      webWorkers: false,
+      streamSamples: false,
+    },
 
     // Actions
     appActions: {
@@ -128,10 +109,6 @@ export const createAppSlice = (
           state.app.showFind = false;
         });
       },
-      setNativeFind: (nativeFind: boolean) =>
-        set((state) => {
-          state.app.nativeFind = nativeFind;
-        }),
       setShowingTranscriptFilterDialog: (showing: boolean) => {
         const state = get();
         const isShowing = state.app.dialogs.transcriptFilter;
@@ -150,44 +127,6 @@ export const createAppSlice = (
         }
         set((state) => {
           state.app.dialogs.options = showing;
-        });
-      },
-      setWorkspaceTab: (tab: string) => {
-        set((state) => {
-          state.app.tabs.workspace = tab;
-        });
-      },
-      clearWorkspaceTab: () => {
-        set((state) => {
-          state.app.tabs.workspace = kDefaultWorkspaceTab;
-        });
-      },
-      setInitialState: (
-        log: string,
-        sample_id?: string,
-        sample_epoch?: string
-      ) => {
-        set((state) => {
-          state.app.initialState = {
-            log,
-            sample_id,
-            sample_epoch,
-          };
-        });
-      },
-      clearInitialState: () => {
-        set((state) => {
-          state.app.initialState = undefined;
-        });
-      },
-      setSampleTab: (tab: string) => {
-        set((state) => {
-          state.app.tabs.sample = tab;
-        });
-      },
-      clearSampleTab: () => {
-        set((state) => {
-          state.app.tabs.sample = kDefaultSampleTab;
         });
       },
       getScrollPosition: (name: string) => {
@@ -278,45 +217,49 @@ export const createAppSlice = (
           state.app.messages[name] = value;
         });
       },
-      clearMessageVisible: (name: string) => {
-        set((state) => {
-          delete state.app.messages[name];
-        });
-      },
       getPropertyValue: <T>(
         bagName: string,
         key: string,
         defaultValue?: T
       ): T => {
-        const state = get();
-        const bag = state.app.propertyBags[bagName] || {};
-        return (key in bag ? bag[key] : defaultValue) as T;
+        const bag = getOwn(get().app.propertyBags, bagName);
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- unsound-by-design generic accessor: property bags hold unknown, and T is the caller's claim about their own property
+        return (
+          bag !== undefined && Object.hasOwn(bag, key) ? bag[key] : defaultValue
+        ) as T;
       },
 
       setPropertyValue: <T>(bagName: string, key: string, value: T) => {
         set((state) => {
-          // Create the bag if it doesn't exist
-          if (!state.app.propertyBags[bagName]) {
-            state.app.propertyBags[bagName] = {};
+          const bags = state.app.propertyBags;
+          const bag = getOwn(bags, bagName);
+          if (bag !== undefined && key !== "__proto__") {
+            bag[key] = value;
+            return;
           }
-          // Only update the specific key
-          state.app.propertyBags[bagName][key] = value;
+          // Computed keys bypass the inherited __proto__ setter, which
+          // Immer rejects even when the draft already owns that property.
+          const next = { ...bag, [key]: value };
+          if (bagName === "__proto__") {
+            state.app.propertyBags = { ...bags, [bagName]: next };
+          } else {
+            bags[bagName] = next;
+          }
         });
       },
 
       removePropertyValue: (bagName: string, key: string) => {
         set((state) => {
-          if (state.app.propertyBags[bagName]) {
-            const { [key]: _, ...rest } = state.app.propertyBags[bagName];
-            state.app.propertyBags[bagName] = rest;
+          const bag = getOwn(state.app.propertyBags, bagName);
+          if (bag !== undefined) {
+            delete bag[key];
           }
         });
       },
 
       removeAllProperties: (bagName: string) => {
         set((state) => {
-          const { [bagName]: _, ...rest } = state.app.propertyBags;
-          state.app.propertyBags = rest;
+          delete state.app.propertyBags[bagName];
         });
       },
 
@@ -335,32 +278,21 @@ export const createAppSlice = (
 
       removeByPrefix: (bagName: string, prefix: string) => {
         set((state) => {
-          const bag = state.app.propertyBags[bagName];
+          const bag = getOwn(state.app.propertyBags, bagName);
           if (!bag) return;
           let changed = false;
-          const next = { ...bag };
-          for (const key of Object.keys(next)) {
+          for (const key of Object.keys(bag)) {
             if (key.startsWith(prefix)) {
-              delete next[key];
+              delete bag[key];
               changed = true;
             }
           }
-          if (changed) {
-            if (Object.keys(next).length === 0) {
-              const { [bagName]: _, ...rest } = state.app.propertyBags;
-              state.app.propertyBags = rest;
-            } else {
-              state.app.propertyBags[bagName] = next;
-            }
+          if (changed && Object.keys(bag).length === 0) {
+            delete state.app.propertyBags[bagName];
           }
         });
       },
 
-      setUrlHash: (urlHash: string) => {
-        set((state) => {
-          state.app.urlHash = urlHash;
-        });
-      },
       setDisplayMode: (mode: "raw" | "rendered") => {
         set((state) => {
           state.app.displayMode = mode;
@@ -383,8 +315,5 @@ export const initializeAppSlice = (
 ) => {
   set((state) => {
     state.capabilities = capabilities;
-    if (!state.app) {
-      state.app = initialState;
-    }
   });
 };

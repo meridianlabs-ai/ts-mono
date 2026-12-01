@@ -4,6 +4,7 @@ import type {
   ConnectionLimitChange,
 } from "@tsmono/inspect-common/types";
 import { formatConfigValue, isoToEpoch } from "@tsmono/inspect-common/utils";
+import { nullProtoRecord } from "@tsmono/util";
 
 export interface ConnectionWindow {
   start: number;
@@ -22,15 +23,6 @@ export interface ConnectionLaneData {
 }
 
 const kAdaptiveDefaultMax = 100;
-
-// fromEntries alone only makes *present* keys own properties — an absent
-// prototype-named key ("constructor" with no retunes) would still resolve
-// through Object.prototype at read sites. A null prototype closes both.
-const nullProtoRecord = <T>(entries: Map<string, T>): Record<string, T> =>
-  Object.assign(
-    Object.create(null) as Record<string, T>,
-    Object.fromEntries(entries)
-  );
 
 // History timestamps are epoch seconds while started_at/completed_at are ISO
 // strings; normalize here. The window expands to cover any events outside the
@@ -185,8 +177,11 @@ export const buildConnectionLanes = (
 
   for (const [model, events] of byModel) {
     events.sort((a, b) => a.timestamp - b.timestamp);
-    const start = events[0]!.old_limit;
-    const final = events[events.length - 1]!.new_limit;
+    const first = events[0];
+    const lastEvent = events.at(-1);
+    if (!first || !lastEvent) continue;
+    const start = first.old_limit;
+    const final = lastEvent.new_limit;
 
     let peak = start;
     let rateLimitCount = 0;

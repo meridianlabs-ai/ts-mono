@@ -12,7 +12,9 @@
  * Nothing here is transcript-specific; candidate for @tsmono/react/hooks.
  */
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
+
+import { useLatestRef } from "@tsmono/react/hooks";
 
 export interface SidebarScrollTarget {
   /** The sidebar's sticky scroll container. Assumed stable across renders. */
@@ -40,17 +42,14 @@ export function useSidebarScrollCoupling(
   const { mainScrollRef, sidebars } = options;
 
   // Mirror the latest targets so wheel handlers read current sticky offsets.
-  // Declared before the effects below so the mirror updates first in a flush.
-  const sidebarsRef = useRef(sidebars);
-  useEffect(() => {
-    sidebarsRef.current = sidebars;
-  });
+  const sidebarsRef = useLatestRef(sidebars);
 
   // Value-stable re-attachment signal: changes only when a sidebar's remount
   // key does, never when offsets do.
   const structureKey = sidebars.map((s) => String(s.remountKey)).join("|");
 
   // Synthetic scroll on sidebar mount/unmount, after the DOM has settled.
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     const el = mainScrollRef.current;
     if (!el) return;
@@ -60,6 +59,7 @@ export function useSidebarScrollCoupling(
     return () => clearTimeout(timer);
   }, [structureKey, mainScrollRef]);
 
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     const main = mainScrollRef.current;
     if (!main) return;
@@ -113,5 +113,5 @@ export function useSidebarScrollCoupling(
         el.removeEventListener("wheel", handler);
       }
     };
-  }, [mainScrollRef, structureKey]);
+  }, [mainScrollRef, structureKey, sidebarsRef]);
 }

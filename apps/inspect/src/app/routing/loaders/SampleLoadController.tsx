@@ -1,11 +1,19 @@
 import { FC, useEffect } from "react";
 
-import { useStore } from "../../../state/store";
+import { kMetadataGridKeyPrefix } from "@tsmono/inspect-components/content";
+import { kTranscriptOutlineListKey } from "@tsmono/inspect-components/transcript";
 
-// Virtuoso list keys that persist per sample and must reset with it.
-const kSampleListKeys = ["transcript-tree"];
-// Whole property bags of per-sample scroll/list snapshots.
-const kSampleBagKeys = ["scrollPosition", "listPosition"];
+import { useStore } from "../../../state/store";
+import { useCurrentSampleHandle } from "../currentSelection";
+
+// Whole property bags of per-sample scroll/list snapshots, cleared by prefix.
+// VirtualList persists per persistenceKey (the outline's list key, the record
+// trees' prefixed keys).
+const kSampleBagKeys = [
+  "scrollPosition",
+  kTranscriptOutlineListKey,
+  kMetadataGridKeyPrefix,
+];
 
 /**
  * Reacts to the selected sample changing — no fetching (the sample queries are
@@ -15,19 +23,19 @@ const kSampleBagKeys = ["scrollPosition", "listPosition"];
  * so re-selecting (or a running sample finalizing in place) doesn't reset.
  */
 export const SampleLoadController: FC = () => {
-  const handle = useStore((state) => state.log.selectedSampleHandle);
+  const handle = useCurrentSampleHandle();
   const identity = handle
     ? `${handle.logFile}:${handle.id}:${handle.epoch}`
     : undefined;
 
-  const clearListPosition = useStore(
-    (state) => state.appActions.clearListPosition
-  );
   const removeBagsByPrefix = useStore(
     (state) => state.appActions.removeBagsByPrefix
   );
   const clearCollapsedEvents = useStore(
     (state) => state.sampleActions.clearCollapsedEvents
+  );
+  const resetEvidenceSelection = useStore(
+    (state) => state.sampleActions.resetEvidenceSelection
   );
   const setTimelineSelected = useStore(
     (state) => state.sampleActions.setTimelineSelected
@@ -36,24 +44,23 @@ export const SampleLoadController: FC = () => {
     (state) => state.sampleActions.setActiveTimelineIndex
   );
 
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     if (identity === undefined) {
       return;
-    }
-    for (const key of kSampleListKeys) {
-      clearListPosition(key);
     }
     for (const bag of kSampleBagKeys) {
       removeBagsByPrefix(bag);
     }
     clearCollapsedEvents();
+    resetEvidenceSelection();
     setTimelineSelected(null);
     setActiveTimelineIndex(0);
   }, [
     identity,
-    clearListPosition,
     removeBagsByPrefix,
     clearCollapsedEvents,
+    resetEvidenceSelection,
     setTimelineSelected,
     setActiveTimelineIndex,
   ]);

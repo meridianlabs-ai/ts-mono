@@ -1,30 +1,35 @@
-import { useEffect, useMemo } from "react";
-import {
-  createHashRouter,
-  Navigate,
-  Outlet,
-  useLocation,
-  useNavigate,
-} from "react-router";
+import { useMemo } from "react";
+import { Navigate, Outlet, useNavigate } from "react-router";
 
+import { trustContentSetting } from "@tsmono/inspect-components/content";
 import {
   AppErrorBoundary,
   ComponentNavigationProvider,
+  ContentTrustCeilingProvider,
 } from "@tsmono/react/components";
+import { createRestorableHashRouter } from "@tsmono/react/routing";
+import { basename, isUri } from "@tsmono/util";
 
-import { useAppConfig } from "../../app_config";
+import {
+  getAppConfig,
+  readEmbeddedStartupState,
+  useAppConfig,
+} from "../../app_config";
+import { webviewStorage } from "../../client/storage";
 import { kSampleEventTabId } from "../../constants";
-import { storeImplementation } from "../../state/store";
 import { LogsPanel } from "../log-list/LogsPanel";
 import { LogSampleDetailView } from "../log-view/LogSampleDetailView";
 import { LogViewContainer } from "../log-view/LogViewContainer";
 import { SampleEventView } from "../samples/event/SampleEventView";
+import { SelectionContentTrustProvider } from "../shared/contentTrust";
 
+import { CurrentSelectionProvider } from "./currentSelection";
+import { hostDestinationRoute } from "./hostNavigation";
 import { LoaderMounts } from "./loaders/LoaderHost";
 import { RouteDispatcher } from "./RouteDispatcher";
 import { SamplesRouter } from "./SamplesRouter";
-import { TasksRouter } from "./TasksRouter";
 import {
+  baseUrl,
   kLogRouteUrlPattern,
   kLogsRoutUrlPattern as kLogsRouteUrlPattern,
   kTaskRouteUrlPattern,
@@ -32,9 +37,7 @@ import {
   useLogRouteParams,
 } from "./url";
 
-// Create a layout component that includes the RouteTracker
 const AppLayout = () => {
-  const location = useLocation();
   const navigate = useNavigate();
   const componentNavigation = useMemo(
     () => ({
@@ -43,13 +46,6 @@ const AppLayout = () => {
     }),
     [navigate]
   );
-
-  // Track changes to routes
-  useEffect(() => {
-    if (storeImplementation) {
-      storeImplementation.getState().appActions.setUrlHash(location.pathname);
-    }
-  }, [location]);
 
   // Get route params to check for sample detail routes
   const { sampleId, epoch, sampleTabId, sampleUuid } = useLogRouteParams();
@@ -60,12 +56,13 @@ const AppLayout = () => {
   // table (which is oriented around the collection).
   //
   // Focus-mode page (must come before the general sample detail check) —
-  // mirrors the sibling dispatch points (RouteDispatcher / TasksRouter /
+  // mirrors the sibling dispatch points (RouteDispatcher /
   // SamplesRouter), which otherwise never fire here because single-file mode
   // bypasses the Outlet and its child route table.
   const isFocus = sampleId && epoch && sampleTabId === kSampleEventTabId;
   const isSampleDetail = (sampleId && epoch) || sampleUuid;
-  const content = useAppConfig().singleFileMode ? (
+  const appConfig = useAppConfig();
+  const content = appConfig.singleFileMode ? (
     isFocus ? (
       <SampleEventView />
     ) : isSampleDetail ? (
@@ -80,51 +77,79 @@ const AppLayout = () => {
   return (
     <ComponentNavigationProvider navigation={componentNavigation}>
       <AppErrorBoundary>
-        <LoaderMounts>{content}</LoaderMounts>
+        <CurrentSelectionProvider>
+          <LoaderMounts>
+            <ContentTrustCeilingProvider
+              value={trustContentSetting(appConfig.trust_content)}
+            >
+              <SelectionContentTrustProvider>
+                {content}
+              </SelectionContentTrustProvider>
+            </ContentTrustCeilingProvider>
+          </LoaderMounts>
+        </CurrentSelectionProvider>
       </AppErrorBoundary>
     </ComponentNavigationProvider>
   );
 };
 
 // Create router with our routes (using hash router for static deployments)
-export const AppRouter = createHashRouter(
-  [
+const createAppRouter = () => {
+  const embedded = readEmbeddedStartupState();
+  const log = getAppConfig().logFile;
+  const initialPath = embedded?.url
+    ? hostDestinationRoute(embedded)
+    : log
+      ? baseUrl(isUri(log) ? basename(log) : log)
+      : undefined;
+  return createRestorableHashRouter(
+    [
+      {
+        path: "/",
+        element: <AppLayout />,
+        children: [
+          {
+            index: true, // This will match exactly the "/" path
+            element: <LogsPanel mode="tasks" maybeShowSingleLog={true} />,
+          },
+          {
+            path: kLogsRouteUrlPattern,
+            element: <LogsPanel />,
+          },
+          {
+            // This matches all /logs/* paths including sample detail URLs
+            // The RouteDispatcher parses the path and routes to the appropriate component
+            path: kLogRouteUrlPattern,
+            element: <RouteDispatcher />,
+          },
+          {
+            path: kTasksRouteUrlPattern,
+            element: <LogsPanel mode="tasks" />,
+          },
+          {
+            path: kTaskRouteUrlPattern,
+            element: <RouteDispatcher mode="tasks" />,
+          },
+          {
+            path: "/samples/*",
+            element: <SamplesRouter />,
+          },
+        ],
+      },
+      {
+        path: "*",
+        element: <Navigate to="/" replace />,
+      },
+    ],
     {
-      path: "/",
-      element: <AppLayout />,
-      children: [
-        {
-          index: true, // This will match exactly the "/" path
-          element: <LogsPanel mode="tasks" maybeShowSingleLog={true} />,
-        },
-        {
-          path: kLogsRouteUrlPattern,
-          element: <LogsPanel />,
-        },
-        {
-          // This matches all /logs/* paths including sample detail URLs
-          // The RouteDispatcher parses the path and routes to the appropriate component
-          path: kLogRouteUrlPattern,
-          element: <RouteDispatcher />,
-        },
-        {
-          path: kTasksRouteUrlPattern,
-          element: <LogsPanel mode="tasks" />,
-        },
-        {
-          path: kTaskRouteUrlPattern,
-          element: <TasksRouter />,
-        },
-        {
-          path: "/samples/*",
-          element: <SamplesRouter />,
-        },
-      ],
+      storage: webviewStorage,
+      key: "inspect-route-v1",
+      initialPath,
     },
-    {
-      path: "*",
-      element: <Navigate to="/" replace />,
-    },
-  ],
-  { basename: "" }
-);
+    { basename: "" }
+  );
+};
+
+// The app owns one router per webview lifetime, including StrictMode remounts.
+let appRouter: ReturnType<typeof createAppRouter> | undefined;
+export const getAppRouter = () => (appRouter ??= createAppRouter());

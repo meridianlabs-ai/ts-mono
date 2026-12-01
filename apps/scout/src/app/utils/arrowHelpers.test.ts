@@ -5,7 +5,7 @@ import { ScanResultData, ScanResultSummary } from "../types";
 
 import { parseScanResultData, parseScanResultSummaries } from "./arrowHelpers";
 
-// Typical row data as it would come from arquero .objects()
+// Typical scan dataframe row
 const typicalSummaryRow = {
   identifier: "test-uuid-123",
   uuid: "test-uuid-123",
@@ -132,24 +132,62 @@ const nullMetadataExpectedSummary: Partial<ScanResultSummary> = {
 };
 
 describe("parseScanResultSummaries", () => {
-  it.each<[object[], Partial<ScanResultSummary>[], string]>([
-    [[], [], "empty array"],
-    [[typicalSummaryRow], [expectedSummary], "typical row"],
+  it.each<[string, object[], Partial<ScanResultSummary>[]]>([
+    ["empty array", [], []],
+    ["typical row", [typicalSummaryRow], [expectedSummary]],
     [
+      "row with null transcript_metadata",
       [nullMetadataSummaryRow],
       [nullMetadataExpectedSummary],
-      "row with null transcript_metadata",
     ],
-  ])(
-    "returns expected output for %s",
-    async (input, expected, _desc: string) => {
-      const result = await parseScanResultSummaries(input);
-      expect(result).toHaveLength(expected.length);
-      for (const [i, r] of result.entries()) {
-        expect(r).toMatchObject(expected[i]!);
-      }
+  ])("returns expected output for %s", async (_label, input, expected) => {
+    const result = await parseScanResultSummaries(from(input));
+    expect(result).toHaveLength(expected.length);
+    for (const [i, r] of result.entries()) {
+      expect(r).toMatchObject(expected[i]!);
     }
-  );
+  });
+
+  it("normalizes a legacy-shaped row at the parse boundary", async () => {
+    const legacyRow = {
+      ...typicalSummaryRow,
+      // Raw booleans (pre Jan 7 2026 storage) instead of JSON strings
+      validation_result: false,
+      validation_target: true,
+      scan_error: null,
+      // Identity lives only inside transcript_metadata (old scans)
+      transcript_task_set: undefined,
+      transcript_task_id: undefined,
+      transcript_task_repeat: undefined,
+      transcript_model: undefined,
+    };
+    const [result] = await parseScanResultSummaries(from([legacyRow]));
+    expect(result).toBeDefined();
+    expect(result?.validationResult).toBe(false);
+    expect(result?.validationTarget).toBe(true);
+    expect(result?.scanError).toBeUndefined();
+    expect(result?.transcriptModel).toBe("gpt-4");
+    expect(result?.transcriptTaskSet).toBe("test-task");
+    expect(result?.transcriptTaskId).toBe("task-1");
+    expect(result?.transcriptTaskRepeat).toBe(1);
+    expect(result?.transcriptMetadata).toEqual({
+      model: "gpt-4",
+      task_name: "test-task",
+      id: "task-1",
+      epoch: 1,
+    });
+  });
+
+  it("treats unusable validation values as not validated", async () => {
+    const row = {
+      ...typicalSummaryRow,
+      validation_result: null,
+      validation_target: undefined,
+    };
+    const [result] = await parseScanResultSummaries(from([row]));
+    expect(result?.validationResult).toBeUndefined();
+    expect(result?.validationTarget).toBeUndefined();
+  });
 });
 
 const nullMetadataColumnData: Record<string, unknown> = {
@@ -164,26 +202,76 @@ const nullMetadataExpectedData: Partial<ScanResultData> = {
 };
 
 describe("parseScanResultData", () => {
-  it.each<[Record<string, unknown>, Partial<ScanResultData>, string]>([
-    [typicalColumnData, expectedData, "typical data"],
+  it.each<[string, Record<string, unknown>, Partial<ScanResultData>]>([
+    ["typical data", typicalColumnData, expectedData],
     [
+      "data with null transcript_metadata",
       nullMetadataColumnData,
       nullMetadataExpectedData,
-      "data with null transcript_metadata",
     ],
-  ])(
-    "returns expected output for %s",
-    async (input, expected, _desc: string) => {
-      const table = from([input]);
-      const result = await parseScanResultData(table);
-      expect(result).toMatchObject(expected);
-    }
-  );
+  ])("returns expected output for %s", async (_label, input, expected) => {
+    const table = from([input]);
+    const result = await parseScanResultData(table);
+    expect(result).toMatchObject(expected);
+  });
 
   it("handles missing scan_events column gracefully", async () => {
     const { scan_events: _, ...dataWithoutEvents } = typicalColumnData;
     const table = from([dataWithoutEvents]);
     const result = await parseScanResultData(table);
     expect(result.scanEvents).toBeUndefined();
+  });
+
+  it("fills event-level defaults on legacy scan_events", async () => {
+    const data = {
+      ...typicalColumnData,
+      // Legacy model event missing working_start and output
+      scan_events: JSON.stringify([
+        { event: "model", timestamp: "2024-01-01T00:00:00Z" },
+      ]),
+    };
+    const table = from([data]);
+    const result = await parseScanResultData(table);
+    const event = result.scanEvents?.[0];
+    if (event?.event !== "model") {
+      throw new Error("expected a model event");
+    }
+    expect(event.working_start).toBe(0);
+    expect(event.output).toEqual({ model: "", choices: [], completion: "" });
+  });
+
+  it("fills pydantic token defaults on scan_model_usage", async () => {
+    const data = {
+      ...typicalColumnData,
+      scan_model_usage: '{"openai/gpt-4":{"input_tokens":10}}',
+    };
+    const table = from([data]);
+    const result = await parseScanResultData(table);
+    expect(result.scanModelUsage).toEqual({
+      "openai/gpt-4": { input_tokens: 10, output_tokens: 0, total_tokens: 0 },
+    });
+  });
+});
+
+describe("transcript_trust_content", () => {
+  // Absent means the scan predates the column (trusted); any present value
+  // other than true is untrusted.
+  it.each<[unknown, boolean | undefined]>([
+    [true, true],
+    [false, false],
+    [null, undefined],
+    [undefined, undefined],
+    ["true", false],
+    [0, false],
+  ])("parses %s as %s", async (cell, expected) => {
+    const [summary] = await parseScanResultSummaries(
+      from([{ ...typicalSummaryRow, transcript_trust_content: cell }])
+    );
+    const data = await parseScanResultData(
+      from([{ ...typicalColumnData, transcript_trust_content: cell }])
+    );
+
+    expect(summary?.transcriptTrustContent).toBe(expected);
+    expect(data.transcriptTrustContent).toBe(expected);
   });
 });

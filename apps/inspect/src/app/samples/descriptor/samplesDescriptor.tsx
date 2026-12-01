@@ -1,12 +1,11 @@
 import { ReactNode } from "react";
 
 import { inputString, totalModelFallbacks } from "@tsmono/inspect-common/utils";
-import { arrayToString } from "@tsmono/util";
+import { arrayToString, isRecord, valueAsString } from "@tsmono/util";
 
 import { ScoreValue } from "../../../@types/extraInspect";
 import { ScoreLabel } from "../../../app/types";
 import { BasicSampleData, SampleSummary } from "../../../client/api/types";
-import { valueAsString } from "../../../utils/format";
 import { errorType } from "../error/error";
 
 import { getScoreDescriptorForValues } from "./score/ScoreDescriptor";
@@ -35,10 +34,13 @@ export const createEvalDescriptor = (
     return undefined;
   }
 
+  // null is not part of ScoreValue, but dict-valued scores admit null
+  // entries (Score.value's dict form is {[key]: string|number|boolean|null}),
+  // so the dict path below can genuinely return it.
   const scoreValue = (
     sample: BasicSampleData,
     scoreLabel?: ScoreLabel
-  ): ScoreValue | undefined => {
+  ): ScoreValue | null | undefined => {
     // no scores, no value
     if (
       !sample.scores ||
@@ -48,26 +50,15 @@ export const createEvalDescriptor = (
       return undefined;
     }
 
-    if (
-      scoreLabel.scorer !== scoreLabel.name &&
-      sample.scores[scoreLabel.scorer] &&
-      // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-      sample.scores[scoreLabel.scorer].value
-    ) {
-      // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-      if (typeof sample.scores[scoreLabel.scorer].value === "object") {
-        // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-        const temp = sample.scores[scoreLabel.scorer].value;
-        return (temp as Record<string, ScoreValue>)[scoreLabel.name];
+    const entry = sample.scores[scoreLabel.scorer];
+    if (scoreLabel.scorer !== scoreLabel.name && entry?.value) {
+      if (typeof entry.value === "object") {
+        return isRecord(entry.value) ? entry.value[scoreLabel.name] : undefined;
       } else {
-        // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-        return sample.scores[scoreLabel.scorer].value;
+        return entry.value;
       }
-    } else if (sample.scores[scoreLabel.name]) {
-      // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-      return sample.scores[scoreLabel.name].value;
     } else {
-      return undefined;
+      return sample.scores[scoreLabel.name]?.value;
     }
   };
 
@@ -75,21 +66,20 @@ export const createEvalDescriptor = (
     sample: BasicSampleData,
     scorer: ScoreLabel
   ): string | undefined => {
-    if (sample && sample.scores) {
+    if (sample.scores) {
       const sampleScore = sample.scores[scorer.scorer];
       if (sampleScore && sampleScore.answer) {
         return sampleScore.answer;
       }
-    } else {
-      return undefined;
     }
+    return undefined;
   };
 
   const scoreExplanation = (
     sample: BasicSampleData,
     scorer: string
   ): string | undefined => {
-    if (sample && sample.scores) {
+    if (sample.scores) {
       const sampleScore = sample.scores[scorer];
       if (sampleScore && sampleScore.explanation) {
         return sampleScore.explanation;
@@ -103,7 +93,7 @@ export const createEvalDescriptor = (
     sample: BasicSampleData,
     scorer: string
   ): Record<string, unknown> | undefined => {
-    if (sample && sample.scores) {
+    if (sample.scores) {
       const sampleScore = sample.scores[scorer];
       if (sampleScore && sampleScore.metadata) {
         return sampleScore.metadata;
@@ -119,23 +109,15 @@ export const createEvalDescriptor = (
         samples
           .filter((sample) => !!sample.scores)
           .filter((sample) => {
-            // There is no selected scorer, so include this value
-            if (!scoreLabel) {
-              return true;
-            }
-
             // There are no scores, so exclude this
             if (!sample.scores) {
               return false;
             }
 
             if (scoreLabel.scorer !== scoreLabel.name) {
+              const value = sample.scores[scoreLabel.scorer]?.value;
               return (
-                Object.keys(sample.scores).includes(scoreLabel.scorer) &&
-                // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-                Object.keys(sample.scores[scoreLabel.scorer].value).includes(
-                  scoreLabel.name
-                )
+                isRecord(value) && Object.keys(value).includes(scoreLabel.name)
               );
             } else {
               return Object.keys(sample.scores).includes(scoreLabel.name);
@@ -145,10 +127,9 @@ export const createEvalDescriptor = (
             return scoreValue(sample, scoreLabel);
           })
           .filter((value) => {
-            return value !== null;
-          })
-          .filter((value) => {
-            return value !== undefined;
+            // null sub-scores are legal in dict values; typeof null is
+            // "object", so letting them through would skew type detection.
+            return value !== undefined && value !== null;
           })
           // NaN is the canonical "unscored" sentinel (see Score.unscored()).
           // Excluding it from type detection keeps a column of "C"/"I" strings
@@ -172,8 +153,9 @@ export const createEvalDescriptor = (
     }
   }
 
-  const scoreDescriptor = (scoreLabel: ScoreLabel): ScoreDescriptor => {
-    // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
+  const scoreDescriptor = (
+    scoreLabel: ScoreLabel
+  ): ScoreDescriptor | undefined => {
     return scoreDescriptorMap[scoreLabelKey(scoreLabel)];
   };
 
@@ -189,7 +171,7 @@ export const createEvalDescriptor = (
       return "";
     } else if (typeof score === "number" && Number.isNaN(score)) {
       return "";
-    } else if (descriptor && descriptor.render) {
+    } else if (descriptor) {
       return descriptor.render(score);
     } else {
       return <span>{valueAsString(score)}</span>;
@@ -211,7 +193,7 @@ export const createEvalDescriptor = (
         return scoreAnswer(sample, scoreLabel) || "";
       },
       scores: () => {
-        if (!sample || !sample.scores) {
+        if (!sample.scores) {
           return [];
         }
         const myScoreDescriptor = scoreDescriptor(scoreLabel);
@@ -227,10 +209,12 @@ export const createEvalDescriptor = (
           return score.name;
         });
         const sampleScorer = sample.scores[scoreLabel.scorer];
-        // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
+        if (!sampleScorer) {
+          return [];
+        }
         const scoreVal = sampleScorer.value;
 
-        if (typeof scoreVal === "object") {
+        if (isRecord(scoreVal)) {
           const names = Object.keys(scoreVal);
 
           // See if this is a dictionary of score names
@@ -317,12 +301,12 @@ export const createSamplesDescriptor = (
         Math.max(shape.targetSize, arrayToString(sample.target).length),
         300
       );
-      if (selectedScores.length > 0) {
+      const [firstScore] = selectedScores;
+      if (firstScore !== undefined) {
         shape.answerSize = Math.min(
           Math.max(
             shape.answerSize,
-            // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-            evalDescriptor.scoreAnswer(sample, selectedScores[0])?.length ?? 0
+            evalDescriptor.scoreAnswer(sample, firstScore)?.length ?? 0
           ),
           300
         );
@@ -371,7 +355,7 @@ export const createSamplesDescriptor = (
     }
   );
 
-  const firstSelectedScore = selectedScores?.[0];
+  const firstSelectedScore = selectedScores[0];
 
   return {
     evalDescriptor,
@@ -388,5 +372,5 @@ export const createSamplesDescriptor = (
 };
 
 const scoreLabelKey = (scoreLabel: ScoreLabel) => {
-  return `${scoreLabel?.scorer}.${scoreLabel.name}`;
+  return `${scoreLabel.scorer}.${scoreLabel.name}`;
 };

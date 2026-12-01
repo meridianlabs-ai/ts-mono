@@ -1,12 +1,15 @@
-import { FC, useCallback, useEffect, useMemo } from "react";
+import { FC, useMemo } from "react";
 import { useNavigate } from "react-router";
+
+import { directoryRelativeUrl } from "@tsmono/util";
 
 import { useAppConfig, useLogDir } from "../../app_config";
 import { useStore } from "../../state/store";
-import { directoryRelativeUrl } from "../../utils/uri";
+import { useCurrentLogFile } from "../routing/currentSelection";
 import {
   samplesSampleUrl,
   samplesUrl,
+  toFullUrlMaybe,
   useSamplesRouteParams,
 } from "../routing/url";
 import { SampleDetailComponent } from "../samples/SampleDetailComponent";
@@ -18,7 +21,6 @@ import { SampleDetailComponent } from "../samples/SampleDetailComponent";
  * This component handles:
  * - Navigation state calculation using displayedSamples from samples grid
  * - Navigation callbacks (handlePrevious, handleNext)
- * - Cleanup on unmount (clears log state since this is a standalone view)
  *
  * Rendering is delegated to SampleDetailComponent.
  */
@@ -34,16 +36,12 @@ export const SampleDetailView: FC = () => {
   } = useSamplesRouteParams();
   const navigate = useNavigate();
 
-  // Get store state for navigation
-  const selectedLogFile = useStore((state) => state.logs.selectedLogFile);
+  // The grid remembers its visible order for cross-log navigation.
+  const selectedLogFile = useCurrentLogFile();
   const logDir = useLogDir();
   const displayedSamples = useStore(
     (state) => state.logs.samplesListState.displayedSamples
   );
-
-  // Cleanup actions
-  const clearLog = useStore((state) => state.logActions.clearLog);
-  const clearSampleTab = useStore((state) => state.appActions.clearSampleTab);
 
   // Find current sample in displayed samples list
   const currentIndex = useMemo(() => {
@@ -66,67 +64,39 @@ export const SampleDetailView: FC = () => {
     currentIndex >= 0 &&
     currentIndex < displayedSamples.length - 1;
 
-  // Navigation handlers
-  const handlePrevious = useCallback(() => {
-    if (currentIndex > 0 && displayedSamples && routeLogPath && logDir) {
-      const prev = displayedSamples[currentIndex - 1];
-      // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-      const relativePath = directoryRelativeUrl(prev.logFile, logDir);
-      const url = samplesSampleUrl(
-        relativePath,
-        // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-        prev.sampleId,
-        // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-        prev.epoch,
-        tabId
-      );
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      navigate(url);
-    }
-  }, [currentIndex, displayedSamples, routeLogPath, logDir, tabId, navigate]);
-
-  const handleNext = useCallback(() => {
-    if (
-      displayedSamples &&
-      currentIndex >= 0 &&
-      currentIndex < displayedSamples.length - 1 &&
-      routeLogPath &&
-      logDir
-    ) {
-      const next = displayedSamples[currentIndex + 1];
-      // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-      const relativePath = directoryRelativeUrl(next.logFile, logDir);
-      const url = samplesSampleUrl(
-        relativePath,
-        // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-        next.sampleId,
-        // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-        next.epoch,
-        tabId
-      );
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      navigate(url);
-    }
-  }, [currentIndex, displayedSamples, routeLogPath, logDir, tabId, navigate]);
-
-  // Cleanup on unmount - clear log state since this is a standalone view
-  useEffect(() => {
-    return () => {
-      clearLog();
-      clearSampleTab();
-    };
-  }, [clearLog, clearSampleTab]);
+  // The neighbouring samples' routes, shared by the click handlers and the
+  // chevrons' hrefs so a plain click and a new-tab open land in one place.
+  const siblingRoute = (offset: number) => {
+    if (currentIndex < 0 || !routeLogPath || !logDir) return undefined;
+    const sibling = displayedSamples?.[currentIndex + offset];
+    if (!sibling) return undefined;
+    return samplesSampleUrl(
+      directoryRelativeUrl(sibling.logFile, logDir),
+      sibling.sampleId,
+      sibling.epoch,
+      tabId
+    );
+  };
+  const previousRoute = siblingRoute(-1);
+  const nextRoute = siblingRoute(1);
+  const handlePrevious = () => {
+    if (previousRoute) navigate(previousRoute);
+  };
+  const handleNext = () => {
+    if (nextRoute) navigate(nextRoute);
+  };
 
   return (
     <SampleDetailComponent
       sampleId={sampleId}
       epoch={epoch}
-      tabId={tabId}
       navigation={{
         onPrevious: handlePrevious,
         onNext: handleNext,
         hasPrevious: !!hasPrevious,
         hasNext: !!hasNext,
+        previousHref: toFullUrlMaybe(previousRoute),
+        nextHref: toFullUrlMaybe(nextRoute),
       }}
       navbarConfig={{
         currentPath: routeLogPath,

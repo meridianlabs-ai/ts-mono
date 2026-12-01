@@ -6,11 +6,11 @@ import {
   ExtendedFindProvider,
   FindBand,
   FindTargetProvider,
+  LoadingBar,
   useFindBandShortcut,
 } from "@tsmono/react/components";
 
 import { useAppConfig } from "../../app_config";
-import { ActivityBar } from "../../components/ActivityBar";
 import { useSelectedLogDetail } from "../../state/selectedLogDetails";
 import { useStore } from "../../state/store";
 import { ApplicationNavbar } from "../navbar/ApplicationNavbar";
@@ -28,7 +28,6 @@ export const LogViewLayout: FC = () => {
   // Find
   const showFind = useStore((state) => state.app.showFind);
   const setShowFind = useStore((state) => state.appActions.setShowFind);
-  const nativeFind = useStore((state) => state.app.nativeFind);
   const hideFind = useStore((state) => state.appActions.hideFind);
 
   const { singleFileMode } = useAppConfig();
@@ -46,7 +45,6 @@ export const LogViewLayout: FC = () => {
   useFindBandShortcut(openFind, {
     onClose: hideFind,
     isOpen: showFind,
-    enabled: !nativeFind,
   });
 
   return (
@@ -59,11 +57,9 @@ export const LogViewLayout: FC = () => {
             singleFileMode ? "single-file-mode" : undefined,
             "log-view"
           )}
-          // The VS Code webview focuses the nearest container tabstop when a
-          // non-interactive spot is clicked, and App.css suppresses the focus
-          // ring this one would otherwise show. Keep it until that interaction
-          // is retested in the extension.
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+          // Keep this tabstop until clicking a non-interactive spot is
+          // retested in the VS Code extension. App.css hides its focus ring.
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the VS Code webview focuses the nearest container tabstop when a non-interactive spot is clicked
           tabIndex={0}
         >
           {showFind ? <FindBand onClose={hideFind} /> : ""}
@@ -73,7 +69,7 @@ export const LogViewLayout: FC = () => {
               currentPath={logPath}
             />
           ) : (
-            <ActivityBar animating={logLoading} />
+            <LoadingBar loading={logLoading} />
           )}
           {logError ? (
             <ErrorPanel

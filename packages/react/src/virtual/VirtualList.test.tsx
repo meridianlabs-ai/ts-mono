@@ -1,23 +1,24 @@
 // @vitest-environment jsdom
 import { render } from "@testing-library/react";
-import {
-  createRef,
-  useSyncExternalStore,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { createRef, type ReactNode, type RefObject } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ExtendedFindProvider } from "../components/ExtendedFindContext";
+import {
+  ExtendedFindProvider,
+  useExtendedFind,
+  type FindSource,
+} from "../components/ExtendedFindContext";
 import {
   ComponentStateHooks,
   ComponentStateProvider,
 } from "../state/ComponentStateContext";
 import {
   makeReactiveStateHooks,
+  makeReactiveStateStore,
   makeStateHooks,
 } from "../test/component-state-hooks";
 
+import type { VirtualListHandle } from "./types";
 import { VirtualList } from "./VirtualList";
 
 const Wrapper: React.FC<{
@@ -51,6 +52,7 @@ describe("VirtualList live-finish scroll-to-top", () => {
       scrollRef,
       data: ["a", "b", "c"],
       renderRow: (_index: number, item: string) => <div>{item}</div>,
+      itemSearchText: null,
       scrollToTopOnFinish: true,
     };
     const hooks = makeHooks();
@@ -173,51 +175,11 @@ describe("VirtualList follow arming (nav ownership)", () => {
   // A reactive store whose backing Map the test can read, so we can assert the
   // effective initial follow VirtualList writes through as the single source of
   // truth (the `<id>::follow` key).
-  const makeInspectableHooks = () => {
-    const store = new Map<string, unknown>();
-    const listeners = new Set<() => void>();
-    let version = 0;
-    const subscribe = (cb: () => void) => {
-      listeners.add(cb);
-      return () => {
-        listeners.delete(cb);
-      };
-    };
-    const emit = () => {
-      version++;
-      listeners.forEach((l) => l());
-    };
-    const key = (id: string, prop: string) => `${id}::${prop}`;
-    const setValue = (id: string, prop: string, value: unknown) => {
-      const k = key(id, prop);
-      if (!store.has(k) || store.get(k) !== value) {
-        store.set(k, value);
-        emit();
-      }
-    };
-    const hooks: ComponentStateHooks = {
-      useValue: (id: string, prop: string, defaultValue?: unknown) => {
-        useSyncExternalStore(subscribe, () => version);
-        return store.has(key(id, prop))
-          ? store.get(key(id, prop))
-          : defaultValue;
-      },
-      useSetValue: () => setValue,
-      useRemoveValue: () => (id: string, prop: string) => {
-        if (store.delete(key(id, prop))) emit();
-      },
-      useEntries: () => undefined,
-      useRemoveAll: () => () => {},
-      useRemoveByPrefix: () => () => {},
-    };
-    return { hooks, store };
-  };
-
   const mountFollow = (
     props: Partial<React.ComponentProps<typeof VirtualList<string>>>,
     seedFollow?: boolean
   ) => {
-    const { hooks, store } = makeInspectableHooks();
+    const { hooks, store } = makeReactiveStateStore();
     if (seedFollow !== undefined) store.set("follow-list::follow", seedFollow);
     const scrollRef = createRef<HTMLDivElement>();
     const view = render(
@@ -228,6 +190,7 @@ describe("VirtualList follow arming (nav ownership)", () => {
             scrollRef={scrollRef}
             data={["a", "b", "c"]}
             renderRow={(_i, item) => <div>{item}</div>}
+            itemSearchText={null}
             {...props}
           />
         </div>
@@ -294,7 +257,7 @@ describe("VirtualList follow arming (nav ownership)", () => {
   // false→true flip a late-loading stream produces (data arrives after the
   // first render, so the sample only becomes live on a later commit).
   const mountFlippable = (initialLive: boolean, seedFollow?: boolean) => {
-    const { hooks, store } = makeInspectableHooks();
+    const { hooks, store } = makeReactiveStateStore();
     if (seedFollow !== undefined) store.set("follow-list::follow", seedFollow);
     const scrollRef = createRef<HTMLDivElement>();
     const props = {
@@ -302,6 +265,7 @@ describe("VirtualList follow arming (nav ownership)", () => {
       scrollRef,
       data: ["a", "b", "c"],
       renderRow: (_i: number, item: string) => <div>{item}</div>,
+      itemSearchText: null,
     };
     const view = render(
       <Wrapper hooks={hooks}>
@@ -378,6 +342,7 @@ describe("VirtualList persist flush on unmount", () => {
             scrollRef={scrollRef}
             data={["a", "b", "c"]}
             renderRow={(_index: number, item: string) => <div>{item}</div>}
+            itemSearchText={null}
             live={false}
           />
         </div>
@@ -410,9 +375,9 @@ describe("VirtualList persist flush on unmount", () => {
     el.scrollTop = 0;
     unmount();
 
-    const snapshot = store.get("flush-list::snapshot") as
-      { scrollOffset: number } | undefined;
-    expect(snapshot?.scrollOffset).toBe(500);
+    expect(store.get("flush-list::snapshot")).toMatchObject({
+      scrollOffset: 500,
+    });
 
     // And nothing fires later against the departed container.
     store.delete("flush-list::snapshot");
@@ -437,5 +402,289 @@ describe("VirtualList persist flush on unmount", () => {
     unmount();
     vi.advanceTimersByTime(50);
     expect(el.scrollTop).toBe(300);
+  });
+});
+
+describe("VirtualList embedded in a shared scroll container", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const mountEmbedded = (props?: { resetScrollOnMount?: boolean }) => {
+    const scrollRef = createRef<HTMLDivElement>();
+    const list = (
+      <div ref={scrollRef} data-scroller="">
+        <VirtualList<string>
+          persistenceKey="embedded-list"
+          id="embedded-root"
+          scrollRef={scrollRef}
+          data={["a", "b", "c"]}
+          renderRow={(_index: number, item: string) => <div>{item}</div>}
+          itemSearchText={null}
+          live={false}
+          embedded={true}
+          {...props}
+        />
+      </div>
+    );
+    const hooks = makeStateHooks();
+    const view = render(<Wrapper hooks={hooks}>{list}</Wrapper>);
+    return {
+      ...view,
+      scrollRef,
+      rerenderSame: () =>
+        view.rerender(<Wrapper hooks={hooks}>{list}</Wrapper>),
+    };
+  };
+
+  it("leaves the container position alone by default (host owns it)", () => {
+    // Hosts like a stateful tab scroller own the container's position;
+    // the list must not fight their restore.
+    const { scrollRef, unmount } = mountEmbedded();
+    const el = scrollRef.current!;
+    el.scrollTop = 250;
+    vi.advanceTimersByTime(50);
+    expect(el.scrollTop).toBe(250);
+    unmount();
+  });
+
+  it("resets a snapshot-less mount to top with resetScrollOnMount=true", () => {
+    const { scrollRef, unmount } = mountEmbedded({ resetScrollOnMount: true });
+    const el = scrollRef.current!;
+    // A foreign scrollTop carried by the shared container (e.g. the previous
+    // tab's position).
+    el.scrollTop = 250;
+    vi.advanceTimersByTime(50);
+    expect(el.scrollTop).toBe(0);
+    unmount();
+  });
+
+  it("subtracts the list's offset in the container from its own padding", () => {
+    // Content above an embedded list occupies real DOM space; item
+    // coordinates include it (TanStack scrollMargin), so the list's spacer
+    // must not duplicate it. Layout is mocked before mount: the scroller is
+    // 800x600 at top 0, the list root sits 100px below it.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (this.hasAttribute("data-scroller"))
+          return new DOMRect(0, 0, 800, 600);
+        if (this.id === "embedded-root") return new DOMRect(0, 100, 800, 1200);
+        // jsdom's real implementation also returns a zero rect.
+        return new DOMRect();
+      }
+    );
+    // TanStack sizes the viewport from clientHeight, and rows from offsetHeight.
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
+
+    const { unmount } = mountEmbedded();
+    const root = document.getElementById("embedded-root")!;
+
+    // All three (estimated 400px) rows land in or overscan past the 600px
+    // viewport, whose window starts at the container's scrollTop (0) —
+    // margin-inclusive item coordinates keep them aligned.
+    const rows = root.querySelectorAll<HTMLElement>("[data-item-index]");
+    expect(rows.length).toBe(3);
+    // No top/bottom spacer chunks: the 100px above the list is real
+    // content, and the rendered band covers the whole list height.
+    expect(root.children.length).toBe(1);
+    // Rows are positioned relative to the band, unaffected by the margin
+    // (each row measures at the mocked 600px offsetHeight).
+    expect(rows.item(0).style.top).toBe("0px");
+    expect(rows.item(1).style.top).toBe("600px");
+    unmount();
+  });
+
+  it("ignores embedded margin when the list owns its own scroller", () => {
+    // With no external scroll target, scrollParent resolves to the list's own
+    // wrapper. Measuring the wrapper against itself degenerates the margin to
+    // scrollTop, which feeds back into item coordinates so the window never
+    // advances — scrolling would appear frozen at the top.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (this.id === "own-scroller") return new DOMRect(0, 0, 800, 600);
+        return new DOMRect();
+      }
+    );
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
+
+    const data = Array.from({ length: 20 }, (_, i) => `item-${i}`);
+    const { unmount } = render(
+      <Wrapper hooks={makeStateHooks()}>
+        <VirtualList<string>
+          persistenceKey="own-scroll-list"
+          id="own-scroller"
+          data={data}
+          renderRow={(_index: number, item: string) => <div>{item}</div>}
+          itemSearchText={null}
+          live={false}
+          embedded={true}
+        />
+      </Wrapper>
+    );
+    const el = document.getElementById("own-scroller")!;
+    vi.advanceTimersByTime(50); // initial scroll settles
+
+    // Scroll deep into the (600px-per-row) list: the rendered window must
+    // move past the head rows.
+    el.scrollTop = 6000;
+    el.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(50);
+
+    const indices = Array.from(
+      el.querySelectorAll<HTMLElement>("[data-item-index]")
+    ).map((row) => Number(row.dataset.itemIndex));
+    expect(Math.min(...indices)).toBeGreaterThan(0);
+    unmount();
+  });
+});
+
+describe("VirtualList scroll settling", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const mount = (hooks: ComponentStateHooks = makeStateHooks()) => {
+    const scrollRef = createRef<HTMLDivElement>();
+    const listRef = createRef<VirtualListHandle>();
+    let sources: (() => ReadonlyMap<string, FindSource>) | undefined;
+    const Probe = ({
+      onSources,
+    }: {
+      onSources: (get: () => ReadonlyMap<string, FindSource>) => void;
+    }) => {
+      onSources(useExtendedFind().getFindSources);
+      return null;
+    };
+    const view = render(
+      <Wrapper hooks={hooks}>
+        <Probe onSources={(get) => (sources = get)} />
+        <div ref={scrollRef}>
+          <VirtualList<string>
+            ref={listRef}
+            persistenceKey="settle-list"
+            scrollRef={scrollRef}
+            data={["a", "b", "c"]}
+            renderRow={(_index: number, item: string) => <div>{item}</div>}
+            itemSearchText={(item: string) => item}
+          />
+        </div>
+      </Wrapper>
+    );
+    const source = () => sources?.().get("settle-list");
+    const settle = () => vi.advanceTimersByTime(50);
+    return { ...view, listRef, source, settle };
+  };
+
+  it("reports done only for the settle that lands", () => {
+    const { listRef, unmount, settle } = mount();
+    settle();
+    const first = vi.fn();
+    const second = vi.fn();
+
+    listRef.current?.scrollToIndex({
+      index: 1,
+      behavior: "auto",
+      onDone: first,
+    });
+    listRef.current?.scrollToIndex({
+      index: 2,
+      behavior: "auto",
+      onDone: second,
+    });
+    vi.advanceTimersByTime(200);
+
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledOnce();
+    unmount();
+  });
+
+  it("lets a scroll requested at mount win over restoring the saved position", () => {
+    const store = new Map<string, unknown>([
+      [
+        "settle-list::snapshot",
+        { version: 1, scrollOffset: 200, totalCount: 3 },
+      ],
+    ]);
+    const key = (id: string, prop: string) => `${id}::${prop}`;
+    const hooks: ComponentStateHooks = {
+      useValue: (id, prop, defaultValue) =>
+        store.has(key(id, prop)) ? store.get(key(id, prop)) : defaultValue,
+      useSetValue: () => (id, prop, value) => {
+        store.set(key(id, prop), value);
+      },
+      useRemoveValue: () => (id, prop) => {
+        store.delete(key(id, prop));
+      },
+      useEntries: () => undefined,
+      useRemoveAll: () => () => {},
+      useRemoveByPrefix: () => () => {},
+    };
+    const { listRef, unmount } = mount(hooks);
+    const onDone = vi.fn();
+    const onAbandon = vi.fn();
+
+    listRef.current?.scrollToIndex({
+      index: 2,
+      behavior: "auto",
+      onDone,
+      onAbandon,
+    });
+    vi.advanceTimersByTime(200);
+
+    expect(onAbandon).not.toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledOnce();
+    unmount();
+  });
+
+  it("rejects a find reveal when another scroll takes over", async () => {
+    const { listRef, source, unmount, settle } = mount();
+    settle();
+    const revealed = source()?.reveal(
+      2,
+      "forward",
+      new AbortController().signal
+    );
+
+    listRef.current?.scrollToIndex({ index: 0, behavior: "auto" });
+
+    await expect(revealed).rejects.toThrow();
+    unmount();
+  });
+
+  it("rejects a find reveal when the list unmounts", async () => {
+    const { source, unmount, settle } = mount();
+    settle();
+    const revealed = source()?.reveal(
+      2,
+      "forward",
+      new AbortController().signal
+    );
+
+    unmount();
+
+    await expect(revealed).rejects.toThrow();
+  });
+
+  it("ends a find reveal when its navigation is aborted", async () => {
+    const { source, unmount, settle } = mount();
+    settle();
+    const controller = new AbortController();
+    const revealed = source()?.reveal(2, "forward", controller.signal);
+
+    controller.abort();
+
+    await expect(revealed).rejects.toThrow();
+    unmount();
   });
 });

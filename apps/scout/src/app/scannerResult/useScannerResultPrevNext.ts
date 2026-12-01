@@ -1,12 +1,10 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 
-import { navigateAndForget } from "@tsmono/react/hooks";
-
 import { useLoggingNavigate } from "../../debugging/navigationDebugging";
 import { scanResultRoute } from "../../router/url";
+import { useScanRoute } from "../../router/useScanRoute";
 import { useStore } from "../../state/store";
-import { useScanRoute } from "../hooks/useScanRoute";
 import { ScanResultSummary } from "../types";
 
 interface ScannerResultPrevNext {
@@ -33,29 +31,23 @@ export const useScannerResultPrevNext = (): ScannerResultPrevNext => {
     (state) => state.visibleScannerResults
   );
 
-  const currentIndex = useMemo(() => {
-    if (!visibleScannerResults) {
-      return -1;
-    }
-    return visibleScannerResults.findIndex(
-      (s) => s.identifier === scanResultUuid
-    );
-  }, [visibleScannerResults, scanResultUuid]);
+  const currentIndex = useMemo(
+    () =>
+      visibleScannerResults.findIndex((s) => s.identifier === scanResultUuid),
+    [visibleScannerResults, scanResultUuid]
+  );
 
   const hasPrevious = currentIndex > 0;
   const hasNext =
-    !!visibleScannerResults &&
-    currentIndex >= 0 &&
-    currentIndex < visibleScannerResults.length - 1;
+    currentIndex >= 0 && currentIndex < visibleScannerResults.length - 1;
 
   const onPrevious = useMemo(() => {
-    if (!hasPrevious || !visibleScannerResults || !scansDir) {
+    if (!hasPrevious || !scansDir) {
       return undefined;
     }
     const previousResult = visibleScannerResults[currentIndex - 1];
     return () => {
-      navigateAndForget(
-        navigate,
+      navigate(
         scanResultRoute(
           scansDir,
           scanPath,
@@ -75,13 +67,12 @@ export const useScannerResultPrevNext = (): ScannerResultPrevNext => {
   ]);
 
   const onNext = useMemo(() => {
-    if (!hasNext || !visibleScannerResults || !scansDir) {
+    if (!hasNext || !scansDir) {
       return undefined;
     }
     const nextResult = visibleScannerResults[currentIndex + 1];
     return () => {
-      navigateAndForget(
-        navigate,
+      navigate(
         scanResultRoute(
           scansDir,
           scanPath,
@@ -101,9 +92,7 @@ export const useScannerResultPrevNext = (): ScannerResultPrevNext => {
   ]);
 
   const result =
-    visibleScannerResults && currentIndex !== -1
-      ? visibleScannerResults[currentIndex]
-      : undefined;
+    currentIndex !== -1 ? visibleScannerResults[currentIndex] : undefined;
 
   return { result, hasPrevious, hasNext, onPrevious, onNext };
 };

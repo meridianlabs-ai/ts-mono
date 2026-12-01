@@ -45,8 +45,7 @@ const settledSampleData = (sample: EvalSample): EvalSampleData => ({
   status: "ok",
   error: undefined,
   running: kNoRunningEvents,
-  eventsCleared:
-    sample.events.length === 0 && (sample.messages?.length ?? 0) > 0,
+  eventsCleared: sample.events.length === 0 && sample.messages.length > 0,
   backfilling: false,
 });
 
@@ -186,7 +185,7 @@ export const deriveSampleData = ({
   const loading = chunked.loading || query.loading;
   return {
     sample: undefined,
-    status: loading ? "loading" : query.error ? "error" : "ok",
+    status: loading ? "loading" : "error",
     error: loading ? undefined : query.error,
     running: kNoRunningEvents,
     eventsCleared: false,

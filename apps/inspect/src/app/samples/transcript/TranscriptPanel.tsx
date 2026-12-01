@@ -4,15 +4,16 @@ import {
   ReactNode,
   RefObject,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
 } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import type { Timeline as ServerTimeline } from "@tsmono/inspect-common/types";
+import type { RowSelection } from "@tsmono/inspect-components/selection";
 import {
   clearDeepLinkParams,
+  dynamicDefaultExcludeEvents,
   kTranscriptCollapseScope,
   kTranscriptOutlineCollapseScope,
   TranscriptLayout,
@@ -23,8 +24,9 @@ import {
   type TranscriptViewNodesHandle,
 } from "@tsmono/inspect-components/transcript";
 import {
-  navigateAndForget,
   useChromeNavOwnership,
+  useLatestRef,
+  useMirrorToStore,
   useOpenEventFocus,
   useReflectEventNavigationInUrl,
   type ChromeTarget,
@@ -34,7 +36,7 @@ import { isHostedEnvironment } from "@tsmono/util";
 import { Events } from "../../../@types/extraInspect";
 import { useLogDir } from "../../../app_config";
 import { useStore } from "../../../state/store";
-import { ApplicationIcons } from "../../appearance/icons";
+import { useCurrentLogFile } from "../../routing/currentSelection";
 import {
   makeLogsPath,
   routeFromFullUrl,
@@ -77,11 +79,18 @@ interface TranscriptPanelProps {
   events: Events;
   timelines?: ServerTimeline[];
 
+  /** Dynamic default event-filter exclusions, memoized by the host over the
+   *  same events (falls back to computing locally). */
+  defaultExcludeEvents?: readonly string[];
+
   /** Extra event-node context (e.g. scan cite labels) merged by the layout. */
   eventNodeContext?: Partial<EventNodeContext>;
 
   /** Always-visible right rail + optional panel (Search / Scans). */
   rightRail?: TranscriptLayoutRightRailProps;
+  /** Evidence selection (the toolbar in SampleDisplay drives it); present
+   *  only while selection mode is on. */
+  selection?: RowSelection;
 
   initialEventId?: string | null;
   initialMessageId?: string | null;
@@ -111,16 +120,23 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
     timelines: serverTimelines,
     eventNodeContext,
     rightRail,
+    defaultExcludeEvents: defaultExcludeEventsProp,
+    selection,
   } = props;
 
   // ---------------------------------------------------------------------------
   // Event type filtering
   // ---------------------------------------------------------------------------
 
-  const filteredEventTypes = useStore(
+  const storedEventTypes = useStore(
     (state) => state.sample.eventFilter.filteredTypes
   );
-  const { isDefaultFilter } = useTranscriptFilter();
+  const defaultExcludeEvents = useMemo(
+    () => defaultExcludeEventsProp ?? dynamicDefaultExcludeEvents(events),
+    [defaultExcludeEventsProp, events]
+  );
+  const filteredEventTypes = storedEventTypes ?? defaultExcludeEvents;
+  const { isDefaultFilter } = useTranscriptFilter(defaultExcludeEvents);
 
   // ---------------------------------------------------------------------------
   // Store-backed timeline selection adapters
@@ -240,15 +256,17 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
   // also participates in headroom-direction detection.
   const outlineScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const scrollRefs = useMemo(() => [scrollRef, outlineScrollRef], [scrollRef]);
+  const scrollRefs = useMemo(
+    () => [scrollRef, outlineScrollRef] as const,
+    [scrollRef]
+  );
 
   // While the find band is open it scrolls matches into view (Ctrl+F → next /
   // prev); those programmatic scrolls would otherwise read as user direction
   // changes and flicker the swimlanes open/closed. Freeze headroom detection
   // while find is active (a ref so the scroll handler sees the live value).
   const showFind = useStore((state) => state.app.showFind);
-  const findActiveRef = useRef(showFind);
-  findActiveRef.current = showFind;
+  const findActiveRef = useLatestRef(showFind);
 
   // Nav (deep links, f/h/j/k/l, go-to-turn) forces the chrome and suppresses
   // natural scroll detection while it owns it; a physical gesture hands
@@ -292,8 +310,8 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
 
   // Use component state for outline collapsed preference
   const outlineCollapsedRaw = useStore((state) => {
-    const bag = state.app.propertyBags["collapse-state-scope"];
-    return bag?.[outlineKey] as boolean | undefined;
+    const stored = state.app.propertyBags["collapse-state-scope"]?.[outlineKey];
+    return typeof stored === "boolean" ? stored : undefined;
   });
   const setPropertyValue = useStore(
     (state) => state.appActions.setPropertyValue
@@ -311,12 +329,8 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
     (state) => state.sampleActions.setSelectedOutlineId
   );
 
-  // Sync initial event ID to outline selection for deep-link navigation
-  useEffect(() => {
-    if (initialEventId) {
-      setSelectedOutlineId(initialEventId);
-    }
-  }, [initialEventId, setSelectedOutlineId]);
+  // Scroll tracking writes this selection too, and the later write wins.
+  useMirrorToStore(initialEventId || undefined, setSelectedOutlineId);
 
   // ---------------------------------------------------------------------------
   // Deep-link URL builder
@@ -328,7 +342,7 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
     id: urlSampleId,
     epoch: urlEpoch,
   } = useLogOrSampleRouteParams();
-  const logFile = useStore((state) => state.logs.selectedLogFile);
+  const logFile = useCurrentLogFile();
   const logDir = useLogDir();
 
   const getEventUrl = useCallback(
@@ -388,7 +402,7 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
       if (selectedKey) {
         setTimelineSelected(selectedKey);
       }
-      navigateAndForget(navigate, url, { replace: true });
+      navigate(url, { replace: true });
     },
     [getEventUrl, navigate, setTimelineSelected]
   );
@@ -440,6 +454,7 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
       onOpenEventFocus={onOpenEventFocus}
       onNavigatedToEvent={onNavigatedToEvent}
       keyboardNavDisabled={showFind}
+      selection={selection}
       // Only surface the copy-link button where a shared absolute URL is
       // meaningful — not in VS Code webviews or localhost. Matches the message
       // copy-link (SampleDisplay's `enabled: isHostedEnvironment()`).
@@ -451,7 +466,6 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
       outline={{
         collapsed: outlineCollapsed,
         onCollapsedChange: setOutlineCollapsed,
-        toggleIcon: ApplicationIcons.sidebar,
         toggleTitle: outlineCollapsed
           ? "Show transcript outline"
           : "Hide transcript outline",

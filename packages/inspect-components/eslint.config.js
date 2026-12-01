@@ -8,23 +8,14 @@ export default tseslint.config(
   },
   ...reactConfig,
   {
+    files: ["**/*.{js,mjs,cjs,jsx,ts,tsx}"],
     languageOptions: {
       parserOptions: {
         projectService: {
-          allowDefaultProject: ["eslint.config.js"],
+          allowDefaultProject: ["vitest.config.ts", "vitest.setup.ts"],
         },
         tsconfigRootDir: import.meta.dirname,
       },
-    },
-  },
-  // Test helpers / fixture files — allow _-prefixed unused vars for API compat
-  {
-    files: ["**/*.test.ts", "**/testHelpers.ts", "**/syntheticNodes.ts"],
-    rules: {
-      "@typescript-eslint/no-unused-vars": [
-        "error",
-        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
-      ],
     },
   }
 );

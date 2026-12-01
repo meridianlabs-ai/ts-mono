@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { activities, visibleActivities } from "./activities";
+
+vi.hoisted(() => vi.stubGlobal("__SCOUT_RUN_SCAN__", true));
 
 describe("visibleActivities", () => {
   it("hides backend-dependent activities in static bundles", () => {

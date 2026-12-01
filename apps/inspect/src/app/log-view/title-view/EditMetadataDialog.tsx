@@ -4,26 +4,30 @@ import {
   FC,
   KeyboardEvent,
   useCallback,
-  useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 
-import { MetadataEdit } from "@tsmono/inspect-common/types";
-import { Modal } from "@tsmono/react/components";
+import { Icon } from "@tsmono/react/icons";
 
-import { getApi } from "../../../app_config";
-import { ApplicationIcons } from "../../appearance/icons";
-
-import { AutogrowText } from "./AutogrowText";
-import { ChangeSummary } from "./ChangeSummary";
+import { EditAnnotationsDialog } from "./EditAnnotationsDialog";
 import sharedStyles from "./EditAnnotationsDialog.module.css";
-import { formatEditError } from "./editErrors";
 import styles from "./EditMetadataDialog.module.css";
-import { ProvenanceFields } from "./ProvenanceFields";
 
 type NewType = "string" | "number" | "boolean" | "object" | "array" | "null";
+
+const kNewTypes: readonly NewType[] = [
+  "string",
+  "number",
+  "boolean",
+  "object",
+  "array",
+  "null",
+];
+
+const asNewType = (value: string): NewType =>
+  kNewTypes.find((type) => type === value) ?? "string";
 
 export interface MetaEntry {
   key: string;
@@ -60,17 +64,20 @@ const toEditableString = (v: unknown): string => {
 
 /**
  * Thrown by {@link serializeEntry} when a non-string entry's text
- * isn't well-formed JSON. The dialog's save handler catches this and
- * surfaces a per-key error message so the user knows which row needs
- * to be fixed.
+ * isn't well-formed JSON. Its message is shown in the dialog, naming
+ * the row to fix. Common cause: JS-style object shorthand (`{a: 1}`)
+ * instead of JSON (`{"a": 1}`).
  */
 export class MetadataParseError extends Error {
   constructor(
     public readonly key: string,
     public readonly text: string,
-    public readonly cause: unknown
+    public override readonly cause: unknown
   ) {
-    super(`Invalid JSON for "${key}"`);
+    super(
+      `Invalid JSON for "${key}". Use JSON syntax — quote keys and ` +
+        `strings, e.g. {"a": 1} or "yes".`
+    );
     this.name = "MetadataParseError";
   }
 }
@@ -119,6 +126,14 @@ export const serializeEntry = (entry: MetaEntry): unknown => {
   }
 };
 
+const buildMetadataSet = (entries: MetaEntry[]): Record<string, unknown> => {
+  const metadata_set: Record<string, unknown> = {};
+  for (const entry of entries) {
+    metadata_set[entry.key] = serializeEntry(entry);
+  }
+  return metadata_set;
+};
+
 const seedFor = (type: NewType): unknown => {
   switch (type) {
     case "string":
@@ -143,8 +158,6 @@ export const EditMetadataDialog: FC<EditMetadataDialogProps> = ({
   logFile,
   onSaved,
 }) => {
-  const api = getApi();
-
   const initialEntries = useMemo<MetaEntry[]>(
     () =>
       Object.entries(currentMetadata).map(([key, value]) => ({
@@ -161,19 +174,8 @@ export const EditMetadataDialog: FC<EditMetadataDialogProps> = ({
   const [removed, setRemoved] = useState<string[]>([]);
   const [newKey, setNewKey] = useState("");
   const [newType, setNewType] = useState<NewType>("string");
-  const [author, setAuthor] = useState("");
-  const [reason, setReason] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | undefined>();
-  // Captures the most recently added key so an effect can scroll the
-  // new row into view and focus its value textarea once it's in the
-  // DOM. A ref (not state): it never needs to trigger a render — the
-  // entries update from addKey re-runs the focus effect below.
-  const pendingFocusKeyRef = useRef<string | null>(null);
-
-  // Reset local state whenever the dialog opens (or the underlying log
-  // changes its metadata out from under us). Render-adjust rather than
-  // an effect so the reset is scheduled before anything paints.
+  // Reset whenever the dialog opens (or the log's metadata changes under
+  // us). Render-adjust rather than an effect so the reset lands before paint.
   const [prevReset, setPrevReset] = useState({ showing, initialEntries });
   if (
     prevReset.showing !== showing ||
@@ -185,34 +187,8 @@ export const EditMetadataDialog: FC<EditMetadataDialogProps> = ({
       setRemoved([]);
       setNewKey("");
       setNewType("string");
-      setAuthor("");
-      setReason("");
-      setSubmitting(false);
-      setError(undefined);
     }
   }
-
-  // On open, prefill Author from the server's best-effort identity (git
-  // user.name → OS login). Same pattern as EditTagsDialog.
-  useEffect(() => {
-    if (!showing) return;
-    let cancelled = false;
-    if (api?.get_user_info) {
-      api
-        .get_user_info()
-        .then((info) => {
-          if (!cancelled && info.name) {
-            setAuthor((current) => current || info.name || "");
-          }
-        })
-        .catch(() => {
-          /* author stays blank — user can fill in manually */
-        });
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [showing, initialEntries, api]);
 
   const existingKeys = useMemo(
     () => new Set(entries.map((e) => e.key)),
@@ -221,8 +197,6 @@ export const EditMetadataDialog: FC<EditMetadataDialogProps> = ({
 
   const adding = entries.filter((e) => e.isNew).map((e) => e.key);
   const editing = entries.filter((e) => e.dirty && !e.isNew).map((e) => e.key);
-  const hasChanges =
-    adding.length > 0 || editing.length > 0 || removed.length > 0;
 
   const updateValue = useCallback((key: string, text: string) => {
     setEntries((prev) =>
@@ -250,39 +224,31 @@ export const EditMetadataDialog: FC<EditMetadataDialogProps> = ({
       return;
     }
     const wasPreviouslyRemoved = removed.includes(k);
-    if (wasPreviouslyRemoved) {
-      setRemoved((r) => r.filter((x) => x !== k));
-    }
-    setEntries((prev) => [
-      ...prev,
-      {
-        key: k,
-        text: toEditableString(seedFor(newType)),
-        // Remember the user's chosen type so the value is serialized
-        // back the same way on save — picking `string` and typing `43`
-        // must yield "43", not 43.
-        isString: newType === "string",
-        isNew: true,
-        dirty: true,
-      },
-    ]);
-    setNewKey("");
-    setNewType("string");
-    // Trigger a scroll-into-view + focus on the freshly inserted row
-    // once it's in the DOM (handled by the effect below).
-    pendingFocusKeyRef.current = k;
-  };
-
-  // Scroll the just-added row into view and focus its textarea so the
-  // user can type the value immediately. Runs after the row's been
-  // committed to the DOM; we look it up by `data-meta-key` rather than
-  // taking a ref so we don't need to thread a ref handler through
-  // every MetaRow.
-  useEffect(() => {
-    const pendingFocusKey = pendingFocusKeyRef.current;
-    if (pendingFocusKey == null) return;
-    pendingFocusKeyRef.current = null;
-    const selector = `[data-meta-key="${CSS.escape(pendingFocusKey)}"]`;
+    // Commit the new row now so it can be focused below; the user types
+    // its value straight away.
+    flushSync(() => {
+      if (wasPreviouslyRemoved) {
+        setRemoved((r) => r.filter((x) => x !== k));
+      }
+      setEntries((prev) => [
+        ...prev,
+        {
+          key: k,
+          text: toEditableString(seedFor(newType)),
+          // Remember the user's chosen type so the value is serialized
+          // back the same way on save — picking `string` and typing `43`
+          // must yield "43", not 43.
+          isString: newType === "string",
+          isNew: true,
+          dirty: true,
+        },
+      ]);
+      setNewKey("");
+      setNewType("string");
+    });
+    // Looked up by `data-meta-key` rather than a ref so no ref handler has
+    // to be threaded through every MetaRow.
+    const selector = `[data-meta-key="${CSS.escape(k)}"]`;
     const row = document.querySelector<HTMLElement>(selector);
     const textarea = row?.querySelector<HTMLTextAreaElement>("textarea");
     if (textarea) {
@@ -291,7 +257,7 @@ export const EditMetadataDialog: FC<EditMetadataDialogProps> = ({
       textarea.scrollIntoView({ behavior: "smooth", block: "nearest" });
       textarea.focus();
     }
-  }, [entries]);
+  };
 
   const handleNewKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -300,92 +266,25 @@ export const EditMetadataDialog: FC<EditMetadataDialogProps> = ({
     }
   };
 
-  const canSave =
-    !submitting && hasChanges && author.trim().length > 0 && !!api?.edit_log;
-
-  // Re-entry guard (see EditTagsDialog for rationale).
-  const inFlightRef = useRef(false);
-
-  const handleSave = async () => {
-    if (!canSave || inFlightRef.current || !api?.edit_log) return;
-    inFlightRef.current = true;
-    // Don't clear `error` here — see EditTagsDialog for the no-flash
-    // rationale. Delayed "Saving…" indicator likewise.
-    const indicatorTimer = window.setTimeout(() => setSubmitting(true), 200);
-    try {
-      const metadata_set: Record<string, unknown> = {};
-      for (const entry of entries) {
-        if (entry.isNew || entry.dirty) {
-          metadata_set[entry.key] = serializeEntry(entry);
-        }
-      }
-      const edit: MetadataEdit = {
-        type: "metadata",
-        metadata_set,
-        metadata_remove: removed,
-      };
-      await api.edit_log(logFile, {
-        edits: [edit],
-        provenance: {
-          author: author.trim(),
-          reason: reason.trim() || undefined,
-          metadata: {},
-          timestamp: new Date().toISOString(),
-        },
-      });
-      setShowing(false);
-      onSaved?.();
-    } catch (err) {
-      if (err instanceof MetadataParseError) {
-        // Show a per-key message and bail out before any network call.
-        // Common cause: JS-style object shorthand (`{a: 1}`) instead of
-        // JSON (`{"a": 1}`) for keys whose chosen type isn't `string`.
-        setError(
-          `Invalid JSON for "${err.key}". Use JSON syntax — quote keys ` +
-            `and strings, e.g. {"a": 1} or "yes".`
-        );
-      } else {
-        setError(formatEditError(err));
-      }
-    } finally {
-      window.clearTimeout(indicatorTimer);
-      setSubmitting(false);
-      inFlightRef.current = false;
-    }
-  };
-
   return (
-    <Modal
+    <EditAnnotationsDialog
       id="edit-metadata-dialog"
-      show={showing}
-      onHide={() => setShowing(false)}
       title="Edit metadata"
       width="820px"
-      footer={
-        <div className={sharedStyles.footer}>
-          <ChangeSummary adding={adding} editing={editing} removing={removed} />
-          <div className={sharedStyles.footerActions}>
-            <button
-              type="button"
-              className={clsx("btn", "btn-secondary", "text-size-smaller")}
-              onClick={() => setShowing(false)}
-              disabled={submitting}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className={clsx("btn", "btn-primary", "text-size-smaller")}
-              onClick={() => void handleSave()}
-              disabled={!canSave}
-            >
-              {submitting ? "Saving…" : "Save"}
-            </button>
-          </div>
-        </div>
-      }
+      showing={showing}
+      setShowing={setShowing}
+      logFile={logFile}
+      onSaved={onSaved}
+      changes={{ adding, editing, removing: removed }}
+      buildEdit={() => ({
+        type: "metadata",
+        metadata_set: buildMetadataSet(
+          entries.filter((e) => e.isNew || e.dirty)
+        ),
+        metadata_remove: removed,
+      })}
     >
-      <div className={sharedStyles.body}>
+      {(submitting) => (
         <div className={sharedStyles.section}>
           <div className={sharedStyles.labelRow}>
             {/* Names the whole entry table, so it can't be a <label> — those
@@ -448,7 +347,7 @@ export const EditMetadataDialog: FC<EditMetadataDialogProps> = ({
               )}
               value={newType}
               onChange={(e: ChangeEvent<HTMLSelectElement>) =>
-                setNewType(e.target.value as NewType)
+                setNewType(asNewType(e.target.value))
               }
               aria-label="Type for new key"
               disabled={submitting}
@@ -471,28 +370,12 @@ export const EditMetadataDialog: FC<EditMetadataDialogProps> = ({
               onClick={addKey}
               disabled={submitting || !newKey.trim()}
             >
-              <i className={ApplicationIcons.changes.add} /> Add key
+              <Icon name="changeAdd" /> Add key
             </button>
           </div>
         </div>
-
-        <hr className={sharedStyles.divider} />
-
-        <ProvenanceFields
-          author={author}
-          setAuthor={setAuthor}
-          reason={reason}
-          setReason={setReason}
-          disabled={submitting}
-        />
-
-        {error && (
-          <div className={clsx("text-size-smaller", sharedStyles.error)}>
-            {error}
-          </div>
-        )}
-      </div>
-    </Modal>
+      )}
+    </EditAnnotationsDialog>
   );
 };
 
@@ -509,8 +392,7 @@ const MetaRow: FC<{
       !first && styles.rowDivider,
       entry.isNew && styles.rowNew
     )}
-    // Used by the dialog's "scroll-to-new-key" effect to locate this
-    // row's element via querySelector — keys are unique within the
+    // addKey finds the new row through this — keys are unique within the
     // editing session and are CSS.escape()'d on lookup so dots/quotes
     // are safe.
     data-meta-key={entry.key}
@@ -520,10 +402,12 @@ const MetaRow: FC<{
         module class. The monospace font comes from `.key`. */}
     <span className={clsx("text-size-smaller", styles.key)}>{entry.key}</span>
     <div className={styles.value}>
-      <AutogrowText
+      <textarea
+        className={clsx("form-control", styles.valueInput)}
         value={entry.text}
-        onChange={onChange}
+        onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
+        spellCheck={false}
       />
     </div>
     <button
@@ -534,7 +418,7 @@ const MetaRow: FC<{
       aria-label={`Remove ${entry.key}`}
       disabled={disabled}
     >
-      <i className={ApplicationIcons.trash} />
+      <Icon name="trash" />
     </button>
   </div>
 );

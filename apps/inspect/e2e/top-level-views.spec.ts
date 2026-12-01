@@ -2,232 +2,57 @@
  * E2E tests for the three top-level views: Tasks, Folders (Logs), and Samples.
  *
  * Verifies that:
- * - The default route lands on the Tasks view
+ * - The default route lands on the flat Tasks view
  * - The segmented control switches between all three views
- * - Each view renders its expected content
+ * - Folders groups logs by directory
  * - Route prefixes are preserved when navigating into a log and back
  */
-import { http, HttpResponse } from "msw";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures/app";
 import {
-  createEvalLog,
-  createEvalSample,
-  createLogDetails,
-} from "./fixtures/test-data";
-
-// ---------------------------------------------------------------------------
-// Test data
-// ---------------------------------------------------------------------------
-
-const LOG_DIR = "/home/test/logs";
-
-const LOG_FILES = [
-  {
-    name: `${LOG_DIR}/2025-01-15T10-00-00_task-alpha_abc123.eval`,
-    task: "task-alpha",
-    task_id: "task-alpha",
-  },
-  {
-    name: `${LOG_DIR}/2025-01-15T10-05-00_task-beta_def456.eval`,
-    task: "task-beta",
-    task_id: "task-beta",
-  },
-  {
-    name: `${LOG_DIR}/subdir/2025-01-15T10-10-00_task-gamma_ghi789.eval`,
-    task: "task-gamma",
-    task_id: "task-gamma",
-  },
-];
-
-const LOG_HEADERS = LOG_FILES.map((f, i) => ({
-  eval_id: `eval-${i}`,
-  run_id: `run-${i}`,
-  task: f.task,
-  task_id: f.task_id,
-  task_version: 1,
-  model: "claude-sonnet-4-5-20250929",
-  status: "success",
-  started_at: "2025-01-15T10:00:00Z",
-  completed_at: "2025-01-15T10:05:00Z",
-}));
-
-function makeSampleLog(taskName: string) {
-  const sample = createEvalSample({
-    id: 1,
-    epoch: 1,
-    messages: [
-      { role: "user", content: `Input for ${taskName}`, source: "input" },
-      {
-        role: "assistant",
-        content: `Response for ${taskName}`,
-        source: "generate",
-      },
-    ],
-  });
-  return createEvalLog({
-    samples: [sample],
-    eval: { task: taskName, task_id: taskName },
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Shared setup: mock the API so the app boots with our test data
-// ---------------------------------------------------------------------------
-
-function setupHandlers(
-  network: Parameters<Parameters<typeof test>[2]>[0]["network"]
-) {
-  network.use(
-    // Override log-dir to use our test directory
-    http.get("*/api/log-dir", () => {
-      return HttpResponse.json({ log_dir: LOG_DIR });
-    }),
-
-    // Initial log listing (called by get_log_root on boot / navigation)
-    http.get("*/api/logs", () => {
-      return HttpResponse.json({
-        log_dir: LOG_DIR,
-        files: LOG_FILES,
-      });
-    }),
-
-    http.get("*/api/log-files*", () => {
-      return HttpResponse.json({
-        files: LOG_FILES,
-        response_type: "full",
-      });
-    }),
-
-    http.get("*/api/log-headers*", () => {
-      return HttpResponse.json(LOG_HEADERS);
-    }),
-
-    http.get("*/api/logs/:file", ({ params }) => {
-      const file = decodeURIComponent(params.file as string);
-      const match = LOG_FILES.find(
-        (f) => f.name === file || file.endsWith(f.name)
-      );
-      const taskName = match?.task ?? "unknown";
-      return HttpResponse.json(makeSampleLog(taskName));
-    }),
-
-    http.get("*/api/log-details/:file", ({ params }) => {
-      const file = decodeURIComponent(params.file as string);
-      const match = LOG_FILES.find(
-        (f) => f.name === file || file.endsWith(f.name)
-      );
-      const taskName = match?.task ?? "unknown";
-      const evalLog = makeSampleLog(taskName);
-      return HttpResponse.json(createLogDetails(evalLog));
-    }),
-
-    // Log info (size/etag) — requested when opening a specific log.
-    http.get("*/api/log-info/:file", () => {
-      return HttpResponse.json({ size: 0 });
-    })
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-// Helper to click a segment button by name. Scoped to the navbar so it doesn't
-// collide with the grid's per-column filter funnels (whose aria-labels like
-// "Filter totalSamples" substring-match segment names like "Samples").
-function segmentButton(
-  page: Parameters<Parameters<typeof test>[2]>[0]["page"],
-  name: string
-) {
-  return page.getByRole("navigation").getByRole("button", { name });
-}
-
-// Helper to find a cell in the grid's File Name column
-function gridCell(
-  page: Parameters<Parameters<typeof test>[2]>[0]["page"],
-  text: string
-) {
-  return page.getByRole("gridcell").filter({ hasText: text }).first();
-}
-
-// Find a column header by its exact label text. Matching by accessible name is
-// unreliable because the (always-present) filter funnel button's aria-label
-// bleeds into the header's accessible name; match the header text node instead.
-function columnHeader(
-  page: Parameters<Parameters<typeof test>[2]>[0]["page"],
-  label: string
-) {
-  return page
-    .getByRole("columnheader")
-    .filter({ has: page.getByText(label, { exact: true }) });
-}
+  columnHeader,
+  gridCell,
+  segmentLink,
+  setupLogListHandlers,
+} from "./fixtures/log-list-scenario";
+import { serveEvalLog } from "./fixtures/serve-log";
+import { createEvalLog, createEvalSample } from "./fixtures/test-data";
 
 test.describe("Top-level views", () => {
-  test("default route shows the Tasks view", async ({ page, network }) => {
-    setupHandlers(network);
-    await page.goto("/");
-
-    // The Tasks segment should be visible
-    await expect(segmentButton(page, "Tasks")).toBeVisible();
-
-    // Should show task rows in a grid (flat list, no folder grouping)
-    const grid = page.getByRole("grid");
-    await expect(grid).toBeVisible();
-
-    // Should show log file entries
-    await expect(gridCell(page, "task-alpha")).toBeVisible();
-    await expect(gridCell(page, "task-beta")).toBeVisible();
-  });
-
-  test("segmented control navigates to Folders view", async ({
+  test("Samples view hides the Cost column until it is picked", async ({
     page,
     network,
   }) => {
-    setupHandlers(network);
-    await page.goto("/");
+    setupLogListHandlers(network);
+    await page.goto("/#/samples");
 
-    // Click the Folders segment
-    await segmentButton(page, "Folders").click();
+    await expect(columnHeader(page, "Tokens")).toBeVisible();
+    await expect(columnHeader(page, "Cost")).toHaveCount(0);
 
-    // URL should update to /logs
-    await expect(page).toHaveURL(/#\/logs/);
-
-    // Should show the grid with a "subdir" folder row
-    await expect(gridCell(page, "subdir")).toBeVisible();
-  });
-
-  test("segmented control navigates to Samples view", async ({
-    page,
-    network,
-  }) => {
-    setupHandlers(network);
-    await page.goto("/");
-
-    // Click the Samples segment
-    await segmentButton(page, "Samples").click();
-
-    // URL should update to /samples
-    await expect(page).toHaveURL(/#\/samples/);
+    await page.getByRole("button", { name: "Columns" }).click();
+    await page.getByRole("checkbox", { name: "Cost" }).check();
+    await expect(columnHeader(page, "Cost")).toBeVisible();
   });
 
   test("can switch between all three views", async ({ page, network }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/");
 
     // Start on Tasks (default)
     await expect(gridCell(page, "task-alpha")).toBeVisible();
 
     // Switch to Folders
-    await segmentButton(page, "Folders").click();
+    await segmentLink(page, "Folders").click();
     await expect(page).toHaveURL(/#\/logs/);
+    await expect(gridCell(page, "subdir")).toBeVisible();
 
     // Switch to Samples
-    await segmentButton(page, "Samples").click();
+    await segmentLink(page, "Samples").click();
     await expect(page).toHaveURL(/#\/samples/);
 
     // Switch back to Tasks
-    await segmentButton(page, "Tasks").click();
+    await segmentLink(page, "Tasks").click();
     await expect(page).toHaveURL(/#\/tasks/);
     await expect(gridCell(page, "task-alpha")).toBeVisible();
   });
@@ -236,7 +61,7 @@ test.describe("Top-level views", () => {
     page,
     network,
   }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/");
 
     // Click on a task to navigate into it
@@ -251,7 +76,7 @@ test.describe("Top-level views", () => {
     page,
     network,
   }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/#/logs");
 
     // Wait for the grid to load — in Folders mode, file names include timestamps
@@ -265,34 +90,46 @@ test.describe("Top-level views", () => {
     expect(page.url()).toMatch(/#\/logs\//);
   });
 
-  test("Tasks view does not show folder grouping", async ({
+  test("the default route shows the flat Tasks view", async ({
     page,
     network,
   }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/");
 
-    // All three tasks should be visible as flat rows
+    // task-gamma lives in subdir/ but is listed flat, with no folder row.
     await expect(gridCell(page, "task-alpha")).toBeVisible();
     await expect(gridCell(page, "task-beta")).toBeVisible();
     await expect(gridCell(page, "task-gamma")).toBeVisible();
-
-    // "subdir" should NOT appear as a separate folder row
-    // (task-gamma is in subdir/ but should show as a flat entry)
-    const folderRows = page.getByRole("row").filter({ hasText: /^subdir$/ });
-    await expect(folderRows).toHaveCount(0);
+    await expect(gridCell(page, "subdir")).toHaveCount(0);
   });
 
   test("Folders view groups logs by folder", async ({ page, network }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/#/logs");
 
-    // Should show the subdir folder
     await expect(gridCell(page, "subdir")).toBeVisible();
-
-    // The root-level tasks should be visible (file names contain task names)
     await expect(gridCell(page, "task-alpha")).toBeVisible();
     await expect(gridCell(page, "task-beta")).toBeVisible();
+    // task-gamma sits inside the subdir folder, not at the root.
+    await expect(gridCell(page, "task-gamma")).toHaveCount(0);
+  });
+
+  test("a log with no samples opens on Info unless the URL names a tab", async ({
+    page,
+    network,
+  }) => {
+    serveEvalLog(network, createEvalLog(), "no-samples.json");
+    await page.goto("/#/logs/no-samples.json/timeline");
+    await expect(page.getByText("History", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("tab", { name: "Activity", exact: true })
+    ).toHaveAttribute("aria-selected", "true");
+
+    await page.goto("/#/logs/no-samples.json");
+    await expect(
+      page.getByRole("tab", { name: "Info", exact: true })
+    ).toHaveAttribute("aria-selected", "true");
   });
 });
 
@@ -310,37 +147,108 @@ test.describe("Sorting", () => {
       .first()
       .textContent();
 
-  test("shows no sort indicator on load (natural server order)", async ({
+  test("the Task header cycles ascending, descending and back to unsorted", async ({
     page,
     network,
   }) => {
-    setupHandlers(network);
-    await page.goto("/");
-    await expect(gridCell(page, "task-alpha")).toBeVisible();
-
-    // Sort arrows are aria-hidden, so locate them by class.
-    const headers = page.getByRole("columnheader");
-    await expect(headers.locator("i.bi-arrow-down")).toHaveCount(0);
-    await expect(headers.locator("i.bi-arrow-up")).toHaveCount(0);
-  });
-
-  test("clicking the Task header sorts rows ascending then descending", async ({
-    page,
-    network,
-  }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/");
     await expect(gridCell(page, "task-alpha")).toBeVisible();
 
     const taskHeader = columnHeader(page, "Task");
-
-    // Ascending: task-alpha sorts first.
-    await taskHeader.click();
+    await expect(
+      page.locator(
+        '[role="columnheader"]:is([aria-sort="ascending"], [aria-sort="descending"])'
+      )
+    ).toHaveCount(0);
     await expect.poll(() => firstRowText(page)).toContain("task-alpha");
 
-    // Descending: task-gamma sorts first.
     await taskHeader.click();
+    await expect(taskHeader).toHaveAttribute("aria-sort", "ascending");
+    await expect.poll(() => firstRowText(page)).toContain("task-alpha");
+
+    await taskHeader.click();
+    await expect(taskHeader).toHaveAttribute("aria-sort", "descending");
     await expect.poll(() => firstRowText(page)).toContain("task-gamma");
+
+    await taskHeader.click();
+    await expect(taskHeader).toHaveAttribute("aria-sort", "none");
+    await expect.poll(() => firstRowText(page)).toContain("task-alpha");
+  });
+
+  test("a compact (rotated) score header shows the sort it toggles", async ({
+    page,
+    network,
+  }) => {
+    const logFile = "compact-scores.json";
+    const score = (value: number) => ({ value, history: [] });
+    const sample = (id: number, accuracy: number, quality: number) => ({
+      ...createEvalSample({
+        id,
+        messages: [{ role: "user", content: `input ${id}`, source: "input" }],
+      }),
+      scores: { accuracy: score(accuracy), quality: score(quality) },
+    });
+    const evalScore = (name: string) => ({
+      name,
+      scorer: name,
+      params: {},
+      metrics: {},
+    });
+    serveEvalLog(
+      network,
+      {
+        ...createEvalLog({
+          samples: [sample(1, 0, 1), sample(2, 1, 0)],
+          eval: {
+            viewer: {
+              scanner_result_view: {},
+              task_samples_view: { name: "default", compact_scores: true },
+            },
+          },
+        }),
+        results: {
+          completed_samples: 2,
+          total_samples: 2,
+          scores: [evalScore("accuracy"), evalScore("quality")],
+        },
+      },
+      logFile
+    );
+    await page.goto(`/#/logs/${logFile}`);
+
+    const accuracy = columnHeader(page, "accuracy");
+    const quality = columnHeader(page, "quality");
+    const arrows = "i.bi-arrow-up, i.bi-arrow-down";
+    // Precondition: these are the rotated headers, not upright ones.
+    await expect(accuracy.locator('[class*="rotatedLabel"]')).toHaveCount(1);
+    await expect(accuracy.locator(arrows)).toHaveCount(0);
+
+    await accuracy.getByText("accuracy", { exact: true }).click();
+    await expect(accuracy).toHaveAttribute("aria-sort", "ascending");
+    await expect(accuracy.locator("i.bi-arrow-up")).toHaveCount(1);
+
+    await accuracy.getByText("accuracy", { exact: true }).click();
+    await expect(accuracy).toHaveAttribute("aria-sort", "descending");
+    await expect(accuracy.locator("i.bi-arrow-down")).toHaveCount(1);
+    await expect(accuracy.locator("i.bi-arrow-up")).toHaveCount(0);
+
+    // Sorting another column moves the arrow off this one.
+    await quality.getByText("quality", { exact: true }).click();
+    await expect(quality).toHaveAttribute("aria-sort", "ascending");
+    await expect(quality.locator("i.bi-arrow-up")).toHaveCount(1);
+    await expect(accuracy).toHaveAttribute("aria-sort", "none");
+    await expect(accuracy.locator(arrows)).toHaveCount(0);
+
+    // A multi-sort numbers each sorted column by its position.
+    const sortOrder = '[class*="sortOrder"]';
+    await expect(quality.locator(sortOrder)).toHaveCount(0);
+    await accuracy
+      .getByText("accuracy", { exact: true })
+      .click({ modifiers: ["Shift"] });
+    await expect(accuracy.locator("i.bi-arrow-up")).toHaveCount(1);
+    await expect(accuracy.locator(sortOrder)).toHaveText("2");
+    await expect(quality.locator(sortOrder)).toHaveText("1");
   });
 });
 
@@ -349,7 +257,7 @@ test.describe("Filtering", () => {
     page,
     network,
   }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/");
     await expect(gridCell(page, "task-alpha")).toBeVisible();
     await expect(gridCell(page, "task-beta")).toBeVisible();
@@ -382,7 +290,7 @@ test.describe("Keyboard navigation", () => {
     page,
     network,
   }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/");
     await expect(gridCell(page, "task-alpha")).toBeVisible();
 
@@ -410,6 +318,256 @@ test.describe("Keyboard navigation", () => {
   });
 });
 
+test.describe("Open in new tab", () => {
+  // page.url() stays "about:blank" for a background tab opened by a native
+  // link gesture, so read the location from inside the page (retrying while
+  // its initial navigation tears down the execution context).
+  const expectTabUrl = (tab: Page, url: RegExp) =>
+    expect
+      .poll(() => tab.evaluate(() => location.href).catch(() => ""))
+      .toMatch(url);
+
+  // Clicked away from the name cell: the whole row is the link, not just the
+  // task text.
+  const lastCellOf = (page: Page, rowText: string) =>
+    page
+      .getByRole("row")
+      .filter({ hasText: rowText })
+      .getByRole("gridcell")
+      .last();
+
+  test("cmd/ctrl-click on a log row opens it in a new tab", async ({
+    page,
+    context,
+    network,
+  }) => {
+    setupLogListHandlers(network);
+    // The host page's query (e.g. ?log_dir=) must survive into the new tab.
+    await page.goto("/?keep=1");
+    await expect(gridCell(page, "task-beta")).toBeVisible();
+    const listUrl = page.url();
+
+    const [newPage] = await Promise.all([
+      context.waitForEvent("page"),
+      lastCellOf(page, "task-beta").click({ modifiers: ["ControlOrMeta"] }),
+    ]);
+    await expectTabUrl(newPage, /\?keep=1#\/tasks\/.*task-beta/);
+
+    expect(page.url()).toBe(listUrl);
+    await expect(
+      page.locator('[role="row"][aria-selected="true"]')
+    ).toContainText("task-beta");
+    // Focus stays on the grid, so arrow keys keep working.
+    await expect(page.getByRole("grid")).toBeFocused();
+  });
+
+  test("middle-click on a log row opens it in a new tab", async ({
+    page,
+    context,
+    network,
+  }) => {
+    setupLogListHandlers(network);
+    await page.goto("/");
+    await expect(gridCell(page, "task-beta")).toBeVisible();
+    const listUrl = page.url();
+
+    const [newPage] = await Promise.all([
+      context.waitForEvent("page"),
+      lastCellOf(page, "task-beta").click({ button: "middle" }),
+    ]);
+    await expectTabUrl(newPage, /#\/tasks\/.*task-beta/);
+    expect(page.url()).toBe(listUrl);
+  });
+
+  test("cmd/ctrl-click on a sample row opens the sample in a new tab", async ({
+    page,
+    context,
+    network,
+  }) => {
+    const logFile = "two-samples.json";
+    const sample = (id: number) =>
+      createEvalSample({
+        id,
+        messages: [{ role: "user", content: `input ${id}`, source: "input" }],
+      });
+    serveEvalLog(
+      network,
+      createEvalLog({ samples: [sample(1), sample(2)] }),
+      logFile
+    );
+    await page.goto(`/?keep=1#/logs/${logFile}`);
+    const sampleRow = page
+      .getByRole("grid")
+      .getByRole("rowgroup")
+      .last()
+      .getByRole("row")
+      .filter({ hasText: "input 2" });
+    await expect(sampleRow).toBeVisible();
+    const listUrl = page.url();
+
+    const [newPage] = await Promise.all([
+      context.waitForEvent("page"),
+      sampleRow.click({ modifiers: ["ControlOrMeta"] }),
+    ]);
+    await expectTabUrl(
+      newPage,
+      /\?keep=1#\/logs\/two-samples\.json\/samples\/sample\/2\/1/
+    );
+    expect(page.url()).toBe(listUrl);
+  });
+
+  // Opens `link` with cmd/ctrl-click and checks the new tab's URL while the
+  // current page stays where it was.
+  const expectOpensInNewTab = async (
+    page: Page,
+    context: BrowserContext,
+    link: Locator,
+    url: RegExp
+  ) => {
+    const before = page.url();
+    const [newPage] = await Promise.all([
+      context.waitForEvent("page"),
+      link.click({ modifiers: ["ControlOrMeta"] }),
+    ]);
+    await expectTabUrl(newPage, url);
+    expect(page.url()).toBe(before);
+    await newPage.close();
+  };
+
+  const serveTwoSamples = (
+    network: Parameters<typeof setupLogListHandlers>[0]
+  ) => {
+    const sample = (id: number) =>
+      createEvalSample({
+        id,
+        messages: [{ role: "user", content: `input ${id}`, source: "input" }],
+      });
+    serveEvalLog(
+      network,
+      createEvalLog({ samples: [sample(1), sample(2)] }),
+      "two-samples.json"
+    );
+  };
+
+  test("the navbar back and home links have accessible names", async ({
+    page,
+    network,
+  }) => {
+    setupLogListHandlers(network);
+    await page.goto("/");
+    await expect(gridCell(page, "task-alpha")).toBeVisible();
+
+    const nav = page.getByRole("navigation");
+    await expect(
+      nav.getByRole("link", { name: "Back", exact: true })
+    ).toBeVisible();
+    await expect(
+      nav.getByRole("link", { name: "Home", exact: true })
+    ).toBeVisible();
+  });
+
+  test("the Tasks / Folders / Samples switcher opens views in a new tab", async ({
+    page,
+    context,
+    network,
+  }) => {
+    setupLogListHandlers(network);
+    await page.goto("/");
+    await expect(gridCell(page, "task-alpha")).toBeVisible();
+
+    const nav = page.getByRole("navigation");
+    for (const [name, route] of [
+      ["Tasks", /#\/tasks\/$/],
+      ["Folders", /#\/logs\/$/],
+      ["Samples", /#\/samples\/$/],
+    ] as const) {
+      await expect(nav.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        route
+      );
+    }
+    await expectOpensInNewTab(
+      page,
+      context,
+      nav.getByRole("link", { name: "Folders" }),
+      /#\/logs\/$/
+    );
+    // A plain click still switches in place.
+    await nav.getByRole("link", { name: "Samples" }).click();
+    await expect(page).toHaveURL(/#\/samples\//);
+  });
+
+  test("log tabs open in a new tab", async ({ page, context, network }) => {
+    serveTwoSamples(network);
+    await page.goto("/#/logs/two-samples.json");
+    const infoTab = page.getByRole("tab", { name: "Info" });
+    await expect(infoTab).toBeVisible();
+
+    await expectOpensInNewTab(
+      page,
+      context,
+      infoTab,
+      /#\/logs\/two-samples\.json\/info$/
+    );
+    await infoTab.click();
+    await expect(page).toHaveURL(/#\/logs\/two-samples\.json\/info$/);
+  });
+
+  test("sample tabs and prev/next open in a new tab", async ({
+    page,
+    context,
+    network,
+  }) => {
+    serveTwoSamples(network);
+    await page.goto("/#/logs/two-samples.json/samples/sample/1/1/transcript");
+    const next = page.getByRole("link", { name: "Next sample" });
+    await expect(next).toBeVisible();
+
+    await expectOpensInNewTab(
+      page,
+      context,
+      next,
+      /#\/logs\/two-samples\.json\/samples\/sample\/2\/1\/transcript$/
+    );
+    await expectOpensInNewTab(
+      page,
+      context,
+      page.getByRole("tab", { name: "Messages" }),
+      /#\/logs\/two-samples\.json\/samples\/sample\/1\/1\/messages$/
+    );
+    // Plain clicks still navigate in place.
+    await next.click();
+    await expect(page).toHaveURL(/\/samples\/sample\/2\/1\/transcript$/);
+  });
+
+  test("sample links keep the route surface and the current view", async ({
+    page,
+    network,
+  }) => {
+    serveTwoSamples(network);
+    // Under /tasks, links stay under /tasks and keep the sample tab.
+    await page.goto("/#/tasks/two-samples.json/samples/sample/1/1/messages");
+    await expect(
+      page.getByRole("link", { name: "Next sample" })
+    ).toHaveAttribute(
+      "href",
+      /#\/tasks\/two-samples\.json\/samples\/sample\/2\/1\/messages$/
+    );
+    await expect(page.getByRole("tab", { name: "Transcript" })).toHaveAttribute(
+      "href",
+      /#\/tasks\/two-samples\.json\/samples\/sample\/1\/1\/transcript$/
+    );
+    // In focus mode, next-sample stays in focus mode.
+    await page.goto("/#/logs/two-samples.json/samples/sample/1/1/event");
+    await expect(
+      page.getByRole("link", { name: "Next sample" })
+    ).toHaveAttribute(
+      "href",
+      /#\/logs\/two-samples\.json\/samples\/sample\/2\/1\/event$/
+    );
+  });
+});
+
 // Drag a column's resize separator by `dx` px.
 async function dragResize(
   page: Parameters<Parameters<typeof test>[2]>[0]["page"],
@@ -427,8 +585,119 @@ async function dragResize(
   await page.mouse.up();
 }
 
-test("resizes a column by dragging its divider", async ({ page, network }) => {
-  setupHandlers(network);
+test("dragging a column divider resizes without reordering columns", async ({
+  page,
+  network,
+}) => {
+  serveEvalLog(
+    network,
+    createEvalLog({
+      samples: [1, 2].map((id) =>
+        createEvalSample({
+          id,
+          messages: [{ role: "user", content: `input ${id}`, source: "input" }],
+        })
+      ),
+    }),
+    "resize.json"
+  );
+  await page.goto("/#/logs/resize.json");
+  const id = columnHeader(page, "Id");
+  await expect(id).toBeVisible();
+  const headerOrder = () =>
+    page
+      .getByRole("columnheader")
+      .evaluateAll((cells) => cells.map((c) => c.textContent.trim()));
+  const width = async () => Math.round((await id.boundingBox())?.width ?? 0);
+  const order = await headerOrder();
+  const before = await width();
+
+  // Resizing moves the divider off the press point, onto a draggable
+  // header label — the column's own when widening, its neighbour's when
+  // narrowing. The browser must not start a column drag from there.
+  await dragResize(page, "sampleId", 60);
+  expect(await headerOrder()).toEqual(order);
+  const resized = await width();
+  expect(resized).toBeGreaterThan(before + 40);
+  const input = columnHeader(page, "Input");
+  const inputBefore = (await input.boundingBox())?.width ?? 0;
+  await dragResize(page, "input", -80);
+  expect(await headerOrder()).toEqual(order);
+  expect((await input.boundingBox())?.width ?? 0).toBeLessThan(
+    inputBefore - 40
+  );
+  // The press still moves focus to the grid, so arrow keys keep working.
+  await page.getByRole("textbox").first().focus();
+  await dragResize(page, "input", 20);
+  await expect(page.getByRole("grid")).toBeFocused();
+
+  // With the button released, moving the pointer no longer resizes.
+  const box = (await id.boundingBox())!;
+  await page.mouse.move(box.x + 400, box.y + 200, { steps: 10 });
+  await page.mouse.move(box.x + 10, box.y + 200, { steps: 10 });
+  expect(await width()).toBe(resized);
+});
+
+test("a header drag that starts mid-resize is cancelled", async ({
+  page,
+  network,
+}) => {
+  serveEvalLog(
+    network,
+    createEvalLog({
+      samples: [1, 2].map((id) =>
+        createEvalSample({
+          id,
+          messages: [{ role: "user", content: `input ${id}`, source: "input" }],
+        })
+      ),
+    }),
+    "resize.json"
+  );
+  await page.goto("/#/logs/resize.json");
+  const label = columnHeader(page, "Id").getByText("Id", { exact: true });
+  await expect(label).toBeVisible();
+  // A browser that ignores the divider's cancelled mousedown would start a
+  // drag from the label under the press point; dispatch that dragstart.
+  const box = (await page
+    .getByLabel("Resize sampleId", { exact: true })
+    .boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 30, box.y + box.height / 2, { steps: 4 });
+  const cancelledMidResize = await label.evaluate(
+    (el) =>
+      !el.dispatchEvent(
+        new DragEvent("dragstart", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: new DataTransfer(),
+        })
+      )
+  );
+  await page.mouse.up();
+  expect(cancelledMidResize).toBe(true);
+
+  // Once the resize ends, the label drags again.
+  const cancelledAfter = await label.evaluate(
+    (el) =>
+      !el.dispatchEvent(
+        new DragEvent("dragstart", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: new DataTransfer(),
+        })
+      )
+  );
+  expect(cancelledAfter).toBe(false);
+  await label.dispatchEvent("dragend");
+});
+
+test("a dragged column width survives navigating into a log and back", async ({
+  page,
+  network,
+}) => {
+  setupLogListHandlers(network);
   await page.goto("/");
   const header = page.locator(
     '[role="columnheader"]:has([aria-label="Resize task"])'
@@ -436,22 +705,8 @@ test("resizes a column by dragging its divider", async ({ page, network }) => {
   await expect(header).toBeVisible();
   const before = (await header.boundingBox())!.width;
   await dragResize(page, "task", 120);
-  const after = (await header.boundingBox())!.width;
-  expect(after).toBeGreaterThan(before + 60);
-});
-
-test("keeps a resized width after navigating into a log and back", async ({
-  page,
-  network,
-}) => {
-  setupHandlers(network);
-  await page.goto("/");
-  const header = page.locator(
-    '[role="columnheader"]:has([aria-label="Resize task"])'
-  );
-  await expect(header).toBeVisible();
-  await dragResize(page, "task", 120);
   const resized = (await header.boundingBox())!.width;
+  expect(resized).toBeGreaterThan(before + 60);
 
   // Into a log and back — the grid remounts on the same scope and should
   // re-read the persisted width from the store (in-memory within the session).
@@ -462,4 +717,86 @@ test("keeps a resized width after navigating into a log and back", async ({
   await expect(header).toBeVisible();
   const restored = (await header.boundingBox())!.width;
   expect(Math.abs(restored - resized)).toBeLessThan(3);
+});
+
+test.describe("Compact scores", () => {
+  test("toggling compact scores resets score column widths only", async ({
+    page,
+    network,
+  }) => {
+    const logFile = "compact-widths.json";
+    // Same-length names, so both score columns share a default width.
+    const scorers = ["alpha", "gamma"];
+    const sample = (id: number) => ({
+      ...createEvalSample({
+        id,
+        messages: [{ role: "user", content: `input ${id}`, source: "input" }],
+      }),
+      scores: Object.fromEntries(
+        scorers.map((name) => [name, { value: id, history: [] }])
+      ),
+    });
+    serveEvalLog(
+      network,
+      {
+        ...createEvalLog({
+          samples: [sample(1), sample(2)],
+          eval: {
+            viewer: {
+              scanner_result_view: {},
+              task_samples_view: { name: "default", compact_scores: true },
+            },
+          },
+        }),
+        results: {
+          completed_samples: 2,
+          total_samples: 2,
+          scores: scorers.map((name) => ({
+            name,
+            scorer: name,
+            params: {},
+            metrics: {},
+          })),
+        },
+      },
+      logFile
+    );
+    await page.goto(`/#/logs/${logFile}`);
+
+    const resized = columnHeader(page, "alpha");
+    const untouched = columnHeader(page, "gamma");
+    const tokens = columnHeader(page, "Tokens");
+    const width = async (header: Locator) =>
+      Math.round((await header.boundingBox())?.width ?? 0);
+    const setCompact = async (on: boolean) => {
+      const view = page.getByRole("button", { name: /^\W*View\W*$/ });
+      await view.click();
+      await page
+        .getByRole("checkbox", { name: "Compact scores" })
+        .setChecked(on);
+      await view.click();
+    };
+
+    await expect(resized.locator('[class*="rotatedLabel"]')).toHaveCount(1);
+    const compactDefault = await width(untouched);
+    await dragResize(page, "score__alpha__alpha", 50);
+    await expect
+      .poll(() => width(resized))
+      .toBeGreaterThan(compactDefault + 30);
+    await dragResize(page, "tokens", 60);
+    const tokensResized = await width(tokens);
+
+    // A score width set in one mode doesn't carry into the other; other
+    // columns keep theirs.
+    await setCompact(false);
+    await expect(resized.locator('[class*="rotatedLabel"]')).toHaveCount(0);
+    const uprightDefault = await width(untouched);
+    expect(uprightDefault).toBeGreaterThan(compactDefault);
+    await expect.poll(() => width(resized)).toBe(uprightDefault);
+    expect(await width(tokens)).toBe(tokensResized);
+
+    await setCompact(true);
+    await expect.poll(() => width(resized)).toBe(compactDefault);
+    expect(await width(tokens)).toBe(tokensResized);
+  });
 });

@@ -4,13 +4,18 @@ import {
   ReactNode,
   RefObject,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import {
+  Navigate,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router";
 
+import type { Event } from "@tsmono/inspect-common/types";
 import {
   ChatViewVirtualList,
   messagesToStr,
@@ -19,7 +24,16 @@ import {
   DisplayModeContext,
   MetaDataGrid,
 } from "@tsmono/inspect-components/content";
-import type { TranscriptLayoutRightRailProps } from "@tsmono/inspect-components/transcript";
+import {
+  selectionMenuChrome,
+  SelectTool,
+} from "@tsmono/inspect-components/selection";
+import {
+  eventsToMarkdown,
+  eventsToStr,
+  useTranscriptSelection,
+  type TranscriptLayoutRightRailProps,
+} from "@tsmono/inspect-components/transcript";
 import type { SearchScope as TranscriptSearchScope } from "@tsmono/inspect-components/transcript-search";
 import {
   ActivityRail,
@@ -31,7 +45,8 @@ import {
   type ActivityRailItem,
 } from "@tsmono/react/components";
 import {
-  navigateAndForget,
+  useCopyToClipboard,
+  useMountEffect,
   useProperty,
   useReflectEventNavigationInUrl,
   useVisitId,
@@ -39,7 +54,6 @@ import {
 import { formatDateTime, isHostedEnvironment } from "@tsmono/util";
 
 import { useStaticBundle } from "../../api/useStaticBundle";
-import { ApplicationIcons } from "../../icons";
 import {
   getRailParam,
   nextRailValue,
@@ -63,6 +77,26 @@ export const kTranscriptMessagesTabId = "transcript-messages";
 export const kTranscriptEventsTabId = "transcript-events";
 export const kTranscriptMetadataTabId = "transcript-metadata";
 export const kTranscriptInfoTabId = "transcript-info";
+
+// An event link opens Events over ?tab; a message link opens Messages unless
+// ?tab names another tab.
+export const selectTranscriptTab = (
+  searchParams: URLSearchParams,
+  available: readonly string[],
+  defaultTab: string
+): string => {
+  const requested = searchParams.get("event")
+    ? kTranscriptEventsTabId
+    : searchParams.get("tab") ||
+      (searchParams.get("message") ? kTranscriptMessagesTabId : null);
+  return requested && available.includes(requested) ? requested : defaultTab;
+};
+
+const withTab = (searchParams: URLSearchParams, tab: string): string => {
+  const next = new URLSearchParams(searchParams);
+  next.set("tab", tab);
+  return `?${next.toString()}`;
+};
 
 interface TranscriptBodyProps {
   transcript: Transcript;
@@ -91,7 +125,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
   // with the tab bar bottom, avoiding sub-pixel gaps from a hardcoded value.
   const tabsRef = useRef<HTMLUListElement | null>(null);
   const [tabBarHeight, setTabBarHeight] = useState(40);
-  useEffect(() => {
+  useMountEffect(() => {
     const el = tabsRef.current;
     if (!el) return;
     const observer = new ResizeObserver(() => {
@@ -100,7 +134,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     observer.observe(el);
     setTabBarHeight(el.getBoundingClientRect().height);
     return () => observer.disconnect();
-  }, []);
+  });
 
   const [searchParams, setSearchParams] = useSearchParams();
   const {
@@ -110,7 +144,6 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     getEventFocusUrl,
     onOpenEventFocus,
   } = useTranscriptNavigation();
-  const tabParam = searchParams.get("tab");
 
   // Get event or message ID from query params for deep linking
   const eventParam = searchParams.get("event");
@@ -121,21 +154,35 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
   // position), but a sibling hop or a later return to this transcript is a
   // new visit — its lists mount with fresh keys and open at the top instead
   // of restoring an earlier visit's offset.
-  const visitId = useVisitId(transcript.transcript_id);
+  const visitId = useVisitId(
+    `${resolvedTranscriptsDir}\u0000${transcript.transcript_id}`
+  );
 
-  // Selected tab — default to Events when the transcript has events
-  const hasEvents = transcript.events && transcript.events.length > 0;
+  const hasEvents = transcript.events.length > 0;
+  const hasMetadata = Object.keys(transcript.metadata).length > 0;
   const defaultTab = hasEvents
     ? kTranscriptEventsTabId
     : kTranscriptMessagesTabId;
-  const selectedTranscriptTab = useStore(
-    (state) => state.selectedTranscriptTab
+  const resolvedSelectedTranscriptTab = selectTranscriptTab(
+    searchParams,
+    [
+      ...(hasEvents ? [kTranscriptEventsTabId] : []),
+      kTranscriptMessagesTabId,
+      ...(hasMetadata ? [kTranscriptMetadataTabId] : []),
+      kTranscriptInfoTabId,
+    ],
+    defaultTab
   );
-  const setSelectedTranscriptTab = useStore(
-    (state) => state.setSelectedTranscriptTab
-  );
-  const resolvedSelectedTranscriptTab =
-    tabParam || selectedTranscriptTab || defaultTab;
+
+  // Write the tab an event or message link picked into ?tab, so it outlives
+  // the link params when the timeline or prev/next clears them.
+  const location = useLocation();
+  const linkedTabSearch =
+    (searchParams.get("event") || searchParams.get("message")) &&
+    searchParams.get("tab") !== resolvedSelectedTranscriptTab
+      ? withTab(searchParams, resolvedSelectedTranscriptTab)
+      : undefined;
+
   const searchScope: TranscriptSearchScope | undefined =
     resolvedSelectedTranscriptTab === kTranscriptMessagesTabId
       ? "messages"
@@ -162,19 +209,17 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
 
   const handleTabChange = useCallback(
     (tabId: string) => {
-      //  update both store and URL
-      setSelectedTranscriptTab(tabId);
       setSearchParams((prevParams) => {
         const newParams = new URLSearchParams(prevParams);
         newParams.set("tab", tabId);
-        // Clear deep link params so the auto-switch effect doesn't
-        // fight the user's explicit tab choice
+        // An event link outranks ?tab, and a message link would scroll the
+        // clicked tab to its message, so drop both
         newParams.delete("event");
         newParams.delete("message");
         return newParams;
       });
     },
-    [setSelectedTranscriptTab, setSearchParams]
+    [setSearchParams]
   );
 
   const onNavigatedToEvent = useReflectEventNavigationInUrl(setSearchParams);
@@ -187,36 +232,14 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     (eventId: string, selectedKey?: string) => {
       const url = getEventUrl(eventId, selectedKey);
       if (!url) return;
-      navigateAndForget(navigate, url, { replace: true });
+      navigate(url, { replace: true });
     },
     [getEventUrl, navigate]
   );
 
-  // Auto-switch tab based on deep link params
-  useEffect(() => {
-    const targetTab = eventParam
-      ? kTranscriptEventsTabId
-      : messageParam && !tabParam
-        ? kTranscriptMessagesTabId
-        : null;
-    if (!targetTab || resolvedSelectedTranscriptTab === targetTab) return;
-    setSelectedTranscriptTab(targetTab);
-    setSearchParams((prevParams) => {
-      const newParams = new URLSearchParams(prevParams);
-      newParams.set("tab", targetTab);
-      return newParams;
-    });
-  }, [
-    eventParam,
-    messageParam,
-    tabParam,
-    resolvedSelectedTranscriptTab,
-    setSelectedTranscriptTab,
-    setSearchParams,
-  ]);
-
   // Transcript Filtering
-  const transcriptFilterButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [transcriptFilterButtonEl, setTranscriptFilterButtonEl] =
+    useState<HTMLButtonElement | null>(null);
   const [transcriptFilterShowing, setTranscriptFilterShowing] = useState(false);
   const toggleTranscriptFilterShowing = useCallback(() => {
     setTranscriptFilterShowing((prev) => !prev);
@@ -224,13 +247,14 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
   const { excludedEventTypes, isDebugFilter, isDefaultFilter } =
     useTranscriptColumnFilter();
 
-  // Pre-filter events by excluded types before feeding into the timeline pipeline
-  const filteredEvents = useMemo(() => {
-    if (excludedEventTypes.length === 0) return transcript.events;
-    return transcript.events.filter(
-      (event) => !excludedEventTypes.includes(event.event)
-    );
-  }, [transcript.events, excludedEventTypes]);
+  // Evidence selection on the Events tab: the Select tool toggles the mode and
+  // Copy exports the selection while one exists.
+  // One visit of one tab: leaving and returning starts unlatched.
+  const selectionVisit = useVisitId(
+    `${transcript.transcript_id}:${resolvedSelectedTranscriptTab}`
+  );
+  const evidence = useTranscriptSelection(selectionVisit, transcript.events);
+  const onEventsTab = resolvedSelectedTranscriptTab === kTranscriptEventsTabId;
 
   // Transcript collapse (toolbar button state)
   const eventsCollapsed = useStore((state) => state.transcriptState.collapsed);
@@ -293,7 +317,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
       {
         id: "search",
         label: "Search",
-        icon: ApplicationIcons.search,
+        icon: "search",
         disabled: !resolvedTranscriptsDir,
         title: resolvedTranscriptsDir
           ? "Search"
@@ -302,7 +326,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
       {
         id: "validation",
         label: "Validation",
-        icon: ApplicationIcons.edit,
+        icon: "edit",
       },
     ],
     [resolvedTranscriptsDir]
@@ -362,11 +386,11 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
       <ToolButton
         key="events-filter-transcript"
         label={`Events: ${label}`}
-        icon={ApplicationIcons.filter}
+        icon="filter"
         onClick={toggleTranscriptFilterShowing}
         className={styles.tabTool}
         subtle={true}
-        ref={transcriptFilterButtonRef}
+        ref={setTranscriptFilterButtonEl}
       />
     );
 
@@ -374,11 +398,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
       <ToolButton
         key="event-collapse-transcript"
         label={eventsCollapsed ? "Expand" : "Collapse"}
-        icon={
-          eventsCollapsed
-            ? ApplicationIcons.expand.all
-            : ApplicationIcons.collapse.all
-        }
+        icon={eventsCollapsed ? "expandAll" : "collapseAll"}
         onClick={() => {
           collapseEvents(!eventsCollapsed);
         }}
@@ -391,7 +411,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     <ToolButton
       key="display-mode-toggle"
       label={displayMode === "rendered" ? "Raw" : "Rendered"}
-      icon={ApplicationIcons.display}
+      icon="display"
       onClick={toggleDisplayMode}
       className={styles.tabTool}
       subtle={true}
@@ -403,11 +423,27 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     />
   );
 
+  if (onEventsTab) {
+    tabTools.push(
+      <SelectTool
+        key="events-select"
+        item="event"
+        active={evidence.active}
+        count={evidence.selectedCount}
+        onToggle={evidence.toggleActive}
+        onClear={evidence.clearAndExit}
+      />
+    );
+  }
+
   tabTools.push(
     <CopyToolbarButton
       key="copy-toolbar-button"
       transcript={transcript}
       className={styles.tabTool}
+      selectedCount={onEventsTab ? evidence.selectedCount : 0}
+      resolveSelected={evidence.resolveSelected}
+      onClearSelection={evidence.clear}
     />
   );
 
@@ -430,7 +466,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
           <div className={styles.chatList}>
             <ChatViewVirtualList
               id={`transcript-${visitId}`}
-              messages={transcript.messages || []}
+              messages={transcript.messages}
               initialMessageId={messageParam}
               scrollRef={scrollRef}
               display={{
@@ -493,7 +529,8 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
       scrollable={false}
     >
       <TimelineEventsView
-        events={filteredEvents}
+        events={transcript.events}
+        hiddenEventTypes={excludedEventTypes}
         scrollRef={scrollRef}
         offsetTop={contentOffsetTop}
         initialEventId={eventParam}
@@ -520,12 +557,12 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
         messageLabels={eventsReferenceLabels?.messageLabels}
         eventLabels={eventsReferenceLabels?.eventLabels}
         rightRail={eventsRightRail}
+        selection={evidence.selection}
       />
       <TranscriptFilterPopover
         showing={transcriptFilterShowing}
         setShowing={setTranscriptFilterShowing}
-        // eslint-disable-next-line react-hooks/refs -- positionEl accepts null; PopOver/Popper handles this in effects and updates when ref is populated
-        positionEl={transcriptFilterButtonRef.current}
+        positionEl={transcriptFilterButtonEl}
       />
     </TabPanel>
   ) : null;
@@ -533,12 +570,11 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
   // Events tab first when available, then Messages
   const tabPanels = [...(eventsPanel ? [eventsPanel] : []), messagesPanel];
 
-  if (transcript.metadata && Object.keys(transcript.metadata).length > 0) {
+  if (hasMetadata) {
     tabPanels.push(
       <TabPanel
         key="transcript-metadata"
         id={kTranscriptMetadataTabId}
-        className={clsx(styles.metadataTab)}
         title="Metadata"
         onSelected={() => {
           handleTabChange(kTranscriptMetadataTabId);
@@ -549,7 +585,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
         <div className={styles.scrollable}>
           <MetaDataGrid
             id="transcript-metadata-grid"
-            entries={transcript.metadata || {}}
+            entries={transcript.metadata}
             className={clsx(styles.metadata)}
             options={{ striped: true, copyButton: true }}
           />
@@ -563,7 +599,6 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     <TabPanel
       key="transcript-info"
       id={kTranscriptInfoTabId}
-      className={clsx(styles.infoTab)}
       title="Info"
       onSelected={() => {
         handleTabChange(kTranscriptInfoTabId);
@@ -587,8 +622,6 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
       id={"transcript-body"}
       type="pills"
       tabsRef={tabsRef}
-      tabPanelsClassName={clsx(styles.tabSet)}
-      tabControlsClassName={clsx(styles.tabControl)}
       className={clsx(styles.tabs)}
       tools={tabTools}
     >
@@ -598,6 +631,17 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
 
   return (
     <DisplayModeContext.Provider value={displayModeContextValue}>
+      {/* Before the tab set, so the lane selection's URL write lands last. */}
+      {linkedTabSearch && (
+        <Navigate
+          replace
+          to={{
+            pathname: location.pathname,
+            search: linkedTabSearch,
+            hash: location.hash,
+          }}
+        />
+      )}
       {tabSet}
     </DisplayModeContext.Provider>
   );
@@ -606,17 +650,25 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
 const CopyToolbarButton: FC<{
   transcript: Transcript;
   className?: string | string[];
-}> = ({ transcript, className }) => {
-  const [icon, setIcon] = useState<string>(ApplicationIcons.copy);
+  /** With a selection the menu copies those events instead of the transcript. */
+  selectedCount: number;
+  resolveSelected: () => Event[];
+  onClearSelection: () => void;
+}> = ({
+  transcript,
+  className,
+  selectedCount,
+  resolveSelected,
+  onClearSelection,
+}) => {
+  const { copied, copy: copyText } = useCopyToClipboard();
+  const icon = copied ? "confirm" : "copy";
 
-  const showCopyConfirmation = useCallback(() => {
-    setIcon(ApplicationIcons.confirm);
-    setTimeout(() => setIcon(ApplicationIcons.copy), 1250);
-  }, []);
-
-  if (!transcript) {
-    return undefined;
-  }
+  const selectionMenu =
+    selectedCount > 0
+      ? selectionMenuChrome(selectedCount, "event", onClearSelection)
+      : undefined;
+  const hasSelection = selectionMenu !== undefined;
 
   return (
     <ToolDropdownButton
@@ -627,22 +679,29 @@ const CopyToolbarButton: FC<{
       dropdownClassName={"text-size-smallest"}
       dropdownAlign="right"
       subtle={true}
-      items={{
-        UUID: () => {
-          if (transcript.transcript_id) {
-            // eslint-disable-next-line @typescript-eslint/no-floating-promises
-            navigator.clipboard.writeText(transcript.transcript_id);
-            showCopyConfirmation();
-          }
-        },
-        Transcript: () => {
-          if (transcript.messages) {
-            // eslint-disable-next-line @typescript-eslint/no-floating-promises
-            navigator.clipboard.writeText(messagesToStr(transcript.messages));
-            showCopyConfirmation();
-          }
-        },
-      }}
+      heading={selectionMenu?.heading}
+      footer={selectionMenu?.footer}
+      items={
+        hasSelection
+          ? {
+              Markdown: () => {
+                copyText(eventsToMarkdown(resolveSelected()));
+              },
+              Text: () => {
+                copyText(eventsToStr(resolveSelected()));
+              },
+            }
+          : {
+              UUID: () => {
+                if (transcript.transcript_id) {
+                  copyText(transcript.transcript_id);
+                }
+              },
+              Transcript: () => {
+                copyText(messagesToStr(transcript.messages));
+              },
+            }
+      }
     />
   );
 };

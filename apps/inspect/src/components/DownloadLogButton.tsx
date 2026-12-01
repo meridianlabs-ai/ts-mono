@@ -1,8 +1,9 @@
 import clsx from "clsx";
 import { JSX, useState } from "react";
 
+import { Icon, IconName } from "@tsmono/react/icons";
+
 import { getApi } from "../app_config";
-import { ApplicationIcons } from "../app/appearance/icons";
 
 import styles from "./DownloadLogButton.module.css";
 
@@ -22,47 +23,44 @@ export const DownloadLogButton = ({
   const [downloadState, setDownloadState] = useState<DownloadState>("idle");
   const api = getApi();
 
-  const handleClick = async (): Promise<void> => {
+  const handleClick = (): void => {
     if (!api.download_log) return;
 
     setDownloadState("downloading");
 
-    try {
-      await api.download_log(log_file);
-      setDownloadState("success");
-    } catch (error) {
-      console.error("Failed to download log:", error);
-      setDownloadState("error");
-    } finally {
-      setTimeout(() => {
-        setDownloadState("idle");
-      }, 1250);
-    }
+    api
+      .download_log(log_file)
+      .then(() => setDownloadState("success"))
+      .catch((error: unknown) => {
+        console.error("Failed to download log:", error);
+        setDownloadState("error");
+      })
+      .finally(() => {
+        setTimeout(() => {
+          setDownloadState("idle");
+        }, 1250);
+      });
   };
 
-  const getIcon = (): string => {
+  const getIcon = (): IconName => {
     switch (downloadState) {
       case "downloading":
-        return ApplicationIcons.loading;
+        return "loading";
       case "success":
-        return ApplicationIcons.confirm;
+        return "confirm";
       case "error":
-        return ApplicationIcons.error;
+        return "error";
       default:
-        return ApplicationIcons.downloadLog;
+        return "download";
     }
   };
 
-  const getIconClass = (): string => {
-    const icon = getIcon();
-    if (downloadState === "success") {
-      return `${icon} primary`;
-    }
-    if (downloadState === "error") {
-      return `${icon} text-danger`;
-    }
-    return icon;
-  };
+  const iconClassName =
+    downloadState === "success"
+      ? "primary"
+      : downloadState === "error"
+        ? "text-danger"
+        : undefined;
 
   return (
     <button
@@ -72,11 +70,11 @@ export const DownloadLogButton = ({
         styles.downloadLogButton,
         className
       )}
-      onClick={() => void handleClick()}
+      onClick={handleClick}
       aria-label={ariaLabel}
       disabled={downloadState !== "idle"}
     >
-      <i className={getIconClass()} aria-hidden="true" />
+      <Icon name={getIcon()} className={iconClassName} />
     </button>
   );
 };

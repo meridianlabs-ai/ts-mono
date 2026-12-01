@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  testAssistantMessage,
+  testSystemMessage,
+  testToolMessage,
+  testUserMessage,
+} from "@tsmono/inspect-common/testing";
 import type { ChatMessage } from "@tsmono/inspect-common/types";
 
 import { recentInputMessages } from "./recentInputMessages";
@@ -12,17 +18,23 @@ import { recentInputMessages } from "./recentInputMessages";
 // ContentText.internal.
 
 let nextId = 0;
-const msg = (role: string, text = "content"): ChatMessage =>
-  ({
-    id: `m${nextId++}`,
-    role,
-    content: text,
-  }) as unknown as ChatMessage;
+const msg = (role: ChatMessage["role"], text = "content"): ChatMessage => {
+  const id = `m${nextId++}`;
+  switch (role) {
+    case "system":
+      return testSystemMessage({ id, content: text });
+    case "user":
+      return testUserMessage({ id, content: text });
+    case "assistant":
+      return testAssistantMessage({ id, content: text });
+    case "tool":
+      return testToolMessage({ id, content: text });
+  }
+};
 
 const handoffMsg = (text = "Agent message from /root:\ntask"): ChatMessage =>
-  ({
+  testUserMessage({
     id: `m${nextId++}`,
-    role: "user",
     content: [
       {
         type: "text",
@@ -36,15 +48,14 @@ const handoffMsg = (text = "Agent message from /root:\ntask"): ChatMessage =>
         },
       },
     ],
-  }) as unknown as ChatMessage;
+  });
 
 const toolCallUser = (): ChatMessage =>
-  ({
+  testUserMessage({
     id: `m${nextId++}`,
-    role: "user",
     content: "output",
-    tool_call_id: "call_1",
-  }) as unknown as ChatMessage;
+    tool_call_id: ["call_1"],
+  });
 
 const defaults = { agentResultsFiltered: false, hasToolEvents: undefined };
 
@@ -106,6 +117,81 @@ describe("recentInputMessages (existing behavior)", () => {
   });
 });
 
+// A bridged agent's own tool calls have no tool event; host tools the bridge
+// runs for it do. Only a result some tool event shows hides here.
+describe("recentInputMessages (tool events at the model's level)", () => {
+  const result = (callId: string): ChatMessage =>
+    testToolMessage({ id: `m${nextId++}`, tool_call_id: callId });
+
+  it("shows a result whose call has no tool event", () => {
+    const agentRun = result("agent_1");
+    const input = [msg("assistant"), result("host_1"), agentRun];
+    expect(
+      recentInputMessages(input, {
+        ...defaults,
+        hasToolEvents: true,
+        toolEventIds: new Set(["host_1"]),
+      })
+    ).toEqual([agentRun]);
+  });
+
+  it.each([
+    ["host result first", ["host_1", "agent_1"], ["agent_1"]],
+    ["agent result first", ["agent_1", "host_1"], ["agent_1"]],
+    ["interleaved", ["agent_1", "host_1", "agent_2"], ["agent_1", "agent_2"]],
+  ])(
+    "shows the turn's uncovered results whatever their order (%s)",
+    (_order, callIds, shown) => {
+      const results = callIds.map(result);
+      const input = [msg("assistant"), ...results];
+      expect(
+        recentInputMessages(input, {
+          ...defaults,
+          hasToolEvents: true,
+          toolEventIds: new Set(["host_1"]),
+        }).map((m) => (m.role === "tool" ? m.tool_call_id : m.role))
+      ).toEqual(shown);
+    }
+  );
+
+  it("stops at the assistant message that made the calls", () => {
+    const earlier = result("agent_0");
+    const input = [earlier, msg("assistant"), result("host_1")];
+    expect(
+      recentInputMessages(input, {
+        ...defaults,
+        hasToolEvents: true,
+        toolEventIds: new Set(["host_1"]),
+      })
+    ).toEqual([]);
+  });
+
+  it("hides every result that has a tool event", () => {
+    const user = msg("user");
+    const input = [msg("assistant"), result("a"), result("b"), user];
+    expect(
+      recentInputMessages(input, {
+        ...defaults,
+        hasToolEvents: true,
+        toolEventIds: new Set(["a", "b"]),
+      })
+    ).toEqual([user]);
+  });
+
+  it("shows every result when there are no tool events at all", () => {
+    const first = result("a");
+    const second = result("b");
+    const input = [msg("assistant"), first, second];
+    expect(
+      recentInputMessages(input, {
+        ...defaults,
+        hasToolEvents: false,
+        toolEventIds: new Set(),
+      })
+    ).toEqual([first, second]);
+  });
+});
+
 // Multi-Agent V2 fork boundary: a forked child's first call contains the
 // parent's entire context as user/system messages (no assistant/tool message
 // to stop at), so the walk-back degenerates to "everything is recent". The
@@ -160,11 +246,10 @@ describe("recentInputMessages (Multi-Agent V2 fork boundary)", () => {
   });
 
   it("ignores agent_message payloads on non-user messages", () => {
-    const sys = {
+    const sys = testSystemMessage({
       id: `m${nextId++}`,
-      role: "system",
       content: [{ type: "text", text: "x", internal: { agent_message: {} } }],
-    } as unknown as ChatMessage;
+    });
     const input = [msg("system"), sys, msg("user")];
     expect(recentInputMessages(input, defaults)).toEqual(input);
   });

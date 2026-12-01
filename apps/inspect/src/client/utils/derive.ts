@@ -1,5 +1,9 @@
-import { inputString, totalModelFallbacks } from "@tsmono/inspect-common/utils";
-import { arrayToString } from "@tsmono/util";
+import {
+  costSummary,
+  inputString,
+  totalModelFallbacks,
+} from "@tsmono/inspect-common/utils";
+import { arrayToString, nullProtoRecord } from "@tsmono/util";
 
 import {
   LogDerived,
@@ -38,7 +42,7 @@ type DeriveVersion = LessThan<100>;
  * only recomputed via the recreate-on-mismatch wipe. Must stay below 100
  * (enforced by `DeriveVersion`; schema.ts asserts it again at runtime).
  */
-export const DERIVE_VERSION: number = 1 satisfies DeriveVersion;
+export const DERIVE_VERSION: number = 3 satisfies DeriveVersion;
 
 export const deriveLogFields = (header: LogHeader): LogDerived => {
   let total_tokens: number | undefined;
@@ -50,7 +54,7 @@ export const deriveLogFields = (header: LogHeader): LogDerived => {
   }
 
   let duration: number | undefined;
-  if (header.stats?.started_at && header.stats?.completed_at) {
+  if (header.stats?.started_at && header.stats.completed_at) {
     const start = new Date(header.stats.started_at).getTime();
     const end = new Date(header.stats.completed_at).getTime();
     if (start && end && end > start) {
@@ -58,17 +62,13 @@ export const deriveLogFields = (header: LogHeader): LogDerived => {
     }
   }
 
-  // Prefer `task_args_passed` (the args the user actually supplied at the
-  // call site) over `task_args` (which would also include defaulted values).
-  const taskArgsSource = header.eval.task_args_passed ?? header.eval.task_args;
+  // `task_args_passed` (the args the user actually supplied at the call
+  // site, filled by normalizeEvalSpec) rather than `task_args` (which would
+  // also include defaulted values).
   let task_args: string | undefined;
-  if (taskArgsSource) {
-    const entries = Object.entries(taskArgsSource);
-    if (entries.length > 0) {
-      task_args = entries
-        .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
-        .join(", ");
-    }
+  const entries = Object.entries(header.eval.task_args_passed);
+  if (entries.length > 0) {
+    task_args = entries.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
   }
 
   let percent_completed: number | undefined;
@@ -85,17 +85,28 @@ export const deriveLogFields = (header: LogHeader): LogDerived => {
   // each get their own entry. Reducer is omitted: `reducer=null` (default,
   // silently mean) and `reducer="mean"` (explicit) land in the same slot
   // since the underlying computation is identical.
-  let scores: Record<string, Record<string, number>> | undefined;
-  if (header.results?.scores) {
-    for (const evalScore of header.results.scores) {
-      if (evalScore.metrics) {
-        for (const [metricName, metric] of Object.entries(evalScore.metrics)) {
-          scores ??= {};
-          (scores[evalScore.name] ??= {})[metricName] = metric.value;
-        }
+  const byScorer = new Map<string, Map<string, number>>();
+  for (const evalScore of header.results?.scores ?? []) {
+    for (const [metricName, metric] of Object.entries(evalScore.metrics)) {
+      let metrics = byScorer.get(evalScore.name);
+      if (!metrics) {
+        metrics = new Map();
+        byScorer.set(evalScore.name, metrics);
       }
+      metrics.set(metricName, metric.value);
     }
   }
+  const scores =
+    byScorer.size > 0
+      ? nullProtoRecord(
+          new Map(
+            Array.from(byScorer, ([name, metrics]) => [
+              name,
+              nullProtoRecord(metrics),
+            ])
+          )
+        )
+      : undefined;
 
   return {
     total_tokens,
@@ -131,30 +142,40 @@ export const deriveSampleFacts = (
  *  read-time consumers (filter variables, sample rows) must agree. */
 export const totalSampleTokens = (
   modelUsage: SampleSummary["model_usage"]
-): number | undefined =>
-  modelUsage
-    ? Object.values(modelUsage).reduce(
-        (sum, u) => sum + (u.total_tokens ?? 0),
-        0
+): number | undefined => {
+  const usages = Object.values(modelUsage);
+  return usages.length > 0
+    ? usages.reduce((sum, u) => sum + u.total_tokens, 0)
+    : undefined;
+};
+
+/** A sample's total cost across models — undefined unless every model that
+ *  used tokens was priced, so a partial sum never reads as the full cost. */
+export const totalSampleCost = (
+  modelUsage: SampleSummary["model_usage"]
+): number | undefined => {
+  const cost = costSummary(modelUsage);
+  return cost && !cost.partial ? cost.total : undefined;
+};
+
+export const deriveSampleFields = (summary: SampleSummary): SampleDerived => {
+  const scores = summary.scores
+    ? nullProtoRecord(
+        new Map(
+          Object.entries(summary.scores).map(([name, score]) => [
+            name,
+            score.value,
+          ])
+        )
       )
     : undefined;
 
-export const deriveSampleFields = (summary: SampleSummary): SampleDerived => {
-  let scores: Record<string, unknown> | undefined;
-  if (summary.scores) {
-    scores = {};
-    for (const [scoreName, score] of Object.entries(summary.scores)) {
-      scores[scoreName] = score.value;
-    }
-  }
-
-  // Tolerate partial summaries (e.g. a running log's provisional rows):
-  // ingestion of a whole payload must not fail on one malformed sample.
   return {
     tokens: totalSampleTokens(summary.model_usage),
-    input:
-      summary.input !== undefined ? inputString(summary.input).join("\n") : "",
-    target: arrayToString(summary.target ?? ""),
+    cost: totalSampleCost(summary.model_usage),
+    input: inputString(summary.input).join("\n"),
+    target: arrayToString(summary.target),
+    // 0 fallbacks stores as undefined so the column renders empty
     fallbacks: totalModelFallbacks(summary.model_fallbacks) || undefined,
     scores,
   };

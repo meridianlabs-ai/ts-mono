@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 import {
   ConfigUpdate,
@@ -6,9 +6,14 @@ import {
   EvalSample,
 } from "@tsmono/inspect-common/types";
 import { effectiveEvalConfig } from "@tsmono/inspect-common/utils";
-import { AsyncData, createLogger } from "@tsmono/util";
+import { useMirrorToStore, useUnmount } from "@tsmono/react/hooks";
+import { AsyncData, createLogger, isRecord } from "@tsmono/util";
 
 import { getApi, useLogDir } from "../app_config";
+import {
+  useCurrentLogFile,
+  useCurrentSampleHandle,
+} from "../app/routing/currentSelection";
 import {
   createEvalDescriptor,
   createSamplesDescriptor,
@@ -40,6 +45,15 @@ export interface ScorePanelSortState {
   column: ScorePanelSortColumn;
   dir: "asc" | "desc";
 }
+// Property bags hold unknown — these are what the casts stood in for.
+const isScoreView = (value: unknown): value is ScoreView =>
+  value === "grid" || value === "chips";
+
+const isScorePanelSortState = (value: unknown): value is ScorePanelSortState =>
+  isRecord(value) &&
+  (value["dir"] === "asc" || value["dir"] === "desc") &&
+  (value["column"] === null || typeof value["column"] === "string");
+
 const kDefaultScorePanelSort: ScorePanelSortState = {
   column: null,
   dir: "asc",
@@ -55,11 +69,11 @@ export const useScorePanelView = (): [
   ScoreView | undefined,
   (view: ScoreView) => void,
 ] => {
-  const stored = useStore(
-    (state) =>
-      state.app.propertyBags[kScorePanelViewBag]?.[kScorePanelViewKey] as
-        ScoreView | undefined
-  );
+  const stored = useStore((state) => {
+    const value =
+      state.app.propertyBags[kScorePanelViewBag]?.[kScorePanelViewKey];
+    return isScoreView(value) ? value : undefined;
+  });
   const setPropertyValue = useStore(
     (state) => state.appActions.setPropertyValue
   );
@@ -92,11 +106,11 @@ export const useScorePanelSort = (): [
   ScorePanelSortState | undefined,
   (sort: ScorePanelSortState) => void,
 ] => {
-  const stored = useStore(
-    (state) =>
-      state.app.propertyBags[kScorePanelSortBag]?.[kScorePanelSortKey] as
-        ScorePanelSortState | undefined
-  );
+  const stored = useStore((state) => {
+    const value =
+      state.app.propertyBags[kScorePanelSortBag]?.[kScorePanelSortKey];
+    return isScorePanelSortState(value) ? value : undefined;
+  });
   const setPropertyValue = useStore(
     (state) => state.appActions.setPropertyValue
   );
@@ -150,7 +164,7 @@ export const useEvalScorePanelSort = (): ScorePanelSortState | undefined => {
     if (!stored) return undefined;
     return {
       column: stored.column ?? null,
-      dir: stored.dir ?? "asc",
+      dir: stored.dir,
     };
   }, [stored]);
 };
@@ -165,7 +179,7 @@ const log = createLogger("hooks");
  */
 export const useSelectedLogDetails = (): LogHeader | undefined => {
   const logDir = useLogDir();
-  const selectedLogFile = useStore((state) => state.logs.selectedLogFile);
+  const selectedLogFile = useCurrentLogFile();
   return useLogHeader(logDir, selectedLogFile, { demand: "passive" }).data;
 };
 
@@ -201,7 +215,7 @@ export const useSelectedRunningMetrics = (): AsyncData<
   RunningMetric[] | undefined
 > => {
   const logDir = useLogDir();
-  const selectedLogFile = useStore((state) => state.logs.selectedLogFile);
+  const selectedLogFile = useCurrentLogFile();
   return useRunningMetrics(logDir, selectedLogFile);
 };
 
@@ -227,13 +241,13 @@ export interface LogEditAffordance {
 export const useLogEditAffordance = (): LogEditAffordance => {
   const api = getApi();
   const hasEditApi = Boolean(api.edit_log);
-  const selectedLogFile = useStore((s) => s.logs.selectedLogFile);
+  const selectedLogFile = useCurrentLogFile();
   const logStatus = useSelectedLogDetails()?.status;
   const isInProgress = logStatus === "started";
   return {
     canEdit: hasEditApi && !!selectedLogFile && !isInProgress,
     selectedLogFile,
-    refreshOnSave: refreshLog,
+    refreshOnSave: () => refreshLog(selectedLogFile),
   };
 };
 
@@ -244,7 +258,7 @@ export const useLogEditAffordance = (): LogEditAffordance => {
  */
 export const useSelectedSampleSummaries = (): AsyncData<SampleSummary[]> => {
   const logDir = useLogDir();
-  const selectedLogFile = useStore((state) => state.logs.selectedLogFile);
+  const selectedLogFile = useCurrentLogFile();
   return useSampleSummaries(logDir, selectedLogFile);
 };
 
@@ -304,7 +318,7 @@ export const useEvalDescriptor = () => {
   const scores = useScores();
   const sampleSummaries = useSelectedSampleSummariesData();
   return useMemo(() => {
-    return scores ? createEvalDescriptor(scores, sampleSummaries) : null;
+    return createEvalDescriptor(scores, sampleSummaries);
   }, [scores, sampleSummaries]);
 };
 
@@ -378,17 +392,16 @@ export const useFilteredSamples = () => {
     };
   }, [samplesDescriptor, sampleSummaries, filter]);
 
-  // Publishing the error is a side effect, so it belongs in an effect rather
-  // than the memo above: a store write during render makes SampleFilter update
-  // while SamplesTab is rendering, and leaves the memo impure — which React
-  // Compiler is free to cache, stranding a stale error on the filter input.
-  useEffect(() => {
-    if (filterError) {
-      setFilterError(filterError);
+  // Mirrored after commit, not written from the memo: a store write during
+  // render updates SampleFilter mid-render and leaves the memo impure for the
+  // compiler to cache. `null`, not `undefined`, so clearing is mirrored too.
+  useMirrorToStore(filterError ?? null, (error) => {
+    if (error) {
+      setFilterError(error);
     } else {
       clearFilterError();
     }
-  }, [filterError, setFilterError, clearFilterError]);
+  });
 
   return samples;
 };
@@ -396,19 +409,17 @@ export const useFilteredSamples = () => {
 // Provides the currently selected sample summary
 export const useSelectedSampleSummary = (): SampleSummary | undefined => {
   const sampleSummaries = useSelectedSampleSummariesData();
-  const selectedSampleHandle = useStore(
-    (state) => state.log.selectedSampleHandle
-  );
+  const sampleHandle = useCurrentSampleHandle();
   return useMemo(() => {
     const selectedSampleSummary = sampleSummaries.find((sample) => {
       return (
-        sampleIdsEqual(sample.id, selectedSampleHandle?.id) &&
-        sample.epoch === selectedSampleHandle?.epoch
+        sampleIdsEqual(sample.id, sampleHandle?.id) &&
+        sample.epoch === sampleHandle?.epoch
       );
     });
 
     return selectedSampleSummary;
-  }, [selectedSampleHandle, sampleSummaries]);
+  }, [sampleHandle, sampleSummaries]);
 };
 
 /**
@@ -417,7 +428,7 @@ export const useSelectedSampleSummary = (): SampleSummary | undefined => {
  */
 export const useSelectedEvalSampleData = (): EvalSampleData => {
   const logDir = useLogDir();
-  const handle = useStore((state) => state.log.selectedSampleHandle);
+  const handle = useCurrentSampleHandle();
   return useEvalSampleData(logDir, handle);
 };
 
@@ -428,22 +439,8 @@ export const useSelectedEvalSampleData = (): EvalSampleData => {
  */
 export const useSelectedSampleInvalidation = ():
   EvalSample["invalidation"] | undefined =>
-  usePassiveEvalSampleData(useStore((state) => state.log.selectedSampleHandle))
-    .data?.sample?.invalidation ?? undefined;
-
-export const useLogSelection = () => {
-  const selectedSampleSummary = useSelectedSampleSummary();
-  const selectedLogFile = useStore((state) => state.logs.selectedLogFile);
-  const loadedLog = useStore((state) => state.log.loadedLog);
-
-  return useMemo(() => {
-    return {
-      logFile: selectedLogFile,
-      loadedLog: loadedLog,
-      sample: selectedSampleSummary,
-    };
-  }, [loadedLog, selectedLogFile, selectedSampleSummary]);
-};
+  usePassiveEvalSampleData(useCurrentSampleHandle()).data?.sample
+    ?.invalidation ?? undefined;
 
 export const useCollapseSampleEvent = (
   scope: string,
@@ -463,58 +460,20 @@ export const useCollapseSampleEvent = (
 };
 
 export const useMessageVisibility = (
-  id: string,
-  scope: "sample" | "eval"
+  id: string
 ): [boolean, (visible: boolean) => void] => {
+  // A dismissal lasts for one log: another log shows the message again.
+  const key = `${useCurrentLogFile() ?? ""}:${id}`;
   const visible = useStore((state) =>
-    state.appActions.getMessageVisible(id, true)
+    state.appActions.getMessageVisible(key, true)
   );
-  const setVisible = useStore((state) => state.appActions.setMessageVisible);
-  const clearVisible = useStore(
-    (state) => state.appActions.clearMessageVisible
+  const setMessageVisible = useStore(
+    (state) => state.appActions.setMessageVisible
   );
-
-  // Track if this is the first render (rehydrate)
-  const isFirstRender = useRef(true);
-
-  // Reset state if the eval changes, but not during initialization
-  const selectedLogFile = useStore((state) => state.logs.selectedLogFile);
-  useEffect(() => {
-    // Skip the first effect run
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-
-    log.debug("clear message (eval)", id);
-    clearVisible(id);
-  }, [selectedLogFile, clearVisible, id]);
-
-  // Maybe reset state if sample changes
-  const selectedSampleHandle = useStore(
-    (state) => state.log.selectedSampleHandle
-  );
-
-  useEffect(() => {
-    // Skip the first effect run for sample changes too
-    if (isFirstRender.current) {
-      return;
-    }
-
-    if (scope === "sample") {
-      log.debug("clear message (sample)", id);
-      clearVisible(id);
-    }
-  }, [selectedSampleHandle, clearVisible, id, scope]);
-
-  return useMemo(() => {
-    log.debug("visibility", id, visible);
-    const set = (visible: boolean) => {
-      log.debug("set visiblity", id);
-      setVisible(id, visible);
-    };
-    return [visible, set];
-  }, [visible, setVisible, id]);
+  const setVisible = (visible: boolean) => {
+    setMessageVisible(key, visible);
+  };
+  return [visible, setVisible];
 };
 
 export const useSamplePopover = (id: string) => {
@@ -547,13 +506,11 @@ export const useSamplePopover = (id: string) => {
   }, [clearVisiblePopover]);
 
   // Clear the timeout when component unmounts
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
+  useUnmount(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+  });
 
   const isShowing = useMemo(() => {
     return visiblePopover === id;

@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
 
 import { ScoreSummary } from "../../../scoring/types";
@@ -38,6 +45,19 @@ const groupedScores: ScoreSummary[] = [
     ],
   },
 ];
+
+const score = (scorer: string): ScoreSummary => ({
+  scorer,
+  scoredSamples: 1,
+  unscoredSamples: 0,
+  metrics: [{ name: "accuracy", value: 1 }],
+});
+
+const renderedScorers = () =>
+  screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => within(row).getAllByRole("cell")[0]?.textContent.trim());
 
 describe("ScoreGrid", () => {
   // Auto-cleanup needs vitest `globals: true`, which this config doesn't set.
@@ -82,6 +102,26 @@ describe("ScoreGrid", () => {
     expect(scorerOrder[1]).toContain("model_graded");
   });
 
+  test("sorts scorer names case-insensitively", () => {
+    render(
+      <ScoreGrid
+        scoreGroups={[[score("Zebra"), score("apple"), score("Banana")]]}
+      />
+    );
+    fireEvent.click(screen.getByRole("columnheader", { name: "Scorer" }));
+    expect(renderedScorers()).toEqual(["apple", "Banana", "Zebra"]);
+  });
+
+  test("sorts numbered scorer names naturally", () => {
+    render(
+      <ScoreGrid
+        scoreGroups={[[score("scorer10"), score("Scorer2"), score("scorer1")]]}
+      />
+    );
+    fireEvent.click(screen.getByRole("columnheader", { name: "Scorer" }));
+    expect(renderedScorers()).toEqual(["scorer1", "Scorer2", "scorer10"]);
+  });
+
   test("compact card is not sortable", () => {
     render(<ScoreGrid scoreGroups={[flatScores]} compact />);
     const header = screen.getByRole("columnheader", { name: "accuracy" });
@@ -97,5 +137,35 @@ describe("ScoreGrid", () => {
       />
     );
     expect(screen.getByText(/match \(mean\)/)).toBeInTheDocument();
+  });
+
+  test("compact card keeps full names reachable on hover", () => {
+    const prefix = "cryptanalysis_bench_scorer";
+    const longScore = (reducer: string): ScoreSummary => ({
+      scorer: prefix,
+      reducer,
+      metrics: [
+        { name: "Cbase_O_with_a_long_name", group: "grouped", value: 0 },
+        { name: "T2_O", group: "grouped", value: 0.2 },
+      ],
+    });
+    render(
+      <ScoreGrid
+        scoreGroups={[[longScore("mean"), longScore("stderr")]]}
+        showReducer
+        compact
+      />
+    );
+
+    // the distinguishing suffix is what the fixed column ellipsizes
+    for (const name of [`${prefix} (mean)`, `${prefix} (stderr)`]) {
+      expect(screen.getByRole("cell", { name })).toHaveAttribute("title", name);
+    }
+    for (const name of ["Cbase_O_with_a_long_name", "grouped"]) {
+      expect(screen.getByRole("columnheader", { name })).toHaveAttribute(
+        "title",
+        name
+      );
+    }
   });
 });

@@ -59,24 +59,14 @@
   white-space: nowrap;
 }
 
-.triggerSecondary {
-  font-size: calc(var(--vscode-font-size, 13px) - 2px);
-  color: var(--vscode-descriptionForeground);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  opacity: 0.7;
-}
-
 .triggerPlaceholder {
   font-size: var(--vscode-font-size, 13px);
   color: var(--vscode-input-placeholderForeground);
   white-space: nowrap;
 }
 
-/* Dropdown panel - rendered via portal */
 .dropdown {
-  z-index: 10000;
+  width: anchor-size(width);
   background: var(
     --vscode-dropdown-background,
     var(--vscode-input-background, #252526)
@@ -137,11 +127,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.loading {
-  color: var(--vscode-descriptionForeground);
-  font-style: italic;
 }
 
 .error {

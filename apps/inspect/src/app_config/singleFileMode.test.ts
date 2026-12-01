@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,7 +11,9 @@ const docWithEmbedded = (
   hasEmbedded: boolean
 ): Pick<Document, "getElementById"> => ({
   getElementById: (id: string) =>
-    hasEmbedded && id === "logview-state" ? ({} as HTMLElement) : null,
+    hasEmbedded && id === "logview-state"
+      ? document.createElement("script")
+      : null,
 });
 
 const emptyDoc = docWithEmbedded(false);

@@ -17,7 +17,7 @@ import {
   synthesizeErroredSampleFromSummary,
 } from "./sampleFetch";
 import { kSampleGcTimeMs, sampleQueryKey } from "./sampleQuery";
-import { readSettledSummaries } from "./samplesListing";
+import { hasCompletedSettledSummary } from "./samplesListing";
 import {
   createSampleStreamSession,
   SampleEvent,
@@ -52,7 +52,10 @@ export interface RunningSampleData {
   /** The initial event backlog is still draining (latched from the
    *  transport's `has_more`): true means the events shown are history still
    *  loading, not a live tail. Once caught up it stays live — a transient
-   *  `has_more` won't flip it back. */
+   *  `has_more` won't flip it back. Running/generating indicators are wrong
+   *  while this is true, because events arrive oldest first. Pending S3
+   *  segments are written one per flush, so backfill length grows with how
+   *  long the sample has run, not with its event count. */
   backfilling: boolean;
   /** This tick advanced AND reported more backlog — re-poll at catch-up
    *  cadence instead of the live interval. */
@@ -135,21 +138,16 @@ const slotFor = (
 
 /** The opened log's settled summaries report the sample completed (finalize
  *  input) — no pending merge, mirroring what the log file itself records. */
-const hasCompletedLogSummary = async (
+const hasCompletedLogSummary = (
   logDir: string,
   handle: SampleHandle
-): Promise<boolean> => {
-  const summaries = await readSettledSummaries(
+): Promise<boolean> =>
+  hasCompletedSettledSummary(
     logDir,
-    resolveLogKey(logDir, handle.logFile)
+    resolveLogKey(logDir, handle.logFile),
+    handle.id,
+    handle.epoch
   );
-  return summaries.some(
-    (summary) =>
-      sampleIdsEqual(summary.id, handle.id) &&
-      summary.epoch === handle.epoch &&
-      summary.completed !== false
-  );
-};
 
 const findLiveSummary = async (
   logDir: string,

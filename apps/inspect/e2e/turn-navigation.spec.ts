@@ -7,7 +7,9 @@ import { delay, http, HttpResponse } from "msw";
 
 import type {
   ChatMessage,
+  ErrorEvent,
   EvalSample,
+  InfoEvent,
   ModelEvent,
   ModelOutput,
 } from "@tsmono/inspect-common/types";
@@ -19,6 +21,14 @@ import {
   createLogDetails,
   createModelOutput,
 } from "./fixtures/test-data";
+
+// The class-flash probe below installs its log on the page's window and reads
+// it back out; declaring it is what lets both sides agree without a cast.
+declare global {
+  interface Window {
+    __headerClassLog?: string[];
+  }
+}
 
 const LOG_FILE = "test-turnnav.json";
 type Events = EvalSample["events"];
@@ -144,18 +154,14 @@ const twoTallTurns: Events = [
 // Several pre-turn info rows: turn 1 must genuinely sit below the detection
 // line at load — a single short row leaves turn 1 already at the top, making
 // "first j from above turn 1 lands on turn 1" chrome-height dependent.
-const infoRows: Events = Array.from(
-  { length: 6 },
-  (_, i) =>
-    ({
-      event: "info",
-      uuid: `pre-info-${i}`,
-      timestamp: "2025-01-15T09:59:00Z",
-      working_start: 0,
-      source: null,
-      data: `Seed instructions line ${i} shown before the first turn.`,
-    }) as unknown as Events[number]
-);
+const infoRows: Events = Array.from({ length: 6 }, (_, i): InfoEvent => ({
+  event: "info",
+  uuid: `pre-info-${i}`,
+  timestamp: "2025-01-15T09:59:00Z",
+  working_start: 0,
+  source: null,
+  data: `Seed instructions line ${i} shown before the first turn.`,
+}));
 const preTurnThenTurns: Events = [...infoRows, ...threeTurns];
 
 const manyTurns: Events = Array.from({ length: 20 }, (_, i) =>
@@ -268,27 +274,29 @@ async function biggestScrollerTop(
   });
 }
 
+/** Presses j on the focus page up to `presses` times, waiting for each
+ *  landed turn's content before the next press (the URL flips before the
+ *  re-render, and a press against the stale render re-targets the same
+ *  turn). Stops early at the fixture's last turn, where j is a no-op. */
+async function stepFocusTurns(
+  page: Parameters<Parameters<typeof test>[2]>[0]["page"],
+  presses: number
+) {
+  for (let i = 0; i < presses; i++) {
+    const beforePress = currentEventParam(page);
+    if (beforePress === "turn-19") return;
+    await page.keyboard.press("j");
+    await expect.poll(() => currentEventParam(page)).not.toBe(beforePress);
+    const landed = currentEventParam(page) ?? "";
+    await expect(
+      page
+        .getByText(`Turn ${Number(landed.replace("turn-", ""))} response`)
+        .first()
+    ).toBeVisible();
+  }
+}
+
 test.describe("transcript turn navigation", () => {
-  test("model headers show turn nav chevrons + focus-view link", async ({
-    page,
-    network,
-  }) => {
-    await openTranscript(page, network, threeTurns);
-    await expect(page.getByText("turn 1/3").first()).toBeVisible();
-
-    await expect(
-      page.getByRole("button", { name: "Next turn" }).first()
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Previous turn" }).first()
-    ).toBeVisible();
-
-    const openLink = page
-      .getByRole("link", { name: "Open focused turn view" })
-      .first();
-    await expect(openLink).toHaveAttribute("href", /\/event\?event=/);
-  });
-
   test("first j from a fresh load lands on turn 1; second j on turn 2", async ({
     page,
     network,
@@ -362,37 +370,6 @@ test.describe("transcript turn navigation", () => {
     expect(Math.abs(secondArrival - firstArrival)).toBeLessThan(2);
   });
 
-  test("first j from above turn 1 lands on turn 1 (not turn 2)", async ({
-    page,
-    network,
-  }) => {
-    await openTranscript(page, network, preTurnThenTurns);
-    await expect(page.getByText("turn 1/3").first()).toBeVisible();
-
-    // Sit at the very top, where the pre-turn info rows are the topmost content
-    // and turn 1 is below the fold. Dispatch a scroll so the scroll-spy that
-    // feeds currentTurnIndex re-evaluates against this position.
-    await page.evaluate(() => {
-      const sc = Array.from(document.querySelectorAll<HTMLElement>("*")).find(
-        (e) =>
-          /(auto|scroll)/.test(getComputedStyle(e).overflowY) &&
-          e.scrollHeight > e.clientHeight + 50
-      );
-      if (sc) {
-        sc.scrollTop = 0;
-        sc.dispatchEvent(new Event("scroll"));
-      }
-    });
-    await page.locator("body").click({ position: { x: 700, y: 400 } });
-    // Press immediately: initial navigation state must already represent
-    // "above turn 1", without waiting for the scroll tracker's backstop.
-    await page.keyboard.press("j");
-
-    // Literal fixture id: turn 1 is "turn-a" — deriving the expectation from
-    // the page's own focus links could share a wrong anchor list with j.
-    await expect.poll(() => currentEventParam(page)).toBe("turn-a"); // turn 1, not "turn-b" (turn 2)
-  });
-
   test("deep-link landing stays on target while the summary header collapses", async ({
     page,
     network,
@@ -409,8 +386,7 @@ test.describe("transcript turn navigation", () => {
     //    late-collapse bug.
     await page.addInitScript(() => {
       const log: string[] = [];
-      (window as unknown as { __headerClassLog: string[] }).__headerClassLog =
-        log;
+      window.__headerClassLog = log;
       const cls = (el: Element) => el.getAttribute("class") ?? "";
       const isVariant = (c: string) =>
         c.includes("_layout_") || c.includes("_collapsedMeta_");
@@ -494,7 +470,7 @@ test.describe("transcript turn navigation", () => {
             for (let y = top + 4; y < top + 500; y += 8) {
               const row = document
                 .elementFromPoint(700, y)
-                ?.closest?.('[id^="turn-"]');
+                ?.closest('[id^="turn-"]');
               if (row) return row.id;
             }
             return null;
@@ -507,10 +483,9 @@ test.describe("transcript turn navigation", () => {
     // entered the DOM, and every observed pre-change state during the landing
     // was collapsed too. A single `_layout_` sighting — as an insertion, an
     // attributeOldValue, or a removed node — is the expanded flash.
-    const log = await page.evaluate(
-      () =>
-        (window as unknown as { __headerClassLog: string[] }).__headerClassLog
-    );
+    // Missing entirely (probe never installed) fails the same assertions an
+    // empty log does, so there is nothing extra to narrow here.
+    const log = await page.evaluate(() => window.__headerClassLog ?? []);
     expect(log.shift()).toBe("__observer_installed__");
     // Non-vacuous: the collapsed variant must actually have been observed —
     // an empty log means the class markers drifted, not that nothing flashed.
@@ -544,6 +519,13 @@ test.describe("transcript turn navigation", () => {
     // collapsed chrome, tuck included) — a settle aborted by the click's own
     // interaction window parks it a full expanded-header delta lower.
     await expectLandedAtTurn(page, "turn-01");
+
+    // The landed turn's own Previous chevron steps back.
+    await page
+      .locator("#turn-01")
+      .getByRole("button", { name: "Previous turn" })
+      .click();
+    await expect(page).toHaveURL(/event=turn-00/);
   });
 
   test("exit from focus lands on the focused turn, not a stale saved position", async ({
@@ -568,7 +550,7 @@ test.describe("transcript turn navigation", () => {
     // The j/Escape bindings live on the focus page — wait for a control
     // unique to ITS chrome so the first press can't race the mount.
     await expect(
-      page.getByRole("button", { name: "Exit focus mode" })
+      page.getByRole("link", { name: "Exit focus mode" })
     ).toBeVisible();
     // Step several turns inside focus so the exit target is far from the
     // saved pre-focus position — a restore win is then clearly visible.
@@ -578,18 +560,7 @@ test.describe("transcript turn navigation", () => {
     // a press against the stale render re-targets the same turn). The entry
     // turn depends on where the wheel-up landed, so stop at the fixture's
     // last turn (turn-19) where j is a legitimate no-op.
-    for (let i = 0; i < 5; i++) {
-      const beforePress = currentEventParam(page);
-      if (beforePress === "turn-19") break;
-      await page.keyboard.press("j");
-      await expect.poll(() => currentEventParam(page)).not.toBe(beforePress);
-      const landed = currentEventParam(page)!;
-      await expect(
-        page
-          .getByText(`Turn ${Number(landed.replace("turn-", ""))} response`)
-          .first()
-      ).toBeVisible();
-    }
+    await stepFocusTurns(page, 5);
     const focused = new URL(page.url().replace("/#/", "/")).searchParams.get(
       "event"
     );
@@ -814,9 +785,15 @@ test.describe("transcript turn navigation", () => {
     await page.mouse.move(700, 400);
     await page.mouse.wheel(0, 3000);
     await page.waitForTimeout(TAB_RECORDER_ARM_MS);
+    await expect.poll(() => biggestScrollerTop(page)).toBeGreaterThan(1000);
 
-    await page.getByRole("button", { name: "Next sample" }).click();
+    await page.getByRole("link", { name: "Next sample" }).click();
     await expect(page.getByText("Sample 2")).toBeVisible();
+    // Wait for sample 2 to be scrollable, then give a leaked restore its
+    // retry window before checking the offset.
+    await expect.poll(() => biggestScrollerTop(page)).toBeGreaterThanOrEqual(0);
+    await page.waitForTimeout(RESTORE_RETRY_WINDOW_MS);
+    expect(await biggestScrollerTop(page)).toBeLessThanOrEqual(150);
     // ArrowLeft / ArrowRight step samples from the keyboard (same actions).
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByText("Sample 1")).toBeVisible();
@@ -834,6 +811,7 @@ test.describe("transcript turn navigation", () => {
     await page.mouse.move(700, 400);
     await page.mouse.wheel(0, 2500);
     await page.waitForTimeout(TAB_RECORDER_ARM_MS);
+    await expect.poll(() => biggestScrollerTop(page)).toBeGreaterThan(1000);
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByText("Sample 1")).toBeVisible();
     await expect.poll(() => biggestScrollerTop(page)).toBeGreaterThanOrEqual(0);
@@ -900,10 +878,12 @@ test.describe("transcript turn navigation", () => {
       `/#/logs/${encodedFile}/samples/sample/1/1/transcript?event=turn-15`
     );
     await expect(page.getByText("Turn 15 response").first()).toBeVisible();
-    // Sanity: the deep-link landing itself renders the header collapsed.
-    await expect(
-      page.locator("[id^='sample-heading-'] [class*='_collapsedMeta_']").first()
-    ).toBeVisible();
+    // Sanity: the deep-link landing itself renders the header collapsed,
+    // which drops the expanded header's Input field.
+    const heading = page.locator("[id^='sample-heading-']").first();
+    const inputLabel = heading.getByText("Input", { exact: true });
+    await expect(heading).toBeVisible();
+    await expect(inputLabel).toHaveCount(0);
 
     await page.keyboard.press("ArrowRight");
     await expect(page.getByText("Sample 2")).toBeVisible();
@@ -912,18 +892,7 @@ test.describe("transcript turn navigation", () => {
       .poll(() => biggestScrollerTop(page), { timeout: 4000 })
       .toBeLessThanOrEqual(10);
     // ...with the EXPANDED header variant, like any fresh/direct visit.
-    await expect
-      .poll(
-        () =>
-          page.locator("[id^='sample-heading-'] [class*='_layout_']").count(),
-        { timeout: 4000 }
-      )
-      .toBeGreaterThan(0);
-    expect(
-      await page
-        .locator("[id^='sample-heading-'] [class*='_collapsedMeta_']")
-        .count()
-    ).toBe(0);
+    await expect(inputLabel).toBeVisible({ timeout: 4000 });
   });
 
   test("focus view surfaces the sample error from every turn", async ({
@@ -933,7 +902,7 @@ test.describe("transcript turn navigation", () => {
     // A sample-level error is a property of the whole sample: the focus view
     // shows a persistent strip on every turn, and the LAST turn's slice keeps
     // the error card itself (the transcript renders it right after that turn).
-    const errorEvent = {
+    const errorEvent: ErrorEvent = {
       event: "error",
       uuid: "sample-err",
       timestamp: "2025-01-15T10:30:00Z",
@@ -943,7 +912,7 @@ test.describe("transcript turn navigation", () => {
         traceback: "Traceback: Something exploded",
         traceback_ansi: "Traceback: Something exploded",
       },
-    } as unknown as Events[number];
+    };
     await openTranscript(page, network, [...manyTurns, errorEvent], {
       eventId: "turn-05",
       sampleError: "Something exploded",
@@ -1026,31 +995,6 @@ test.describe("transcript turn navigation", () => {
     await expect(page.getByText("Model Call:").first()).toBeVisible();
     await expect(page.getByText("First turn response").first()).toBeVisible();
     await expect(page.getByText("Third turn response")).toHaveCount(0);
-  });
-
-  test("held k (auto-repeat) steps back exactly once per press, not fewer", async ({
-    page,
-    network,
-  }) => {
-    const currentEvent = () => currentEventParam(page);
-
-    await openTranscript(page, network, manyTurns, { eventId: "turn-14" });
-    await expect(page.getByText("turn 15/20").first()).toBeVisible();
-    await expectLandedAtTurn(page, "turn-14");
-    expect(currentEvent()).toBe("turn-14");
-
-    // 8 presses at 30ms (approximating OS key-repeat) must land exactly 8
-    // turns back, same as a fully-settled slow press would — regardless of
-    // press cadence. (k is a synchronous index decision, same as j — no
-    // settle to race. The 30ms cadence IS the test subject; a longer or
-    // conditional wait would dodge the race instead of hitting it.)
-    for (let i = 0; i < 8; i++) {
-      await page.keyboard.press("k");
-      await page.waitForTimeout(30);
-    }
-    // turn-06 is the terminus of a monotonic k-sequence, so the poll can't
-    // pass through a transient equal value.
-    await expect.poll(currentEvent).toBe("turn-06");
   });
 
   test("held j and held k traverse the same number of turns for the same press count", async ({

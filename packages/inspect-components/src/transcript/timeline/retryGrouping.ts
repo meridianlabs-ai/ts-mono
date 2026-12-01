@@ -49,7 +49,7 @@ interface PendingFailed {
 function toolChoiceEqual(a: ToolChoice, b: ToolChoice): boolean {
   if (a === b) return true;
   if (typeof a === "string" || typeof b === "string") return a === b;
-  return a?.name === b?.name;
+  return a.name === b.name;
 }
 
 function toolsEqual(a: ModelEvent["tools"], b: ModelEvent["tools"]): boolean {
@@ -74,8 +74,7 @@ export function groupRetryAttempts(events: Event[]): RetryGroupingResult {
   const pendingFailed = new Map<string, PendingFailed[]>();
   const dropIndices = new Set<number>();
 
-  for (let i = 0; i < events.length; i++) {
-    const e = events[i]!;
+  for (const [i, e] of events.entries()) {
     if (e.event !== "model") continue;
 
     const m = e;
@@ -105,9 +104,6 @@ export function groupRetryAttempts(events: Event[]): RetryGroupingResult {
     return { events, attempts };
   }
 
-  const filtered: Event[] = [];
-  for (let i = 0; i < events.length; i++) {
-    if (!dropIndices.has(i)) filtered.push(events[i]!);
-  }
+  const filtered = events.filter((_, i) => !dropIndices.has(i));
   return { events: filtered, attempts };
 }

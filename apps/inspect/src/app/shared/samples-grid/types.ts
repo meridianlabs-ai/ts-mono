@@ -35,11 +35,14 @@ export interface SampleRow {
   status?: EvalLogStatus;
   input?: string;
   target?: string;
-  error?: string;
-  limit?: string;
-  retries?: number;
+  // null mirrors the summary's wire shape (SampleSummary.error et al.)
+  error?: string | null;
+  limit?: string | null;
+  limit_reason?: string | null;
+  retries?: number | null;
   fallbacks?: number;
   tokens?: number;
+  cost?: number;
   duration?: number;
 
   [key: string]: unknown;

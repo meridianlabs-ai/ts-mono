@@ -2,7 +2,6 @@ import { FC, useCallback } from "react";
 
 import { ToolButton } from "@tsmono/react/components";
 
-import { ApplicationIcons } from "../../../../icons";
 import { useStore } from "../../../../state/store";
 import { defaultColumns } from "../types";
 
@@ -37,7 +36,7 @@ export const ScannerDataframeCopyCSVButton: FC = () => {
     if (!gridApi) return;
 
     // Check clipboard API availability (not available in non-secure contexts)
-    if (!navigator.clipboard) {
+    if (!("clipboard" in navigator)) {
       console.error("Clipboard API not available (requires HTTPS)");
       setStatus("error");
       return;
@@ -72,10 +71,10 @@ export const ScannerDataframeCopyCSVButton: FC = () => {
 
   const icon =
     status === "error" || status === "empty"
-      ? ApplicationIcons.error
+      ? "error"
       : status === "success"
-        ? ApplicationIcons.check
-        : ApplicationIcons.copy;
+        ? "confirm"
+        : "copy";
 
   const label =
     status === "error"
@@ -110,13 +109,15 @@ export const ScannerDataframeDownloadCSVButton: FC = () => {
   const handleDownload = useCallback(() => {
     if (!gridApi) return;
 
+    // Hoisted out of the try: React Compiler can't lower value blocks
+    // (?? here) inside try/catch and would bail out the component.
+    const scannerName = sanitizeFilename(selectedScanner ?? "scan");
+    // Use visible columns from column selector, falling back to defaults
+    const columnKeys = visibleColumns ?? defaultColumns;
+
     try {
       const timestamp = getFileTimestamp();
-      const scannerName = sanitizeFilename(selectedScanner ?? "scan");
       const fileName = `${scannerName}_${timestamp}.csv`;
-
-      // Use visible columns from column selector, falling back to defaults
-      const columnKeys = visibleColumns ?? defaultColumns;
 
       gridApi.exportDataAsCsv({ fileName, columnKeys });
       setStatus("success");
@@ -128,10 +129,10 @@ export const ScannerDataframeDownloadCSVButton: FC = () => {
 
   const icon =
     status === "error"
-      ? ApplicationIcons.error
+      ? "error"
       : status === "success"
-        ? ApplicationIcons.check
-        : ApplicationIcons.download;
+        ? "confirm"
+        : "download";
 
   const label =
     status === "error"

@@ -3,6 +3,7 @@ import type {
   ApprovalEvent,
   BranchEvent,
   CheckpointEvent,
+  CommunicationEvent,
   CompactionEvent,
   ErrorEvent,
   InfoEvent,
@@ -11,17 +12,20 @@ import type {
   JsonChange,
   LoggerEvent,
   ModelEvent,
+  ReviewEvent,
   SampleInitEvent,
   SampleLimitEvent,
   SandboxEvent,
   ScoreEditEvent,
   ScoreEvent,
+  SentinelEvent,
   SpanBeginEvent,
   SpanEndEvent,
   StateEvent,
   StepEvent,
   StoreEvent,
   SubtaskEvent,
+  SwarmEvent,
   ToolEvent,
 } from "@tsmono/inspect-common/types";
 
@@ -30,6 +34,8 @@ import type {
   ToolAnnotation,
 } from "../chat/tools/browserActionUtils";
 
+import type { MakeCiteUrl } from "./citeReferences";
+import type { SentinelStep, ToolSentinels } from "./transform/toolSentinels";
 import { SPAN_BEGIN, STEP, TYPE_SUBTASK, TYPE_TOOL } from "./transform/utils";
 
 export interface StateManager {
@@ -49,6 +55,14 @@ export const kCollapsibleEventTypes = [
   TYPE_TOOL,
   TYPE_SUBTASK,
 ];
+
+export type CollapsibleEvent =
+  StepEvent | SpanBeginEvent | ToolEvent | SubtaskEvent;
+
+export const isCollapsibleEvent = (
+  event: EventType
+): event is CollapsibleEvent =>
+  kCollapsibleEventTypes.some((type) => type === event.event);
 
 /** Event types whose *content* can be collapsed (panel-level collapse). */
 export const kContentCollapsibleEventTypes: string[] = [
@@ -75,6 +89,10 @@ export type EventType =
   | ErrorEvent
   | AnchorEvent
   | ApprovalEvent
+  | ReviewEvent
+  | SentinelEvent
+  | CommunicationEvent
+  | SwarmEvent
   | BranchEvent
   | CheckpointEvent
   | CompactionEvent
@@ -101,6 +119,10 @@ export const eventTypeValues = [
   "error",
   "anchor",
   "approval",
+  "review",
+  "sentinel",
+  "communication",
+  "swarm",
   "branch",
   "checkpoint",
   "compaction",
@@ -110,7 +132,7 @@ export const eventTypeValues = [
 ] as const;
 
 // Event types the transcript hides by default (the "Events: Default" filter).
-export const kDefaultExcludeEvents = [
+export const kDefaultExcludeEvents: readonly EventTypeValue[] = [
   "sample_init",
   "sandbox",
   "state",
@@ -136,7 +158,7 @@ export interface EventNodeSpan {
 export class EventNode<T extends EventType = EventType> {
   id: string;
   event: T;
-  children: EventNode<EventType>[] = [];
+  children: EventNode[] = [];
   depth: number;
   /** Timeline span info, attached by app-level processing. */
   sourceSpan?: EventNodeSpan;
@@ -147,6 +169,32 @@ export class EventNode<T extends EventType = EventType> {
     this.depth = depth;
   }
 }
+
+const isEventNodeOf = <T extends EventType["event"]>(
+  node: EventNode,
+  type: T
+): node is EventNode<Extract<EventType, { event: T }>> =>
+  node.event.event === type;
+
+/**
+ * Re-reads an event node's discriminant to get a node typed to it.
+ *
+ * A `switch (node.event.event)` narrows the event but not the `EventNode`
+ * wrapping it — TypeScript cannot re-key a generic class instance from a
+ * discriminant on one of its fields. One string compare per branch buys back
+ * the type the case already established.
+ */
+export const eventNodeOf = <T extends EventType["event"]>(
+  node: EventNode,
+  type: T
+): EventNode<Extract<EventType, { event: T }>> => {
+  if (!isEventNodeOf(node, type)) {
+    throw new Error(
+      `expected a "${type}" event node, got "${node.event.event}"`
+    );
+  }
+  return node;
+};
 
 /**
  * Props threaded from app-level stores through the virtual list
@@ -201,7 +249,8 @@ export interface EventPanelCallbacks {
  * to know about scope string constants.
  */
 export interface TranscriptCollapseState {
-  /** Current collapsed node IDs for the transcript event list. */
+  /** The user's collapse choices for the transcript event list; nodes
+   *  without one get their default (see `effectiveCollapsedIds`). */
   transcript?: Record<string, boolean>;
   /** Current collapsed node IDs for the outline. */
   outline?: Record<string, boolean>;
@@ -228,6 +277,23 @@ export type TranscriptState = Record<string, TranscriptEventState>;
  */
 export interface EventNodeContext {
   hasToolEvents?: boolean;
+  /** Ids of the tool events at this node's level. When set, a model event
+   *  leaves out (from its summary) only the tool calls and tool messages
+   *  these events show; when unset, `hasToolEvents` and the next node
+   *  decide for all of them. */
+  toolEventIds?: ReadonlySet<string>;
+  /** The model's ids (`proposalIdOf`) for the calls of the tool events at
+   *  this node's level, which a model event's output names them by; its
+   *  input names them by `toolEventIds`. Unset, `toolEventIds` covers both. */
+  toolProposalIds?: ReadonlySet<string>;
+  /** Whether the sample's log records `execution_id` (`recordsExecutionIds`):
+   *  only then do tools pair with checks and approvals by execution and model
+   *  outputs name calls by `proposalIdOf`. Unset, the rendered nodes decide. */
+  recordsExecutionIds?: boolean;
+  /** The events that showed a model event's input tool messages are not in
+   *  this list (a focused turn starts at its model event), so the summary
+   *  hides them all and `toolEventIds` applies to the model's own calls only. */
+  inputShownElsewhere?: boolean;
   turnInfo?: { turnNumber: number; totalTurns: number };
   /** True for the turn's first flattened event (its "capstone"). Only the
    *  capstone's header shows the turn-nav cluster while unstuck; other headers
@@ -241,8 +307,14 @@ export interface EventNodeContext {
   eventLabels?: Record<string, string>;
   /** Per-tool labels rendered in tool event gutters. Keyed by `ToolEvent.id`. */
   toolLabels?: Record<string, string>;
-  /** Approval events paired to their tool event via `call.id == ToolEvent.id`. `ToolEventView` reads from this instead of scanning the tree, so paired approvals don't need to be nested as children (avoids spurious expand chevrons and duplicate flat rows). */
-  toolApprovals?: Map<string, EventNode<ApprovalEvent>>;
+  /** Approval events (every approver in an escalation chain) paired to their tool event via `executionIdOf(approval) == runIdOf(tool)` (see `pairToolApprovals`), keyed by the tool's node id. `ToolEventView` reads from this instead of scanning the tree, so paired approvals don't need to be nested as children (avoids spurious expand chevrons and duplicate flat rows). */
+  toolApprovals?: Map<string, EventNode<ApprovalEvent>[]>;
+  /** Sentinel steps paired to their tool event via `executionIdOf(event) == runIdOf(tool)` (see `pairToolSentinels`), rendered as rows at the bottom of the tool panel beside the approval. */
+  toolSentinels?: Map<string, ToolSentinels>;
+  /** Links the cites in a sentinel check's explanation (e.g. `[M22]`) to the messages and events its references name. */
+  makeCiteUrl?: MakeCiteUrl;
+  /** Sentinel steps with no tool to render in, keyed by the node that hosts the step's row. */
+  standaloneSentinels?: Map<string, SentinelStep>;
   /** Retry attempts paired to their successful ModelEvent via `retryAttemptKey(event)`. `ModelEventView` reads from this to render the inline retry chip and swap bodies between attempts. */
   retryAttempts?: Map<string, ModelEvent[]>;
   selfAnnotation?: ToolAnnotation;

@@ -1,11 +1,11 @@
-import { skipToken, useQueryClient } from "@tanstack/react-query";
+import { skipToken } from "@tanstack/react-query";
 import {
   VscodeDivider,
   VscodeRadio,
   VscodeRadioGroup,
 } from "@vscode-elements/react-elements";
 import clsx from "clsx";
-import React, { FC, ReactNode, useCallback, useEffect, useState } from "react";
+import React, { FC, ReactNode, useCallback, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import type { JsonValue } from "@tsmono/inspect-common/types";
@@ -16,8 +16,9 @@ import {
   MenuActionButton,
   SidebarHeader,
 } from "@tsmono/react/components";
+import { useMirrorToStore } from "@tsmono/react/hooks";
+import { Icon } from "@tsmono/react/icons";
 
-import { ApplicationIcons } from "../../../icons";
 import {
   getValidationParam,
   getValidationSetParam,
@@ -38,8 +39,8 @@ import {
   useValidationCase,
   useValidationCases,
   useValidationSets,
-  validationQueryKeys,
 } from "../../server/useValidations";
+import { eventValue } from "../../utils/formEvents";
 import {
   extractUniqueLabels,
   extractUniqueSplits,
@@ -47,6 +48,7 @@ import {
   isValidFilename,
 } from "../utils";
 
+import { getTargetMode } from "./targetMode";
 import styles from "./ValidationCaseEditor.module.css";
 import { ValidationCaseLabelsEditor } from "./ValidationCaseLabelsEditor";
 import {
@@ -87,7 +89,7 @@ export const ValidationCaseEditor: FC<ValidationCaseEditorProps> = ({
 
   // Only issue case/cases queries for URIs that exist in the current project.
   // The store may hold a stale URI from a previous project/session; gating on
-  // setsData prevents wasted requests and errors before the init effect clears it.
+  // setsData prevents wasted requests and errors before the mirror below clears it.
   const validatedSetUri =
     editorValidationSetUri && setsData?.includes(editorValidationSetUri)
       ? editorValidationSetUri
@@ -112,33 +114,21 @@ export const ValidationCaseEditor: FC<ValidationCaseEditorProps> = ({
     error: casesError,
   } = useValidationCases(validatedSetUri ? validatedSetUri : skipToken);
 
-  // Initialize from URL param or fall back to first available set.
-  // URL param always takes precedence when present and valid.
-  // Also clears stale store values that don't exist in the current project.
-  useEffect(() => {
-    if (!setsData) return;
-
-    const validationSetParam = getValidationSetParam(searchParams);
-    if (validationSetParam && setsData.includes(validationSetParam)) {
-      // URL param is valid - use it (even if store has a different value)
-      if (editorValidationSetUri !== validationSetParam) {
-        setEditorSelectedValidationSetUri(validationSetParam);
-      }
-    } else if (
-      !editorValidationSetUri ||
-      !setsData.includes(editorValidationSetUri)
-    ) {
-      // No store value, or store value is stale (not in current project's sets).
-      // Fall back to first set, or clear if no sets exist.
-      const fallback = setsData.length > 0 ? setsData[0] : undefined;
-      setEditorSelectedValidationSetUri(fallback);
-    }
-  }, [
-    setsData,
-    searchParams,
-    editorValidationSetUri,
-    setEditorSelectedValidationSetUri,
-  ]);
+  // `null` means "clear": useMirrorToStore never writes `undefined`.
+  const validationSetParam = getValidationSetParam(searchParams);
+  const wantedSetUri = !setsData
+    ? undefined
+    : validationSetParam && setsData.includes(validationSetParam)
+      ? validationSetParam
+      : validatedSetUri || (setsData[0] ?? null);
+  // An empty store already counts as cleared, so a stale URI written later
+  // still changes the value and gets cleared.
+  useMirrorToStore(
+    (wantedSetUri ?? undefined) === editorValidationSetUri
+      ? undefined
+      : wantedSetUri,
+    (uri) => setEditorSelectedValidationSetUri(uri ?? undefined)
+  );
 
   const error = setsError || casesError || caseError;
   const loading =
@@ -156,9 +146,11 @@ export const ValidationCaseEditor: FC<ValidationCaseEditorProps> = ({
       {!error && (
         <>
           <LoadingBar loading={loading} />
-          {showPanel && setsData && (
+          {showPanel && (
             <ValidationCaseEditorComponent
-              key={validatedSetUri}
+              // Remount per (set, transcript) so per-case UI state — the
+              // unsaved draft in particular — never carries across cases.
+              key={`${validatedSetUri ?? ""}|${transcriptId}`}
               transcriptId={transcriptId}
               taskId={taskId}
               taskRepeat={taskRepeat}
@@ -196,13 +188,12 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
   taskRepeat,
   validationSets,
   editorValidationSetUri,
-  validationCase: caseData,
+  validationCase: serverCase,
   validationCases,
   className,
   onClose,
 }) => {
   const config = useAppConfig();
-  const queryClient = useQueryClient();
   const setEditorSelectedValidationSetUri = useStore(
     (state) => state.setEditorSelectedValidationSetUri
   );
@@ -221,8 +212,12 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
   // Delete case state
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-  // Track when "other" mode is selected in the target editor
-  const [isOtherModeSelected, setIsOtherModeSelected] = useState(false);
+  // Local stand-in while the server has no case for this transcript: the
+  // not-yet-saveable new case (no target, no labels) and the first save
+  // before its refetch lands. Server truth wins whenever it exists, so the
+  // query cache only ever holds what the server has.
+  const [draftCase, setDraftCase] = useState<ValidationCase | null>(null);
+  const caseData = serverCase ?? draftCase;
 
   // Track whether user is editing a target or labels.
   // null = no user override yet, derive from data; non-null = user's explicit choice.
@@ -289,15 +284,11 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
       const isNewEmptyCase =
         hasEmptyTarget && updatedCase.labels == null && !hadPreviousTarget;
 
+      if (serverCase == null) {
+        setDraftCase(updatedCase);
+      }
       if (isNewEmptyCase) {
-        // Update cache for UI but don't save to server yet
-        queryClient.setQueryData(
-          validationQueryKeys.case({
-            url: editorValidationSetUri,
-            caseId: transcriptId,
-          }),
-          updatedCase
-        );
+        // Nothing worth persisting yet; the draft alone drives the UI.
         return;
       }
 
@@ -337,7 +328,7 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
       editorValidationSetUri,
       transcriptId,
       caseData,
-      queryClient,
+      serverCase,
       updateValidationCaseMutation,
       taskId,
       taskRepeat,
@@ -377,7 +368,7 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
 
   // Handler for creating a new validation set
   const handleCreateSet = useCallback(
-    async (name: string) => {
+    (name: string) => {
       setCreateError(null);
 
       // Validate filename
@@ -393,20 +384,22 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
       const newUri = `${config.project_dir}/${filename}`;
 
       // Check for duplicates
-      if (validationSets?.includes(newUri)) {
+      if (validationSets.includes(newUri)) {
         setCreateError("A validation set with this name already exists");
         return;
       }
 
-      try {
-        await createSetMutation.mutateAsync({ path: newUri, cases: [] });
-        setCreateError(null);
-        handleValidationSetSelect(newUri); // Select the new set
-      } catch (err) {
-        setCreateError(
-          err instanceof Error ? err.message : "Failed to create set"
+      createSetMutation
+        .mutateAsync({ path: newUri, cases: [] })
+        .then(() => {
+          setCreateError(null);
+          handleValidationSetSelect(newUri); // Select the new set
+        })
+        .catch((err: unknown) =>
+          setCreateError(
+            err instanceof Error ? err.message : "Failed to create set"
+          )
         );
-      }
     },
     [
       config.project_dir,
@@ -417,27 +410,24 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
   );
 
   // Handler for deleting the current validation case
-  const handleDeleteCase = useCallback(async () => {
+  const handleDeleteCase = useCallback(() => {
     if (!transcriptId || !editorValidationSetUri) return;
-    try {
-      await deleteCaseMutation.mutateAsync(transcriptId);
-      setShowDeleteModal(false);
-      // Reset cache to null after deletion (keeps panel open)
-      queryClient.setQueryData(
-        validationQueryKeys.case({
-          url: editorValidationSetUri,
-          caseId: transcriptId,
-        }),
-        null
-      );
-    } catch {
-      // Error is handled by mutation state - modal stays open
-    }
-  }, [transcriptId, editorValidationSetUri, deleteCaseMutation, queryClient]);
+    deleteCaseMutation
+      .mutateAsync(transcriptId)
+      .then(() => {
+        // The server layer resets the case query to null; the panel stays
+        // open on the empty case, so drop any local draft too.
+        setShowDeleteModal(false);
+        setDraftCase(null);
+      })
+      .catch(() => {
+        // Error is handled by mutation state - modal stays open
+      });
+  }, [transcriptId, editorValidationSetUri, deleteCaseMutation]);
 
   const isEditable =
     caseData?.target === undefined ||
-    caseData?.target === null ||
+    caseData.target === null ||
     (!Array.isArray(caseData.target) && typeof caseData.target !== "object");
 
   const hasCaseData =
@@ -448,7 +438,7 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
     <MenuActionButton
       items={[
         {
-          icon: ApplicationIcons.trash,
+          icon: "trash",
           label: "Delete validation case",
           value: "delete",
           disabled: deleteCaseMutation.isPending,
@@ -465,21 +455,20 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
     <div className={clsx(styles.container, className)}>
       <SidebarHeader
         title="Validation Case"
-        icon={ApplicationIcons.validation}
+        icon="validation"
         actions={actions}
         onClose={onClose ?? closeValidationSidebar}
-        closeIcon={ApplicationIcons.close}
       />
       <div className={styles.content}>
         <SidebarPanel>
           <SecondaryDisplayValue label="ID" value={transcriptId} />
           <Field label="Validation Set">
             <ValidationSetSelector
-              validationSets={validationSets || []}
+              validationSets={validationSets}
               selectedUri={editorValidationSetUri}
               onSelect={handleValidationSetSelect}
               allowCreate={true}
-              onCreate={(name) => void handleCreateSet(name)}
+              onCreate={handleCreateSet}
               createPending={createSetMutation.isPending}
               appConfig={config}
             />
@@ -504,11 +493,7 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
                 helper="Choose single-value validation or label-based validation."
               >
                 <VscodeRadioGroup
-                  onChange={(e) =>
-                    handleValidationTypeChange(
-                      (e.target as HTMLInputElement).value
-                    )
-                  }
+                  onChange={(e) => handleValidationTypeChange(eventValue(e))}
                 >
                   <VscodeRadio
                     name="validation-type"
@@ -534,11 +519,10 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
                     <ValidationCaseTargetEditor
                       target={caseData?.target}
                       onChange={(target) => handleFieldChange("target", target)}
-                      onModeChange={setIsOtherModeSelected}
                     />
                   </Field>
 
-                  {isOtherModeSelected && (
+                  {getTargetMode(caseData?.target) === "other" && (
                     <Field
                       label="Predicate"
                       helper="Specifies the comparison logic for individual cases (by default, comparison is for equality)."
@@ -584,7 +568,7 @@ const ValidationCaseEditorComponent: FC<ValidationCaseEditorComponentProps> = ({
               <ConfirmationDialog
                 show={showDeleteModal}
                 onHide={() => setShowDeleteModal(false)}
-                onConfirm={() => void handleDeleteCase()}
+                onConfirm={handleDeleteCase}
                 title="Delete Case"
                 message="Are you sure you want to delete this validation case?"
                 confirmLabel="Delete"
@@ -628,7 +612,7 @@ export const SecondaryDisplayValue: FC<{ label: string; value: string }> = ({
 
 const InfoBox: FC<{ children: ReactNode }> = ({ children }) => (
   <div className={clsx("text-size-smaller", styles.infoBox)}>
-    <i className={clsx(ApplicationIcons.info, styles.infoIcon)} />
+    <Icon name="info" />
     <div>{children}</div>
   </div>
 );

@@ -3,10 +3,17 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
-import { render } from "@testing-library/react";
+import { render as renderUi } from "@testing-library/react";
+import { ReactElement } from "react";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { TrustedContentWrapper } from "../test/content-trust";
+
 import { MarkdownDiv } from "./MarkdownDiv";
+
+// These tests exercise the rich rendering path, which needs trusted content.
+const render = (ui: ReactElement) =>
+  renderUi(ui, { wrapper: TrustedContentWrapper });
 
 // Load the shipped stylesheet text so getComputedStyle resolves the real
 // `.markdown-content` rule. The test runner stubs CSS imports to empty, so we
@@ -33,7 +40,9 @@ describe("MarkdownDiv whitespace handling", () => {
   // `.markdown-content { white-space: normal }` rule must neutralize that.
   it("forces white-space: normal even inside a pre-wrap ancestor", () => {
     document.body.innerHTML = `<div style="white-space: pre-wrap"><div class="markdown-content">x</div></div>`;
-    const markdown = document.querySelector(".markdown-content") as HTMLElement;
+    const markdown = document.querySelector(".markdown-content");
+    expect(markdown).toBeInstanceOf(HTMLElement);
+    if (!(markdown instanceof HTMLElement)) return;
     expect(getComputedStyle(markdown).whiteSpace).toBe("normal");
   });
 });

@@ -2,8 +2,9 @@ import { clsx } from "clsx";
 import { FC } from "react";
 import { useLocation } from "react-router";
 
+import { Icon } from "@tsmono/react/icons";
+
 import { useLoggingNavigate } from "../../debugging/navigationDebugging";
-import { ApplicationIcons } from "../../icons";
 import { getActivityByRoute } from "../../router/activities";
 import { ThemeToggleControl } from "../../theme/ThemeToggleControl";
 import { AppConfig } from "../../types/api-types";
@@ -27,34 +28,33 @@ export const ProjectBar: FC<ProjectBarProps> = ({ config }) => {
           <button
             type="button"
             className={clsx(styles.navButton, styles.historyButton)}
-            onClick={() => void navigate(-1)}
+            onClick={() => navigate(-1)}
             aria-label="Back"
             title="Back"
           >
-            <i className={ApplicationIcons.navbar.back} />
+            <Icon name="navBack" />
           </button>
           <button
             type="button"
             className={clsx(styles.navButton, styles.historyButton)}
-            onClick={() => void navigate(1)}
+            onClick={() => navigate(1)}
             aria-label="Forward"
             title="Forward"
           >
-            <i className={ApplicationIcons.navbar.forward} />
+            <Icon name="navForward" />
           </button>
           <button
             type="button"
             className={styles.navButton}
             onClick={() => {
               if (currentActivity) {
-                // eslint-disable-next-line @typescript-eslint/no-floating-promises
                 navigate(currentActivity.route);
               }
             }}
             aria-label="Home"
             title="Home"
           >
-            <i className={ApplicationIcons.navbar.home} />
+            <Icon name="navHome" />
           </button>
         </div>
         <span className={styles.center}>

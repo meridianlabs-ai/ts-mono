@@ -1,10 +1,11 @@
 import clsx from "clsx";
-import { FC, Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { FC, Fragment, useCallback, useState } from "react";
 
 import { PopOver } from "@tsmono/react/components";
+import { useSearchParamSync } from "@tsmono/react/hooks";
+import { Icon } from "@tsmono/react/icons";
 
-import { getColumnsParam, updateColumnsParam } from "../../../../router/url";
+import { kDataframeColumnsQueryParam } from "../../../../router/url";
 import { useStore } from "../../../../state/store";
 import { ColumnPreset, useUserSettings } from "../../../../state/userSettings";
 
@@ -36,6 +37,7 @@ const columnsGroups = {
     "transcript_total_tokens",
     "transcript_error",
     "transcript_limit",
+    "transcript_trust_content",
   ],
   Scan: [
     "scan_id",
@@ -82,10 +84,10 @@ const useDataframeColumns = () => {
     (state) => state.setDataframeFilterColumns
   );
   const isDefaultFilter =
-    filteredColumns?.length === defaultColumns.length &&
+    filteredColumns.length === defaultColumns.length &&
     filteredColumns.every((col) => defaultColumns.includes(col));
-  const isAllFilter = filteredColumns?.length === allColumns.length;
-  const isNoneFilter = filteredColumns?.length === 0;
+  const isAllFilter = filteredColumns.length === allColumns.length;
+  const isNoneFilter = filteredColumns.length === 0;
   const setDefaultFilter = () => {
     setFilteredColumns(defaultColumns);
   };
@@ -97,10 +99,10 @@ const useDataframeColumns = () => {
   };
   const filterColumn = useCallback(
     (column: string, show: boolean) => {
-      if (show && !filteredColumns?.includes(column)) {
-        setFilteredColumns([...(filteredColumns || []), column]);
+      if (show && !filteredColumns.includes(column)) {
+        setFilteredColumns([...filteredColumns, column]);
       } else if (!show) {
-        setFilteredColumns(filteredColumns?.filter((c) => c !== column) || []);
+        setFilteredColumns(filteredColumns.filter((c) => c !== column));
       }
     },
     [filteredColumns, setFilteredColumns]
@@ -180,55 +182,40 @@ const useDataframeColumns = () => {
     setAllFilter,
     setNoneFilter,
     filterColumn,
-    filtered: filteredColumns || [],
+    filtered: filteredColumns,
     arrangedColumns,
   };
-};
-
-/**
- * Hook to sync dataframe column selection with the URL `cols` query param.
- * On mount, if `cols` is present in the URL, applies those columns.
- * On column changes, updates the URL param to keep it in sync.
- */
-const useColumnsUrlSync = (filtered: string[], isDefault: boolean) => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const setFilteredColumns = useStore(
-    (state) => state.setDataframeFilterColumns
-  );
-  const initializedRef = useRef(false);
-  const skipFirstSyncRef = useRef(true);
-
-  // On mount: apply URL columns if present
-  useEffect(() => {
-    if (initializedRef.current) return;
-    initializedRef.current = true;
-
-    const urlColumns = getColumnsParam(searchParams);
-    if (urlColumns) {
-      setFilteredColumns(urlColumns);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // On column changes: update URL param (skip first run to avoid overwriting
-  // the URL before the store has re-rendered with the URL-sourced columns)
-  useEffect(() => {
-    if (skipFirstSyncRef.current) {
-      skipFirstSyncRef.current = false;
-      return;
-    }
-
-    setSearchParams(
-      (prev) => updateColumnsParam(prev, isDefault ? undefined : filtered),
-      { replace: true }
-    );
-  }, [filtered, isDefault, setSearchParams]);
 };
 
 const columnsMatch = (a: string[], b: string[]): boolean =>
   a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
 
+// Default writes no param and None an empty one, so a link tells them apart.
+const toColumnsParam = (columns: string[]): string | undefined =>
+  columnsMatch(columns, defaultColumns) ? undefined : columns.join(",");
+
+const useColumnsUrlSync = (filtered: string[]) => {
+  const setFilteredColumns = useStore(
+    (state) => state.setDataframeFilterColumns
+  );
+  useSearchParamSync(
+    kDataframeColumnsQueryParam,
+    toColumnsParam(filtered),
+    (param) => {
+      const columns = param.split(",").filter(Boolean);
+      setFilteredColumns(columns);
+      return toColumnsParam(columns);
+    }
+  );
+};
+
 const MAX_PRESET_NAME_LENGTH = 20;
+
+// Module-level so its identity is stable: React calls it only when the input
+// attaches (saving starts) and, with null, when it detaches.
+const focusOnMount = (el: HTMLInputElement | null) => {
+  el?.focus();
+};
 
 const InlinePresets: FC<{
   filtered: string[];
@@ -241,14 +228,6 @@ const InlinePresets: FC<{
   const [isSaving, setIsSaving] = useState(false);
   const [presetName, setPresetName] = useState("");
   const [saveError, setSaveError] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (isSaving && inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, [isSaving]);
-
   const matchingColumnPreset = presets.find((p) =>
     columnsMatch(p.columns, filtered)
   );
@@ -319,7 +298,7 @@ const InlinePresets: FC<{
               onClick={(e) => handleDelete(index, e)}
               title={`Delete "${preset.name}"`}
             >
-              <i className="bi bi-x-circle" />
+              <Icon name="cancel" />
             </button>
           </span>
         </Fragment>
@@ -330,7 +309,7 @@ const InlinePresets: FC<{
           {" | "}
           <span className={styles.presetSaveRow}>
             <input
-              ref={inputRef}
+              ref={focusOnMount}
               className={styles.presetInput}
               type="text"
               placeholder="Preset name"
@@ -411,7 +390,7 @@ export const ScannerDataframeColumnsPopover: FC<
     arrangedColumns,
   } = useDataframeColumns();
 
-  useColumnsUrlSync(filtered, isDefaultFilter);
+  useColumnsUrlSync(filtered);
 
   const presets = useUserSettings((s) => s.dataframeColumnPresets);
   const setPresets = useUserSettings((s) => s.setDataframeColumnPresets);

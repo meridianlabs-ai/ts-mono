@@ -33,3 +33,15 @@ Sources (under the inspect_ai repo's `tests/`):
 - `ais-decoder.eval` — agent log with checkpoint spans exited in another
   context (unbalanced span order; from the inspect_ai repo's `logs/old/`) —
   the reproducer for the main-view outline twin (`mainViewOutline.test.ts`)
+- `2024-11-21…solo-agent….eval` — legacy agentic log (inspect_ai 0.3.46)
+  whose tool events carry nested store-event streams lacking
+  `working_start`/`span_id`/`uuid`, exercising recursive event
+  normalization (#555). Shrunken + sanitized from a real Nov-2024 log
+  (prose truncated, identifying strings rewritten); regenerate the chunked
+  twin as above if it ever changes
+- `non-finite.eval` — one `mockllm/model` sample with NaN/Infinity/-Infinity
+  dataset metadata and a NaN (unscored) score, so the shell, `metadata.json`
+  and events chunks carry the JSON constants `NaN`/`Infinity`. Not from the
+  inspect_ai tests; written by a one-off `eval()` run (a scorer returning
+  `Score(value=float("nan"))` over one `Sample` with that metadata), then
+  converted as above

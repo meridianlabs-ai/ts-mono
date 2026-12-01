@@ -1,5 +1,20 @@
-import type { Content } from "@tsmono/inspect-common/types";
+import type { ToolCallContent } from "@tsmono/inspect-common/types";
+import { isRecord, toTitleCase } from "@tsmono/util";
 
+import { contentTexts } from "../chat/contentText";
+import {
+  fullArgs,
+  isValidView,
+  kToolTodoContentType,
+  resolveToolInput,
+  substituteToolCallContent,
+  toToolTodos,
+} from "../chat/tools/tool";
+import { fenced, inlineCode, quoted } from "../content/markdownBlocks";
+
+import { eventTitle } from "./event/utils";
+import { recentInputMessages } from "./recentInputMessages";
+import { formatModifiedCall, formatSuspicion } from "./transform/toolSentinels";
 import type { EventType } from "./types";
 import { EventNode } from "./types";
 
@@ -17,17 +32,29 @@ const SANITIZED_CONTENT_KEYS: Record<string, string> = {
 // readable text (matching MessageContent.tsx), other Content* become a
 // `<type />` placeholder (matching the UI's <img>/<audio>/etc. tags). Returns
 // undefined for anything else, so the caller preserves the original value.
+const readOptionalBoolean = (value: unknown, key: string): boolean => {
+  if (!isRecord(value)) return false;
+  return value[key] === true;
+};
+
+const readOptionalString = (
+  value: unknown,
+  key: string
+): string | undefined => {
+  if (!isRecord(value)) return undefined;
+  const raw = value[key];
+  return typeof raw === "string" ? raw : undefined;
+};
+
 const sanitizeContent = (val: unknown): string | undefined => {
   if (val === null || typeof val !== "object" || !("type" in val)) {
     return undefined;
   }
   if (val.type === "reasoning" && "reasoning" in val) {
-    const r = val as {
-      reasoning?: string | null;
-      summary?: string | null;
-      redacted?: boolean;
-    };
-    return r.redacted ? (r.summary ?? "") : r.reasoning || r.summary || "";
+    const reasoning = readOptionalString(val, "reasoning");
+    const summary = readOptionalString(val, "summary");
+    const redacted = readOptionalBoolean(val, "redacted");
+    return redacted ? (summary ?? "") : reasoning || summary || "";
   }
   if (typeof val.type === "string") {
     const payloadKey = SANITIZED_CONTENT_KEYS[val.type];
@@ -51,10 +78,66 @@ const sanitizeStringify = (v: unknown): string => {
   });
 };
 
+/** A sample's tool events, by the ids a model call's panel checks them by. */
+export interface ToolEventIds {
+  /** The events' own ids, which tool results name. */
+  events: ReadonlySet<string>;
+  /** The ids the model's output names those calls by. */
+  proposals: ReadonlySet<string>;
+}
+
+// The panel renders a view's markdown, so the fences around its code never show.
+const withoutCodeFences = (markdown: string): string =>
+  markdown.replace(/^[ \t]*(```|~~~).*$/gm, "");
+
+// What a tool block draws for a call: its name, then its view if it has a
+// usable one, else its input, or its arguments when it has neither.
+const drawnCall = (call: {
+  function: string;
+  arguments: Record<string, unknown>;
+  view?: ToolCallContent | null;
+}): { name: string; fields: [string, string][] } => {
+  const { name, title, functionCall, input, description, contentType } =
+    resolveToolInput(call.function, call.arguments);
+  const view = call.view
+    ? substituteToolCallContent(call.view, call.arguments)
+    : undefined;
+  const displayName = view?.title || title || name;
+  const fields: [string, string][] = [["function", displayName]];
+  const hasInput = (input != null && input !== "") || !!view?.content;
+  if (!hasInput) {
+    const args = fullArgs(functionCall, displayName);
+    if (args) fields.push(["arguments", args]);
+  } else {
+    const drawn =
+      view && isValidView(view)
+        ? withoutCodeFences(view.content)
+        : contentType === kToolTodoContentType
+          ? toToolTodos(input)
+              .map((todo) => todo.content)
+              .join("\n")
+          : input;
+    const text =
+      typeof drawn === "string"
+        ? drawn
+        : typeof drawn === "object" && drawn !== null
+          ? sanitizeStringify(drawn)
+          : "";
+    if (text) fields.push(["arguments", text]);
+  }
+  if (description) fields.push(["description", description]);
+  return { name: displayName, fields };
+};
+
 /**
  * Extracts labeled fields from an event for search and text serialization.
+ * Given `find` (the sample's tool events, as Find passes), a model call and a
+ * tool call yield what their panels draw rather than all they record.
  */
-export const extractEventFields = (event: EventType): [string, string][] => {
+export const extractEventFields = (
+  event: EventType,
+  find?: ToolEventIds
+): [string, string][] => {
   const fields: [string, string][] = [];
 
   switch (event.event) {
@@ -65,21 +148,31 @@ export const extractEventFields = (event: EventType): [string, string][] => {
         fields.push(["model", modelEvent.model]);
       }
       // Extract text from model output
-      if (modelEvent.output?.choices) {
-        for (const choice of modelEvent.output.choices) {
-          for (const text of extractContentText(choice.message.content)) {
-            fields.push(["output", text]);
+      for (const choice of modelEvent.output.choices) {
+        for (const text of contentTexts(choice.message.content)) {
+          fields.push(["output", text]);
+        }
+        if (!find) continue;
+        // The panel draws a call only when no tool event shows it.
+        for (const call of choice.message.tool_calls ?? []) {
+          if (!find.proposals.has(call.id)) {
+            fields.push(...drawnCall(call).fields);
           }
         }
       }
-      // Extract text from user/system input messages shown in the view
-      if (modelEvent.input) {
-        for (const msg of modelEvent.input) {
-          if (msg.role === "user" || msg.role === "system") {
-            for (const text of extractContentText(msg.content)) {
-              fields.push([msg.role, text]);
-            }
-          }
+      const input = find
+        ? recentInputMessages(modelEvent.input, {
+            // The timeline sets this on its own copy of the event, never on these.
+            agentResultsFiltered: false,
+            hasToolEvents: undefined,
+            toolEventIds: find.events,
+          })
+        : modelEvent.input.filter(
+            (msg) => msg.role === "user" || msg.role === "system"
+          );
+      for (const msg of input) {
+        for (const text of contentTexts(msg.content)) {
+          fields.push([msg.role, text]);
         }
       }
       // API-call errors / tracebacks surfaced on the model event itself
@@ -95,25 +188,29 @@ export const extractEventFields = (event: EventType): [string, string][] => {
 
     case "tool": {
       const toolEvent = event;
-      // Custom tool title (displayed instead of function name)
-      if (toolEvent.view?.title) {
-        const resolvedTitle = toolEvent.view.title.replace(
-          /\{\{(\w+)\}\}/g,
-          (match, key: string) => {
-            if (!Object.hasOwn(toolEvent.arguments, key)) return match;
-            const val =
-              toolEvent.arguments[key as keyof typeof toolEvent.arguments];
-            return typeof val === "string" ? val : JSON.stringify(val);
-          }
-        );
-        fields.push(["title", resolvedTitle]);
-      }
-      // Tool function name
-      if (toolEvent.function) {
-        fields.push(["function", toolEvent.function]);
-      }
-      // Tool arguments
-      if (toolEvent.arguments) {
+      if (find) {
+        // The panel's own title repeats its block's.
+        const { name, fields: drawn } = drawnCall(toolEvent);
+        fields.push(["title", name], ...drawn);
+      } else {
+        // Custom tool title (displayed instead of function name)
+        if (toolEvent.view?.title) {
+          const resolvedTitle = toolEvent.view.title.replace(
+            /\{\{(\w+)\}\}/g,
+            (match, key: string) => {
+              if (!Object.hasOwn(toolEvent.arguments, key)) return match;
+              const val =
+                toolEvent.arguments[key as keyof typeof toolEvent.arguments];
+              return typeof val === "string" ? val : JSON.stringify(val);
+            }
+          );
+          fields.push(["title", resolvedTitle]);
+        }
+        // Tool function name
+        if (toolEvent.function) {
+          fields.push(["function", toolEvent.function]);
+        }
+        // Tool arguments
         fields.push(["arguments", JSON.stringify(toolEvent.arguments)]);
       }
       // Tool result
@@ -135,10 +232,10 @@ export const extractEventFields = (event: EventType): [string, string][] => {
 
     case "error": {
       const errorEvent = event;
-      if (errorEvent.error?.message) {
+      if (errorEvent.error.message) {
         fields.push(["message", errorEvent.error.message]);
       }
-      if (errorEvent.error?.traceback) {
+      if (errorEvent.error.traceback) {
         fields.push(["traceback", errorEvent.error.traceback]);
       }
       break;
@@ -146,11 +243,11 @@ export const extractEventFields = (event: EventType): [string, string][] => {
 
     case "logger": {
       const loggerEvent = event;
-      if (loggerEvent.message?.message) {
+      if (loggerEvent.message.message) {
         fields.push(["message", loggerEvent.message.message]);
       }
       // Filename shown in the view
-      if (loggerEvent.message?.filename) {
+      if (loggerEvent.message.filename) {
         fields.push(["filename", loggerEvent.message.filename]);
       }
       break;
@@ -228,9 +325,7 @@ export const extractEventFields = (event: EventType): [string, string][] => {
         fields.push(["type", subtaskEvent.type]);
       }
       // Input/result shown in summary
-      if (subtaskEvent.input) {
-        fields.push(["input", sanitizeStringify(subtaskEvent.input)]);
-      }
+      fields.push(["input", sanitizeStringify(subtaskEvent.input)]);
       if (subtaskEvent.result) {
         fields.push(["result", sanitizeStringify(subtaskEvent.result)]);
       }
@@ -257,13 +352,13 @@ export const extractEventFields = (event: EventType): [string, string][] => {
       if (scoreEvent.score.explanation) {
         fields.push(["explanation", scoreEvent.score.explanation]);
       }
-      if (scoreEvent.score.value !== undefined) {
-        const val = scoreEvent.score.value;
-        fields.push([
-          "value",
-          typeof val === "string" ? val : JSON.stringify(val),
-        ]);
-      }
+      const scoreValue = scoreEvent.score.value;
+      fields.push([
+        "value",
+        typeof scoreValue === "string"
+          ? scoreValue
+          : JSON.stringify(scoreValue),
+      ]);
       if (scoreEvent.target) {
         if (typeof scoreEvent.target === "string") {
           fields.push(["target", scoreEvent.target]);
@@ -317,9 +412,7 @@ export const extractEventFields = (event: EventType): [string, string][] => {
       if (sampleLimitEvent.message) {
         fields.push(["message", sampleLimitEvent.message]);
       }
-      if (sampleLimitEvent.type) {
-        fields.push(["type", sampleLimitEvent.type]);
-      }
+      fields.push(["type", sampleLimitEvent.type]);
       break;
     }
 
@@ -352,9 +445,7 @@ export const extractEventFields = (event: EventType): [string, string][] => {
 
     case "approval": {
       const approvalEvent = event;
-      if (approvalEvent.decision) {
-        fields.push(["decision", approvalEvent.decision]);
-      }
+      fields.push(["decision", approvalEvent.decision]);
       if (approvalEvent.explanation) {
         fields.push(["explanation", approvalEvent.explanation]);
       }
@@ -364,11 +455,66 @@ export const extractEventFields = (event: EventType): [string, string][] => {
       break;
     }
 
+    case "review": {
+      const reviewEvent = event;
+      fields.push(["decision", reviewEvent.decision]);
+      if (reviewEvent.explanation) {
+        fields.push(["explanation", reviewEvent.explanation]);
+      }
+      fields.push(["reviewer", reviewEvent.reviewer]);
+      break;
+    }
+
+    case "communication":
+    case "swarm":
+      // Model and producer text, so one JSON block, as InfoEvent.data was;
+      // plain JSON, since `data` is opaque and never Content. Printed as the
+      // views' JSONPanel prints it, so find reveals what search counts.
+      fields.push(["payload", JSON.stringify(eventPayload(event), null, 2)]);
+      break;
+
+    case "sentinel": {
+      const sentinelEvent = event;
+      fields.push(["kind", sentinelEvent.kind]);
+      fields.push(["status", sentinelEvent.status]);
+      if (sentinelEvent.path) {
+        fields.push(["path", sentinelEvent.path]);
+      }
+      fields.push(["factory", sentinelEvent.factory]);
+      if (sentinelEvent.function) {
+        fields.push(["function", sentinelEvent.function]);
+      }
+      fields.push(["stage", sentinelEvent.stage]);
+      if (
+        sentinelEvent.suspicion !== undefined &&
+        sentinelEvent.suspicion !== null
+      ) {
+        fields.push(["suspicion", formatSuspicion(sentinelEvent.suspicion)]);
+      }
+      if (sentinelEvent.action) {
+        fields.push(["action", sentinelEvent.action]);
+      }
+      if (sentinelEvent.modified) {
+        fields.push(["modified", formatModifiedCall(sentinelEvent.modified)]);
+      }
+      if (sentinelEvent.audit) {
+        fields.push(["audit", "true"]);
+      }
+      if (sentinelEvent.message) {
+        fields.push(["message", sentinelEvent.message]);
+      }
+      if (sentinelEvent.explanation) {
+        fields.push(["explanation", sentinelEvent.explanation]);
+      }
+      if (sentinelEvent.error) {
+        fields.push(["error", sentinelEvent.error]);
+      }
+      break;
+    }
+
     case "sandbox": {
       const sandboxEvent = event;
-      if (sandboxEvent.action) {
-        fields.push(["action", sandboxEvent.action]);
-      }
+      fields.push(["action", sandboxEvent.action]);
       if (sandboxEvent.cmd) {
         fields.push(["cmd", sandboxEvent.cmd]);
       }
@@ -386,14 +532,12 @@ export const extractEventFields = (event: EventType): [string, string][] => {
       const stateEvent = event;
       for (const change of stateEvent.changes) {
         fields.push(["path", change.path]);
-        if (change.value !== undefined) {
-          fields.push([
-            "value",
-            typeof change.value === "string"
-              ? change.value
-              : sanitizeStringify(change.value),
-          ]);
-        }
+        fields.push([
+          "value",
+          typeof change.value === "string"
+            ? change.value
+            : sanitizeStringify(change.value),
+        ]);
       }
       break;
     }
@@ -412,7 +556,7 @@ export const eventSearchText = (node: EventNode): string[] => {
 /**
  * Converts an array of events to a human-readable text transcript.
  */
-export const eventsToStr = (events: EventType[]): string => {
+export const eventsToStr = (events: readonly EventType[]): string => {
   return events
     .map((event) => {
       const fields = extractEventFields(event);
@@ -427,63 +571,82 @@ export const eventsToStr = (events: EventType[]): string => {
 };
 
 /**
- * Extracts text strings from message content.
+ * Converts an array of events to a Markdown transcript suitable for reports
+ * and other review artifacts. Sections use the viewer's event titles. Prose
+ * fields (model output, messages, explanations) keep their Markdown, quoted
+ * when multi-line; everything else — tool arguments and results, tracebacks,
+ * JSON — is fenced or put in inline code so it renders verbatim.
  */
-const extractContentText = (content: string | Array<Content>): string[] => {
-  if (typeof content === "string") {
-    return [content];
-  }
-
-  const texts: string[] = [];
-  for (const item of content) {
-    switch (item.type) {
-      case "text":
-        texts.push(item.text);
-        break;
-      case "reasoning": {
-        // The transcript uses MessageContent.tsx's reasoning renderer (via
-        // the chat view), which shows the summary when redacted (since the
-        // reasoning blob is encrypted) and the reasoning otherwise. Match
-        // that here so search hits what the user can see.
-        const text = item.redacted
-          ? item.summary
-          : item.reasoning || item.summary;
-        if (text) {
-          texts.push(text);
-        }
-        break;
-      }
-      case "tool_use": {
-        const toolUse = item;
-        if (toolUse.name) {
-          texts.push(toolUse.name);
-        }
-        if (toolUse.arguments) {
-          texts.push(sanitizeStringify(toolUse.arguments));
-        }
-        if (toolUse.result) {
-          texts.push(
-            typeof toolUse.result === "string"
-              ? toolUse.result
-              : sanitizeStringify(toolUse.result)
-          );
-        }
-        if (toolUse.error) {
-          texts.push(toolUse.error);
-        }
-        break;
-      }
-      case "image":
-      case "audio":
-      case "video":
-      case "data":
-      case "document":
-        texts.push(`<${item.type} />`);
-        break;
-    }
-  }
-  return texts;
+export const eventsToMarkdown = (events: readonly EventType[]): string => {
+  return events
+    .map((event) => {
+      const fields = extractEventFields(event);
+      // Tool titles interpolate raw arguments, which may span lines.
+      const title = (eventTitle(event) || titleCase(event.event)).replace(
+        /\s+/g,
+        " "
+      );
+      // A selected event with nothing to extract still gets its heading so the
+      // export never silently shortens (or empties) the selection.
+      if (fields.length === 0) return `## ${title}`;
+      const body = fields
+        .map(([key, value]) => {
+          const label = titleCase(key);
+          const prose = kProseFields.has(key);
+          if (value.includes("\n")) {
+            return `**${label}**\n\n${prose ? quoted(value) : fenced(value)}`;
+          }
+          if (!prose && looksLikeJson(value)) {
+            return `**${label}**\n\n${fenced(value)}`;
+          }
+          const text = kCodeLikeFields.has(key) ? inlineCode(value) : value;
+          return `**${label}:** ${text}`;
+        })
+        .join("\n\n");
+      return `## ${title}\n\n${body}`;
+    })
+    .join("\n\n---\n\n");
 };
+
+const titleCase = (value: string): string =>
+  toTitleCase(value.replace(/_/g, " "));
+
+// Fields every event carries; the rest is what the event itself records.
+const kBaseEventFields: ReadonlySet<string> = new Set([
+  "event",
+  "uuid",
+  "span_id",
+  "timestamp",
+  "working_start",
+  "metadata",
+  "pending",
+]);
+
+/** An event's own fields, without those every event carries. */
+export const eventPayload = (event: object): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(event).filter(([key]) => !kBaseEventFields.has(key))
+  );
+
+const kProseFields: ReadonlySet<string> = new Set([
+  "answer",
+  "explanation",
+  "message",
+  "output",
+  "title",
+]);
+
+const kCodeLikeFields: ReadonlySet<string> = new Set([
+  "arguments",
+  "cmd",
+  "file",
+  "filename",
+  "function",
+  "path",
+]);
+
+const looksLikeJson = (value: string): boolean =>
+  /^\s*[[{]/.test(value) && /[\]}]\s*$/.test(value);
 
 const extractToolResultText = (value: unknown): string[] => {
   if (Array.isArray(value)) {

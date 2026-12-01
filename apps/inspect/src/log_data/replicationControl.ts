@@ -1,24 +1,22 @@
 import { LogHandle } from "@tsmono/inspect-common";
 
 import { AppConfig, getAppConfig } from "../app_config";
-import { DatabaseService } from "../client/database";
+import { OpenDatabase } from "../client/database";
 
-import { getDatabaseService } from "./databaseServiceInstance";
+import { acquireDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
 import { syncListing } from "./listingSync";
 import { createLogsContentSink } from "./logsContent";
 
 // Open the (unified) IndexedDB and mark `logDir`'s sync scope active.
-// Returns the (already-constructed) DatabaseService once its database is
-// open, or undefined if unavailable.
+// Returns the open handle, or undefined if unavailable.
 export const openLogDirDatabase = async (
   logDir: string
-): Promise<DatabaseService | undefined> => {
-  const databaseService = getDatabaseService();
+): Promise<OpenDatabase | undefined> => {
   try {
-    await databaseService.openDatabase();
-    await databaseService.touchSyncScope(logDir);
-    return databaseService;
+    const database = await acquireDatabase();
+    await database.touchSyncScope(logDir);
+    return database;
   } catch (e) {
     console.log(e);
     return undefined;
@@ -27,8 +25,9 @@ export const openLogDirDatabase = async (
 
 // Start the engine for a config snapshot — the composition root: the
 // database, api, and per-dir cache sink are wired here. Dir mode also opens
-// the per-dir database; single-file mode starts the engine alone (the
-// database stays unopened, so reads miss and writes are cache-only).
+// the per-dir database; single-file mode starts the engine with no database
+// (`database: null` per FetchEngineDeps — reads miss without probing
+// IndexedDB, writes are cache-only).
 const startEngine = async (config: AppConfig, seq: number): Promise<void> => {
   const { api, logDir } = config;
   // Bump the engine epoch before re-scoping, so an in-flight listing sync
@@ -54,11 +53,10 @@ const startEngine = async (config: AppConfig, seq: number): Promise<void> => {
   // mechanism — it would be a third.
   const epoch = fetchEngine.epoch();
   if (config.singleFileMode) {
-    const database = getDatabaseService();
     await fetchEngine.start({
       api,
-      database,
-      sink: createLogsContentSink(database, logDir),
+      database: null,
+      sink: createLogsContentSink(null, logDir),
       logDir,
     });
     return;

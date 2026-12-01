@@ -1,8 +1,11 @@
+// @vitest-environment jsdom
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { testEvalSpec } from "@tsmono/inspect-common/testing";
 import { data, loading } from "@tsmono/util";
 
+import { testLogDetails } from "../../../client/api/testClientApi";
 import { LogDetails } from "../../../client/api/types";
 
 import { LogLoadController } from "./LogLoadController";
@@ -11,6 +14,10 @@ import { LogLoadController } from "./LogLoadController";
 // identity — a running log's details cache entry also receives poll-tick
 // merges, which must not re-run the settle effect. Mock the log_data hooks so
 // the two signals (data identity, settled seq) can be driven independently.
+// Mocks kept on purpose: over the real data layer, a details merge resets the
+// cached details_settled_seq to 0 (logsContent mergePatches copies the logs
+// collection row, which the engine's seq bump never updates), refiring this
+// controller — the poll-merge case below fails until that bug is fixed.
 const useLogHeader = vi.hoisted(() => vi.fn());
 const resolveLogKey = vi.hoisted(() => vi.fn());
 const useLogFetchState = vi.hoisted(() => vi.fn());
@@ -25,30 +32,27 @@ vi.mock("../../../app_config", () => ({
   useLogDir: () => "/logs",
 }));
 
-const setLoadedLog = vi.hoisted(() => vi.fn());
 const clearSelectedScores = vi.hoisted(() => vi.fn());
-const setWorkspaceTab = vi.hoisted(() => vi.fn());
 vi.mock("../../../state/store", () => ({
   useStore: (selector: (state: unknown) => unknown) =>
     selector({
-      logs: { selectedLogFile: "run.eval" },
-      logActions: { setLoadedLog, clearSelectedScores },
-      appActions: { setWorkspaceTab },
+      logActions: { clearSelectedScores },
     }),
 }));
 
 const makeDetails = (n: number): LogDetails =>
-  ({
-    version: 2,
+  testLogDetails({
     status: "started",
-    eval: { eval_id: `e${n}`, run_id: `r${n}`, task: "t", model: "m" },
-    sampleSummaries: [],
-  }) as unknown as LogDetails;
+    eval: testEvalSpec({
+      eval_id: `e${n}`,
+      run_id: `r${n}`,
+      task: "t",
+      model: "m",
+    }),
+  });
 
 beforeEach(() => {
-  setLoadedLog.mockReset();
   clearSelectedScores.mockReset();
-  setWorkspaceTab.mockReset();
   useLogHeader.mockReset();
   resolveLogKey.mockReset();
   resolveLogKey.mockReturnValue("run.eval");
@@ -65,7 +69,6 @@ describe("LogLoadController", () => {
     useLogFetchState.mockReturnValue(data({ details_settled_seq: 1 }));
 
     const { rerender } = render(<LogLoadController />);
-    expect(setLoadedLog).toHaveBeenCalledTimes(1);
     expect(clearSelectedScores).toHaveBeenCalledTimes(1);
 
     // Poll-tick merge: a new details object, same settled seq — must NOT refire.
@@ -75,13 +78,11 @@ describe("LogLoadController", () => {
       error: undefined,
     });
     rerender(<LogLoadController />);
-    expect(setLoadedLog).toHaveBeenCalledTimes(1);
     expect(clearSelectedScores).toHaveBeenCalledTimes(1);
 
     // A waitered fetch settling bumps the seq — must refire.
     useLogFetchState.mockReturnValue(data({ details_settled_seq: 2 }));
     rerender(<LogLoadController />);
-    expect(setLoadedLog).toHaveBeenCalledTimes(2);
     expect(clearSelectedScores).toHaveBeenCalledTimes(2);
   });
 
@@ -119,13 +120,13 @@ describe("LogLoadController", () => {
     useLogFetchState.mockReturnValue(loading);
 
     const { rerender } = render(<LogLoadController />);
-    expect(setLoadedLog).not.toHaveBeenCalled();
     expect(clearSelectedScores).not.toHaveBeenCalled();
 
     // The waitered settle (cache hit or network) bumps the seq.
     useLogFetchState.mockReturnValue(data({ details_settled_seq: 1 }));
     rerender(<LogLoadController />);
-    expect(setLoadedLog).toHaveBeenCalledTimes(1);
     expect(clearSelectedScores).toHaveBeenCalledTimes(1);
   });
 });
+
+vi.mock("../currentSelection", () => ({ useCurrentLogFile: () => "run.eval" }));

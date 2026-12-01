@@ -1,6 +1,7 @@
-import { FC, RefObject, useCallback, useEffect, useMemo, useRef } from "react";
+import { FC, RefObject, useCallback, useMemo, useRef } from "react";
 
 import type { Event } from "@tsmono/inspect-common/types";
+import type { RowSelection } from "@tsmono/inspect-components/selection";
 import {
   kTranscriptCollapseScope,
   kTranscriptOutlineCollapseScope,
@@ -12,9 +13,8 @@ import {
   type TranscriptLayoutRightRailProps,
   type TranscriptViewNodesHandle,
 } from "@tsmono/inspect-components/transcript";
-import { useProperty } from "@tsmono/react/hooks";
+import { useProperty, useUnmount } from "@tsmono/react/hooks";
 
-import { ApplicationIcons } from "../../../icons";
 import { useStore } from "../../../state/store";
 import type { ServerTimeline } from "../../../types/api-types";
 import { useActiveTimelineSearchParams } from "../hooks/useActiveTimeline";
@@ -28,6 +28,10 @@ import { useTimelineSearchParams } from "../hooks/useTimeline";
 interface TimelineEventsViewProps {
   /** Raw events to display. Runs the full timeline pipeline internally. */
   events: Event[];
+  /** Event types hidden from the rendered list. Applied inside the timeline
+   *  pipeline (not by pre-filtering `events`) so structural events like
+   *  anchors still resolve fork points. */
+  hiddenEventTypes?: readonly string[];
   /** Scroll container for StickyScroll and virtual list. */
   scrollRef: RefObject<HTMLDivElement | null>;
   /** Base offset for sticky positioning (e.g. tab bar height). Default: 0. */
@@ -82,6 +86,8 @@ interface TimelineEventsViewProps {
   eventLabels?: Record<string, string>;
   /** Optional right-side activity rail + resizable panel. */
   rightRail?: TranscriptLayoutRightRailProps;
+  /** Evidence selection; present only while selection mode is on. */
+  selection?: RowSelection;
   className?: string;
 }
 
@@ -91,6 +97,7 @@ interface TimelineEventsViewProps {
 
 export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
   events,
+  hiddenEventTypes,
   scrollRef,
   offsetTop = 0,
   initialEventId,
@@ -114,6 +121,7 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
   messageLabels,
   eventLabels,
   rightRail,
+  selection,
   className,
 }) => {
   // ---------------------------------------------------------------------------
@@ -192,7 +200,6 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
     "outlineCollapsed",
     { defaultValue: !defaultOutlineExpanded }
   );
-  const userOutlineCollapsed = outlineCollapsed ?? !defaultOutlineExpanded;
 
   const selectedOutlineId = useStore((state) => state.transcriptOutlineId);
   const setSelectedOutlineId = useStore(
@@ -203,11 +210,9 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
   );
 
   // Clean up outline ID on unmount
-  useEffect(() => {
-    return () => {
-      clearTranscriptOutlineId();
-    };
-  }, [clearTranscriptOutlineId]);
+  useUnmount(() => {
+    clearTranscriptOutlineId();
+  });
 
   // ---------------------------------------------------------------------------
   // Outline navigation
@@ -248,6 +253,7 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
   return (
     <TranscriptLayout
       events={events}
+      hiddenEventTypes={hiddenEventTypes}
       scrollRef={scrollRef}
       offsetTop={offsetTop}
       timeline={{
@@ -278,14 +284,14 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
       bulkCollapse={bulkCollapse}
       collapseState={collapseState}
       outline={{
-        collapsed: userOutlineCollapsed,
+        collapsed: outlineCollapsed,
         onCollapsedChange: setOutlineCollapsed,
-        toggleIcon: ApplicationIcons.sidebar,
         onNavigateToEvent: handleOutlineNavigate,
         selectedId: selectedOutlineId,
         setSelectedId: setSelectedOutlineId,
       }}
       rightRail={rightRail}
+      selection={selection}
       className={className}
     />
   );

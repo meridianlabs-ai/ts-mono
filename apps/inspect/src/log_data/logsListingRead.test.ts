@@ -2,23 +2,22 @@
  * readLogsListing: source dispatch (database vs cache), retried marking, and
  * parity with the in-memory engine — the same fixtures through
  * `applyListingQuery` and the seam must agree (the migration safety net).
- * Uses fake-indexeddb (see setupTests) behind a real DatabaseService.
+ * Uses fake-indexeddb (see setupTests) behind the real shared handle.
  */
 
 import Dexie from "dexie";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { Column } from "@tsmono/inspect-common/query";
+import { isRecord } from "@tsmono/util";
 
 import { applyListingQuery } from "../app/log-list/listing/applyListingQuery";
 import { createListingPlan } from "../app/log-list/listing/planner";
 import type { Log, LogPreview } from "../client/api/types";
 import { DB_NAME } from "../client/database/schema";
-import {
-  createDatabaseService,
-  type DatabaseService,
-} from "../client/database/service";
+import { OpenDatabase } from "../client/database/service";
 
+import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
 import { setRows, writeListing } from "./logsContent";
 import {
@@ -26,49 +25,45 @@ import {
   readLogsListingMatches,
   readLogsOverview,
 } from "./logsListingRead";
+import { testLogPreview } from "./testFixtures";
 
-const holder = vi.hoisted(() => {
-  const state: { service: DatabaseService | null } = { service: null };
-  return state;
-});
+const preview = (overrides: Partial<LogPreview>): LogPreview =>
+  testLogPreview({
+    eval_id: "eval-1",
+    run_id: "run-1",
+    task: "test-task",
+    task_id: "task-1",
+    task_version: 1,
+    version: 1,
+    status: "success",
+    error: null,
+    model: "gpt-4",
+    started_at: "2024-01-01T00:00:00Z",
+    completed_at: "2024-01-01T01:00:00Z",
+    ...overrides,
+  });
 
-vi.mock("./databaseServiceInstance", () => ({
-  getDatabaseService: () => holder.service,
-}));
-
-const preview = (overrides: Partial<LogPreview>): LogPreview => ({
-  eval_id: "eval-1",
-  run_id: "run-1",
-  task: "test-task",
-  task_id: "task-1",
-  task_version: 1,
-  version: 1,
-  status: "success",
-  error: null,
-  model: "gpt-4",
-  started_at: "2024-01-01T00:00:00Z",
-  completed_at: "2024-01-01T01:00:00Z",
-  ...overrides,
+const testLogRow = (name: string): Log => ({
+  name,
+  task: "t",
+  depth: "previewed",
+  preview_attempts: 0,
+  details_attempts: 0,
+  details_settled_seq: 0,
 });
 
 const getValue = (row: Log, column: string): unknown =>
-  row[column as keyof Log];
+  isRecord(row) ? row[column] : undefined;
 
 describe("readLogsListing", () => {
-  let databaseService: DatabaseService;
+  let databaseService: OpenDatabase;
 
   beforeEach(async () => {
-    databaseService = createDatabaseService();
-    holder.service = databaseService;
-    await databaseService.openDatabase();
+    databaseService = await acquireDatabase();
   });
 
   afterEach(async () => {
-    try {
-      await databaseService.closeDatabase();
-    } catch {
-      // Already closed in the cache-dispatch test.
-    }
+    await releaseDatabase();
     await Dexie.delete(DB_NAME);
   });
 
@@ -96,6 +91,7 @@ describe("readLogsListing", () => {
       }),
       "/other/e.json": preview({ model: "gpt-5", status: "success" }),
     });
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the database service is generic over its row type; these rows were written by `preview()` above
     const source = (await databaseService.readLogs({
       prefix: "/test/logs",
     })) as Log[];
@@ -151,12 +147,12 @@ describe("readLogsListing", () => {
     expect(all.total_count).toBe(2);
   });
 
-  test("serves from the react-query cache when the database is not open", async () => {
+  test("serves from the react-query cache when the session has no database", async () => {
     setRows("/cache/logs", [
-      { name: "/cache/logs/a.json", task: "t" } as Log,
-      { name: "/cache/logs-other/b.json", task: "t" } as Log,
+      testLogRow("/cache/logs/a.json"),
+      testLogRow("/cache/logs-other/b.json"),
     ]);
-    await databaseService.closeDatabase();
+    await releaseDatabase();
 
     const result = await readLogsListing(
       "/cache/logs",
@@ -192,16 +188,14 @@ describe("readLogsListing", () => {
 });
 
 describe("readLogsOverview", () => {
-  let databaseService: DatabaseService;
+  let databaseService: OpenDatabase;
 
   beforeEach(async () => {
-    databaseService = createDatabaseService();
-    holder.service = databaseService;
-    await databaseService.openDatabase();
+    databaseService = await acquireDatabase();
   });
 
   afterEach(async () => {
-    await databaseService.closeDatabase();
+    await releaseDatabase();
     await Dexie.delete(DB_NAME);
   });
 
@@ -286,16 +280,14 @@ describe("readLogsOverview", () => {
 });
 
 describe("readLogsListingMatches", () => {
-  let databaseService: DatabaseService;
+  let databaseService: OpenDatabase;
 
   beforeEach(async () => {
-    databaseService = createDatabaseService();
-    holder.service = databaseService;
-    await databaseService.openDatabase();
+    databaseService = await acquireDatabase();
   });
 
   afterEach(async () => {
-    await databaseService.closeDatabase();
+    await releaseDatabase();
     await Dexie.delete(DB_NAME);
   });
 

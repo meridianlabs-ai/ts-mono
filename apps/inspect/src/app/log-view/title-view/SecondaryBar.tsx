@@ -18,7 +18,7 @@ import {
 } from "@tsmono/inspect-common/utils";
 import { ConfigChangesCountChip } from "@tsmono/inspect-components/config";
 import { ExpandablePanel, LabeledValue } from "@tsmono/react/components";
-import { formatDataset } from "@tsmono/util";
+import { formatDataset, valueAsString } from "@tsmono/util";
 
 import { EvalDescriptor } from "../../../app/samples/descriptor/types";
 import { sampleFilterItems } from "../../../app/samples/sample-tools/filters";
@@ -27,12 +27,8 @@ import {
   useEvalDescriptor,
   useSelectedSampleInvalidation,
 } from "../../../state/hooks";
-import {
-  formatDateTime,
-  formatDuration,
-  valueAsString,
-} from "../../../utils/format";
-import { useShowTimeline } from "../useShowTimeline";
+import { formatDateTime, formatDuration } from "../../../utils/format";
+import { useTimelineNavigation } from "../useTimelineNavigation";
 
 import styles from "./SecondaryBar.module.css";
 
@@ -59,7 +55,7 @@ export const SecondaryBar: FC<SecondaryBarProps> = ({
   const evalDescriptor = useEvalDescriptor();
   const sampleInvalidation = useSelectedSampleInvalidation();
   const configUpdates = useConfigUpdates();
-  const showTimeline = useShowTimeline();
+  const { href: timelineHref, show: showTimeline } = useTimelineNavigation();
 
   // The chip string reads what the run actually finished under; the
   // aggregate "N changed" chip carries the affordance for the retunes.
@@ -79,7 +75,7 @@ export const SecondaryBar: FC<SecondaryBarProps> = ({
   const epochs = effectiveConfig.epochs || 1;
   const hyperparameters: Record<string, unknown> = {
     ...effectiveGenerateConfig(evalPlan?.config || {}, configUpdates),
-    ...(evalSpec.task_args || {}),
+    ...evalSpec.task_args,
   };
 
   const hasConfig =
@@ -138,6 +134,7 @@ export const SecondaryBar: FC<SecondaryBarProps> = ({
                 id="secondary-bar-config-changes"
                 changes={configChanges}
                 onViewTimeline={showTimeline}
+                timelineHref={timelineHref}
               />
             ) : null}
           </span>
@@ -148,8 +145,8 @@ export const SecondaryBar: FC<SecondaryBarProps> = ({
 
   if (evalStats) {
     const totalDuration = formatDuration(
-      new Date(evalStats?.started_at),
-      new Date(evalStats?.completed_at)
+      new Date(evalStats.started_at),
+      new Date(evalStats.completed_at)
     );
     values.push({
       size: "minmax(12%, auto)",
@@ -187,11 +184,11 @@ export const SecondaryBar: FC<SecondaryBarProps> = ({
       <div
         className={styles.valueGrid}
         style={{
-          gridTemplateColumns: `${values
+          gridTemplateColumns: values
             .map((val) => {
               return val.size;
             })
-            .join(" ")}`,
+            .join(" "),
         }}
       >
         {values.map((val) => {
@@ -260,9 +257,6 @@ interface ParamSummaryProps {
  * A component that displays a summary of parameters.
  */
 const ParamSummary: FC<ParamSummaryProps> = ({ params }) => {
-  if (!params) {
-    return null;
-  }
   const paraValues = Object.keys(params).map((key) => {
     const val = params[key];
     if (Array.isArray(val) || typeof val === "object") {

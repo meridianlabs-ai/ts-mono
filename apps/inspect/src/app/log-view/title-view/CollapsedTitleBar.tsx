@@ -3,11 +3,13 @@ import { FC, useState } from "react";
 
 import { EvalResults, EvalSpec } from "@tsmono/inspect-common/types";
 import { Modal } from "@tsmono/react/components";
+import { Icon, IconName } from "@tsmono/react/icons";
 import { formatPrettyDecimal } from "@tsmono/util";
 
 import { EvalLogStatus } from "../../../@types/extraInspect";
 import { RunningMetric } from "../../../client/api/types";
 import { LinkButton } from "../../../components/LinkButton";
+import { leadWith, resolveHeadlineMetric } from "../../../scoring/headline";
 import {
   expandGroupedMetrics,
   metricDisplayName,
@@ -15,8 +17,7 @@ import {
 } from "../../../scoring/metrics";
 import { groupScorers } from "../../../scoring/scores";
 import { useEffectiveEvalConfig } from "../../../state/hooks";
-import { formatModelText } from "../../../utils/evalModel";
-import { ApplicationIcons } from "../../appearance/icons";
+import { formatModelTitle } from "../../../utils/evalModel";
 
 import styles from "./CollapsedTitleBar.module.css";
 import { displayScorersFromRunningMetrics } from "./ResultsPanel";
@@ -49,15 +50,18 @@ export const CollapsedTitleBar: FC<CollapsedTitleBarProps> = ({
 
   const scorers = runningMetrics
     ? displayScorersFromRunningMetrics(runningMetrics)
-    : toDisplayScorers(evalResults?.scores);
+    : toDisplayScorers(
+        evalResults?.scores,
+        resolveHeadlineMetric(evalResults, evalSpec?.headline_metric)
+      );
 
-  const expandedScorers = expandGroupedMetrics(scorers ?? []);
+  const expandedScorers = expandGroupedMetrics(scorers);
   const totalMetrics = expandedScorers.reduce(
     (n, s) => n + s.metrics.length,
     0
   );
 
-  const modelText = formatModelText(evalSpec);
+  const modelText = formatModelTitle(evalSpec);
 
   return (
     <div
@@ -87,7 +91,7 @@ export const CollapsedTitleBar: FC<CollapsedTitleBarProps> = ({
             )}
             title={modelText}
           >
-            ({modelText})
+            {modelText}
           </span>
         ) : null}
       </div>
@@ -111,23 +115,31 @@ interface InlineMetricsProps {
 }
 
 const InlineMetrics: FC<InlineMetricsProps> = ({ scorers }) => {
-  const items: { key: string; label: string; value: string }[] = [];
+  const items: {
+    key: string;
+    label: string;
+    value: string;
+    headline: boolean;
+  }[] = [];
   scorers.forEach((scorer, scorerIdx) => {
     scorer.metrics.forEach((metric, metricIdx) => {
       items.push({
         key: `${scorerIdx}-${metricIdx}`,
         label: metricDisplayName(metric),
-        value:
-          metric.value !== undefined && metric.value !== null
-            ? formatPrettyDecimal(metric.value)
-            : "n/a",
+        value: formatPrettyDecimal(metric.value),
+        headline: metric.headline === true,
       });
     });
   });
+  // collapsing shows only a few metrics inline, so lead with the headline
+  const ordered = leadWith(
+    items,
+    items.findIndex((item) => item.headline)
+  );
 
   return (
     <div className={styles.inlineMetrics}>
-      {items.map((item) => (
+      {ordered.map((item) => (
         <span key={item.key} className={styles.inlineMetric}>
           <span className={clsx("text-style-label", styles.inlineMetricLabel)}>
             {item.label}
@@ -150,7 +162,7 @@ const StatusBadge: FC<StatusBadgeProps> = ({ status, sampleCount }) => {
   const count = sampleCount ?? 0;
   return (
     <div className={styles.statusBadge}>
-      <i className={clsx(display.icon, styles.statusIcon)} />
+      <Icon name={display.icon} className={styles.statusIcon} />
       <span className="text-style-label">{display.label}</span>
       {count > 0 ? (
         <span className={styles.statusCount}>
@@ -163,14 +175,14 @@ const StatusBadge: FC<StatusBadgeProps> = ({ status, sampleCount }) => {
 
 const statusDisplay = (
   status?: EvalLogStatus
-): { icon: string | undefined; label: string } | undefined => {
+): { icon: IconName; label: string } | undefined => {
   switch (status) {
     case "started":
-      return { icon: ApplicationIcons.running, label: "Running" };
+      return { icon: "running", label: "Running" };
     case "cancelled":
-      return { icon: ApplicationIcons.logging.info, label: "Cancelled" };
+      return { icon: "logInfo", label: "Cancelled" };
     case "error":
-      return { icon: ApplicationIcons.logging.error, label: "Task Failed" };
+      return { icon: "logError", label: "Task Failed" };
     default:
       return undefined;
   }

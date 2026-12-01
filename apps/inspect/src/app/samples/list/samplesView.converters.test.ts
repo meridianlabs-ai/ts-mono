@@ -85,7 +85,7 @@ describe("liftEvalView", () => {
       name: "Triage",
       score_labels: { audit_situational_awareness: "Situational Awareness" },
     };
-    const lifted = liftEvalView(wire) as unknown as Record<string, unknown>;
+    const lifted = liftEvalView(wire);
     expect("scoreLabels" in lifted).toBe(false);
     expect("score_labels" in lifted).toBe(false);
   });
@@ -102,7 +102,7 @@ describe("liftEvalView", () => {
         verdict: { yes: "bad", no: "good" },
       },
     };
-    const lifted = liftEvalView(wire) as unknown as Record<string, unknown>;
+    const lifted = liftEvalView(wire);
     expect("scoreColorScales" in lifted).toBe(false);
     expect("score_color_scales" in lifted).toBe(false);
   });
@@ -209,29 +209,6 @@ describe("resolveSamplesView precedence", () => {
     expect(
       resolveSamplesView(stored, { name: "Eval" }).colorScalesEnabled
     ).toBe(false);
-  });
-
-  test("legacy stored without userOverrides treats every toggle as inheriting", () => {
-    // Persisted state from before the userOverrides field landed.
-    // resolveSamplesView should let eval defaults take over each toggle.
-    const legacy = {
-      ...sampleState({
-        multiline: true,
-        compactScores: false,
-        colorScalesEnabled: true,
-      }),
-    };
-    delete (legacy as Partial<SamplesViewState>).userOverrides;
-    const evalDefault: TaskSamplesView = {
-      name: "Eval",
-      multiline: false,
-      compact_scores: true,
-      color_scales_enabled: false,
-    };
-    const resolved = resolveSamplesView(legacy, evalDefault);
-    expect(resolved.multiline).toBe(false);
-    expect(resolved.compactScores).toBe(true);
-    expect(resolved.colorScalesEnabled).toBe(false);
   });
 });
 

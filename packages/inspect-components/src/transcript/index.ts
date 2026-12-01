@@ -7,6 +7,8 @@ export {
   kTranscriptCollapseScope,
   kTranscriptOutlineCollapseScope,
 } from "./types";
+export { dynamicDefaultExcludeEvents } from "./eventFilter";
+export { citeReferences, type MakeCiteUrl } from "./citeReferences";
 export type {
   EventNodeContext,
   EventNodeSpan,
@@ -20,6 +22,7 @@ export type {
 } from "./types";
 
 // Transform utilities
+export { isDiffOnlyStateChange } from "./transform/collapse";
 export { fixupEventStream, kSandboxSignalName } from "./transform/fixups";
 export { flatTree } from "./transform/flatten";
 export { FocusTurnView } from "./FocusTurnView";
@@ -48,9 +51,22 @@ export {
 
 // Event utilities
 export { eventTitle, formatTiming, formatTitle } from "./event/utils";
+export {
+  communicationAgent,
+  communicationLine,
+  type CommunicationLinePart,
+} from "./CommunicationEventView";
 
 // Search text and event serialization
-export { eventSearchText, eventsToStr } from "./eventText";
+export { eventSearchText, eventsToMarkdown, eventsToStr } from "./eventText";
+
+// Evidence selection
+export {
+  buildSelectableEventIndex,
+  isSelectableEvent,
+  selectedEventNodes,
+} from "./selection/transcriptSelection";
+export { useTranscriptSelection } from "./selection/useTranscriptSelection";
 
 // Message ID resolution
 export {
@@ -121,9 +137,6 @@ export {
   type TranscriptLayoutEmptyProps,
 } from "./TranscriptLayout";
 
-// Icons
-export { TranscriptIcons } from "./icons";
-
 // Context
 export {
   TimelineSelectContext,
@@ -133,7 +146,13 @@ export type { TimelineSelectByIdFn } from "./TimelineSelectContext";
 
 // Event view components
 export { AnchorEventView } from "./AnchorEventView";
-export { ApprovalEventView } from "./ApprovalEventView";
+export { ApprovalEventView, ApprovalInset } from "./ApprovalEventView";
+export { ReviewEventView } from "./ReviewEventView";
+export {
+  SentinelEventView,
+  SentinelInset,
+  SentinelStepRow,
+} from "./SentinelEventView";
 export { BranchEventView } from "./BranchEventView";
 export {
   BranchPoint,
@@ -156,7 +175,6 @@ export { ScoreEditEventView } from "./ScoreEditEventView";
 export { ScoreEventView } from "./ScoreEventView";
 export { SpanEventView } from "./SpanEventView";
 export { StateEventView } from "./state/StateEventView";
-export { StepEventView } from "./StepEventView";
 export { SubtaskEventView } from "./SubtaskEventView";
 export { ToolEventView } from "./ToolEventView";
 
@@ -176,7 +194,10 @@ export {
 } from "./TranscriptViewNodes";
 
 // Outline components
-export { TranscriptOutline } from "./outline/TranscriptOutline";
+export {
+  TranscriptOutline,
+  kTranscriptOutlineListKey,
+} from "./outline/TranscriptOutline";
 export { buildOutlineNodeList } from "./outline/useOutlineNodes";
 export { OutlineRow, iconForNode, summarizeNode } from "./outline/OutlineRow";
 export {

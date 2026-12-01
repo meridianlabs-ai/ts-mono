@@ -3,7 +3,6 @@ import { FC } from "react";
 import type { AnchorEvent } from "@tsmono/inspect-common/types";
 
 import { EventRow } from "./event/EventRow";
-import { TranscriptIcons } from "./icons";
 import { EventNode } from "./types";
 
 interface AnchorEventViewProps {
@@ -17,7 +16,12 @@ export const AnchorEventView: FC<AnchorEventViewProps> = ({
 }) => {
   const event = eventNode.event;
   return (
-    <EventRow title="Anchor" icon={TranscriptIcons.fork} className={className}>
+    <EventRow
+      eventNodeId={eventNode.id}
+      title="Anchor"
+      icon="fork"
+      className={className}
+    >
       <code className="text-style-secondary">{event.anchor_id}</code>
       {event.source ? (
         <span className="text-style-secondary"> · {event.source}</span>

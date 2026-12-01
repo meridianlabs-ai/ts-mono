@@ -1,6 +1,8 @@
 import { FC, ReactNode } from "react";
 import { useLocation } from "react-router";
 
+import { openRouteInNewTab } from "@tsmono/react/routing";
+
 import { useStaticBundle } from "../../api/useStaticBundle";
 import { useLoggingNavigate } from "../../debugging/navigationDebugging";
 import {
@@ -8,7 +10,6 @@ import {
   getActivityByRoute,
   visibleActivities,
 } from "../../router/activities";
-import { openRouteInNewTab } from "../../router/url";
 import { AppConfig } from "../../types/api-types";
 
 import { ActivityBar } from "./ActivityBar";
@@ -44,7 +45,6 @@ export const ActivityBarLayout: FC<ActivityBarLayoutProps> = ({
       if (options?.openInNewTab) {
         openRouteInNewTab(activity.route);
       } else {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
         navigate(activity.route);
       }
     }

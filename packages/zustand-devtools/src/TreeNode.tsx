@@ -1,4 +1,4 @@
-import { FC, memo, useEffect, useRef, useState } from "react";
+import { FC, memo, useState } from "react";
 
 import {
   entriesOf,
@@ -6,8 +6,19 @@ import {
   kindOf,
   previewOf,
   toClipboardJson,
+  type ValueKind,
 } from "./entries";
-import styles from "./ZustandDevtoolsPanel.module.css";
+import styles from "./TreeNode.module.css";
+
+const kindClass: Record<ValueKind, string> = {
+  string: styles.string,
+  number: styles.number,
+  boolean: styles.boolean,
+  null: styles.null,
+  function: styles.function,
+  collection: styles.collection,
+  other: styles.other,
+};
 
 const CHUNK_SIZE = 100;
 const COPIED_FEEDBACK_MS = 1000;
@@ -28,27 +39,36 @@ export const TreeNode: FC<TreeNodeProps> = memo(
     const [copied, setCopied] = useState(false);
     const expandable = isExpandable(value);
 
-    // Remounting the value span (via key) restarts the flash animation on
-    // every change; the ref comparison relies on immer structural sharing.
-    const previousValue = useRef(value);
-    const [flashKey, setFlashKey] = useState(0);
-    useEffect(() => {
-      if (previousValue.current !== value) {
-        previousValue.current = value;
-        setFlashKey((k) => k + 1);
-      }
-    }, [value]);
+    // Remounting the value span (via key) restarts the flash animation; the
+    // reference comparison relies on immer structural sharing. Object.is
+    // guards the update (NaN !== NaN would loop); !== keeps 0 and -0, which
+    // render identically, from flashing. The value is wrapped because store
+    // values can be functions, which useState would call as initializers.
+    const [flash, setFlash] = useState({ value, key: 0 });
+    if (!Object.is(flash.value, value)) {
+      setFlash({
+        value,
+        key: flash.value !== value ? flash.key + 1 : flash.key,
+      });
+    }
+    const flashKey = flash.key;
 
     const toggle = () => {
       if (expandable) setExpanded((e) => !e);
     };
 
     const copy = () => {
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      navigator.clipboard.writeText(toClipboardJson(value)).then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
-      });
+      // Deferred so a missing clipboard (plain http on a LAN host) rejects
+      // into the .catch instead of throwing from the click handler.
+      Promise.resolve()
+        .then(() => navigator.clipboard.writeText(toClipboardJson(value)))
+        .then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
+        })
+        .catch((error: unknown) => {
+          console.error("Failed to copy:", error);
+        });
     };
 
     const entries = expanded && expandable ? entriesOf(value) : [];
@@ -78,7 +98,7 @@ export const TreeNode: FC<TreeNodeProps> = memo(
             key={flashKey}
             className={classes(
               styles.value,
-              styles[kindOf(value)],
+              kindClass[kindOf(value)],
               flashKey > 0 && styles.flash
             )}
           >

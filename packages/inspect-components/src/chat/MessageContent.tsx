@@ -13,10 +13,14 @@ import type {
   ContentToolUse,
   ContentVideo,
 } from "@tsmono/inspect-common/types";
-import { ExpandablePanel } from "@tsmono/react/components";
+import {
+  ContentCode,
+  ExpandablePanel,
+  RequireMedia,
+} from "@tsmono/react/components";
 import type { MarkdownReference } from "@tsmono/react/components";
 import { usePrismHighlight } from "@tsmono/react/hooks";
-import { isJson, isRenderableImageSource } from "@tsmono/util";
+import { isRenderableImageSource, parseJsonRecord } from "@tsmono/util";
 
 import {
   useDisplayMode,
@@ -32,11 +36,11 @@ import {
 } from "../media/mediaSource";
 
 import { ContentDataView } from "./content-data/ContentDataView";
+import { reasoningText } from "./contentText";
 import { ContentDocumentView } from "./documents/ContentDocumentView";
 import { JsonMessageContent } from "./JsonMessageContent";
 import { MessageCitations } from "./MessageCitations";
 import styles from "./MessageContent.module.css";
-import { MessagesContext } from "./MessageContents";
 import { ServerToolCall } from "./server-tools/ServerToolCall";
 import { ToolOutput } from "./tools/ToolOutput";
 import { ContentTool } from "./types";
@@ -52,13 +56,10 @@ type ContentObject =
   | ContentData
   | ContentToolUse;
 
-type ContentType = string | string[] | ContentObject;
-
 type Contents = string | string[] | ContentObject[];
 
 interface MessageContentProps {
   contents: Contents;
-  context: MessagesContext;
   references?: MarkdownReference[];
 }
 
@@ -79,7 +80,6 @@ export const isMessageContent = (
  */
 export const MessageContent: FC<MessageContentProps> = ({
   contents,
-  context,
   references,
 }) => {
   const displayMode = useDisplayMode();
@@ -87,7 +87,7 @@ export const MessageContent: FC<MessageContentProps> = ({
   if (Array.isArray(normalized)) {
     return normalized.map((content, index) => {
       if (typeof content === "string") {
-        return messageRenderers["text"]?.render(
+        return renderContent(
           `text-content-${index}`,
           {
             type: "text",
@@ -96,27 +96,18 @@ export const MessageContent: FC<MessageContentProps> = ({
             internal: null,
             citations: null,
           },
-          index === contents.length - 1,
-          context,
+          index === normalized.length - 1,
           displayMode,
           references
         );
       } else {
-        if (content) {
-          const renderer = messageRenderers[content.type];
-          if (renderer) {
-            return renderer.render(
-              `text-${content.type}-${index}`,
-              content,
-              index === contents.length - 1,
-              context,
-              displayMode,
-              references
-            );
-          } else {
-            console.error(`Unknown message content type '${content.type}'`);
-          }
-        }
+        return renderContent(
+          `text-${content.type}-${index}`,
+          content,
+          index === normalized.length - 1,
+          displayMode,
+          references
+        );
       }
     });
   } else {
@@ -128,87 +119,72 @@ export const MessageContent: FC<MessageContentProps> = ({
       internal: null,
       citations: null,
     };
-    return messageRenderers["text"]?.render(
+    return renderContent(
       "text-message-content",
       contentText,
       true,
-      context,
       displayMode,
       references
     );
   }
 };
 
-interface MessageRenderer {
-  render: (
-    key: string,
-    content: ContentType,
-    isLast: boolean,
-    context: MessagesContext,
-    displayMode: DisplayMode,
-    references?: MarkdownReference[]
-  ) => ReactNode;
-}
-
-const messageRenderers: Record<string, MessageRenderer> = {
-  text: {
-    render: (key, content, isLast, _context, displayMode, references) => {
-      // The context provides a way to share context between different
-      // rendering. In this case, we'll use it to keep track of citations
-      const c = content as ContentText;
+// A switch narrows `content` per case, where a Record lookup couldn't tie a
+// key to its value's parameter type. `satisfies never` in the default makes
+// the switch exhaustive over ContentObject at compile time; log data can
+// still carry types newer than the union, which land in the default at
+// runtime.
+const renderContent = (
+  key: string,
+  content: ContentObject,
+  isLast: boolean,
+  displayMode: DisplayMode,
+  references?: MarkdownReference[]
+): ReactNode => {
+  switch (content.type) {
+    case "text": {
+      const c = content;
       const cites = c.citations ?? [];
 
       if (!c.text && !cites.length) {
         return undefined;
       }
 
-      if (displayMode === "rendered" && isJson(c.text)) {
-        const obj = JSON.parse(c.text) as Record<string, unknown>;
-        return <JsonMessageContent id={`${key}-json`} json={obj} />;
-      } else {
-        return (
-          <Fragment key={key}>
-            <RenderedText
-              markdown={c.text}
-              className={clsx(
-                isLast ? "no-last-para-padding" : "",
-                styles.breakable
-              )}
-              references={references}
-            />
-            {c.citations && c.citations.length > 0 ? (
-              <MessageCitations citations={c.citations} />
-            ) : undefined}
-          </Fragment>
-        );
-      }
-    },
-  },
-  reasoning: {
-    render: (key, content, isLast) => {
-      const r = content as ContentReasoning;
-
-      // Possible titles
-      let title = "Reasoning";
-      let text = r.reasoning;
-      if (r.redacted) {
-        text = r.summary || "Reasoning encrypted by model provider.";
-        if (r.summary) {
-          title = "Reasoning (Summary)";
-        }
-      } else if (!text) {
-        text = r.summary || "Reasoning text not provided.";
-        if (r.summary) {
-          title = "Reasoning (Summary)";
+      if (displayMode === "rendered") {
+        const parsed = parseJsonRecord(c.text);
+        if (parsed) {
+          return <JsonMessageContent id={`${key}-json`} json={parsed} />;
         }
       }
+      return (
+        <Fragment key={key}>
+          <RenderedText
+            markdown={c.text}
+            className={clsx(
+              isLast ? "no-last-para-padding" : "",
+              styles.breakable
+            )}
+            references={references}
+          />
+          {c.citations && c.citations.length > 0 ? (
+            <MessageCitations citations={c.citations} />
+          ) : undefined}
+        </Fragment>
+      );
+    }
+    case "reasoning": {
+      const r = content;
+      const shown = reasoningText(r);
+      const title = shown?.summary ? "Reasoning (Summary)" : "Reasoning";
+      const text =
+        shown?.text ??
+        (r.redacted
+          ? "Reasoning encrypted by model provider."
+          : "Reasoning text not provided.");
 
-      // Detect OpenRouter-style reasoning (JSON array format)
-      const renderReasoningCode = isOpenRouterReasoning(text);
-
-      const codeFormatted = renderReasoningCode
-        ? JSON.stringify(jsonParse(text), null, 2)
-        : text;
+      const openRouterCode = formatOpenRouterReasoning(text);
+      const renderReasoningCode = openRouterCode !== undefined;
+      const codeFormatted = openRouterCode ?? text;
 
       return (
         <div
@@ -233,82 +209,72 @@ const messageRenderers: Record<string, MessageRenderer> = {
           </ExpandablePanel>
         </div>
       );
-    },
-  },
-  image: {
-    render: (key, content) => {
-      const c = content as ContentImage;
+    }
+    case "image": {
+      const c = content;
       if (isRenderableImageSource(c.image)) {
         return (
-          <img
-            src={c.image}
-            alt="Message attachment"
-            className={styles.contentImage}
-            key={key}
-          />
+          <RequireMedia kind="image" key={key}>
+            <img
+              src={c.image}
+              alt="Message attachment"
+              className={styles.contentImage}
+            />
+          </RequireMedia>
         );
       } else {
         return <MediaReference source={c.image} key={key} />;
       }
-    },
-  },
-  audio: {
-    render: (key, content) => {
-      const c = content as ContentAudio;
+    }
+    case "audio": {
+      const c = content;
       if (!isRenderableAudioSource(c.audio, c.format)) {
         return <MediaReference source={c.audio} key={key} />;
       }
       return (
-        // Log content carries no caption track and none can be synthesised
-        // here; the audio is model input being replayed, not authored media.
-        // eslint-disable-next-line jsx-a11y/media-has-caption
-        <audio controls key={key}>
-          <source src={c.audio} type={audioMimeTypeForFormat(c.format)} />
-        </audio>
+        <RequireMedia kind="audio" key={key}>
+          {/* eslint-disable-next-line jsx-a11y/media-has-caption -- replayed model input from the log, which carries no caption track to attach */}
+          <audio controls>
+            <source src={c.audio} type={audioMimeTypeForFormat(c.format)} />
+          </audio>
+        </RequireMedia>
       );
-    },
-  },
-  video: {
-    render: (key, content) => {
-      const c = content as ContentVideo;
+    }
+    case "video": {
+      const c = content;
       if (!isRenderableVideoSource(c.video, c.format)) {
         return <MediaReference source={c.video} key={key} />;
       }
       return (
-        // eslint-disable-next-line jsx-a11y/media-has-caption -- see audio above
-        <video width="500" height="375" controls key={key}>
-          <source src={c.video} type={videoMimeTypeForFormat(c.format)} />
-        </video>
+        <RequireMedia kind="video" key={key}>
+          {/* eslint-disable-next-line jsx-a11y/media-has-caption -- see audio above */}
+          <video width="500" height="375" controls>
+            <source src={c.video} type={videoMimeTypeForFormat(c.format)} />
+          </video>
+        </RequireMedia>
       );
-    },
-  },
-  tool: {
-    render: (key, content) => {
-      const c = content as ContentTool;
-      return <ToolOutput output={c.content} key={key} />;
-    },
-  },
-  // server-side tool use. Assistant turns render these as flush rows of the
-  // turn container (see ChatMessage); this fallback covers any other context,
-  // so the block carries its own frame.
-  tool_use: {
-    render: (key, content) => {
-      const c = content as ContentToolUse;
-      return <ServerToolCall id={key} content={c} flush={false} />;
-    },
-  },
-  data: {
-    render: (key, content) => {
-      const c = content as ContentData;
-      return <ContentDataView id={key} contentData={c} />;
-    },
-  },
-  document: {
-    render: (key, content) => {
-      const c = content as ContentDocument;
-      return <ContentDocumentView id={key} document={c} />;
-    },
-  },
+    }
+    case "tool": {
+      return <ToolOutput output={content.content} key={key} />;
+    }
+    // server-side tool use. Assistant turns render these as flush rows of the
+    // turn container (see ChatMessage); this fallback covers any other
+    // context, so the block carries its own frame.
+    case "tool_use": {
+      return <ServerToolCall id={key} content={content} flush={false} />;
+    }
+    case "data": {
+      return <ContentDataView id={key} contentData={content} />;
+    }
+    case "document": {
+      return <ContentDocumentView id={key} document={content} />;
+    }
+    default: {
+      const unknownContent: { type: string } = content satisfies never;
+      console.error(`Unknown message content type '${unknownContent.type}'`);
+      return undefined;
+    }
+  }
 };
 
 /**
@@ -440,17 +406,18 @@ const isCitationWithRange = (
   cited_text: [number, number];
 } => Array.isArray(citation.cited_text);
 
-const isOpenRouterReasoning = (text: string): boolean => {
-  return text.startsWith("[{'format'");
-};
-
-const jsonParse = (text: string): unknown => {
+/** Pretty-prints OpenRouter-style reasoning (a Python-repr JSON array of
+ * `{'format': ..., 'text': ...}`); undefined when the text merely starts like
+ * one but does not parse, so it falls through to the markdown renderer. */
+const formatOpenRouterReasoning = (text: string): string | undefined => {
+  if (!text.startsWith("[{'format'")) {
+    return undefined;
+  }
   try {
-    const result: unknown = JSON.parse(text);
-    return result;
+    const parsed: unknown = JSON5.parse(text);
+    return JSON.stringify(parsed, null, 2);
   } catch {
-    const result: unknown = JSON5.parse(text);
-    return result;
+    return undefined;
   }
 };
 
@@ -466,7 +433,7 @@ const CodePanel: FC<{ code: string; language?: string }> = ({
   return (
     <div ref={codeContainerRef} className={clsx(styles.codePanel)}>
       <pre className={clsx(styles.codePanelPre)}>
-        <code className={clsx(`language-${language}`)}>{code}</code>
+        <ContentCode className={clsx(`language-${language}`)} text={code} />
       </pre>
     </div>
   );

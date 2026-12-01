@@ -1,10 +1,10 @@
 import clsx from "clsx";
 import { FC, ReactNode, useState } from "react";
 
+import { ContentText, RequireMedia } from "@tsmono/react/components";
 import { isRenderableImageSource } from "@tsmono/util";
 
 import { MessageContent } from "../MessageContent";
-import { MessagesContext } from "../MessageContents";
 
 import styles from "./AnnotatedScreenshot.module.css";
 import {
@@ -16,7 +16,6 @@ import {
 interface AnnotatedScreenshotOutputProps {
   contents: ScreenshotContent[];
   annotation: ToolAnnotation;
-  context: MessagesContext;
 }
 
 /**
@@ -28,7 +27,6 @@ interface AnnotatedScreenshotOutputProps {
 export const AnnotatedScreenshotOutput: FC<AnnotatedScreenshotOutputProps> = ({
   contents,
   annotation,
-  context,
 }) => {
   const annotatedIndex = contents.findLastIndex(
     (c) => c.type === "image" && isRenderableImageSource(c.image)
@@ -40,7 +38,7 @@ export const AnnotatedScreenshotOutput: FC<AnnotatedScreenshotOutputProps> = ({
         i === annotatedIndex && c.type === "image" ? (
           <AnnotatedScreenshot key={i} src={c.image} annotation={annotation} />
         ) : (
-          <MessageContent key={i} contents={[c]} context={context} />
+          <MessageContent key={i} contents={[c]} />
         )
       )}
     </>
@@ -68,29 +66,31 @@ export const AnnotatedScreenshot: FC<AnnotatedScreenshotProps> = ({
   }>();
 
   return (
-    <div className={styles.container}>
-      <img
-        src={src}
-        alt="Annotated screenshot"
-        className={styles.screenshot}
-        onLoad={(e) =>
-          setNaturalSize({
-            width: e.currentTarget.naturalWidth,
-            height: e.currentTarget.naturalHeight,
-          })
-        }
-      />
-      {naturalSize && naturalSize.width > 0 && naturalSize.height > 0 && (
-        <svg
-          viewBox={`0 0 ${naturalSize.width} ${naturalSize.height}`}
-          preserveAspectRatio="none"
-          className={styles.overlay}
-        >
-          {renderSvgAnnotation(annotation)}
-        </svg>
-      )}
-      {renderHtmlAnnotation(annotation)}
-    </div>
+    <RequireMedia kind="screenshot">
+      <div className={styles.container}>
+        <img
+          src={src}
+          alt="Annotated screenshot"
+          className={styles.screenshot}
+          onLoad={(e) =>
+            setNaturalSize({
+              width: e.currentTarget.naturalWidth,
+              height: e.currentTarget.naturalHeight,
+            })
+          }
+        />
+        {naturalSize && naturalSize.width > 0 && naturalSize.height > 0 && (
+          <svg
+            viewBox={`0 0 ${naturalSize.width} ${naturalSize.height}`}
+            preserveAspectRatio="none"
+            className={styles.overlay}
+          >
+            {renderSvgAnnotation(annotation)}
+          </svg>
+        )}
+        {renderHtmlAnnotation(annotation)}
+      </div>
+    </RequireMedia>
   );
 };
 
@@ -169,7 +169,7 @@ export function renderHtmlAnnotation(annotation: ToolAnnotation): ReactNode {
     return (
       <div className={clsx(styles.badge, isKey ? styles.key : styles.type)}>
         {"⌨ "}
-        {text || ""}
+        <ContentText text={text || ""} />
       </div>
     );
   }

@@ -8,55 +8,18 @@
  * while a keystroke's query is still in flight.
  */
 import type { Page } from "@playwright/test";
-import { http, HttpResponse } from "msw";
 
 import { expect, test } from "./fixtures/app";
+import {
+  setupLogListHandlers,
+  waitForGrid,
+} from "./fixtures/log-list-scenario";
 
-const LOG_DIR = "/home/test/logs";
-
-const LOG_FILES = [
-  {
-    name: `${LOG_DIR}/2025-01-15T10-00-00_task-alpha_abc123.eval`,
-    task: "task-alpha",
-    task_id: "task-alpha",
-  },
-  {
-    name: `${LOG_DIR}/2025-01-15T10-05-00_task-beta_def456.eval`,
-    task: "task-beta",
-    task_id: "task-beta",
-  },
-  {
-    name: `${LOG_DIR}/2025-01-15T10-10-00_task-gamma_ghi789.eval`,
-    task: "task-gamma",
-    task_id: "task-gamma",
-  },
-];
-
-const LOG_HEADERS = LOG_FILES.map((f, i) => ({
-  eval_id: `eval-${i}`,
-  run_id: `run-${i}`,
-  task: f.task,
-  task_id: f.task_id,
-  task_version: 1,
-  model: "claude-sonnet-4-5-20250929",
-  status: "success",
-  started_at: "2025-01-15T10:00:00Z",
-  completed_at: "2025-01-15T10:05:00Z",
-}));
-
-function setupHandlers(
-  network: Parameters<Parameters<typeof test>[2]>[0]["network"]
-) {
-  network.use(
-    http.get("*/api/log-dir", () => HttpResponse.json({ log_dir: LOG_DIR })),
-    http.get("*/api/logs", () =>
-      HttpResponse.json({ log_dir: LOG_DIR, files: LOG_FILES })
-    ),
-    http.get("*/api/log-files*", () =>
-      HttpResponse.json({ files: LOG_FILES, response_type: "full" })
-    ),
-    http.get("*/api/log-headers*", () => HttpResponse.json(LOG_HEADERS))
-  );
+declare global {
+  interface Window {
+    /** Every visible text the find band's match counter showed, in order. */
+    __findStatusLog?: string[];
+  }
 }
 
 function findInput(page: Page) {
@@ -64,7 +27,7 @@ function findInput(page: Page) {
 }
 
 function matchStatus(page: Page) {
-  return page.locator(".findBand-match-count");
+  return page.getByTestId("find-band-match-count");
 }
 
 async function openFindBand(page: Page) {
@@ -73,16 +36,9 @@ async function openFindBand(page: Page) {
   await expect(findInput(page)).toBeFocused();
 }
 
-async function waitForGrid(page: Page) {
-  await expect(page.getByRole("grid")).toBeVisible();
-  await expect(
-    page.getByRole("gridcell").filter({ hasText: "task-alpha" }).first()
-  ).toBeVisible();
-}
-
 test.describe("Log-list find band", () => {
   test("finds a unique term and selects its row", async ({ page, network }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/");
     await waitForGrid(page);
 
@@ -99,7 +55,7 @@ test.describe("Log-list find band", () => {
     page,
     network,
   }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/");
     await waitForGrid(page);
 
@@ -107,9 +63,9 @@ test.describe("Log-list find band", () => {
     await findInput(page).fill("task-");
 
     await expect(matchStatus(page)).toHaveText("1 of 3");
-    await page.locator(".findBand button.next").click();
+    await page.getByTestId("find-band-next").click();
     await expect(matchStatus(page)).toHaveText("2 of 3");
-    await page.locator(".findBand button.prev").click();
+    await page.getByTestId("find-band-prev").click();
     await expect(matchStatus(page)).toHaveText("1 of 3");
   });
 
@@ -117,13 +73,38 @@ test.describe("Log-list find band", () => {
     page,
     network,
   }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/");
     await waitForGrid(page);
 
     await openFindBand(page);
-    await findInput(page).fill("no-such-log-anywhere");
+    // Record every status the counter shows while a matching term is typed
+    // one keystroke at a time; each keystroke starts a new debounced query.
+    // The counter keeps its text while hidden, so only visible text counts.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      window.__findStatusLog = seen;
+      new MutationObserver(() => {
+        const status = document.querySelector<HTMLElement>(
+          '[data-testid="find-band-match-count"]'
+        );
+        if (status && getComputedStyle(status).visibility === "visible") {
+          seen.push(status.textContent);
+        }
+      }).observe(document.body, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    });
+    await findInput(page).pressSequentially("gamma", { delay: 40 });
+    await expect(matchStatus(page)).toHaveText("1 of 1");
+    const seen = await page.evaluate(() => window.__findStatusLog ?? []);
+    expect(seen).toContain("1 of 1");
+    expect(seen).not.toContain("No results");
 
+    await findInput(page).fill("no-such-log-anywhere");
     await expect(matchStatus(page)).toHaveText("No results");
 
     // Narrowing back to a matching term recovers from the no-results state.
@@ -135,7 +116,7 @@ test.describe("Log-list find band", () => {
     page,
     network,
   }) => {
-    setupHandlers(network);
+    setupLogListHandlers(network);
     await page.goto("/");
     await waitForGrid(page);
 
@@ -145,10 +126,48 @@ test.describe("Log-list find band", () => {
 
     await page.keyboard.press("Escape");
     await expect(findInput(page)).toBeHidden();
+    // The match it closed on stays selected.
+    await expect(
+      page.getByRole("row").filter({ hasText: "task-beta" })
+    ).toHaveAttribute("aria-selected", "true");
 
     // Reopening starts clean — no stale term or counter.
     await openFindBand(page);
     await expect(findInput(page)).toHaveValue("");
     await expect(matchStatus(page)).toBeHidden();
+  });
+
+  test("a row opened while the band is open is the selection on return", async ({
+    page,
+    network,
+  }) => {
+    setupLogListHandlers(network);
+    await page.goto("/");
+    await waitForGrid(page);
+
+    await openFindBand(page);
+    await findInput(page).fill("beta");
+    await expect(matchStatus(page)).toHaveText("1 of 1");
+
+    // Opening a row leaves the list with the band still open; the click, not
+    // the stale match, is what the list should come back to.
+    await page
+      .getByRole("row")
+      .filter({ hasText: "task-gamma" })
+      .getByRole("gridcell")
+      .first()
+      .click();
+    await page.waitForURL(/#\/tasks\/.+\.eval/);
+    // The list (and its band) has unmounted, not just changed URL.
+    await expect(findInput(page)).toBeHidden();
+    await page.goBack();
+    await waitForGrid(page);
+
+    await expect(
+      page.getByRole("row").filter({ hasText: "task-gamma" })
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      page.getByRole("row").filter({ hasText: "task-beta" })
+    ).toHaveAttribute("aria-selected", "false");
   });
 });

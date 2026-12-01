@@ -8,7 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { forwardRef, type PropsWithChildren } from "react";
+import { type PropsWithChildren } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -18,11 +18,15 @@ import {
   type LlmSearchPanelState,
   type SearchPanelState,
 } from "@tsmono/inspect-components/transcript-search";
-import { ComponentIconProvider } from "@tsmono/react/components";
+import {
+  ExtendedFindProvider,
+  FindBand,
+  FindTargetProvider,
+} from "@tsmono/react/components";
+import { stubFindHighlightApi } from "@tsmono/react/testing";
 import { encodeBase64Url } from "@tsmono/util";
 
 import { apiScoutServer } from "../../api/api-scout-server";
-import { ApplicationIcons } from "../../icons";
 import { ApiProvider, createStore, StoreProvider } from "../../state/store";
 import { useUserSettings } from "../../state/userSettings";
 import { server } from "../../test/setup-msw";
@@ -36,59 +40,8 @@ import type {
 import { getSearchPanelStateKey } from "./scoutSearchAdapters";
 import { SearchPanel } from "./SearchPanel";
 
-// VscodeTextarea is a custom element backed by ElementInternals, which jsdom
-// doesn't fully implement (`_internals.setValidity` is missing). Stub it with
-// a plain textarea so renders don't blow up. Behavior we care about (query
-// state, submit, type toggle) is exercised through the surrounding form.
-vi.mock("@vscode-elements/react-elements", async () => {
-  const actual = await vi.importActual<
-    typeof import("@vscode-elements/react-elements")
-  >("@vscode-elements/react-elements");
-  type StubProps = {
-    value?: string;
-    onInput?: (e: Event) => void;
-    placeholder?: string;
-    rows?: number;
-  };
-  const VscodeTextareaStub = forwardRef<HTMLTextAreaElement, StubProps>(
-    function VscodeTextareaStub({ value, onInput, placeholder, rows }, ref) {
-      return (
-        <textarea
-          ref={ref}
-          value={value ?? ""}
-          placeholder={placeholder}
-          rows={rows}
-          onInput={(e) => onInput?.(e.nativeEvent)}
-          onChange={() => {}}
-          data-testid="search-textarea"
-        />
-      );
-    }
-  );
-  return { ...actual, VscodeTextarea: VscodeTextareaStub };
-});
-
 const transcriptDir = "/tmp/transcripts";
 const transcriptId = "sample-transcript";
-
-const minimalIcons = {
-  arrowDown: ApplicationIcons.arrows.down,
-  arrowUp: ApplicationIcons.arrows.up,
-  chevronDown: ApplicationIcons.chevron.down,
-  chevronUp: ApplicationIcons.collapse.up,
-  clearText: ApplicationIcons["clear-text"],
-  close: ApplicationIcons.close,
-  code: ApplicationIcons.code,
-  confirm: ApplicationIcons.confirm,
-  copy: ApplicationIcons.copy,
-  error: ApplicationIcons.error,
-  menu: ApplicationIcons.threeDots,
-  next: ApplicationIcons.next,
-  noSamples: ApplicationIcons.noSamples,
-  play: ApplicationIcons.play,
-  previous: ApplicationIcons.previous,
-  toggleRight: ApplicationIcons["toggle-right"],
-};
 
 const projectConfig = (model: string | null): ProjectConfig => ({
   filter: [],
@@ -146,16 +99,14 @@ const renderSearchPanel = ({
     <QueryClientProvider client={queryClient}>
       <ApiProvider value={api}>
         <StoreProvider value={store}>
-          <ComponentIconProvider icons={minimalIcons}>
-            <MemoryRouter initialEntries={[route]}>
-              <Routes>
-                <Route
-                  path="/transcripts/:transcriptsDir/:transcriptId"
-                  element={children}
-                />
-              </Routes>
-            </MemoryRouter>
-          </ComponentIconProvider>
+          <MemoryRouter initialEntries={[route]}>
+            <Routes>
+              <Route
+                path="/transcripts/:transcriptsDir/:transcriptId"
+                element={children}
+              />
+            </Routes>
+          </MemoryRouter>
         </StoreProvider>
       </ApiProvider>
     </QueryClientProvider>
@@ -235,6 +186,7 @@ const getRunButton = (): HTMLButtonElement =>
 describe("SearchPanel", () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it("submits a grep search with the right scope and renders the match count", async () => {
@@ -502,8 +454,8 @@ describe("SearchPanel", () => {
 
     await waitFor(() => expect(screen.queryByText("5 matches")).not.toBeNull());
 
-    const textarea = screen.getByTestId("search-textarea");
-    fireEvent.input(textarea, { target: { value: "needles" } });
+    const textarea = screen.getByPlaceholderText("Search for text...");
+    fireEvent.change(textarea, { target: { value: "needles" } });
 
     expect(screen.queryByText("5 matches")).not.toBeNull();
   });
@@ -621,5 +573,28 @@ describe("SearchPanel", () => {
         getSearchPanelStateKey({ scope: "events", transcriptDir })
       ];
     expect(stored).toEqual(createInitialSearchPanelState());
+  });
+
+  it("keeps the panel's own text out of in-page Find", async () => {
+    stubFindHighlightApi(vi.stubGlobal);
+    renderSearchPanel();
+    await screen.findByText("Search: events");
+    // The same text outside the panel, standing in for the transcript.
+    render(
+      <ExtendedFindProvider>
+        <FindTargetProvider>
+          <FindBand onClose={() => {}} />
+          <p>Search: events</p>
+        </FindTargetProvider>
+      </ExtendedFindProvider>
+    );
+
+    const input = screen.getByPlaceholderText("Find");
+    fireEvent.change(input, { target: { value: "Search: events" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(screen.getByTestId("find-band-match-count").textContent).toBe(
+      "1 of 1"
+    );
   });
 });

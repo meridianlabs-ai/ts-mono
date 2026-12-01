@@ -4,7 +4,6 @@ import { FC, useCallback, useMemo, useState } from "react";
 import { PopOver, ToolButton } from "@tsmono/react/components";
 
 import { ScoreLabel } from "../../../app/types";
-import { ApplicationIcons } from "../../appearance/icons";
 
 import styles from "./SelectScorer.module.css";
 
@@ -52,10 +51,9 @@ export const SelectScorer: FC<SelectScorerProps> = ({
       </span>
       <ToolButton
         label={label}
-        icon={ApplicationIcons.metrics}
+        icon="metrics"
         onClick={() => setShowing(!showing)}
         ref={setButtonEl}
-        className={clsx(styles.bodyColorButton)}
       />
       <PopOver
         id="score-selector-popover"
@@ -71,10 +69,7 @@ export const SelectScorer: FC<SelectScorerProps> = ({
         <div className={clsx(styles.links, "text-size-smaller")}>
           <button
             type="button"
-            className={clsx(
-              styles.link,
-              !allScoresSelected ? styles.selected : undefined
-            )}
+            className={clsx(!allScoresSelected ? styles.selected : undefined)}
             onClick={() => {
               const firstScore = scores[0];
               if (firstScore !== undefined) {
@@ -87,10 +82,7 @@ export const SelectScorer: FC<SelectScorerProps> = ({
           |
           <button
             type="button"
-            className={clsx(
-              styles.link,
-              allScoresSelected ? styles.selected : undefined
-            )}
+            className={clsx(allScoresSelected ? styles.selected : undefined)}
             onClick={() => {
               setSelectedScores(scores);
             }}
@@ -100,10 +92,7 @@ export const SelectScorer: FC<SelectScorerProps> = ({
           |
           <button
             type="button"
-            className={clsx(
-              styles.link,
-              noneSelected ? styles.selected : undefined
-            )}
+            className={clsx(noneSelected ? styles.selected : undefined)}
             onClick={() => {
               setSelectedScores([]);
             }}

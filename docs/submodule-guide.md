@@ -101,9 +101,9 @@ Changes that require new or modified Python API endpoints.
    ```bash
    .venv/bin/python scripts/export_openapi_schema.py
    ```
-3. Regenerate TypeScript types (from inside the submodule):
+3. Regenerate TypeScript types (the `types:generate` script lives in `apps/scout`, not the monorepo root):
    ```bash
-   cd <submodule-path>
+   cd <submodule-path>/apps/scout
    pnpm types:generate
    ```
 4. Develop the frontend against the new types (`pnpm dev`)
@@ -198,8 +198,12 @@ git commit -m "Re-export openapi.json"
 Regenerate types from the committed `openapi.json`:
 
 ```bash
-cd <submodule-path>
+cd <submodule-path>/apps/scout
 pnpm types:generate
 ```
 
 Then commit the updated `generated.ts` in the monorepo.
+
+**Q: Markdown shows as raw source (and images, highlighting, links are missing) where I render shared components.**
+
+Rich rendering in `@tsmono/react` and `@tsmono/inspect-components` is opt-in: outside a `ContentTrustProvider`, content is treated as untrusted and shown as plain text. Wrap the tree in `<ContentTrustProvider value="trusted">` (from `@tsmono/react/components`) for content you trust, or derive the value from the log it came from (`logContentTrust(header)` from `@tsmono/inspect-components/content`), as the Inspect viewer does.

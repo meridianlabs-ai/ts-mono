@@ -6,6 +6,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, ReactNode } from "react";
 
+import {
+  testAssistantMessage,
+  testChatCompletionChoice,
+  testEvalSample,
+  testModelEvent,
+  testModelOutput,
+  testUserMessage,
+} from "@tsmono/inspect-common/testing";
 import { ChatMessage, EvalSample, Event } from "@tsmono/inspect-common/types";
 
 import { SampleHandle } from "../app/types";
@@ -18,6 +26,7 @@ import {
   type ChunkedSample,
   type SampleSkeleton,
 } from "./chunked";
+import { type EngineDatabase } from "./fetchEngine";
 import { type EvalSampleData } from "./sampleData";
 
 const encoder = new TextEncoder();
@@ -30,7 +39,7 @@ export const testHandle: SampleHandle = {
 
 /** Sample data for a settled (fetched, non-streaming) monolith sample. */
 export const settledData = (messages: ChatMessage[]): EvalSampleData => ({
-  sample: testEvalSample(messages),
+  sample: testEvalSampleWithMessages(messages),
   status: "ok",
   error: undefined,
   running: [],
@@ -45,52 +54,67 @@ export const makeWrapper = (client: QueryClient = new QueryClient()) =>
   };
 
 export const testMessages = (count: number): ChatMessage[] =>
-  Array.from({ length: count }, (_, i): ChatMessage => ({
-    id: `m-${i}`,
-    role: "user",
-    content: `message ${i}`,
-  }));
+  Array.from({ length: count }, (_, i) =>
+    testUserMessage({ id: `m-${i}`, content: `message ${i}` })
+  );
 
-export const testEvalSample = (messages: ChatMessage[]): EvalSample => ({
-  id: "s1",
-  epoch: 1,
-  input: "input",
-  target: "",
-  messages,
-  events: [],
-  attachments: {},
-  metadata: {},
-  store: {},
-  model_usage: {},
-  role_usage: {},
-  output: { model: "test", completion: "", choices: [] },
+export const testEvalSampleWithMessages = (
+  messages: ChatMessage[]
+): EvalSample =>
+  testEvalSample({
+    id: "s1",
+    input: "input",
+    target: "",
+    messages,
+    output: testModelOutput({ model: "test" }),
+  });
+
+export {
+  testClientAPI,
+  testLogDetails,
+  testLogHeader,
+  testLogPreview,
+  testSampleSummary,
+} from "../client/api/testClientApi";
+
+const notStubbed = (method: string) => () =>
+  Promise.reject(new Error(`testEngineDatabase: ${method} is not stubbed`));
+
+/**
+ * An in-memory engine database with the given reads overridden. Un-overridden
+ * reads reject, so a test never silently falls through to IndexedDB.
+ */
+export const testEngineDatabase = (
+  overrides: Partial<EngineDatabase> = {}
+): EngineDatabase => ({
+  readLogs: notStubbed("readLogs"),
+  readLogRow: notStubbed("readLogRow"),
+  getCacheStats: notStubbed("getCacheStats"),
+  ...overrides,
 });
 
-export const testModelEvent = (inputId: string, outputId: string): Event => ({
-  event: "model",
-  model: "test",
-  timestamp: "2026-01-01T00:00:00+00:00",
-  working_start: 0,
-  config: {},
-  tools: [],
-  tool_choice: "auto",
-  input: [{ id: inputId, role: "user", content: "hello", source: null }],
-  output: {
+/** A model event whose input/output messages carry the given ids. */
+export const testModelEventWithIds = (
+  inputId: string,
+  outputId: string
+): Event =>
+  testModelEvent({
     model: "test",
-    completion: "",
-    choices: [
-      {
-        stop_reason: "stop",
-        message: {
-          id: outputId,
-          role: "assistant",
-          content: "response",
-          source: "generate",
-        },
-      },
-    ],
-  },
-});
+    timestamp: "2026-01-01T00:00:00+00:00",
+    input: [testUserMessage({ id: inputId, content: "hello", source: null })],
+    output: testModelOutput({
+      model: "test",
+      choices: [
+        testChatCompletionChoice({
+          message: testAssistantMessage({
+            id: outputId,
+            content: "response",
+            source: "generate",
+          }),
+        }),
+      ],
+    }),
+  });
 
 /** A real single-chunk reader over an in-memory item array. */
 export const sequenceReaderOver = <T>(items: T[]): SequenceReader<T> =>

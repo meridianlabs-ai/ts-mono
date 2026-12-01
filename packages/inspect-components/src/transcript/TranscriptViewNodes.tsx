@@ -16,14 +16,23 @@ import {
 } from "react";
 
 import { StickyScrollProvider } from "@tsmono/react/components";
-import { useProperty, useScrollTrack } from "@tsmono/react/hooks";
+import { useLatestRef, useProperty, useScrollTrack } from "@tsmono/react/hooks";
 import type { VirtualListHandle } from "@tsmono/react/virtual";
+
+import type { RowSelection } from "../selection/rowSelection";
+import { useListRowSelection } from "../selection/useListRowSelection";
 
 import { GoToTurnBar, type GoToTurnBarHandle } from "./GoToTurnBar";
 import { useTranscriptKeyboardNavigation } from "./hooks/useTranscriptKeyboardNavigation";
+import { isSelectableEvent } from "./selection/transcriptSelection";
 import { TranscriptVirtualList } from "./TranscriptVirtualList";
+import { effectiveCollapsedIds } from "./transform/collapse";
 import { findCollapsedAncestors, flatTree } from "./transform/flatten";
 import { pairToolApprovals } from "./transform/toolApprovals";
+import {
+  pairToolSentinels,
+  treeRecordsExecutionIds,
+} from "./transform/toolSentinels";
 import {
   anchorIndexForEvent,
   anchorIndexForTurn,
@@ -70,7 +79,7 @@ export interface TranscriptViewNodesProps {
   /** Navigate to a focus URL in the current window. */
   onOpenEventFocus?: (focusRoute: string) => void;
 
-  // Collapse state (app provides via its store, already scope-specific)
+  // The user's choices; defaultCollapsedIds fill in every other node.
   collapsedTranscript?: Record<string, boolean>;
   onCollapseTranscript?: (nodeId: string, collapsed: boolean) => void;
   /** Expand several nodes in one state update — used to reveal deep-link
@@ -95,15 +104,26 @@ export interface TranscriptViewNodesProps {
   onNavigatedToEvent?: (eventId: string) => void;
   /** Disable turn/agent keyboard nav while find-in-page owns the keyboard. */
   keyboardNavDisabled?: boolean;
+  /** Host-owned evidence selection; present only while selection mode is on. */
+  selection?: RowSelection;
 }
 
 export interface TranscriptViewNodesHandle {
-  /** Scroll to an event by its ID. Expands collapsed ancestors first if needed. */
-  scrollToEvent: (eventId: string) => void;
+  /** Scroll to an event by its ID. Expands collapsed ancestors first if
+   *  needed. Returns a cancel that stops the scroll if it's still settling.
+   *  `onDone` fires once the scroll ends (landed, or the event couldn't be
+   *  found); `onAbandon` instead if another scroll takes over first. */
+  scrollToEvent: (
+    eventId: string,
+    callbacks?: { onDone?: () => void; onAbandon?: () => void }
+  ) => () => void;
   /** Read-only accessor for the current flattened nodes (post-collapse filter). */
   getFlattenedNodes: () => EventNode[];
-  /** Read-only accessor for the virtual list's currently-rendered visible range. */
-  getVisibleRange: () => { startIndex: number; endIndex: number };
+  /** The element holding the rendered event rows, null until mounted. */
+  getElement: () => HTMLElement | null;
+  /** The event whose row renders this event: itself, or the tool event an
+   *  approval or sentinel is shown inside. */
+  rowEventId: (eventId: string) => string;
 }
 
 // =============================================================================
@@ -111,9 +131,48 @@ export interface TranscriptViewNodesHandle {
 // =============================================================================
 
 const escapeAttr = (id: string): string =>
-  typeof CSS !== "undefined" && CSS.escape
+  typeof CSS !== "undefined" && typeof CSS.escape === "function"
     ? CSS.escape(id)
     : id.replace(/"/g, '\\"');
+
+// One hop can land on another hidden event: an approver's or monitor's own
+// call pairs its approval with a tool that the enclosing sentinel span hides,
+// and a nested monitor's step with a host the outer span hides. Follow the
+// redirects until an event has none (the first map wins at each hop); the
+// seen set guards against a cycle.
+const followRedirects = (
+  eventId: string,
+  redirects: readonly ReadonlyMap<string, string>[]
+): string => {
+  const seen = new Set<string>();
+  let id = eventId;
+  while (!seen.has(id)) {
+    seen.add(id);
+    const next = redirects.find((m) => m.has(id))?.get(id);
+    if (next === undefined) return id;
+    id = next;
+  }
+  return id;
+};
+
+// Module-level so the self-scheduling closure isn't inside a useCallback,
+// where the React Compiler reads the recursion as a missing dependency.
+const retryEachFrame = (retry: {
+  attempts: number;
+  find: () => number;
+  onFound: (index: number) => void;
+  onGiveUp: () => void;
+  isCancelled: () => boolean;
+}): void => {
+  requestAnimationFrame(() => {
+    if (retry.isCancelled()) return;
+    const index = retry.find();
+    if (index !== -1) retry.onFound(index);
+    else if (retry.attempts > 0)
+      retryEachFrame({ ...retry, attempts: retry.attempts - 1 });
+    else retry.onGiveUp();
+  });
+};
 
 // =============================================================================
 // Component
@@ -151,6 +210,7 @@ export const TranscriptViewNodes = forwardRef<
     onNextAgent,
     onNavigatedToEvent,
     keyboardNavDisabled,
+    selection,
   },
   ref
 ) {
@@ -175,94 +235,112 @@ export const TranscriptViewNodes = forwardRef<
     { defaultValue: null }
   );
 
-  const getCollapsed = useCallback(
-    (nodeId: string) => {
-      return (collapsedTranscript || defaultCollapsedIds)[nodeId] === true;
-    },
-    [collapsedTranscript, defaultCollapsedIds]
+  // Kept: flattenedNodes and the scroll effects depend on this map's identity.
+  const collapsedIds = useMemo(
+    () => effectiveCollapsedIds(defaultCollapsedIds, collapsedTranscript),
+    [defaultCollapsedIds, collapsedTranscript]
   );
+  const getCollapsed = (nodeId: string) => collapsedIds[nodeId] === true;
 
+  // Decided once per sample (`useEventNodes`), so a lane pairs as the whole
+  // sample does; the nodes decide only for callers that render no sample.
+  const recordsExecutions =
+    eventNodeContext?.recordsExecutionIds ??
+    treeRecordsExecutionIds(eventNodes);
   // Pair each ApprovalEvent to its ToolEvent by call.id, so ToolEventView
   // can render the approval inline without nesting it in the tree (which
   // would give the tool panel a bogus expand chevron).
+  // Kept: the hidden-id sets and redirect maps feed flattenedNodes and
+  // redirectEventId, which effects depend on, so they need stable identity.
   const { toolApprovals, hiddenApprovalIds, approvalScrollRedirects } = useMemo(
-    () => pairToolApprovals(eventNodes),
-    [eventNodes]
+    () => pairToolApprovals(eventNodes, recordsExecutions),
+    [eventNodes, recordsExecutions]
+  );
+  const {
+    toolSentinels,
+    standaloneSentinels,
+    hiddenSentinelIds,
+    sentinelScrollRedirects,
+  } = useMemo(
+    () => pairToolSentinels(eventNodes, recordsExecutions),
+    [eventNodes, recordsExecutions]
   );
 
-  // Hidden approvals have no row of their own — retarget deep links at the
-  // tool row that renders them inline.
+  // Hidden approvals and sentinel events have no row of their own — retarget
+  // navigation at the row that renders them inline.
+  const redirectEventId = useCallback(
+    (eventId: string) =>
+      followRedirects(eventId, [
+        approvalScrollRedirects,
+        sentinelScrollRedirects,
+      ]),
+    [approvalScrollRedirects, sentinelScrollRedirects]
+  );
   const scrollEventId = initialEventId
-    ? (approvalScrollRedirects.get(initialEventId) ?? initialEventId)
+    ? redirectEventId(initialEventId)
     : initialEventId;
 
+  // Kept: the scroll effects depend on this array, so its identity must hold
+  // even where this runs uncompiled (Vitest, or a future "use no memo").
   const flattenedNodes = useMemo(() => {
-    const all = flatTree(
-      eventNodes,
-      collapsedTranscript || defaultCollapsedIds
-    );
-    return hiddenApprovalIds.size === 0
+    const all = flatTree(eventNodes, collapsedIds);
+    return hiddenApprovalIds.size === 0 && hiddenSentinelIds.size === 0
       ? all
-      : all.filter((n) => !hiddenApprovalIds.has(n.id));
-  }, [eventNodes, collapsedTranscript, defaultCollapsedIds, hiddenApprovalIds]);
+      : all.filter(
+          (n) => !hiddenApprovalIds.has(n.id) && !hiddenSentinelIds.has(n.id)
+        );
+  }, [eventNodes, collapsedIds, hiddenApprovalIds, hiddenSentinelIds]);
 
-  const mergedEventNodeContext = useMemo<Partial<EventNodeContext>>(
-    () => ({ ...eventNodeContext, toolApprovals }),
-    [eventNodeContext, toolApprovals]
+  const mergedEventNodeContext: Partial<EventNodeContext> = {
+    ...eventNodeContext,
+    recordsExecutionIds: recordsExecutions,
+    toolApprovals,
+    toolSentinels,
+    standaloneSentinels,
+  };
+
+  // Ranges span the VISIBLE rows, as the user sees them.
+  const rowSelection = useListRowSelection(selection, () =>
+    flattenedNodes.filter((n) => isSelectableEvent(n.event)).map((n) => n.id)
   );
 
   // Turn map + anchors from the shared helper (collapse-independent
   // numbering; same event-type filtering as the sidebar).
-  const { computedTurnMap, turnAnchorIds, anchorIdByTurn } = useMemo(() => {
-    const {
-      turnMap: computed,
-      anchorIds,
-      anchorIdByTurn: byTurn,
-    } = computeTranscriptTurns(eventNodes, flattenedNodes, defaultCollapsedIds);
-    return {
-      computedTurnMap: computed,
-      turnAnchorIds: anchorIds,
-      anchorIdByTurn: byTurn,
-    };
-  }, [eventNodes, flattenedNodes, defaultCollapsedIds]);
+  const {
+    turnMap: computedTurnMap,
+    anchorIds: turnAnchorIds,
+    anchorIdByTurn,
+  } = computeTranscriptTurns(eventNodes, flattenedNodes, defaultCollapsedIds);
 
-  const flattenedNodesLatest = useRef<EventNode[]>(flattenedNodes);
-  useEffect(() => {
-    flattenedNodesLatest.current = flattenedNodes;
-  }, [flattenedNodes]);
+  const flattenedNodesRef = useLatestRef<EventNode[]>(flattenedNodes);
 
   // Latest turn lookup for scrollRowToTop's stamp: an expansion retry lands
   // after the turn map is recomputed, so closed-over values may be stale.
-  const turnLookupLatest = useRef({ turnAnchorIds, computedTurnMap });
-  useEffect(() => {
-    turnLookupLatest.current = { turnAnchorIds, computedTurnMap };
-  }, [turnAnchorIds, computedTurnMap]);
+  const turnLookupRef = useLatestRef({ turnAnchorIds, computedTurnMap });
 
   // The turn at the top of the viewport (tracked by useScrollTrack below);
   // seeded from the deep-link target so a keypress can't race the tracker's
   // first report (e.g. the "double f" right after a route transition).
   // Lazily seeded: a useRef initializer expression would re-run the
   // O(#turns) scan on every render just to be discarded.
-  const turnIndexSeededRef = useRef(false);
-  const currentTurnIndexRef = useRef(-1);
-  if (!turnIndexSeededRef.current) {
-    turnIndexSeededRef.current = true;
-    currentTurnIndexRef.current = anchorIndexForEvent(
-      turnAnchorIds,
-      computedTurnMap,
-      scrollEventId
-    );
-  }
+  const [seedTurnIndex] = useState(() =>
+    anchorIndexForEvent(turnAnchorIds, computedTurnMap, scrollEventId)
+  );
+  const currentTurnIndexRef = useRef(seedTurnIndex);
 
   // The one scroll primitive for every programmatic row scroll — and the
   // single choke point stamping the current turn, so a j/k/f fired before
   // the scroll tracker's next report steps from the declared target.
   const scrollRowToTop = useCallback(
-    (index: number, onDone?: () => void) => {
+    (
+      index: number,
+      onDone?: () => void,
+      onAbandon?: () => void
+    ): (() => void) => {
       onProgrammaticScroll?.(true);
-      const rowId = flattenedNodesLatest.current[index]?.id;
+      const rowId = flattenedNodesRef.current[index]?.id;
       if (rowId !== undefined) {
-        const lookup = turnLookupLatest.current;
+        const lookup = turnLookupRef.current;
         currentTurnIndexRef.current = anchorIndexForEvent(
           lookup.turnAnchorIds,
           lookup.computedTurnMap,
@@ -272,67 +350,79 @@ export const TranscriptViewNodes = forwardRef<
       const handle = listHandle.current;
       if (!handle) {
         onDone?.();
-        return;
+        return () => {};
       }
-      handle.scrollToIndex({
+      return handle.scrollToIndex({
         index,
         align: "start",
         behavior: "auto",
         onDone,
+        onAbandon,
       });
     },
-    [onProgrammaticScroll]
+    [onProgrammaticScroll, flattenedNodesRef, turnLookupRef]
   );
 
   const scrollToEvent = useCallback(
-    (eventId: string) => {
+    (
+      targetId: string,
+      callbacks?: { onDone?: () => void; onAbandon?: () => void }
+    ): (() => void) => {
+      const eventId = redirectEventId(targetId);
       // Imperative jumps are navigation too: collapse the chrome even when
       // the URL doesn't change (re-click) and the deep-link effect won't run.
       onHeadroomSetHidden?.(true);
-      const tryScroll = (idx: number) => {
+      const tryScroll = (idx: number): (() => void) => {
         if (listHandle.current) {
-          scrollRowToTop(idx);
-        } else {
-          onProgrammaticScroll?.(true);
-          const el = scrollRef?.current?.querySelector(
-            `[id="${escapeAttr(eventId)}"]`
-          );
-          el?.scrollIntoView({ block: "start", behavior: "auto" });
+          return scrollRowToTop(idx, callbacks?.onDone, callbacks?.onAbandon);
         }
+        onProgrammaticScroll?.(true);
+        const el = scrollRef?.current?.querySelector(
+          `[id="${escapeAttr(eventId)}"]`
+        );
+        el?.scrollIntoView({ block: "start", behavior: "auto" });
+        callbacks?.onDone?.();
+        return () => {};
       };
 
       const idx = flattenedNodes.findIndex((e) => e.id === eventId);
-      if (idx !== -1) {
-        tryScroll(idx);
-        return;
-      }
+      if (idx !== -1) return tryScroll(idx);
 
-      // Hidden in a collapsed region: expand ancestors in ONE batched update
-      // (sequential toggles clobber each other while the store is unseeded),
+      // Hidden in a collapsed region: expand ancestors in one batched update,
       // then retry once the flattened list updates.
       const collapsedAncestors = findCollapsedAncestors(
         eventNodes,
         eventId,
-        collapsedTranscript ?? defaultCollapsedIds
+        collapsedIds
       );
       if (collapsedAncestors.length > 0 && onExpandNodes) {
         onExpandNodes(collapsedAncestors);
         // After the next render, the flat list will include the event.
         // Retry up to 3 frames in case React batching pushes the commit later.
-        const retryScroll = (attemptsLeft: number) => {
-          const newIdx = flattenedNodesLatest.current.findIndex(
-            (e) => e.id === eventId
-          );
-          if (newIdx !== -1) {
-            tryScroll(newIdx);
-            return;
-          }
-          if (attemptsLeft > 0) {
-            requestAnimationFrame(() => retryScroll(attemptsLeft - 1));
-          }
+        let cancelled = false;
+        // Once a scroll starts (or the retries give up), it reports itself.
+        let started = false;
+        let cancelScroll = () => {};
+        retryEachFrame({
+          attempts: 3,
+          find: () =>
+            flattenedNodesRef.current.findIndex((e) => e.id === eventId),
+          onFound: (newIdx) => {
+            started = true;
+            cancelScroll = tryScroll(newIdx);
+          },
+          onGiveUp: () => {
+            started = true;
+            callbacks?.onDone?.();
+          },
+          isCancelled: () => cancelled,
+        });
+        return () => {
+          if (cancelled) return;
+          cancelled = true;
+          cancelScroll();
+          if (!started) callbacks?.onAbandon?.();
         };
-        requestAnimationFrame(() => retryScroll(3));
-        return;
       }
 
       // Fall back to direct DOM scroll.
@@ -341,38 +431,40 @@ export const TranscriptViewNodes = forwardRef<
         `[id="${escapeAttr(eventId)}"]`
       );
       el?.scrollIntoView({ block: "start", behavior: "auto" });
+      callbacks?.onDone?.();
+      return () => {};
     },
     [
+      redirectEventId,
       flattenedNodes,
       eventNodes,
-      collapsedTranscript,
-      defaultCollapsedIds,
+      collapsedIds,
       onExpandNodes,
       scrollRowToTop,
       scrollRef,
       onProgrammaticScroll,
       onHeadroomSetHidden,
+      flattenedNodesRef,
     ]
   );
 
-  const visibleRangeRef = useRef<{ startIndex: number; endIndex: number }>({
-    startIndex: 0,
-    endIndex: 0,
-  });
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useImperativeHandle(
     ref,
     () => ({
       scrollToEvent,
-      getFlattenedNodes: () => flattenedNodesLatest.current,
-      getVisibleRange: () => visibleRangeRef.current,
+      getFlattenedNodes: () => flattenedNodesRef.current,
+      getElement: () => rootRef.current,
+      rowEventId: redirectEventId,
     }),
-    [scrollToEvent]
+    [scrollToEvent, flattenedNodesRef, redirectEventId]
   );
 
   // Expand a deep-link target's collapsed ancestors, once per target so a
   // stale URL param doesn't fight the user re-collapsing.
   const expandedForTargetRef = useRef<string | null>(null);
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     if (!scrollEventId || !onExpandNodes) return;
     if (expandedForTargetRef.current === scrollEventId) return;
@@ -380,24 +472,18 @@ export const TranscriptViewNodes = forwardRef<
     const collapsedAncestors = findCollapsedAncestors(
       eventNodes,
       scrollEventId,
-      collapsedTranscript ?? defaultCollapsedIds
+      collapsedIds
     );
     if (collapsedAncestors.length === 0) return;
     expandedForTargetRef.current = scrollEventId;
     onExpandNodes(collapsedAncestors);
-  }, [
-    scrollEventId,
-    onExpandNodes,
-    flattenedNodes,
-    eventNodes,
-    collapsedTranscript,
-    defaultCollapsedIds,
-  ]);
+  }, [scrollEventId, onExpandNodes, flattenedNodes, eventNodes, collapsedIds]);
 
   // Runtime URL→event scroll (deep link / outline / sidebar turn link). Dedup by
   // target so re-renders from filter/collapse don't re-fire an already-handled
   // jump.
   const lastScrolledKeyRef = useRef<string | null>(null);
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     if (!scrollEventId) {
       lastScrolledKeyRef.current = null;
@@ -443,7 +529,7 @@ export const TranscriptViewNodes = forwardRef<
     container.addEventListener("keydown", abort, { passive: true });
     const settle = () => {
       if (cancelled) return;
-      attempts++;
+      attempts += 1;
       const el = container.querySelector<HTMLElement>(selector);
       if (el) {
         const delta =
@@ -486,48 +572,45 @@ export const TranscriptViewNodes = forwardRef<
   // Turn navigation (j/k + header chevrons)
   // ---------------------------------------------------------------------------
 
-  const goToTurn = useCallback(
-    (index: number, onDone?: () => void) => {
-      if (turnAnchorIds.length === 0) {
-        onDone?.();
-        return;
-      }
-      const clamped = Math.max(0, Math.min(turnAnchorIds.length - 1, index));
-      const flatIdx = flattenedNodesLatest.current.findIndex(
-        (n) => n.id === turnAnchorIds[clamped]
-      );
-      if (flatIdx === -1) {
-        onDone?.();
-        return;
-      }
-      // Collapse the chrome with the jump; the settle re-issues the jump each
-      // frame, so the collapse's height change is re-corrected until stable.
-      onHeadroomSetHidden?.(true);
-      scrollRowToTop(flatIdx, onDone);
-      const anchorId = turnAnchorIds[clamped];
-      if (anchorId && onNavigatedToEvent) {
-        // Prime the deep-link dedup so the resulting ?event= change doesn't
-        // re-scroll (we've already scrolled).
-        lastScrolledKeyRef.current = `${anchorId}:`;
-        onNavigatedToEvent(anchorId);
-      }
-    },
-    [turnAnchorIds, scrollRowToTop, onNavigatedToEvent, onHeadroomSetHidden]
-  );
+  const goToTurn = (index: number, onDone?: () => void) => {
+    if (turnAnchorIds.length === 0) {
+      onDone?.();
+      return;
+    }
+    const clamped = Math.max(0, Math.min(turnAnchorIds.length - 1, index));
+    const flatIdx = flattenedNodesRef.current.findIndex(
+      (n) => n.id === turnAnchorIds[clamped]
+    );
+    if (flatIdx === -1) {
+      onDone?.();
+      return;
+    }
+    // Collapse the chrome with the jump; the settle re-issues the jump each
+    // frame, so the collapse's height change is re-corrected until stable.
+    onHeadroomSetHidden?.(true);
+    scrollRowToTop(flatIdx, onDone);
+    const anchorId = turnAnchorIds[clamped];
+    if (anchorId && onNavigatedToEvent) {
+      // Prime the deep-link dedup so the resulting ?event= change doesn't
+      // re-scroll (we've already scrolled).
+      lastScrolledKeyRef.current = `${anchorId}:`;
+      onNavigatedToEvent(anchorId);
+    }
+  };
 
   // `k` past turn 1: return to the very top of the transcript (the pre-turn
   // preamble) and re-expand the chrome, exactly as a manual scroll to the top
   // would. The scroll tracker then confirms the "above turn 1" index.
-  const goToVeryTop = useCallback(() => {
+  const goToVeryTop = () => {
     onProgrammaticScroll?.(true);
     // Instant, not smooth: the expand below is gated on actually being at the
     // top, which a smooth scroll only reaches many frames later.
     listHandle.current?.scrollTo({ top: 0, behavior: "auto" });
     onHeadroomSetHidden?.(false);
     currentTurnIndexRef.current = -1;
-  }, [onProgrammaticScroll, onHeadroomSetHidden]);
+  };
 
-  const onNext = useCallback(() => {
+  const onNext = () => {
     const nextIndex = currentTurnIndexRef.current + 1;
     // One more `j` past the last turn of a RUNNING sample arms live-tail
     // follow — the transcript analog of focus-mode's step-past-last arm (see
@@ -544,26 +627,17 @@ export const TranscriptViewNodes = forwardRef<
       return;
     }
     goToTurn(nextIndex);
-  }, [
-    goToTurn,
-    running,
-    turnAnchorIds.length,
-    transcriptFollow,
-    setTranscriptFollow,
-  ]);
+  };
   // Synchronous index decision, mirroring `onNext` — a confirm/settle round
   // trip here made held/rapid `k` presses race the settle and lose steps.
-  const goToPrevFrom = useCallback(
-    (idx: number) => {
-      if (idx <= 0) {
-        goToVeryTop();
-        return;
-      }
-      goToTurn(idx - 1);
-    },
-    [goToTurn, goToVeryTop]
-  );
-  const onPrev = useCallback(() => {
+  const goToPrevFrom = (idx: number) => {
+    if (idx <= 0) {
+      goToVeryTop();
+      return;
+    }
+    goToTurn(idx - 1);
+  };
+  const onPrev = () => {
     // `k` while live-following disarms follow — exactly symmetric with
     // onNext's arm-past-last branch and consistent with focus-mode's stepTurn
     // disarm (see useFocusTurnNavigation). One synchronous store write, before
@@ -572,7 +646,7 @@ export const TranscriptViewNodes = forwardRef<
     // keyboard-step analog.)
     if (running && transcriptFollow === true) setTranscriptFollow(false);
     goToPrevFrom(currentTurnIndexRef.current);
-  }, [goToPrevFrom, running, transcriptFollow, setTranscriptFollow]);
+  };
 
   const goToTurnBarRef = useRef<GoToTurnBarHandle | null>(null);
 
@@ -582,203 +656,151 @@ export const TranscriptViewNodes = forwardRef<
 
   // Per-event-header turn controls: several headers can be visible at once,
   // so each steps from ITS OWN turn number, never the shared current turn.
-  const onPrevTurn = useCallback(
-    (turnNumber: number) => {
-      goToPrevFrom(
-        anchorIndexForTurn(turnAnchorIds, computedTurnMap, turnNumber)
-      );
-    },
-    [turnAnchorIds, computedTurnMap, goToPrevFrom]
-  );
-  const onNextTurn = useCallback(
-    (turnNumber: number) => {
-      goToTurn(
-        anchorIndexForTurn(turnAnchorIds, computedTurnMap, turnNumber) + 1
-      );
-    },
-    [turnAnchorIds, computedTurnMap, goToTurn]
-  );
-  const onTurnLabelClick = useCallback((turnNumber: number) => {
+  const onPrevTurn = (turnNumber: number) => {
+    goToPrevFrom(
+      anchorIndexForTurn(turnAnchorIds, computedTurnMap, turnNumber)
+    );
+  };
+  const onNextTurn = (turnNumber: number) => {
+    goToTurn(
+      anchorIndexForTurn(turnAnchorIds, computedTurnMap, turnNumber) + 1
+    );
+  };
+  const onTurnLabelClick = (turnNumber: number) => {
     goToTurnBarRef.current?.open(turnNumber);
-  }, []);
+  };
 
   // A user switched an event's inner tab: land its row top under the sticky
   // chrome via the same primitive j/k use, so the new tab starts from its top.
-  const onTabSelected = useCallback(
-    (eventNodeId: string) => {
-      const idx = flattenedNodesLatest.current.findIndex(
-        (n) => n.id === eventNodeId
-      );
-      if (idx !== -1) scrollRowToTop(idx);
-    },
-    [scrollRowToTop]
-  );
+  const onTabSelected = (eventNodeId: string) => {
+    const idx = flattenedNodesRef.current.findIndex(
+      (n) => n.id === eventNodeId
+    );
+    if (idx !== -1) scrollRowToTop(idx);
+  };
 
   // Last-known selected tab per anchor panel, reported by EventPanel, so the
   // keyboard `f` entry carries the same tab as the panel's header link.
   const anchorTabsRef = useRef(new Map<string, string>());
-  const onFocusTabChange = useCallback(
-    (eventNodeId: string, tabName: string | undefined) => {
-      if (tabName === undefined) anchorTabsRef.current.delete(eventNodeId);
-      else anchorTabsRef.current.set(eventNodeId, tabName);
-    },
-    []
-  );
+  const onFocusTabChange = (
+    eventNodeId: string,
+    tabName: string | undefined
+  ) => {
+    if (tabName === undefined) anchorTabsRef.current.delete(eventNodeId);
+    else anchorTabsRef.current.set(eventNodeId, tabName);
+  };
 
   // Entering focus while the transcript is live-tailing carries the armed
   // follow state (`follow=1`) so focus keeps following; one wrapper covers both
   // entries (`f` key, header icon). Conservative: arm ONLY when follow is
   // explicitly true — reading at the top of a running sample must not carry it.
-  const getEventFocusUrlArmed = useMemo(() => {
-    if (!getEventFocusUrl) return getEventFocusUrl;
-    const following = transcriptFollow === true;
-    return (eventId: string, selectedTab?: string) => {
-      const href = getEventFocusUrl(eventId, selectedTab);
-      if (!href || !running || !following) return href;
-      return `${href}${href.includes("?") ? "&" : "?"}follow=1`;
-    };
-  }, [getEventFocusUrl, running, transcriptFollow]);
+  const followArmed = transcriptFollow === true;
+  const getEventFocusUrlArmed = getEventFocusUrl
+    ? (eventId: string, selectedTab?: string) => {
+        const href = getEventFocusUrl(eventId, selectedTab);
+        if (!href || !running || !followArmed) return href;
+        return `${href}${href.includes("?") ? "&" : "?"}follow=1`;
+      }
+    : undefined;
 
-  const eventCallbacks = useMemo<EventPanelCallbacks>(
-    () => ({
-      onCollapse: onCollapseTranscript,
-      getCollapsed,
-      getEventUrl,
-      linkingEnabled,
-      getEventFocusUrl: getEventFocusUrlArmed,
-      onFocusTabChange,
-      onPrevTurn,
-      onNextTurn,
-      onTurnLabelClick,
-      onTabSelected,
-      onOpenEventFocus,
-      isJumpTarget: jumpTargetId
-        ? (eventNodeId: string) => eventNodeId === jumpTargetId
-        : undefined,
-    }),
-    [
-      onCollapseTranscript,
-      getCollapsed,
-      getEventUrl,
-      linkingEnabled,
-      getEventFocusUrlArmed,
-      onFocusTabChange,
-      onPrevTurn,
-      onNextTurn,
-      onTurnLabelClick,
-      onTabSelected,
-      onOpenEventFocus,
-      jumpTargetId,
-    ]
-  );
+  const eventCallbacks: EventPanelCallbacks = {
+    onCollapse: onCollapseTranscript,
+    getCollapsed,
+    getEventUrl,
+    linkingEnabled,
+    getEventFocusUrl: getEventFocusUrlArmed,
+    onFocusTabChange,
+    onPrevTurn,
+    onNextTurn,
+    onTurnLabelClick,
+    onTabSelected,
+    onOpenEventFocus,
+    isJumpTarget: jumpTargetId
+      ? (eventNodeId: string) => eventNodeId === jumpTargetId
+      : undefined,
+  };
 
   // A numbered bar jump must reach the REQUESTED turn even when it's hidden
   // in a user-collapsed region (the bar's range is collapse-independent):
   // scrollToEvent batch-expands the ancestors and retries, and the URL/ring
   // mark the requested anchor. anchorIndexForTurn's previous-visible-anchor
   // fallback stays right for j/k and the header chevrons.
-  const onGoToTurnJump = useCallback(
-    (n: number) => {
-      const anchorId = anchorIdByTurn.get(n);
-      if (anchorId !== undefined) {
-        // Prime the deep-link dedup (as goToTurn does) so the resulting
-        // ?event= change doesn't re-scroll.
-        lastScrolledKeyRef.current = `${anchorId}:`;
-        scrollToEvent(anchorId);
-        onNavigatedToEvent?.(anchorId);
-        setJumpTargetId(anchorId);
-        return;
-      }
-      // No model anchor recorded for this number (only possible for a
-      // backend-emitted turn span without a model child): previous behavior.
-      const idx = anchorIndexForTurn(turnAnchorIds, computedTurnMap, n);
-      goToTurn(idx);
-      setJumpTargetId(turnAnchorIds[idx] ?? null);
-    },
-    [
-      anchorIdByTurn,
-      scrollToEvent,
-      onNavigatedToEvent,
-      turnAnchorIds,
-      computedTurnMap,
-      goToTurn,
-    ]
-  );
+  const onGoToTurnJump = (n: number) => {
+    const anchorId = anchorIdByTurn.get(n);
+    if (anchorId !== undefined) {
+      // Prime the deep-link dedup (as goToTurn does) so the resulting
+      // ?event= change doesn't re-scroll.
+      lastScrolledKeyRef.current = `${anchorId}:`;
+      scrollToEvent(anchorId);
+      onNavigatedToEvent?.(anchorId);
+      setJumpTargetId(anchorId);
+      return;
+    }
+    // No model anchor recorded for this number (only possible for a
+    // backend-emitted turn span without a model child): previous behavior.
+    const idx = anchorIndexForTurn(turnAnchorIds, computedTurnMap, n);
+    goToTurn(idx);
+    setJumpTargetId(turnAnchorIds[idx] ?? null);
+  };
 
-  const onFirst = useCallback(() => goToTurn(0), [goToTurn]);
-  const onLast = useCallback(
-    () => goToTurn(turnAnchorIds.length - 1),
-    [goToTurn, turnAnchorIds.length]
-  );
+  const onFirst = () => goToTurn(0);
+  const onLast = () => goToTurn(turnAnchorIds.length - 1);
 
   // `f`: focus mode for the current turn — same route derivation as the
   // header control's plain click, keyed off the shared scroll tracker.
-  const onFocusCurrentTurn = useMemo(() => {
-    if (!getEventFocusUrl || !onOpenEventFocus) return undefined;
-    return () => {
-      // Already following a running transcript: `f` keeps following AT the
-      // newest turn (not the viewport-top turn). Otherwise above turn 1
-      // (index -1) clamps to turn 1, mirroring `j`, so `f` never looks dead
-      // just because the viewport is on the preamble.
-      const following = running && transcriptFollow === true;
-      const anchorId = following
-        ? turnAnchorIds[turnAnchorIds.length - 1]
-        : turnAnchorIds[Math.max(0, currentTurnIndexRef.current)];
-      if (!anchorId) return;
-      const href = getEventFocusUrlArmed?.(
-        anchorId,
-        anchorTabsRef.current.get(anchorId)
-      );
-      if (!href) return;
-      onOpenEventFocus(href);
-    };
-  }, [
-    getEventFocusUrl,
-    getEventFocusUrlArmed,
-    onOpenEventFocus,
-    turnAnchorIds,
-    running,
-    transcriptFollow,
-  ]);
+  const onFocusCurrentTurn =
+    getEventFocusUrl && onOpenEventFocus
+      ? () => {
+          // Already following a running transcript: `f` keeps following AT the
+          // newest turn (not the viewport-top turn). Otherwise above turn 1
+          // (index -1) clamps to turn 1, mirroring `j`, so `f` never looks dead
+          // just because the viewport is on the preamble.
+          const following = running && transcriptFollow === true;
+          const anchorId = following
+            ? turnAnchorIds[turnAnchorIds.length - 1]
+            : turnAnchorIds[Math.max(0, currentTurnIndexRef.current)];
+          if (!anchorId) return;
+          const href = getEventFocusUrlArmed?.(
+            anchorId,
+            anchorTabsRef.current.get(anchorId)
+          );
+          if (!href) return;
+          onOpenEventFocus(href);
+        }
+      : undefined;
 
   // Track every row, not just turn anchors: computedTurnMap maps tool/content
   // rows to their model's turn after its anchor scrolls out of the DOM.
-  const trackedEventIds = useMemo(
-    () => flattenedNodes.map((n) => n.id),
-    [flattenedNodes]
-  );
+  const trackedEventIds = flattenedNodes.map((n) => n.id);
   // Latches true the first time the user scrolls the container off its very
   // top. Before that, the tracker's mount-time report of the topmost row is a
   // passive load artifact, not a "user is here" signal — see onTopEvent.
   const userScrolledRef = useRef(false);
-  const onTopEvent = useCallback(
-    (eventId: string) => {
-      // A fresh mount reports the topmost row synchronously (useScrollTrack's
-      // single checkVisibility). Until the user has actually scrolled off the
-      // very top, that report must NOT overwrite the mount seed: in a log whose
-      // turn 1 IS the topmost row (no pre-turn preamble) there is no row that
-      // maps to "above turn 1" (-1), so an ungated report reads index 0 and the
-      // first `j` from load would skip to turn 2. We can't tell -1 from 0 by
-      // position at scrollTop 0, so the seed (fresh load: -1; deep link: the
-      // target) owns that state until the user engages. Programmatic nav drives
-      // currentTurnIndexRef directly (scrollRowToTop's stamp) and moves scrollTop
-      // off 0, so genuine reports resume on their own once the user scrolls —
-      // and `k` past turn 1 (goToVeryTop) keeps its -1 with no scroll.
-      // One-shot latch; no retry loop, no async round trip.
-      if ((scrollRef?.current?.scrollTop ?? 0) > 0) {
-        userScrolledRef.current = true;
-      }
-      if (!userScrolledRef.current) return;
-      // Same helper as the mount-time seed, so a confirmed report and an
-      // unseeded ref can't disagree on what "unknown" (-1) means.
-      currentTurnIndexRef.current = anchorIndexForEvent(
-        turnAnchorIds,
-        computedTurnMap,
-        eventId
-      );
-    },
-    [computedTurnMap, turnAnchorIds, scrollRef]
-  );
+  const onTopEvent = (eventId: string) => {
+    // A fresh mount reports the topmost row synchronously (useScrollTrack's
+    // single checkVisibility). Until the user has actually scrolled off the
+    // very top, that report must NOT overwrite the mount seed: in a log whose
+    // turn 1 IS the topmost row (no pre-turn preamble) there is no row that
+    // maps to "above turn 1" (-1), so an ungated report reads index 0 and the
+    // first `j` from load would skip to turn 2. We can't tell -1 from 0 by
+    // position at scrollTop 0, so the seed (fresh load: -1; deep link: the
+    // target) owns that state until the user engages. Programmatic nav drives
+    // currentTurnIndexRef directly (scrollRowToTop's stamp) and moves scrollTop
+    // off 0, so genuine reports resume on their own once the user scrolls —
+    // and `k` past turn 1 (goToVeryTop) keeps its -1 with no scroll.
+    // One-shot latch; no retry loop, no async round trip.
+    if ((scrollRef?.current?.scrollTop ?? 0) > 0) {
+      userScrolledRef.current = true;
+    }
+    if (!userScrolledRef.current) return;
+    // Same helper as the mount-time seed, so a confirmed report and an
+    // unseeded ref can't disagree on what "unknown" (-1) means.
+    currentTurnIndexRef.current = anchorIndexForEvent(
+      turnAnchorIds,
+      computedTurnMap,
+      eventId
+    );
+  };
   useScrollTrack(trackedEventIds, onTopEvent, scrollRef, {
     topOffset: offsetTop,
     // The default end-of-viewport advance reports a LATER turn near the end
@@ -810,15 +832,12 @@ export const TranscriptViewNodes = forwardRef<
 
   // Provide the sticky offset (and the scroll container, for the stuck-state
   // observer) to the event-panel sticky headers without threading them through
-  // every event-view layer. Memoized so it doesn't churn consumers each render.
-  const stickyScroll = useMemo(
-    () => ({ stickyTop: offsetTop, scrollRef }),
-    [offsetTop, scrollRef]
-  );
+  // every event-view layer.
+  const stickyScroll = { stickyTop: offsetTop, scrollRef };
 
   return (
     <StickyScrollProvider value={stickyScroll}>
-      <div>
+      <div ref={rootRef}>
         {turnAnchorIds.length > 0 && (
           <GoToTurnBar
             ref={goToTurnBarRef}
@@ -844,7 +863,7 @@ export const TranscriptViewNodes = forwardRef<
           turnMap={computedTurnMap}
           eventCallbacks={eventCallbacks}
           eventNodeContext={mergedEventNodeContext}
-          visibleRangeRef={visibleRangeRef}
+          selection={rowSelection}
         />
       </div>
     </StickyScrollProvider>

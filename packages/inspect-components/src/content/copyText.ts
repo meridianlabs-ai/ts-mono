@@ -25,7 +25,10 @@ export const copyValueText = (value: unknown): string => {
   // Circular structures (or exotic objects JSON can't represent) have no
   // sensible text form — copy an empty string rather than "[object Object]".
   try {
-    return JSON.stringify(value, null, 2) ?? "";
+    // JSON.stringify returns undefined when value.toJSON() does, though its
+    // lib type says string.
+    const json: unknown = JSON.stringify(value, null, 2);
+    return typeof json === "string" ? json : "";
   } catch {
     return "";
   }

@@ -1,10 +1,8 @@
-import clsx from "clsx";
-
 import { EvalSample } from "@tsmono/inspect-common";
 import { PulsingDots } from "@tsmono/react/components";
+import { Icon, IconName } from "@tsmono/react/icons";
 
 import { SampleSummary } from "../../../client/api/types";
-import { ApplicationIcons } from "../../appearance/icons";
 import { errorType } from "../error/error";
 
 import styles from "./status.module.css";
@@ -12,7 +10,7 @@ import styles from "./status.module.css";
 type SampleStatus = "running" | "ok" | "error" | "cancelled";
 export const deriveSampleStatus = (
   completed?: boolean,
-  error?: string
+  error?: string | null
 ): SampleStatus => {
   if (error) {
     return errorType(error) === "CancelledError" ? "cancelled" : "error";
@@ -39,7 +37,7 @@ export const isCancelled = (sample: SampleSummary | EvalSample): boolean => {
 export const kDefaultSampleSortValue = "3:ok";
 export const statusSortValue = (
   status: SampleStatus,
-  error?: string
+  error?: string | null
 ): string => {
   switch (status) {
     case "running":
@@ -66,12 +64,12 @@ export const SampleStatusIcon = ({ status }: SampleStatusIconProps) => {
     );
   }
 
-  const icon =
+  const icon: IconName =
     status === "error"
-      ? ApplicationIcons.error
+      ? "error"
       : status === "cancelled"
-        ? ApplicationIcons.cancelled
-        : ApplicationIcons.success;
+        ? "cancel"
+        : "success";
 
   const colorClass =
     status === "error"
@@ -82,7 +80,7 @@ export const SampleStatusIcon = ({ status }: SampleStatusIconProps) => {
 
   return (
     <div className={styles.statusCell}>
-      <i className={clsx(icon, colorClass)} />
+      <Icon name={icon} className={colorClass} />
     </div>
   );
 };

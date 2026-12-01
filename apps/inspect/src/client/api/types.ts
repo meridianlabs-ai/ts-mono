@@ -1,9 +1,11 @@
+import type { NormalizedEvalStats } from "@tsmono/inspect-common/normalize";
 import type {
   AppConfig,
   ApprovalEvent,
   AttachmentData,
   BranchEvent,
   CallPoolData,
+  CommunicationEvent,
   CompactionEvent,
   ConfigUpdate,
   ErrorEvent,
@@ -28,6 +30,7 @@ import type {
   ModelFallback,
   ModelUsage,
   Result,
+  ReviewEvent,
   SampleInitEvent,
   SampleLimitEvent,
   SandboxEvent,
@@ -35,10 +38,12 @@ import type {
   SearchInputListResponse,
   SearchRequest,
   SearchResponse,
+  SentinelEvent,
   StateEvent,
   StepEvent,
   StoreEvent,
   SubtaskEvent,
+  SwarmEvent,
   ToolEvent,
 } from "@tsmono/inspect-common/types";
 
@@ -74,7 +79,7 @@ export interface LogDetails {
   eval: EvalSpec;
   plan?: EvalPlan;
   results?: EvalResults | null;
-  stats?: EvalStats;
+  stats?: NormalizedEvalStats;
   error?: EvalError | null;
   tags?: string[];
   metadata?: Record<string, unknown>;
@@ -116,11 +121,16 @@ export interface PendingSampleUrls {
 // Client-side types — looser than generated server types because they're
 // also constructed locally (from URL params, manifests, etc.)
 export interface RunningMetric {
+  /** `EvalScore.name` — one of its value keys for a dict-valued scorer. */
   scorer: string;
+  /** `EvalScore.scorer`. Absent in logs written before it was recorded. */
+  scorer_name?: string | null;
   name: string;
   value?: number | null;
   reducer?: string;
   params?: Record<string, unknown>;
+  /** Whether this is the eval's headline metric. */
+  headline?: boolean;
 }
 
 export interface PendingSamples {
@@ -130,26 +140,32 @@ export interface PendingSamples {
   etag?: string;
 }
 
+// Required fields mirror the generated EvalSampleSummary — summaries are
+// boundary-normalized (#555, normalizeSampleSummary), so consumers can read
+// them unguarded.
 export interface SampleSummary {
-  uuid?: string;
+  uuid?: string | null;
   id: number | string;
   epoch: number;
   input: EvalSample["input"];
   target: EvalSampleTarget;
-  scores: EvalSampleScore | null | undefined;
-  error?: string;
-  limit?: string;
-  metadata?: Record<string, unknown>;
-  completed?: boolean;
-  retries?: number;
+  scores?: EvalSampleScore | null;
+  error?: string | null;
+  limit?: string | null;
+  limit_reason?: string | null;
+  metadata: Record<string, unknown>;
+  completed: boolean;
+  retries?: number | null;
   // Per-sample timing and token usage; populated by Inspect's Python
   // EvalSampleSummary.summary() and serialized into summaries.json.
-  model_usage?: Record<string, ModelUsage>;
+  model_usage: Record<string, ModelUsage>;
+  role_usage: Record<string, ModelUsage>;
   model_fallbacks?: ModelFallback[] | null;
   started_at?: string | null;
   completed_at?: string | null;
   total_time?: number | null;
   working_time?: number | null;
+  sentinel_stats?: EvalSample["sentinel_stats"];
 }
 
 // Hand-coded — generated EventData.event is JsonValue, losing the
@@ -170,6 +186,10 @@ export interface EventData {
     | ModelEvent
     | ToolEvent
     | ApprovalEvent
+    | ReviewEvent
+    | SentinelEvent
+    | CommunicationEvent
+    | SwarmEvent
     | InputEvent
     | ScoreEvent
     | ErrorEvent
@@ -233,6 +253,8 @@ export interface LogViewAPI {
     filecontents: string | Blob | ArrayBuffer | ArrayBufferView<ArrayBuffer>
   ) => Promise<void>;
   download_log?: (log_file: string) => Promise<void>;
+  // Part of the host API contract (every adapter implements it), even though
+  // the viewer itself no longer calls it.
   open_log_file: (logFile: string, log_dir: string) => Promise<void>;
   eval_pending_samples?: (
     log_file: string,
@@ -328,7 +350,6 @@ export interface ClientAPI {
   // Read flow data
   get_flow: (dir?: string) => Promise<string | undefined>;
 
-  get_log_summaries: (log_files: string[]) => Promise<LogPreview[]>;
   // Per-file settled results, aligned with `log_files` — one unreadable file
   // never fails the others. See client-api.ts for the fallback that backs it.
   get_log_summaries_settled: (
@@ -425,10 +446,12 @@ export interface FetchResponse {
 export interface EvalHeader {
   version?: EvalLogVersion;
   status?: EvalLogStatus;
+  /** Log invalidation flag; absent on journal-synthesized headers. */
+  invalidated?: boolean;
   eval: EvalSpec;
   plan?: EvalPlan;
   results?: EvalResults | null;
-  stats?: EvalStats;
+  stats?: NormalizedEvalStats;
   error?: EvalError | null;
   tags?: string[];
   metadata?: Record<string, unknown>;
@@ -459,8 +482,7 @@ export interface LogPreview {
 
 /**
  * The stored/cached form of one log's content: the details payload minus its
- * sample summaries (those are their own store — see
- * design/migration/log-data-summaries-entity.md), plus facts about the log's
+ * sample summaries (those are their own store), plus facts about the log's
  * samples derived once at ingestion. Deriving at write time is what keeps
  * whole-dir summary scans off every read path — these facts are listing
  * columns (Sample Errors / Sample Limits) and the zero-samples check.
@@ -510,6 +532,9 @@ export interface LogDerived {
 export interface SampleDerived {
   /** Total tokens summed across all models. */
   tokens?: number;
+  /** Total cost in dollars; undefined when any model that used tokens was
+   *  unpriced. */
+  cost?: number;
   /** Input as displayable/filterable text. */
   input: string;
   /** Target as displayable/filterable text. */
@@ -523,8 +548,7 @@ export interface SampleDerived {
 /**
  * The Log entity row — identity plus header attributes at progressive
  * depth, plus retrieval facts. The one shape the store, the cache, and the
- * listing share (see design/migration/log-data-summaries-entity.md, phase
- * 3). Flat attribute columns arrive at `previewed` depth and are refreshed
+ * listing share. Flat attribute columns arrive at `previewed` depth and are refreshed
  * at `detailed`; `header` is the deep form.
  */
 export interface Log extends LogHandle {
@@ -578,7 +602,7 @@ export interface LogRoot {
 
 export interface LogContents {
   raw: string;
-  parsed: EvalLog;
+  parsed: EvalLog & { stats: NormalizedEvalStats };
 }
 
 export interface LogFilesFetchResponse {

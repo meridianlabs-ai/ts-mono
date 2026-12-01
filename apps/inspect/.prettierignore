@@ -1,5 +1,6 @@
 # Build outputs
 dist/
+dist-e2e/
 lib/
 
 # Generated
@@ -14,3 +15,4 @@ libs/**/*.css
 libs/**/*.js
 preact/**/*.js
 preact/**/*.mjs
+*.module.css.d.ts

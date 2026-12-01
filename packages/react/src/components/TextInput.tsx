@@ -1,22 +1,30 @@
 import clsx from "clsx";
-import { ChangeEvent, FocusEvent, forwardRef } from "react";
+import { FocusEvent, forwardRef } from "react";
 
-import { useComponentIcons } from "./ComponentIconContext";
+import { Icon, IconName } from "../icons";
+
 import styles from "./TextInput.module.css";
+
+/**
+ * What TextInput hands `onChange`: the input's new value, either from a real
+ * change event (which satisfies this) or from the clear button, which has no
+ * event of its own.
+ */
+export interface TextInputChange {
+  target: { value: string };
+}
 
 export interface TextInputProps {
   value?: string;
-  onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
+  onChange?: (event: TextInputChange) => void;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
-  icon?: string;
+  icon?: IconName;
   placeholder?: string;
   className?: string | string[];
 }
 
 export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
   ({ value, onChange, onFocus, icon, placeholder, className }, ref) => {
-    const icons = useComponentIcons();
-
     return (
       <div
         className={clsx(
@@ -25,7 +33,7 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
           icon ? styles.withIcon : ""
         )}
       >
-        {icon && <i className={clsx(icon, styles.icon)} aria-hidden="true" />}
+        {icon && <Icon name={icon} className={styles.icon} />}
         <input
           type="text"
           value={value}
@@ -37,21 +45,17 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
         />
         <button
           type="button"
-          className={clsx(
-            styles.clearText,
-            value === "" ? styles.hidden : "",
-            icons.clearText
-          )}
+          className={clsx(styles.clearText, value === "" ? styles.hidden : "")}
           onClick={() => {
             if (onChange && value !== "") {
-              onChange({
-                target: { value: "" },
-              } as ChangeEvent<HTMLInputElement>);
+              onChange({ target: { value: "" } });
             }
           }}
           disabled={value === ""}
           aria-label="Clear"
-        />
+        >
+          <Icon name="clearText" />
+        </button>
       </div>
     );
   }

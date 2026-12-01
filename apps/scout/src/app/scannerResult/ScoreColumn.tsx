@@ -2,10 +2,8 @@ import clsx from "clsx";
 import { FC } from "react";
 
 import type { JsonValue } from "@tsmono/inspect-common/types";
-import { isRecord } from "@tsmono/util";
-
-import { ScoreValue } from "../components/ScoreValue";
-import { valueAsString } from "../utils/format";
+import { ScoreValue } from "@tsmono/inspect-components/transcript";
+import { isRecord, valueAsString } from "@tsmono/util";
 
 import styles from "./ScoreColumn.module.css";
 

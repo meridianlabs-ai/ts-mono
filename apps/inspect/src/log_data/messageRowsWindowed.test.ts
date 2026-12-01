@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  testAssistantMessage,
+  testSystemMessage,
+  testToolCall,
+  testToolMessage,
+  testUserMessage,
+} from "@tsmono/inspect-common/testing";
 import { ChatMessage } from "@tsmono/inspect-common/types";
 import { messagesToStr } from "@tsmono/inspect-components/chat";
+import {
+  kitchenSink,
+  leadingTools,
+  noSystem,
+} from "@tsmono/inspect-components/chat/test-helpers";
 
 import { type Cursor } from "../client/database/listing";
 
@@ -13,63 +25,23 @@ import {
 } from "./messageRows";
 import { windowedMessageRows } from "./messageRowsWindowed";
 
-const kitchenSink: ChatMessage[] = [
-  { role: "system", content: "be helpful" },
-  { role: "user", content: "hi" },
-  {
-    role: "assistant",
-    content: "",
-    tool_calls: [
-      { id: "c-1", function: "bash", arguments: {}, type: "function" },
-      { id: "c-2", function: "python", arguments: {}, type: "function" },
-    ],
-  },
-  { role: "tool", content: "ok", tool_call_id: "c-1" },
-  { role: "tool", content: "ok", tool_call_id: "c-2" },
-  { role: "system", content: "mid-conversation system" },
-  { role: "tool", content: "orphaned by the system fold", tool_call_id: "c-2" },
-  { role: "assistant", content: "done" },
-  { role: "user", content: "more" },
-  {
-    role: "assistant",
-    content: "using a tool",
-    tool_calls: [
-      { id: "c-3", function: "bash", arguments: {}, type: "function" },
-    ],
-  },
-  { role: "tool", content: "ok", tool_call_id: "c-3" },
-  { role: "assistant", content: "bye" },
-];
-
-const leadingTools: ChatMessage[] = [
-  { role: "tool", content: "orphan", tool_call_id: "c-0" },
-  { role: "user", content: "hi" },
-  { role: "assistant", content: "hello" },
-];
-
-const noSystem: ChatMessage[] = [
-  { role: "user", content: "hi" },
-  { role: "assistant", content: "hello" },
-];
-
 const trailingToolRun: ChatMessage[] = [
-  { role: "user", content: "go" },
-  {
-    role: "assistant",
+  testUserMessage({ content: "go" }),
+  testAssistantMessage({
     content: "",
-    tool_calls: [
-      { id: "c-9", function: "bash", arguments: {}, type: "function" },
-    ],
-  },
-  { role: "tool", content: "part 1", tool_call_id: "c-9" },
-  { role: "tool", content: "part 2", tool_call_id: "c-9" },
+    tool_calls: [testToolCall({ id: "c-9", function: "bash" })],
+  }),
+  testToolMessage({ content: "part 1", tool_call_id: "c-9" }),
+  testToolMessage({ content: "part 2", tool_call_id: "c-9" }),
 ];
 
 const plainConversation = (count: number): ChatMessage[] =>
-  Array.from({ length: count }, (_, i): ChatMessage => ({
-    role: i % 2 === 0 ? "user" : "assistant",
-    content: `message ${i}`,
-  }));
+  Array.from({ length: count }, (_, i): ChatMessage => {
+    const content = `message ${i}`;
+    return i % 2 === 0
+      ? testUserMessage({ content })
+      : testAssistantMessage({ content });
+  });
 
 const drain = async (
   source: SampleMessagesData,
@@ -273,8 +245,8 @@ describe("windowedMessageRows late-system discovery", () => {
     // a merged row 0; once discovered, fresh reads include it
     const messages: ChatMessage[] = [
       ...plainConversation(600),
-      { role: "system", content: "late system" },
-      { role: "user", content: "tail" },
+      testSystemMessage({ content: "late system" }),
+      testUserMessage({ content: "tail" }),
     ];
     const source = windowedMessageRows(inMemoryConversation(messages));
 

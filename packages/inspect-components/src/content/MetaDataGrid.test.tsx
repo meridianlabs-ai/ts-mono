@@ -8,57 +8,21 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  ComponentIconProvider,
-  ComponentIcons,
-  ComponentNavigationProvider,
-} from "@tsmono/react/components";
-import {
-  ComponentStateHooks,
-  ComponentStateProvider,
-} from "@tsmono/react/state";
+import { ComponentNavigationProvider } from "@tsmono/react/components";
+import { ComponentStateProvider } from "@tsmono/react/state";
+import { makeStateHooks } from "@tsmono/react/testing";
 
 import { MetaDataGrid } from "./MetaDataGrid";
-
-const icons: ComponentIcons = {
-  arrowDown: "icon-arrow-down",
-  arrowUp: "icon-arrow-up",
-  chevronDown: "icon-chevron-down",
-  chevronUp: "icon-chevron-up",
-  clearText: "icon-clear-text",
-  close: "icon-close",
-  code: "icon-code",
-  confirm: "icon-confirm",
-  copy: "icon-copy",
-  error: "icon-error",
-  menu: "icon-menu",
-  next: "icon-next",
-  noSamples: "icon-no-samples",
-  play: "icon-play",
-  previous: "icon-previous",
-  toggleRight: "icon-toggle-right",
-};
-
-const stateHooks: ComponentStateHooks = {
-  useValue: (_id, _prop, defaultValue) => defaultValue,
-  useSetValue: () => () => {},
-  useRemoveValue: () => () => {},
-  useEntries: () => undefined,
-  useRemoveAll: () => () => {},
-  useRemoveByPrefix: () => () => {},
-};
 
 const renderGrid = (
   entries: Record<string, unknown>,
   options?: { copyButton?: boolean }
 ) =>
   render(
-    <ComponentStateProvider hooks={stateHooks}>
-      <ComponentIconProvider icons={icons}>
-        <ComponentNavigationProvider navigation={{ navigate: () => {} }}>
-          <MetaDataGrid id="test-grid" entries={entries} options={options} />
-        </ComponentNavigationProvider>
-      </ComponentIconProvider>
+    <ComponentStateProvider hooks={makeStateHooks()}>
+      <ComponentNavigationProvider navigation={{ navigate: () => {} }}>
+        <MetaDataGrid id="test-grid" entries={entries} options={options} />
+      </ComponentNavigationProvider>
     </ComponentStateProvider>
   );
 
@@ -121,5 +85,29 @@ describe("MetaDataGrid copy button", () => {
       { copyButton: true }
     );
     expect(screen.queryByRole("button", { name: /copy/i })).toBeNull();
+  });
+});
+
+describe("MetaDataGrid log-authored escape-hatch keys", () => {
+  it("renders _html/_model objects from log metadata as a nested record", () => {
+    const { container } = renderGrid({
+      note: { _html: 1, _model: { a: 1 } },
+      web_search: { _html: 1 },
+    });
+
+    expect(container.textContent).toContain("note");
+    expect(container.textContent).toContain("_model");
+    expect(container.textContent).toContain("web_search");
+  });
+
+  it("still renders a React element under _html as-is", () => {
+    const { container } = renderGrid({
+      tags: { _html: <span data-testid="custom-tags">custom</span> },
+    });
+
+    expect(
+      container.querySelector('[data-testid="custom-tags"]')
+    ).not.toBeNull();
+    expect(container.textContent).not.toContain("$$typeof");
   });
 });

@@ -1,284 +1,62 @@
-import {
-  ColumnSizingState,
-  RowSelectionState,
-  SortingState,
-} from "@tanstack/react-table";
-import { GridState } from "ag-grid-community";
 import { createContext, useContext } from "react";
-import { create } from "zustand";
+import {
+  create,
+  useStore as useZustandStore,
+  type StateCreator,
+} from "zustand";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 
-import {
-  createInitialSearchPanelState,
-  normalizeSearchPanelState,
-  type SearchPanelState,
-} from "@tsmono/inspect-components/transcript-search";
-import type { VirtualListStateSnapshot } from "@tsmono/react/virtual";
-import { debounce } from "@tsmono/util";
+import { debounce, fillPersistedDefaults } from "@tsmono/util";
 
 import { ScoutApiV2 } from "../api/api";
-import { ColumnSizingStrategyKey } from "../app/components/columnSizing";
-import type { ScanColumnKey } from "../app/scans/columns";
+
+import { createAppSlice, type AppSlice } from "./appSlice";
 import {
-  ErrorScope,
-  ResultGroup,
-  ScanResultSummary,
-  SortColumn,
-} from "../app/types";
-import type { SimpleCondition } from "../query";
-import { TranscriptInfo } from "../types/api-types";
+  createComponentStateSlice,
+  type ComponentStateSlice,
+} from "./componentStateSlice";
+import { createRoutingSlice, type RoutingSlice } from "./routingSlice";
+import { createScanSlice, type ScanSlice } from "./scanSlice";
+import { createScansSlice, type ScansSlice } from "./scansSlice";
+import { createTranscriptSlice, type TranscriptSlice } from "./transcriptSlice";
+import {
+  createTranscriptsSlice,
+  type TranscriptsSlice,
+} from "./transcriptsSlice";
+import { createValidationSlice, type ValidationSlice } from "./validationSlice";
 
-// Filter types for columns
-export type FilterType =
-  | "string"
-  | "number"
-  | "boolean"
-  | "date"
-  | "datetime"
-  | "duration"
-  | "unknown";
+export type {
+  ColumnFilter,
+  FilterType,
+} from "@tsmono/inspect-components/columnFilter";
+export type { ScansTableState } from "./scansSlice";
+export type { TranscriptsTableState } from "./transcriptsSlice";
 
-// Column filter with metadata
-export interface ColumnFilter {
-  columnId: string;
-  filterType: FilterType;
-  condition: SimpleCondition | null;
-}
+export interface StoreState
+  extends
+    AppSlice,
+    RoutingSlice,
+    ScansSlice,
+    ScanSlice,
+    ComponentStateSlice,
+    TranscriptsSlice,
+    TranscriptSlice,
+    ValidationSlice {}
 
-// Transcripts table UI state
-export interface TranscriptsTableState {
-  columnSizing: ColumnSizingState;
-  columnOrder: string[];
-  sorting: SortingState;
-  rowSelection: RowSelectionState;
-  focusedRowId: string | null;
-  columnFilters: Record<string, ColumnFilter>;
-  visibleColumns?: Array<keyof TranscriptInfo>;
-  sizingStrategy: ColumnSizingStrategyKey;
-  manuallyResizedColumns: string[];
-}
-
-// Scans table UI state
-export interface ScansTableState {
-  columnSizing: ColumnSizingState;
-  columnOrder: ScanColumnKey[];
-  sorting: SortingState;
-  rowSelection: RowSelectionState;
-  focusedRowId: string | null;
-  columnFilters: Record<string, ColumnFilter>;
-  visibleColumns?: ScanColumnKey[];
-  sizingStrategy: ColumnSizingStrategyKey;
-  manuallyResizedColumns: string[];
-}
-
-interface TranscriptState {
-  excludedTypes?: string[];
-  collapsed?: boolean;
-  outlineCollapsed?: boolean;
-  displayMode?: "rendered" | "raw";
-  validationSidebarCollapsed?: boolean;
-}
-
-interface StoreState {
-  // App status
-  singleFileMode?: boolean;
-  hasInitializedEmbeddedData?: boolean;
-  hasInitializedRouting?: boolean;
-  scopedErrors: Record<ErrorScope, string | undefined>;
-  showFind?: boolean;
-
-  // Scans
-  visibleScanJobCount?: number;
-  selectedScanLocation?: string;
-
-  // Scanner
-  visibleScannerResults: ScanResultSummary[];
-  visibleScannerResultsCount: number;
-
-  // Dataframes
-  selectedScanResult?: string;
-  displayedScanResult?: string;
-
-  // general UI state
-  properties: Record<string, Record<string, unknown> | undefined>;
-  scrollPositions: Record<string, number>;
-  listPositions: Record<string, VirtualListStateSnapshot>;
-  visibleRanges: Record<
-    string,
-    { startIndex: number; endIndex: number; totalCount: number }
-  >;
-  gridStates: Record<string, GridState>;
-
-  // Scan specific properties (clear when switching scans)
-  selectedResultsTab?: string;
-  selectedResultTab?: string;
-  selectedScanner?: string;
-  selectedResultsView?: string;
-  selectedFilter?: string;
-  showingRefPopover?: string;
-  groupResultsBy?: ResultGroup;
-  sortResults?: SortColumn[];
-  scansSearchText?: string;
-  highlightLabeled?: boolean;
-  selectedResultRow?: number;
-  dataframeWrapText?: boolean;
-  dataframeShowFilterColumns?: boolean;
-  dataframeFilterColumns?: string[];
-
-  // Transcript
-  transcriptCollapsedEvents: Record<string, Record<string, boolean>>;
-  transcriptOutlineId?: string;
-  searchPanelStates: Record<string, SearchPanelState | undefined>;
-
-  // Transcript Detail properties (clear when switching transcripts)
-  selectedTranscriptTab?: string;
-
-  // User selected / visible transcript path
-  userTranscriptsDir?: string;
-  userScansDir?: string;
-
-  // Transcript Data (loaded data + source directory)
-  transcripts?: TranscriptInfo[];
-  transcriptsDir?: string;
-  transcriptsTableState: TranscriptsTableState;
-
-  // Scans table state
-  scansTableState: ScansTableState;
-
-  // Transcript Detail Data
-  transcriptState: TranscriptState;
-
-  // Validation state
-  selectedValidationSetUri?: string;
-  validationCaseSelection: Record<string, boolean>;
-  validationSplitFilter?: string;
-  validationSearchText?: string;
-
-  // validationEditorState
-  editorSelectedValidationSetUri?: string;
-
-  // App initialization
-  setShowFind: (show: boolean) => void;
-  setSingleFileMode: (enabled: boolean) => void;
-  setHasInitializedEmbeddedData: (initialized: boolean) => void;
-  setHasInitializedRouting: (initialized: boolean) => void;
-  setError: (scope: ErrorScope, error: string | undefined) => void;
-  clearError: (scope: ErrorScope) => void;
-
-  // List of scans
-  setVisibleScanJobCount: (count: number) => void;
-
-  // Selected scan location (for nav restoration)
-  setSelectedScanLocation: (location: string) => void;
-
-  // Track the select result and data
-  setSelectedScanner: (scanner: string) => void;
-  setSelectedScanResult: (result: string) => void;
-  setDisplayedScanResult: (result: string | undefined) => void;
-  setVisibleScannerResults: (results: ScanResultSummary[]) => void;
-  setVisibleScannerResultsCount: (count: number) => void;
-
-  // Clearing state
-  clearScanState: () => void;
-  clearScansState: () => void;
-  clearTranscriptState: () => void;
-
-  setPropertyValue: <T>(id: string, propertyName: string, value: T) => void;
-  getPropertyValue: <T>(
-    id: string,
-    propertyName: string,
-    defaultValue?: T
-  ) => T | undefined;
-  removePropertyValue: (id: string, propertyName: string) => void;
-  removeAllProperties: (id: string) => void;
-  removeByPrefix: (id: string, prefix: string) => void;
-
-  getScrollPosition: (path: string) => number | undefined;
-  setScrollPosition: (path: string, position: number) => void;
-
-  setListPosition: (name: string, position: VirtualListStateSnapshot) => void;
-  clearListPosition: (name: string) => void;
-  clearListPositionsWithPrefix: (prefix: string) => void;
-
-  setGridState: (name: string, state: GridState) => void;
-  clearGridState: (name: string) => void;
-
-  getVisibleRange: (name: string) => {
-    startIndex: number;
-    endIndex: number;
-    totalCount: number;
-  };
-  setVisibleRange: (
-    name: string,
-    value: { startIndex: number; endIndex: number; totalCount: number }
-  ) => void;
-  clearVisibleRange: (name: string) => void;
-
-  setSelectedResultsTab: (tab: string) => void;
-  setSelectedResultTab: (tab: string) => void;
-
-  setTranscriptOutlineId: (id: string) => void;
-  clearTranscriptOutlineId: () => void;
-
-  setSelectedTranscriptTab: (tab: string) => void;
-  setSearchPanelState: (
-    key: string,
-    updater: SearchPanelState | ((prev: SearchPanelState) => SearchPanelState)
-  ) => void;
-  clearSearchPanelState: (key: string) => void;
-
-  setTranscriptCollapsedEvent: (
-    scope: string,
-    event: string,
-    collapsed: boolean
-  ) => void;
-  setTranscriptCollapsedEvents: (
-    scope: string,
-    events: Record<string, boolean>
-  ) => void;
-  clearTranscriptCollapsedEvents: (scope: string) => void;
-
-  setSelectedResultsView: (view: string) => void;
-
-  setSelectedFilter: (filter: string) => void;
-  setShowingRefPopover: (popoverKey: string) => void;
-  clearShowingRefPopover: () => void;
-  setGroupResultsBy: (groupBy: ResultGroup) => void;
-  setSortResults: (sortColumns?: SortColumn[]) => void;
-  setScansSearchText: (text: string) => void;
-  setHighlightLabeled: (highlight: boolean) => void;
-  setSelectedResultRow: (row: number) => void;
-  setDataframeWrapText: (wrap: boolean) => void;
-  setDataframeFilterColumns: (columns: string[]) => void;
-  setDataframeShowFilterColumns: (show: boolean) => void;
-
-  setUserScansDir: (path: string) => void;
-  setUserTranscriptsDir: (path: string) => void;
-  setTranscripts: (transcripts: TranscriptInfo[]) => void;
-  setTranscriptsDir: (path: string) => void;
-  setTranscriptsTableState: (
-    updater:
-      | TranscriptsTableState
-      | ((prev: TranscriptsTableState) => TranscriptsTableState)
-  ) => void;
-  setTranscriptState: (
-    updater: TranscriptState | ((prev: TranscriptState) => TranscriptState)
-  ) => void;
-  setScansTableState: (
-    updater: ScansTableState | ((prev: ScansTableState) => ScansTableState)
-  ) => void;
-
-  // Validation actions
-  setSelectedValidationSetUri: (uri: string | undefined) => void;
-  setValidationCaseSelection: (selection: Record<string, boolean>) => void;
-  toggleValidationCaseSelection: (caseId: string) => void;
-  setValidationSplitFilter: (split: string | undefined) => void;
-  setValidationSearchText: (text: string | undefined) => void;
-  clearValidationState: () => void;
-
-  setEditorSelectedValidationSetUri: (uri: string | undefined) => void;
-}
+// Slices are written against the full store so cross-slice actions (the
+// "clear when switching X" resets) can reach every field with the composed
+// set/get; the mutator tuple mirrors the middleware chain in createStore.
+export type StoreSlice<T> = StateCreator<
+  StoreState,
+  [
+    ["zustand/devtools", never],
+    ["zustand/persist", unknown],
+    ["zustand/immer", never],
+  ],
+  [],
+  T
+>;
 
 const createDebouncedPersistStorage = (
   storage: ReturnType<typeof createJSONStorage>,
@@ -306,512 +84,15 @@ export const createStore = (api: ScoutApiV2) =>
   create<StoreState>()(
     devtools(
       persist(
-        immer((set, get) => ({
-          // Initial state
-          resultsStoredInRef: false,
-          resultDataInState: false,
-          properties: {},
-          scrollPositions: {},
-          listPositions: {},
-          visibleRanges: {},
-          gridStates: {},
-          loading: 0,
-          loadingData: 0,
-          transcriptCollapsedEvents: {},
-          searchPanelStates: {},
-          scopedErrors: {} as Record<ErrorScope, string>,
-          visibleScannerResults: [],
-          visibleScannerResultsCount: 0,
-          highlightLabeled: false,
-          transcriptsTableState: {
-            columnSizing: {},
-            columnOrder: [],
-            sorting: [{ id: "date", desc: true }],
-            rowSelection: {},
-            focusedRowId: null,
-            columnFilters: {},
-            sizingStrategy: "fit-content",
-            manuallyResizedColumns: [],
-          },
-          scansTableState: {
-            columnSizing: {},
-            columnOrder: [],
-            sorting: [{ id: "timestamp", desc: true }],
-            rowSelection: {},
-            focusedRowId: null,
-            columnFilters: {},
-            sizingStrategy: "fit-content",
-            manuallyResizedColumns: [],
-          },
-          transcriptState: {},
-          validationCaseSelection: {},
-
-          // Actions
-          setShowFind(show: boolean) {
-            set((state) => {
-              state.showFind = show;
-            });
-          },
-          setSingleFileMode: (enabled: boolean) => {
-            set((state) => {
-              state.singleFileMode = enabled;
-            });
-          },
-          setHasInitializedEmbeddedData: (initialized: boolean) => {
-            set((state) => {
-              state.hasInitializedEmbeddedData = initialized;
-            });
-          },
-          setHasInitializedRouting: (initialized: boolean) => {
-            set((state) => {
-              state.hasInitializedRouting = initialized;
-            });
-          },
-          setError: (scope: ErrorScope, error: string | undefined) => {
-            set((state) => {
-              state.scopedErrors[scope] = error;
-            });
-          },
-          clearError: (scope: ErrorScope) => {
-            set((state) => {
-              state.scopedErrors[scope] = undefined;
-            });
-          },
-          setVisibleScanJobCount: (count: number) =>
-            set((state) => {
-              state.visibleScanJobCount = count;
-            }),
-          setSelectedScanLocation: (location: string) =>
-            set((state) => {
-              state.selectedScanLocation = location;
-            }),
-          setSelectedScanner: (scanner: string) => {
-            set((state) => {
-              state.selectedScanner = scanner;
-            });
-          },
-          setSelectedScanResult: (result: string) =>
-            set((state) => {
-              state.selectedScanResult = result;
-            }),
-          setDisplayedScanResult: (result: string | undefined) =>
-            set((state) => {
-              state.displayedScanResult = result;
-            }),
-          setVisibleScannerResults: (results: ScanResultSummary[]) => {
-            set((state) => {
-              state.visibleScannerResults = results;
-            });
-          },
-          setVisibleScannerResultsCount(count: number) {
-            set((state) => {
-              state.visibleScannerResultsCount = count;
-            });
-          },
-          clearScanState: () => {
-            set((state) => {
-              state.selectedResultsTab = undefined;
-              state.transcriptCollapsedEvents = {};
-              state.transcriptOutlineId = undefined;
-              state.selectedResultTab = undefined;
-              state.groupResultsBy = undefined;
-              state.scansSearchText = undefined;
-              state.sortResults = undefined;
-            });
-          },
-          clearScansState: () => {
-            set((state) => {
-              state.selectedResultsView = undefined;
-              state.selectedFilter = undefined;
-              state.selectedScanner = undefined;
-              state.selectedScanResult = undefined;
-              state.displayedScanResult = undefined;
-              state.sortResults = undefined;
-            });
-          },
-          clearTranscriptState: () => {
-            set((state) => {
-              state.selectedTranscriptTab = undefined;
-              state.searchPanelStates = {};
-            });
-          },
-          setPropertyValue<T>(id: string, propertyName: string, value: T) {
-            set((state) => {
-              if (!state.properties[id]) {
-                state.properties[id] = {};
-              }
-              state.properties[id][propertyName] = value;
-            });
-          },
-          getPropertyValue<T>(
-            id: string,
-            propertyName: string,
-            defaultValue: T
-          ): T | undefined {
-            const value = get().properties[id]?.[propertyName];
-            return value !== undefined ? (value as T) : defaultValue;
-          },
-          removePropertyValue(id: string, propertyName: string) {
-            set((state) => {
-              const propertyGroup = state.properties[id];
-
-              // No property, go ahead and return
-              if (!propertyGroup || !propertyGroup[propertyName]) {
-                return;
-              }
-
-              // Destructure to remove the property
-              const { [propertyName]: _removed, ...remainingProperties } =
-                propertyGroup;
-
-              // If no remaining properties, remove the entire group
-              if (Object.keys(remainingProperties).length === 0) {
-                const { [id]: _removedGroup, ...remainingGroups } =
-                  state.properties;
-                state.properties = remainingGroups;
-                return;
-              }
-
-              // Update to the delete properties
-              state.properties[id] = remainingProperties;
-            });
-          },
-          removeAllProperties(id: string) {
-            set((state) => {
-              const { [id]: _, ...remaining } = state.properties;
-              state.properties = remaining;
-            });
-          },
-          removeByPrefix(id: string, prefix: string) {
-            set((state) => {
-              const bag = state.properties[id];
-              if (!bag) return;
-              let changed = false;
-              const next = { ...bag };
-              for (const key of Object.keys(next)) {
-                if (key.startsWith(prefix)) {
-                  delete next[key];
-                  changed = true;
-                }
-              }
-              if (changed) {
-                if (Object.keys(next).length === 0) {
-                  const { [id]: _, ...remaining } = state.properties;
-                  state.properties = remaining;
-                } else {
-                  state.properties[id] = next;
-                }
-              }
-            });
-          },
-          getScrollPosition(path) {
-            const state = get();
-            return state.scrollPositions[path];
-          },
-          setScrollPosition(path, position) {
-            set((state) => {
-              state.scrollPositions[path] = position;
-            });
-          },
-          setListPosition: (
-            name: string,
-            position: VirtualListStateSnapshot
-          ) => {
-            set((state) => {
-              state.listPositions[name] = position;
-            });
-          },
-          clearListPosition: (name: string) => {
-            set((state) => {
-              // Remove the key
-              const newListPositions = { ...state.listPositions };
-              // TODO: Revisit
-
-              delete newListPositions[name];
-
-              return {
-                listPositions: newListPositions,
-              };
-            });
-          },
-          clearListPositionsWithPrefix: (prefix: string) => {
-            set((state) => {
-              const newListPositions = { ...state.listPositions };
-              let changed = false;
-              for (const key of Object.keys(newListPositions)) {
-                if (key.startsWith(prefix)) {
-                  delete newListPositions[key];
-                  changed = true;
-                }
-              }
-              return changed ? { listPositions: newListPositions } : {};
-            });
-          },
-          setGridState: (name: string, gridState: GridState) => {
-            set((state) => {
-              state.gridStates[name] = gridState;
-            });
-          },
-          clearGridState: (name: string) => {
-            set((state) => {
-              const newGridStates = { ...state.gridStates };
-              // TODO: Revisit
-
-              delete newGridStates[name];
-
-              return {
-                ...state,
-                gridStates: newGridStates,
-              };
-            });
-          },
-          getVisibleRange: (name: string) => {
-            return (
-              get().visibleRanges[name] ?? {
-                startIndex: 0,
-                endIndex: 0,
-                totalCount: 0,
-              }
-            );
-          },
-          setVisibleRange: (
-            name: string,
-            value: {
-              startIndex: number;
-              endIndex: number;
-              totalCount: number;
-            }
-          ) => {
-            set((state) => {
-              state.visibleRanges[name] = value;
-            });
-          },
-          clearVisibleRange: (name: string) => {
-            set((state) => {
-              // Remove the key
-              const newVisibleRanges = { ...state.visibleRanges };
-              // TODO: Revisit
-
-              delete newVisibleRanges[name];
-
-              return {
-                ...state,
-                visibleRanges: newVisibleRanges,
-              };
-            });
-          },
-          setSelectedResultsTab: (tab: string) => {
-            set((state) => {
-              state.selectedResultsTab = tab;
-            });
-          },
-          setSelectedResultTab: (tab: string) => {
-            set((state) => {
-              state.selectedResultTab = tab;
-            });
-          },
-          setTranscriptOutlineId: (id: string) => {
-            set((state) => {
-              state.transcriptOutlineId = id;
-            });
-          },
-          clearTranscriptOutlineId: () => {
-            set((state) => {
-              state.transcriptOutlineId = undefined;
-            });
-          },
-          setSelectedTranscriptTab: (tab: string) => {
-            set((state) => {
-              state.selectedTranscriptTab = tab;
-            });
-          },
-          setSearchPanelState: (key, updater) => {
-            set((state) => {
-              const prev = normalizeSearchPanelState(
-                state.searchPanelStates[key] ?? createInitialSearchPanelState()
-              );
-              state.searchPanelStates[key] =
-                typeof updater === "function" ? updater(prev) : updater;
-            });
-          },
-          clearSearchPanelState: (key: string) => {
-            set((state) => {
-              const { [key]: _removed, ...remaining } = state.searchPanelStates;
-              state.searchPanelStates = remaining;
-            });
-          },
-          setTranscriptCollapsedEvent: (
-            scope: string,
-            event: string,
-            collapsed: boolean
-          ) => {
-            set((state) => {
-              if (!state.transcriptCollapsedEvents[scope]) {
-                state.transcriptCollapsedEvents[scope] = {};
-              }
-              state.transcriptCollapsedEvents[scope][event] = collapsed;
-            });
-          },
-          setTranscriptCollapsedEvents: (
-            scope: string,
-            events: Record<string, boolean>
-          ) => {
-            set((state) => {
-              state.transcriptCollapsedEvents[scope] = events;
-            });
-          },
-          clearTranscriptCollapsedEvents: (scope: string) => {
-            set((state) => {
-              state.transcriptCollapsedEvents[scope] = {};
-            });
-          },
-          setSelectedResultsView: (view: string) => {
-            set((state) => {
-              state.selectedResultsView = view;
-            });
-          },
-          setSelectedFilter: (filter: string) => {
-            set((state) => {
-              state.selectedFilter = filter;
-            });
-          },
-          setShowingRefPopover: (popoverKey: string) => {
-            set((state) => {
-              state.showingRefPopover = popoverKey;
-            });
-          },
-          clearShowingRefPopover: () => {
-            set((state) => {
-              state.showingRefPopover = undefined;
-            });
-          },
-          setGroupResultsBy: (groupBy: ResultGroup) => {
-            set((state) => {
-              state.groupResultsBy = groupBy;
-            });
-          },
-          setSortResults: (sortColumns?: SortColumn[]) => {
-            set((state) => {
-              state.sortResults = sortColumns;
-            });
-          },
-          setScansSearchText: (text: string) => {
-            set((state) => {
-              state.scansSearchText = text;
-            });
-          },
-          setHighlightLabeled: (highlight: boolean) => {
-            set((state) => {
-              state.highlightLabeled = highlight;
-            });
-          },
-          setSelectedResultRow: (row: number) => {
-            set((state) => {
-              state.selectedResultRow = row;
-            });
-          },
-          setDataframeWrapText: (wrap: boolean) => {
-            set((state) => {
-              state.dataframeWrapText = wrap;
-            });
-          },
-          setDataframeFilterColumns: (columns: string[]) => {
-            set((state) => {
-              state.dataframeFilterColumns = columns;
-            });
-          },
-          setDataframeShowFilterColumns: (show: boolean) => {
-            set((state) => {
-              state.dataframeShowFilterColumns = show;
-            });
-          },
-          setUserScansDir: (path: string) => {
-            set((state) => {
-              state.userScansDir = path;
-            });
-          },
-          setUserTranscriptsDir: (path: string) => {
-            set((state) => {
-              state.userTranscriptsDir = path;
-            });
-          },
-          setTranscripts: (transcripts: TranscriptInfo[]) => {
-            set((state) => {
-              state.transcripts = transcripts;
-            });
-          },
-          setTranscriptsDir: (path: string) => {
-            set((state) => {
-              state.transcriptsDir = path;
-            });
-          },
-          setTranscriptsTableState: (updater) => {
-            set((state) => {
-              state.transcriptsTableState =
-                typeof updater === "function"
-                  ? updater(state.transcriptsTableState)
-                  : updater;
-            });
-          },
-          setTranscriptState(updater) {
-            set((state) => {
-              state.transcriptState =
-                typeof updater === "function"
-                  ? updater(state.transcriptState)
-                  : updater;
-            });
-          },
-          setScansTableState(updater) {
-            set((state) => {
-              state.scansTableState =
-                typeof updater === "function"
-                  ? updater(state.scansTableState)
-                  : updater;
-            });
-          },
-
-          // Validation actions
-          setSelectedValidationSetUri: (uri: string | undefined) => {
-            set((state) => {
-              state.selectedValidationSetUri = uri;
-              // Clear case selection when switching validation sets
-              state.validationCaseSelection = {};
-            });
-          },
-          setValidationCaseSelection: (selection: Record<string, boolean>) => {
-            set((state) => {
-              state.validationCaseSelection = selection;
-            });
-          },
-          toggleValidationCaseSelection: (caseId: string) => {
-            set((state) => {
-              const current = state.validationCaseSelection[caseId] ?? false;
-              state.validationCaseSelection[caseId] = !current;
-            });
-          },
-          setValidationSplitFilter: (split: string | undefined) => {
-            set((state) => {
-              state.validationSplitFilter = split;
-            });
-          },
-          setValidationSearchText: (text: string | undefined) => {
-            set((state) => {
-              state.validationSearchText = text;
-            });
-          },
-          clearValidationState: () => {
-            set((state) => {
-              state.selectedValidationSetUri = undefined;
-              state.validationCaseSelection = {};
-              state.validationSplitFilter = undefined;
-              state.validationSearchText = undefined;
-            });
-          },
-          setEditorSelectedValidationSetUri: (uri: string | undefined) => {
-            set((state) => {
-              state.editorSelectedValidationSetUri = uri;
-            });
-          },
+        immer((...args) => ({
+          ...createAppSlice(...args),
+          ...createRoutingSlice(...args),
+          ...createScansSlice(...args),
+          ...createScanSlice(...args),
+          ...createComponentStateSlice(...args),
+          ...createTranscriptsSlice(...args),
+          ...createTranscriptSlice(...args),
+          ...createValidationSlice(...args),
         })),
         {
           name: "inspect-scout-storage",
@@ -819,12 +100,9 @@ export const createStore = (api: ScoutApiV2) =>
             createJSONStorage(() => api.storage)
           ),
           version: 1,
+          merge: fillPersistedDefaults,
           partialize: (state) => {
-            const {
-              hasInitializedRouting,
-              visibleScannerResults,
-              ...persistedState
-            } = state;
+            const { visibleScannerResults, ...persistedState } = state;
             return persistedState;
           },
         }
@@ -840,16 +118,29 @@ const ApiContext = createContext<ScoutApiV2 | null>(null);
 export const StoreProvider = StoreContext.Provider;
 export const ApiProvider = ApiContext.Provider;
 
-export const useStore = <T>(selector?: (state: StoreState) => T) => {
+const selectWholeState = (state: StoreState) => state;
+
+export function useStore(): StoreState;
+export function useStore<T>(selector: (state: StoreState) => T): T;
+export function useStore<T>(selector?: (state: StoreState) => T) {
   const store = useContext(StoreContext);
   if (!store) throw new Error("useStore must be used within StoreProvider");
 
-  // If no selector is provided, return the whole state
-  if (!selector) {
-    return store((state) => state) as T;
-  }
+  return useZustandStore<StoreApi, T | StoreState>(
+    store,
+    selector ?? selectWholeState
+  );
+}
 
-  return store(selector);
+/**
+ * The bound store itself, for one-shot `getState()` reads (a mount effect
+ * that decides once) where a `useStore` selector would subscribe the
+ * component to fields it never re-renders on.
+ */
+export const useStoreApi = (): StoreApi => {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error("useStoreApi must be used within StoreProvider");
+  return store;
 };
 
 export const useApi = (): ScoutApiV2 => {

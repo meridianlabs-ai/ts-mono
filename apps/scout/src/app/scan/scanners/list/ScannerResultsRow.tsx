@@ -2,19 +2,25 @@ import clsx from "clsx";
 import { FC, memo } from "react";
 import { useSearchParams } from "react-router";
 
-import { MarkdownReference } from "@tsmono/react/components";
+import { trustContentSetting } from "@tsmono/inspect-components/content";
+import {
+  ContentTrustProvider,
+  MarkdownReference,
+} from "@tsmono/react/components";
 import {
   Explanation,
   ValidationResult,
+  validationSearchText,
   Value,
+  valueSearchText,
 } from "@tsmono/scout-components/scanner-result-detail";
 
 import { useLoggingNavigate } from "../../../../debugging/navigationDebugging";
 import { scanResultRoute } from "../../../../router/url";
+import { useScanRoute } from "../../../../router/useScanRoute";
 import { useStore } from "../../../../state/store";
 import { Error } from "../../../components/Error";
-import { TaskName } from "../../../components/TaskName";
-import { useScanRoute } from "../../../hooks/useScanRoute";
+import { TaskName, taskNameText } from "../../../components/TaskName";
 import { ScanResultSummary } from "../../../types";
 import { useMarkdownRefs } from "../../../utils/refs";
 
@@ -42,7 +48,7 @@ const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
   );
 
   // Generate the route to the scan result using the current scan path and the entry's uuid
-  const isNavigable = summary.identifier !== undefined && !!scansDir;
+  const isNavigable = !!scansDir;
   const scanResultUrl = isNavigable
     ? scanResultRoute(scansDir, scanPath, summary.identifier, searchParams)
     : "";
@@ -120,7 +126,7 @@ const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
         </div>
       )}
 
-      <div className={clsx(styles.value, "text-size-smaller")}>
+      <div className={clsx("text-size-smaller")}>
         {!summary.scanError && (
           <Value
             value={summary.value}
@@ -133,11 +139,13 @@ const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
       </div>
       {hasValidations && (
         <div className={clsx("text-size-smaller")}>
-          <ValidationResult
-            result={summary.validationResult}
-            target={summary.validationTarget}
-            label={summary.label}
-          />
+          {summary.validationResult !== undefined && (
+            <ValidationResult
+              result={summary.validationResult}
+              target={summary.validationTarget}
+              label={summary.label}
+            />
+          )}
         </div>
       )}
       {hasErrors && (
@@ -155,13 +163,13 @@ const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
 
   const handleClick = (e: React.MouseEvent) => {
     // Don't navigate if clicking an inner link
-    if ((e.target as HTMLElement).closest("a")) {
+    if (e.target instanceof Element && e.target.closest("a")) {
       return;
     }
     if (!scanResultUrl) {
       return;
     }
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
+
     navigate(scanResultUrl);
   };
 
@@ -179,7 +187,6 @@ const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
     e.preventDefault();
     selectRow();
     if (scanResultUrl) {
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
       navigate(scanResultUrl);
     }
   };
@@ -204,5 +211,56 @@ const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
   );
 };
 
+/** The text a result row renders, one string per block, so Find can count
+ *  matches in rows that aren't mounted. */
+export const scanResultSearchText = (
+  summary: ScanResultSummary,
+  gridDescriptor: GridDescriptor
+): string[] => {
+  const { columns } = gridDescriptor;
+  const texts: string[] = [];
+  if (columns.includes("result")) {
+    texts.push(summary.explanation ?? "");
+    const taskName = taskNameText({
+      taskSet: summary.transcriptTaskSet,
+      taskId: summary.transcriptTaskId,
+      taskRepeat: summary.transcriptTaskRepeat,
+    });
+    texts.push(`${taskName} — ${summary.transcriptModel || ""}`);
+  }
+  if (columns.includes("label")) {
+    texts.push(summary.label || "—");
+  }
+  if (!summary.scanError) {
+    texts.push(...valueSearchText(summary.value, summary.valueType));
+  }
+  if (
+    columns.includes("validations") &&
+    summary.validationResult !== undefined
+  ) {
+    texts.push(
+      ...validationSearchText(
+        summary.validationResult,
+        summary.validationTarget,
+        summary.label
+      )
+    );
+  }
+  if (columns.includes("error") && summary.scanError) {
+    texts.push(summary.scanErrorRefusal ? "Refusal" : summary.scanError);
+  }
+  return texts;
+};
+
+// A row's result derives from its transcript's model output, so it renders
+// with that transcript's trust; rows from different transcripts can differ.
+const ScannerResultsRowWithTrust: FC<ScannerResultsRowProps> = (props) => (
+  <ContentTrustProvider
+    value={trustContentSetting(props.summary.transcriptTrustContent)}
+  >
+    <ScannerResultsRowComponent {...props} />
+  </ContentTrustProvider>
+);
+
 // memoize the component to avoid unnecessary re-renders (esp of things which may involve markdown rendering)
-export const ScannerResultsRow = memo(ScannerResultsRowComponent);
+export const ScannerResultsRow = memo(ScannerResultsRowWithTrust);

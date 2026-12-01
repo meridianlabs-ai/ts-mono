@@ -4,13 +4,14 @@ import { createLogsSlice } from "./logsSlice";
 import { StoreState } from "./store";
 
 const createHarness = () => {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/consistent-type-assertions -- deliberately empty: the slice under test writes into this object, and reads only what it wrote
   const state = {} as StoreState;
   const set = vi.fn((fn: (state: StoreState) => void) => {
     fn(state);
   });
   const get = () => state;
 
-  const slice = createLogsSlice(set, get, {});
+  const slice = createLogsSlice(set, get);
   // Deep-clone: the slice's initial state is a module-level object and
   // `set` mutates in place — a shallow copy would leak across harnesses.
   state.logs = structuredClone(slice.logs);

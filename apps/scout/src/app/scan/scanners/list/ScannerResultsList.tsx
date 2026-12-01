@@ -3,19 +3,21 @@ import clsx from "clsx";
 import { FC, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 
+import type { JsonValue } from "@tsmono/inspect-common/types";
 import { LoadingBar, NoContentsPanel } from "@tsmono/react/components";
+import { useEventListener, useMirrorToStore } from "@tsmono/react/hooks";
+import { openRouteInNewTab } from "@tsmono/react/routing";
 import { VirtualList } from "@tsmono/react/virtual";
 import type { VirtualListHandle } from "@tsmono/react/virtual";
-import { basename } from "@tsmono/util";
+import { basename, isRecord, valueAsString } from "@tsmono/util";
 
 import { useLoggingNavigate } from "../../../../debugging/navigationDebugging";
 import { scanResultRoute } from "../../../../router/url";
+import { useScanRoute } from "../../../../router/useScanRoute";
 import { useStore } from "../../../../state/store";
 import { Status } from "../../../../types/api-types";
 import { useScanResultSummaries } from "../../../hooks/useScanResultSummaries";
-import { useScanRoute } from "../../../hooks/useScanRoute";
 import { ScanResultSummary, SortColumn } from "../../../types";
-import { valueAsString } from "../../../utils/format";
 import {
   resultIdentifierStr,
   resultLog,
@@ -31,7 +33,7 @@ import {
 import { ScannerResultsGroup } from "./ScannerResultsGroup";
 import { ScannerResultsHeader } from "./ScannerResultsHeader";
 import styles from "./ScannerResultsList.module.css";
-import { ScannerResultsRow } from "./ScannerResultsRow";
+import { ScannerResultsRow, scanResultSearchText } from "./ScannerResultsRow";
 
 export interface GridDescriptor {
   gridStyle: Record<string, string>;
@@ -47,7 +49,7 @@ interface ResultGroup {
 const isResultGroup = (
   entry: ResultGroup | ScanResultSummary
 ): entry is ResultGroup => {
-  return "type" in entry && entry.type === "group";
+  return "type" in entry;
 };
 
 interface ScannerResultsListProps {
@@ -92,11 +94,12 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   const sortResults = useStore((state) => state.sortResults);
   const setSortResults = useStore((state) => state.setSortResults);
 
-  useEffect(() => {
-    if (selectedFilter === undefined && selectedScan.complete === false) {
-      setSelectedFilter(kFilterAllResults);
-    }
-  }, [selectedScan, selectedFilter, setSelectedFilter]);
+  useMirrorToStore(
+    selectedFilter === undefined && selectedScan.complete === false
+      ? kFilterAllResults
+      : undefined,
+    setSelectedFilter
+  );
 
   const kDefaultSort: SortColumn[] = useMemo(
     () => [{ column: "Result", direction: "asc" }],
@@ -107,11 +110,10 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   const activeSort = sortResults ?? kDefaultSort;
 
   // Sync the default to the store so the column header shows the sort indicator.
-  useEffect(() => {
-    if (!sortResults && scannerSummaries.length > 0) {
-      setSortResults(kDefaultSort);
-    }
-  }, [sortResults, scannerSummaries, kDefaultSort, setSortResults]);
+  useMirrorToStore(
+    !sortResults && scannerSummaries.length > 0 ? kDefaultSort : undefined,
+    setSortResults
+  );
 
   // Apply text filtering to the scanner summaries
   const filteredSummaries = useMemo(() => {
@@ -169,7 +171,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           : groupResultsBy === "label"
             ? item.label || "Unlabeled"
             : groupResultsBy === "epoch"
-              ? (item.transcriptMetadata.epoch as number)
+              ? epochOf(item.transcriptMetadata)
               : groupResultsBy === "model"
                 ? item.transcriptModel || "Unknown"
                 : resultIdentifierStr(item) || "Unknown";
@@ -242,9 +244,8 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
         searchParams
       );
       if (newWindow) {
-        window.open(route, "_blank");
+        openRouteInNewTab(route);
       } else {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
         navigate(route);
       }
     },
@@ -263,8 +264,10 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     currentIndex >= 0 && currentIndex < filteredSummaries.length - 1;
 
   // Global keydown handler for keyboard shortcuts
-  useEffect(() => {
-    const handleGlobalKeyDown = (e: globalThis.KeyboardEvent) => {
+  useEventListener(
+    document,
+    "keydown",
+    (e) => {
       // Don't handle keyboard events if focus is on an input, textarea, or select element
       const activeElement = document.activeElement;
       const isInputFocused =
@@ -309,35 +312,19 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           handleEnter(e.metaKey || e.ctrlKey);
         }
       }
-    };
-
+    },
     // Use capture phase to catch event before it reaches other handlers
-    document.addEventListener("keydown", handleGlobalKeyDown, true);
+    { capture: true }
+  );
 
-    return () => {
-      document.removeEventListener("keydown", handleGlobalKeyDown, true);
-    };
-  }, [
-    hasPrevious,
-    hasNext,
-    handlePrevious,
-    handleNext,
-    handleEnter,
-    filteredSummaries,
-    setSelectedScanResult,
-  ]);
+  useMirrorToStore(
+    selectedScanResult
+      ? undefined
+      : filteredSummaries[0]?.identifier || undefined,
+    setSelectedScanResult
+  );
 
-  useEffect(() => {
-    // Only set if nothing is selected and we have results
-    if (
-      !selectedScanResult &&
-      filteredSummaries.length > 0 &&
-      filteredSummaries[0]?.identifier
-    ) {
-      setSelectedScanResult(filteredSummaries[0].identifier);
-    }
-  }, [filteredSummaries, selectedScanResult, setSelectedScanResult]);
-
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     setVisibleScannerResults(filteredSummaries);
     setVisibleScannerResultsCount(filteredSummaries.length);
@@ -359,6 +346,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     return undefined;
   }, [selectedScanResult, filteredSummaries]);
 
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     const id = setTimeout(() => {
       listHandle.current?.scrollToIndex({
@@ -384,6 +372,14 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
         />
       );
     },
+    [gridDescriptor]
+  );
+
+  const itemSearchText = useCallback(
+    (entry: ScanResultSummary | ResultGroup) =>
+      isResultGroup(entry)
+        ? entry.label
+        : scanResultSearchText(entry, gridDescriptor),
     [gridDescriptor]
   );
 
@@ -419,7 +415,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           ref={listHandle}
           data={rows}
           renderRow={renderRow}
-          className={clsx(styles.list)}
+          itemSearchText={itemSearchText}
           smoothScroll={false}
         />
       )}
@@ -455,16 +451,14 @@ const optimalColumnLayout = (
   const hasValueObjs = scannerSummaries.some((s) => s.valueType === "object");
   if (hasValueObjs) {
     const obj = scannerSummaries[0]?.value;
-    if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    if (isRecord(obj)) {
       // measure the length of the longest key
       const maxKeyLen = Object.keys(obj).reduce((max, key) => {
         return Math.max(max, key.length);
       }, 0);
 
       // measure the length of the longest value
-      const maxValueLen = Object.values(
-        obj as Record<string, unknown>
-      ).reduce<number>((max, val) => {
+      const maxValueLen = Object.values(obj).reduce<number>((max, val) => {
         const valStr =
           val !== undefined && val !== null ? valueAsString(val) : "";
         return Math.max(max, valStr.length);
@@ -478,18 +472,16 @@ const optimalColumnLayout = (
     }
   } else {
     const maxValueLen = scannerSummaries.reduce((max: number, s) => {
-      if (s.valueType === "array") {
-        const len = (s.value as unknown[]).reduce<number>((prev, val) => {
+      const values = arrayValues(s.value);
+      if (values) {
+        const len = values.reduce<number>((prev, val) => {
           const valStr =
             val !== undefined && val !== null ? valueAsString(val) : "";
           return Math.max(prev, valStr.length);
         }, 0);
         return Math.max(max, len);
       } else {
-        const valStr =
-          s.value !== undefined && s.value !== null
-            ? valueAsString(s.value)
-            : "";
+        const valStr = s.value !== null ? valueAsString(s.value) : "";
         return Math.max(max, valStr.length);
       }
     }, 0);
@@ -499,7 +491,7 @@ const optimalColumnLayout = (
   }
 
   const hasValidations = scannerSummaries.some(
-    (s) => s.validationResult !== undefined && s.validationResult !== null
+    (s) => s.validationResult !== undefined
   );
   if (hasValidations) {
     columns.push("validations");
@@ -533,3 +525,17 @@ const optimalColumnLayout = (
     columns,
   };
 };
+
+/** Grouping by epoch keys on the number; anything else groups as unknown. */
+const epochOf = (metadata: Record<string, JsonValue>): number | string => {
+  const epoch = metadata["epoch"];
+  return typeof epoch === "number" ? epoch : "Unknown";
+};
+
+/**
+ * An array-valued cell, read as untyped entries. No copy: this runs inside
+ * optimalColumnLayout's reduce over every summary, which recomputes on each
+ * search keystroke.
+ */
+const arrayValues = (value: unknown): unknown[] | undefined =>
+  Array.isArray(value) ? value : undefined;

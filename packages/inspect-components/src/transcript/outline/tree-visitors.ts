@@ -1,8 +1,7 @@
-import type { ScoreEvent, SpanBeginEvent } from "@tsmono/inspect-common/types";
-
 import { kSandboxSignalName } from "../transform/fixups";
+import { isSentinelSpan } from "../transform/toolSentinels";
 import { TYPE_SCORER, TYPE_SCORERS } from "../transform/utils";
-import { EventNode } from "../types";
+import { EventNode, eventNodeOf } from "../types";
 
 const kTurnType = "turn";
 const kTurnsType = "turns";
@@ -19,6 +18,11 @@ export const removeNodeVisitor = (event: string) => {
     },
   };
 };
+
+/** Drops a sentinel's span with its contents; the monitor model calls in it are not agent turns. */
+export const removeSentinelSpanVisitor = () => ({
+  visit: (node: EventNode): EventNode[] => (isSentinelSpan(node) ? [] : [node]),
+});
 
 export const removeStepSpanNameVisitor = (name: string) => {
   return {
@@ -43,9 +47,14 @@ export const removeStepSpanNameVisitor = (name: string) => {
 export const outlineFilterVisitors = () => [
   removeNodeVisitor("logger"),
   removeNodeVisitor("info"),
+  removeNodeVisitor("communication"),
+  removeNodeVisitor("swarm"),
   removeNodeVisitor("state"),
   removeNodeVisitor("store"),
   removeNodeVisitor("approval"),
+  removeNodeVisitor("review"),
+  removeNodeVisitor("sentinel"),
+  removeSentinelSpanVisitor(),
   removeNodeVisitor("input"),
   removeNodeVisitor("sandbox"),
   removeStepSpanNameVisitor(kSandboxSignalName),
@@ -120,7 +129,12 @@ export const makeTurns = (eventNodes: EventNode[]): EventNode[] => {
 
   // Events that can appear between model and tool events without
   // breaking the turn (e.g. logging, informational events).
-  const kTurnPassthroughEvents = new Set(["logger", "info"]);
+  const kTurnPassthroughEvents = new Set([
+    "logger",
+    "info",
+    "communication",
+    "swarm",
+  ]);
 
   for (const node of eventNodes) {
     if (node.event.event === "model") {
@@ -159,7 +173,7 @@ export const collapseTurns = (eventNodes: EventNode[]): EventNode[] => {
       const turnNode = new EventNode(
         firstTurn.id,
         {
-          ...(firstTurn.event as SpanBeginEvent),
+          ...eventNodeOf(firstTurn, "span_begin").event,
           name: `${numberOfTurns} ${numberOfTurns === 1 ? "turn" : "turns"}`,
           type: kTurnsType,
         },
@@ -200,7 +214,7 @@ export const collapseScoring = (eventNodes: EventNode[]): EventNode[] => {
       const turnNode = new EventNode(
         firstScore.id,
         {
-          ...(firstScore.event as ScoreEvent),
+          ...eventNodeOf(firstScore, "score").event,
           name: "scoring",
           type: kCollapsedScoring,
         },
@@ -249,9 +263,7 @@ export const computeTurnMap = (
   const map = new Map<string, TurnInfo>();
 
   const turnNodes = turns.filter(
-    (n) =>
-      n.event.event === "span_begin" &&
-      (n.event as { type?: string }).type === kTurnType
+    (n) => n.event.event === "span_begin" && n.event.type === kTurnType
   );
   const totalTurns = turnNodes.length;
 

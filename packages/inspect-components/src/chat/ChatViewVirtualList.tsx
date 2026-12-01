@@ -5,14 +5,13 @@ import {
   ReactNode,
   RefObject,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 
 import type { ChatMessage } from "@tsmono/inspect-common/types";
-import { NoContentsPanel } from "@tsmono/react/components";
+import { NoContentsPanel, useContentPolicy } from "@tsmono/react/components";
 import { useListKeyboardNavigation } from "@tsmono/react/hooks";
 import { VirtualList } from "@tsmono/react/virtual";
 import type {
@@ -26,6 +25,12 @@ import {
   isToolExecutingMessage,
 } from "../indicators/livePlaceholder";
 import { LoadingEventsIndicator } from "../indicators/LoadingEventsIndicator";
+import type { RowSelection } from "../selection/rowSelection";
+import {
+  RowToggleContext,
+  SelectableRow,
+} from "../selection/RowSelectionContext";
+import { useListRowSelection } from "../selection/useListRowSelection";
 
 import { ChatMessageRow } from "./ChatMessageRow";
 import styles from "./ChatViewVirtualList.module.css";
@@ -50,7 +55,6 @@ import {
 const ChatItem = ({ children, ...props }: VirtualListItemProps) => {
   return (
     <div
-      className={clsx(styles.item)}
       data-index={props["data-index"]}
       data-item-index={props["data-item-index"]}
       data-known-size={props["data-known-size"]}
@@ -94,11 +98,13 @@ export interface ChatViewRowsVirtualListProps {
    *  Hosts pass false for unsuccessful finishes (error/cancelled): the
    *  error panel renders at the bottom, where the user is looking. */
   scrollToTopOnFinish?: boolean;
-  onNativeFindChanged?: (nativeFind: boolean) => void;
   display?: ChatViewDisplayOptions;
   labels?: ChatViewLabelOptions;
   linking?: ChatViewLinkingOptions;
   tools?: ChatViewToolOptions;
+  /** Evidence selection (host-owned state). Pass it only while selection
+   *  mode is on; rows are keyed by their head message id. */
+  selection?: RowSelection;
 }
 
 /**
@@ -119,11 +125,11 @@ export const ChatViewRowsVirtualList: FC<ChatViewRowsVirtualListProps> = memo(
     running,
     backfilling,
     scrollToTopOnFinish = true,
-    onNativeFindChanged,
     display,
     labels,
     linking,
     tools,
+    selection,
   }: ChatViewRowsVirtualListProps) {
     const listHandle = useRef<VirtualListHandle>(null);
 
@@ -131,15 +137,18 @@ export const ChatViewRowsVirtualList: FC<ChatViewRowsVirtualListProps> = memo(
     // the scroll position, so follow must not auto-arm from a live sample.
     const [navOwned] = useState(() => !!initialMessageId);
 
-    useEffect(() => {
-      onNativeFindChanged?.(false);
-    }, [onNativeFindChanged]);
-
     useListKeyboardNavigation({
       listHandle,
       scrollRef,
       itemCount: rows.length,
     });
+
+    // Ranges span the loaded rows, as the user sees them.
+    const rowSelection = useListRowSelection(selection, () =>
+      rows
+        .map((row) => row.resolved.message.id)
+        .filter((rowId): rowId is string => typeof rowId === "string")
+    );
 
     // The near-end trigger re-checks on scroll AND when rows grow: a landing
     // page doesn't move the viewport, so the rows-grow case rides on
@@ -200,7 +209,7 @@ export const ChatViewRowsVirtualList: FC<ChatViewRowsVirtualListProps> = memo(
             item.resolved.message,
             item.resolved.toolMessages.length
           );
-        return (
+        const row = (
           <>
             <ChatMessageRow
               index={index}
@@ -224,6 +233,20 @@ export const ChatViewRowsVirtualList: FC<ChatViewRowsVirtualListProps> = memo(
             ) : null}
           </>
         );
+        if (!rowSelection) {
+          return row;
+        }
+        const rowId = item.resolved.message.id ?? undefined;
+        return (
+          <SelectableRow
+            id={rowId}
+            selected={
+              rowId !== undefined && rowSelection.selectedIds.has(rowId)
+            }
+          >
+            {row}
+          </SelectableRow>
+        );
       },
       [
         id,
@@ -235,12 +258,15 @@ export const ChatViewRowsVirtualList: FC<ChatViewRowsVirtualListProps> = memo(
         linking,
         tools,
         maxLabelLength,
+        rowSelection,
       ]
     );
 
+    const contentPolicy = useContentPolicy();
     const rowSearchText = useCallback(
-      (item: MessageRow): string | string[] => messageSearchText(item.resolved),
-      []
+      (item: MessageRow): string | string[] =>
+        messageSearchText(item.resolved, contentPolicy),
+      [contentPolicy]
     );
 
     // Show a placeholder instead of a blank tab when there's nothing to
@@ -259,25 +285,27 @@ export const ChatViewRowsVirtualList: FC<ChatViewRowsVirtualListProps> = memo(
     }
 
     return (
-      <VirtualList<MessageRow>
-        persistenceKey={`chat-${id}`}
-        ref={listHandle}
-        className={clsx(styles.list, className)}
-        scrollRef={scrollRef}
-        data={rows}
-        renderRow={renderRow}
-        initialIndex={initialMessageIndex}
-        scrollPaddingStart={kChatScrollPaddingStart}
-        live={running}
-        navOwned={navOwned}
-        followRequested={followRequested}
-        scrollToTopOnFinish={scrollToTopOnFinish}
-        components={chatComponents}
-        smoothScroll={false}
-        itemSearchText={rowSearchText}
-        showProgress={hasMoreRows}
-        onVisibleRangeChange={handleVisibleRangeChange}
-      />
+      <RowToggleContext.Provider value={rowSelection?.onToggle}>
+        <VirtualList<MessageRow>
+          persistenceKey={`chat-${id}`}
+          ref={listHandle}
+          className={clsx(styles.list, className)}
+          scrollRef={scrollRef}
+          data={rows}
+          renderRow={renderRow}
+          initialIndex={initialMessageIndex}
+          scrollPaddingStart={kChatScrollPaddingStart}
+          live={running}
+          navOwned={navOwned}
+          followRequested={followRequested}
+          scrollToTopOnFinish={scrollToTopOnFinish}
+          components={chatComponents}
+          smoothScroll={false}
+          itemSearchText={rowSearchText}
+          showProgress={hasMoreRows}
+          onVisibleRangeChange={handleVisibleRangeChange}
+        />
+      </RowToggleContext.Provider>
     );
   }
 );

@@ -1,4 +1,5 @@
 export { ModelTokenTable } from "./ModelTokenTable";
+export { compositionTotal, usageTotal } from "./tokenTotals";
 export { ModelUsagePanel } from "./ModelUsagePanel";
 export type { ModelUsageData, ModelUsageTiming } from "./ModelUsagePanel";
 export { UsagePanel } from "./UsagePanel";
@@ -35,4 +36,10 @@ export type {
 } from "./connectionHistory";
 export { ConnectionsLegend, ConnectionsView } from "./ConnectionsView";
 export { ConnectionLogModal } from "./ConnectionLogModal";
-export { fmtClock, fmtCompactDuration, fmtDayClock } from "./timeFormat";
+export {
+  fmtClock,
+  fmtCompactDuration,
+  fmtDayClock,
+  fmtInstant,
+  fmtShortDuration,
+} from "./timeFormat";

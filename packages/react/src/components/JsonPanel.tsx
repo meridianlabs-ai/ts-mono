@@ -1,11 +1,11 @@
 import clsx from "clsx";
 import { CSSProperties, FC, useMemo, useRef } from "react";
 
-import "./JsonPanel.css";
-
-import { maybeBase64 } from "@tsmono/util";
-
 import { usePrismHighlight } from "../hooks/usePrismHighlight";
+
+import { ContentCode } from "./ContentTrust";
+import styles from "./JsonPanel.module.css";
+import { jsonPanelText } from "./jsonPanelText";
 
 interface JSONPanelProps {
   id?: string;
@@ -15,8 +15,6 @@ interface JSONPanelProps {
   style?: CSSProperties;
   className?: string | string[];
 }
-
-const kMaxStringValueDisplay = 1048576;
 
 export const JSONPanel: FC<JSONPanelProps> = ({
   id,
@@ -28,7 +26,7 @@ export const JSONPanel: FC<JSONPanelProps> = ({
 }) => {
   const sourceCode = useMemo(() => {
     if (json) return json;
-    if (data) return JSON.stringify(resolveBase64(data), undefined, 2);
+    if (data) return jsonPanelText(data);
     return "";
   }, [json, data]);
 
@@ -38,50 +36,21 @@ export const JSONPanel: FC<JSONPanelProps> = ({
   return (
     <div ref={sourceCodeRef}>
       <pre
-        className={clsx("json-panel", simple ? "simple" : "", className)}
+        className={clsx(
+          styles.jsonPanel,
+          simple ? styles.simple : "",
+          className
+        )}
         style={style}
       >
-        <code id={id} className={clsx("source-code", "language-javascript")}>
-          {sourceCode}
-        </code>
+        <ContentCode
+          id={id}
+          className={clsx("source-code", "language-javascript")}
+          text={sourceCode}
+        />
       </pre>
     </div>
   );
-};
-
-const resolveBase64 = (value: unknown): unknown => {
-  const prefix = "data:image";
-
-  // Handle arrays recursively
-  if (Array.isArray(value)) {
-    return value.map((v) => resolveBase64(v));
-  }
-
-  // Handle objects recursively
-  if (value && typeof value === "object") {
-    const resolvedObject: Record<string, unknown> = {};
-    for (const key of Object.keys(value)) {
-      const record = value as Record<string, unknown>;
-      resolvedObject[key] = resolveBase64(record[key]);
-    }
-    return resolvedObject;
-  }
-
-  // Handle string values with protocol references
-  if (typeof value === "string") {
-    let resolvedValue = value;
-    if (resolvedValue.startsWith(prefix)) {
-      resolvedValue = "[base64 image]";
-    } else if (resolvedValue.length > kMaxStringValueDisplay) {
-      resolvedValue = "[long data]";
-    } else if (maybeBase64(resolvedValue)) {
-      resolvedValue = "[base64 data]";
-    }
-    return resolvedValue;
-  }
-
-  // Return unchanged for other types
-  return value;
 };
 
 export default JSONPanel;

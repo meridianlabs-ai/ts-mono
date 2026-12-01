@@ -10,9 +10,11 @@ import { useAbsLogDir, useLogDir } from "../../../app_config";
 import { RunningMetric } from "../../../client/api/types";
 import { DownloadLogButton } from "../../../components/DownloadLogButton";
 import { kModelNone } from "../../../constants";
+import { resolveHeadlineMetric } from "../../../scoring/headline";
 import { toDisplayScorers } from "../../../scoring/metrics";
 import { useEffectiveEvalConfig } from "../../../state/hooks";
 import { useStore } from "../../../state/store";
+import { useCurrentLogFile } from "../../routing/currentSelection";
 
 import { ModelRolesView } from "./ModelRolesView";
 import styles from "./PrimaryBar.module.css";
@@ -44,7 +46,7 @@ export const PrimaryBar: FC<PrimaryBarProps> = ({
   const effectiveConfig = useEffectiveEvalConfig();
   const downloadLogs = useStore((state) => state.capabilities.downloadLogs);
   const absLogDir = useAbsLogDir();
-  const selectedLogFile = useStore((state) => state.logs.selectedLogFile);
+  const selectedLogFile = useCurrentLogFile();
   const logDir = useLogDir();
   const logFileName = selectedLogFile ? filename(selectedLogFile) : "";
   const isEvalFile = selectedLogFile?.endsWith(".eval");
@@ -89,9 +91,9 @@ export const PrimaryBar: FC<PrimaryBarProps> = ({
                   styles.taskModel,
                   "text-size-base"
                 )}
-                title={evalSpec?.model}
+                title={evalSpec.model}
               >
-                {evalSpec?.model}
+                {evalSpec.model}
               </div>
             ) : (
               ""
@@ -127,8 +129,15 @@ export const PrimaryBar: FC<PrimaryBarProps> = ({
             scorers={
               runningMetrics
                 ? displayScorersFromRunningMetrics(runningMetrics)
-                : toDisplayScorers(evalResults?.scores)
+                : toDisplayScorers(
+                    evalResults?.scores,
+                    resolveHeadlineMetric(
+                      evalResults,
+                      evalSpec?.headline_metric
+                    )
+                  )
             }
+            headlineDeclared={evalSpec?.headline_metric != null}
           />
         ) : undefined}
         {status === "cancelled" ? (

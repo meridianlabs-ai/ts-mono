@@ -2,15 +2,23 @@ import clsx from "clsx";
 import { FC, RefObject, useEffect, useRef } from "react";
 
 import { ErrorPanel } from "@tsmono/react/components";
-import { useStatefulScrollPosition, useVisitId } from "@tsmono/react/hooks";
+import {
+  useLatestRef,
+  useStatefulScrollPosition,
+  useVisitId,
+} from "@tsmono/react/hooks";
 
 import { kSampleMessagesTabId, kSampleTranscriptTabId } from "../../constants";
 import { useSelectedEvalSampleData } from "../../state/hooks";
-import { useStore } from "../../state/store";
+import {
+  useCurrentLogFile,
+  useCurrentSampleHandle,
+} from "../routing/currentSelection";
 import { useSampleDetailNavigation } from "../routing/sampleNavigation";
 
 import styles from "./InlineSampleDisplay.module.css";
 import { SampleDisplay } from "./SampleDisplay";
+import { useSampleTabs } from "./useSampleTabs";
 
 interface InlineSampleDisplayProps {
   className?: string | string[];
@@ -32,7 +40,7 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
 
   const localScrollRef = useRef<HTMLDivElement>(null);
   const scrollRef = externalScrollRef ?? localScrollRef;
-  const sampleTab = useStore((state) => state.app.tabs.sample);
+  const sampleTab = useSampleTabs(sampleData).selectedTab;
   const sampleDetailNavigation = useSampleDetailNavigation();
   // The Transcript/Messages tabs each mount a VirtualList with its own
   // snapshot-based restore on this same scroller; this hook must stand down
@@ -43,18 +51,11 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
   // sample's tab. Tab flips within the visit share the key (flipping back
   // restores), but a later RETURN to the same sample is a new visit and must
   // land at the top — identity-based keys would restore across visits.
-  const logFile = useStore((state) => state.logs.selectedLogFile);
-  const sampleHandle = useStore((state) => state.log.selectedSampleHandle);
+  const logFile = useCurrentLogFile();
+  const sampleHandle = useCurrentSampleHandle();
   const visitId = useVisitId(
     `${logFile}-${sampleHandle?.id}-${sampleHandle?.epoch}`
   );
-  useStatefulScrollPosition(
-    scrollRef,
-    `inline-sample-scroller-${visitId}-${sampleTab}`,
-    1000,
-    !isVirtualizedTab
-  );
-
   // A new visit starts at the top: the scroller survives sample hops (same
   // route element), so the previous sample's scrollTop would otherwise carry
   // over whenever the content swap never passes through an empty commit.
@@ -63,10 +64,8 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
   const mountsAtDeepLink = !!(
     sampleDetailNavigation.event || sampleDetailNavigation.message
   );
-  const deepLinkRef = useRef(mountsAtDeepLink);
-  useEffect(() => {
-    deepLinkRef.current = mountsAtDeepLink;
-  }, [mountsAtDeepLink]);
+  const deepLinkRef = useLatestRef(mountsAtDeepLink);
+  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     // Stand down for virtualized tabs: VirtualList owns scrollTop there (its
     // own no-snapshot branch lands non-following fresh mounts at top), so an
@@ -74,7 +73,16 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
     if (!deepLinkRef.current && !isVirtualizedTab) {
       scrollRef.current?.scrollTo({ top: 0 });
     }
-  }, [visitId, scrollRef, isVirtualizedTab]);
+  }, [visitId, scrollRef, isVirtualizedTab, deepLinkRef]);
+
+  // Declared after the reset above so a tab with a saved position is
+  // restored after the reset, not scrolled back to the top by it.
+  useStatefulScrollPosition(
+    scrollRef,
+    `inline-sample-scroller-${visitId}-${sampleTab}`,
+    1000,
+    !isVirtualizedTab
+  );
 
   return (
     <div className={clsx(className, styles.container)}>
@@ -82,7 +90,7 @@ export const InlineSampleDisplay: FC<InlineSampleDisplayProps> = ({
         {/* The transcript provides its own StickyScrollProvider (with the
             chrome offset) around its event panels; no container-level
             provider is needed here. */}
-        <div className={styles.body}>
+        <div>
           {sampleData.error ? (
             <ErrorPanel
               title="Unable to load sample"

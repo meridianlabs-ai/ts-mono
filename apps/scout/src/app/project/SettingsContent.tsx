@@ -1,19 +1,22 @@
 import {
+  VscodeButton,
   VscodeCheckbox,
   VscodeFormHelper,
   VscodeLabel,
   VscodeTextfield,
 } from "@vscode-elements/react-elements";
-import { FC, useCallback, useEffect, useRef, useState } from "react";
+import { FC, useCallback, useRef, useState } from "react";
 
 import type {
   BatchConfig,
   CachePolicy,
   GenerateConfig as GenerateConfigInput,
 } from "@tsmono/inspect-common/types";
+import { Modal } from "@tsmono/react/components";
 import { STABLE_EMPTY_OBJECT } from "@tsmono/react/hooks";
 
 import { ProjectConfigInput } from "../../types/api-types";
+import { eventChecked, eventValue } from "../utils/formEvents";
 
 import {
   KeyValueField,
@@ -21,9 +24,10 @@ import {
   SelectField,
   TextField,
 } from "./components/FormFields";
-import { filterNullValues } from "./configUtils";
+import fieldStyles from "./components/FormFields.module.css";
+import { filterNullValues, ownField } from "./configUtils";
 import { useBatchConfig, useNestedConfig } from "./hooks/useNestedConfig";
-import styles from "./ProjectPanel.module.css";
+import styles from "./SettingsContent.module.css";
 
 // Constants for select options
 const LOG_LEVELS = [
@@ -67,11 +71,14 @@ function validateCacheExpiry(value: string | null): string | null {
 export interface SettingsContentProps {
   config: Partial<ProjectConfigInput>;
   onChange: (updates: Partial<ProjectConfigInput>) => void;
+  // The viewer shows plain text because of a setting outside scout.yaml.
+  trustContentOverridden?: boolean;
 }
 
 export const SettingsContent: FC<SettingsContentProps> = ({
   config,
   onChange,
+  trustContentOverridden = false,
 }) => {
   const generateConfig: GenerateConfigInput =
     config.generate_config ?? STABLE_EMPTY_OBJECT;
@@ -99,7 +106,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
 
   // Cache config hook
   const cache = useNestedConfig<CachePolicy>(
-    generateConfig.cache,
+    ownField(generateConfig, "cache"),
     useCallback(
       (value) => updateGenerateConfig({ cache: value }),
       [updateGenerateConfig]
@@ -108,7 +115,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
 
   // Batch config hook
   const batch = useBatchConfig<BatchConfig>(
-    generateConfig.batch,
+    ownField(generateConfig, "batch"),
     useCallback(
       (value) => updateGenerateConfig({ batch: value }),
       [updateGenerateConfig]
@@ -158,34 +165,24 @@ export const SettingsContent: FC<SettingsContentProps> = ({
   // Tags field - use local state to allow typing commas/spaces freely
   // but also update config on input so Ctrl+S saves correctly
   const [tagsText, setTagsText] = useState(() =>
-    Array.isArray(config.tags) ? config.tags.join(", ") : (config.tags ?? "")
+    Array.isArray(config.tags) ? config.tags.join(", ") : ""
   );
 
-  // Sync local state when config changes externally (e.g., after save)
-  useEffect(() => {
-    const configValue = Array.isArray(config.tags)
-      ? config.tags.join(", ")
-      : (config.tags ?? "");
-    // Only sync if the parsed values differ (avoids cursor jump while typing)
-    const currentParsed = tagsText
-      .split(",")
-      .map((t) => t.trim())
-      .filter((t) => t.length > 0);
+  // Sync local state when config changes externally (e.g., after save).
+  // Only when the parsed tags differ, so the cursor doesn't jump while typing.
+  const [syncedTags, setSyncedTags] = useState(config.tags);
+  if (config.tags !== syncedTags) {
+    setSyncedTags(config.tags);
     const configParsed = Array.isArray(config.tags) ? config.tags : [];
-    if (JSON.stringify(currentParsed) !== JSON.stringify(configParsed)) {
-      // TODO: lint react-hooks/set-state-in-effect - consider if fixing this violation makes sense
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setTagsText(configValue);
+    if (JSON.stringify(parseTags(tagsText)) !== JSON.stringify(configParsed)) {
+      setTagsText(configParsed.join(", "));
     }
-  }, [config.tags, tagsText]);
+  }
 
   const handleTagsInput = (value: string) => {
     setTagsText(value);
     // Also update config immediately so Ctrl+S works
-    const tags = value
-      .split(",")
-      .map((t) => t.trim())
-      .filter((t) => t.length > 0);
+    const tags = parseTags(value);
     onChange({ tags: tags.length > 0 ? tags : null });
   };
 
@@ -232,7 +229,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
       <div id="scanning" className={styles.section}>
         <div className={styles.sectionHeader}>Scanning</div>
 
-        <div className={styles.field}>
+        <div className={fieldStyles.field}>
           <VscodeLabel>Filter</VscodeLabel>
           <VscodeFormHelper>
             SQL WHERE clause(s) for filtering transcripts. This will constrain
@@ -248,7 +245,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
             }
             onInput={(e) =>
               onChange({
-                filter: (e.target as HTMLInputElement).value || undefined,
+                filter: eventValue(e) || undefined,
               })
             }
             placeholder="Filter expression"
@@ -266,7 +263,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
           placeholder="No limit"
         />
 
-        <div className={styles.field}>
+        <div className={fieldStyles.field}>
           <VscodeLabel>Shuffle</VscodeLabel>
           <VscodeFormHelper>
             Shuffle the order of transcripts (optionally specify a seed)
@@ -275,9 +272,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
             <VscodeCheckbox
               id="field-shuffle"
               checked={shuffleEnabled}
-              onChange={(e) =>
-                handleShuffleToggle((e.target as HTMLInputElement).checked)
-              }
+              onChange={(e) => handleShuffleToggle(eventChecked(e))}
             >
               Enabled
             </VscodeCheckbox>
@@ -286,11 +281,8 @@ export const SettingsContent: FC<SettingsContentProps> = ({
                 id="field-shuffle-seed"
                 type="number"
                 value={shuffleSeed?.toString() ?? ""}
-                onInput={(e) =>
-                  handleShuffleSeedChange((e.target as HTMLInputElement).value)
-                }
+                onInput={(e) => handleShuffleSeedChange(eventValue(e))}
                 placeholder="Seed (optional)"
-                style={{ width: "120px" }}
                 spellCheck={false}
                 autocomplete="off"
               />
@@ -326,7 +318,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
       <div id="miscellaneous" className={styles.section}>
         <div className={styles.sectionHeader}>Miscellaneous</div>
 
-        <div className={styles.field}>
+        <div className={fieldStyles.field}>
           <VscodeLabel>Tags</VscodeLabel>
           <VscodeFormHelper>
             One or more tags to apply to scans (comma-separated)
@@ -334,9 +326,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
           <VscodeTextfield
             id="field-tags"
             value={tagsText}
-            onInput={(e) =>
-              handleTagsInput((e.target as HTMLInputElement).value)
-            }
+            onInput={(e) => handleTagsInput(eventValue(e))}
             placeholder="tag1, tag2, tag3"
             spellCheck={false}
             autocomplete="off"
@@ -348,9 +338,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
           label="Metadata"
           helper="Key/value pairs to apply to scans (one per line)"
           value={config.metadata}
-          onChange={(v) =>
-            onChange({ metadata: v as Record<string, string> | null })
-          }
+          onChange={(v) => onChange({ metadata: v })}
           placeholder="key=value"
         />
 
@@ -362,6 +350,20 @@ export const SettingsContent: FC<SettingsContentProps> = ({
           options={LOG_LEVELS}
           onChange={(v) => onChange({ log_level: v })}
           defaultLabel="Default (warning)"
+        />
+      </div>
+
+      {/* ===== VIEWER SECTION ===== */}
+      <div id="viewer" className={styles.section}>
+        <div className={styles.sectionHeader}>Viewer</div>
+
+        <TrustContentField
+          trusted={config.trust_content !== false}
+          overridden={trustContentOverridden}
+          onChange={(trusted) =>
+            // Trusted is the default, so it's recorded by removing the key.
+            onChange({ trust_content: trusted ? null : false })
+          }
         />
       </div>
 
@@ -397,6 +399,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
           label="Model Args"
           helper="Model creation args (key=value per line, or path to config file)"
           value={config.model_args}
+          allowPath
           onChange={(v) => onChange({ model_args: v })}
           placeholder="key=value or /path/to/config.yaml"
         />
@@ -578,12 +581,12 @@ export const SettingsContent: FC<SettingsContentProps> = ({
       <div id="cache" className={styles.section}>
         <div className={styles.sectionHeader}>Cache</div>
 
-        <div className={styles.field}>
+        <div className={fieldStyles.field}>
           <VscodeCheckbox
             id="field-cache-enabled"
             checked={cache.enabled}
             onChange={(e) => {
-              const checked = (e.target as HTMLInputElement).checked;
+              const checked = eventChecked(e);
               cache.setEnabled(checked);
               if (checked) handleCacheEnabled();
             }}
@@ -607,7 +610,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
               validate={validateCacheExpiry}
             />
 
-            <div className={styles.field}>
+            <div className={fieldStyles.field}>
               <VscodeLabel>Per Epoch</VscodeLabel>
               <VscodeFormHelper>
                 Maintain separate cache entries per epoch
@@ -617,7 +620,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
                 checked={cache.config.per_epoch ?? true}
                 onChange={(e) =>
                   cache.updateConfig({
-                    per_epoch: (e.target as HTMLInputElement).checked,
+                    per_epoch: eventChecked(e),
                   })
                 }
               >
@@ -632,12 +635,12 @@ export const SettingsContent: FC<SettingsContentProps> = ({
       <div id="batch" className={styles.section}>
         <div className={styles.sectionHeader}>Batch</div>
 
-        <div className={styles.field}>
+        <div className={fieldStyles.field}>
           <VscodeCheckbox
             id="field-batch-enabled"
             checked={batch.enabled}
             onChange={(e) => {
-              const checked = (e.target as HTMLInputElement).checked;
+              const checked = eventChecked(e);
               batch.setEnabled(checked);
               if (checked) handleBatchEnabled();
             }}
@@ -714,3 +717,88 @@ export const SettingsContent: FC<SettingsContentProps> = ({
     </>
   );
 };
+
+interface TrustContentFieldProps {
+  trusted: boolean;
+  overridden: boolean;
+  onChange: (trusted: boolean) => void;
+}
+
+const TrustContentField: FC<TrustContentFieldProps> = ({
+  trusted,
+  overridden,
+  onChange,
+}) => {
+  const [confirming, setConfirming] = useState(false);
+
+  const confirm = () => {
+    setConfirming(false);
+    onChange(true);
+  };
+
+  if (overridden) {
+    return (
+      <div className={fieldStyles.field}>
+        <VscodeLabel>Trust Content</VscodeLabel>
+        <VscodeFormHelper>
+          Scout View is running in untrusted mode, so all model output is shown
+          as plain text.
+        </VscodeFormHelper>
+      </div>
+    );
+  }
+
+  return (
+    <div className={fieldStyles.field}>
+      <VscodeLabel>Trust Content</VscodeLabel>
+      <VscodeFormHelper>
+        Render model output as markdown, with syntax highlighting, media and
+        links. When off, model output is shown as plain text. Untrusted
+        transcripts are always shown as plain text.
+      </VscodeFormHelper>
+      {/* Remounted around the dialog so a cancelled check doesn't stick. */}
+      <VscodeCheckbox
+        key={String(confirming)}
+        id="field-trust-content"
+        checked={trusted}
+        onChange={(e) => {
+          if (eventChecked(e)) {
+            setConfirming(true);
+          } else {
+            onChange(false);
+          }
+        }}
+      >
+        Render model output richly
+      </VscodeCheckbox>
+      <Modal
+        show={confirming}
+        onHide={() => setConfirming(false)}
+        title="Trust Model Output?"
+        footer={
+          <>
+            <VscodeButton secondary onClick={() => setConfirming(false)}>
+              Cancel
+            </VscodeButton>
+            <VscodeButton onClick={confirm}>Trust Content</VscodeButton>
+          </>
+        }
+      >
+        <p>
+          Model output will render as markdown, with media and links. Only
+          enable this for content you trust.
+        </p>
+        <p>
+          This changes <code>scout.yaml</code>, so it applies to everyone using
+          this project.
+        </p>
+      </Modal>
+    </div>
+  );
+};
+
+const parseTags = (text: string): string[] =>
+  text
+    .split(",")
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0);

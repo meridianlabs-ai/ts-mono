@@ -26,6 +26,8 @@ import {
 } from "@tsmono/react/components";
 import { useElementHeight } from "@tsmono/react/hooks";
 
+import type { RowSelection } from "../selection/rowSelection";
+
 import { useDeepLinkResolution } from "./hooks/useDeepLinkResolution";
 import { useEventNodeData } from "./hooks/useEventNodeData";
 import { deriveFocusLanes, type FocusLane } from "./hooks/useFocusLaneScope";
@@ -44,7 +46,7 @@ import {
 import { computeLaneFirstAnchors } from "./resolveMessageToEvent";
 import { useTranscriptSearchSource } from "./search";
 import { AgentCardView, TimelineSwimLanes } from "./timeline/components";
-import { countUtilitySpans, type TimelineSpan } from "./timeline/core";
+import { countUtilitySpans, TimelineSpan } from "./timeline/core";
 import {
   type SelectOptions,
   type TimelineOptions,
@@ -194,6 +196,9 @@ export interface TranscriptLayoutProps {
   /** Disable transcript keyboard nav (j/k/h/l/gg/G) while find-in-page owns the
    *  keyboard, so its keys reach the find box instead of navigating turns. */
   keyboardNavDisabled?: boolean;
+  /** Evidence selection (host-owned state). Pass it only while selection mode
+   *  is on: its presence shows the per-event header checkboxes. */
+  selection?: RowSelection;
 
   // --- Collapse state (from app store) ---
   /** Bulk collapse/expand of all collapsible events. Omit for no-op. */
@@ -217,9 +222,17 @@ export interface TranscriptLayoutProps {
 // Component
 // =============================================================================
 
+/**
+ * CSS custom properties for a `style` prop. csstype's `Properties` declares no
+ * `--*` index signature, so a custom-property literal can't be written inline;
+ * React passes these straight through to the DOM.
+ */
+const cssVars = (vars: Record<`--${string}`, string | number>): CSSProperties =>
+  vars;
+
 function renderAgentCard(node: EventNode, agentCardClassName?: string) {
-  const span = node.sourceSpan as TimelineSpan | undefined;
-  if (!span) return null;
+  const span = node.sourceSpan;
+  if (!(span instanceof TimelineSpan)) return null;
   return <AgentCardView span={span} className={agentCardClassName} />;
 }
 
@@ -244,6 +257,7 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
   onOpenEventFocus,
   onNavigatedToEvent,
   keyboardNavDisabled,
+  selection,
   bulkCollapse,
   collapseState,
   outline,
@@ -315,7 +329,7 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
     eventNodes,
     defaultCollapsedIds,
     eventNodeContext: mergedEventNodeContext,
-  } = useEventNodeData(nodeFeed, running, eventNodeContext);
+  } = useEventNodeData(nodeFeed, running, eventNodeContext, events);
 
   const nullViewNodesRef = useRef<TranscriptViewNodesHandle | null>(null);
 
@@ -328,6 +342,7 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
     viewNodesRef: eventsListRef ?? nullViewNodesRef,
     onHeadroomResetAnchor,
     onHeadroomSetHidden,
+    recordsExecutionIds: mergedEventNodeContext.recordsExecutionIds,
   });
 
   // ---------------------------------------------------------------------------
@@ -592,7 +607,6 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
 
   const { onCollapseTranscript, onExpandNodes } = useTranscriptCollapse({
     eventNodes,
-    defaultCollapsedIds,
     collapseState,
     bulkCollapse,
     eventCount: events.length,
@@ -675,6 +689,7 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
                     regionCounts={regionCounts}
                     highlightedKeys={highlightedKeys}
                     onPunchDown={views.pushByRowKey}
+                    canPunchDown={views.canPushByRowKey}
                   />
                 </div>
               </StickyScroll>
@@ -686,14 +701,12 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
                 !outline && styles.noOutline,
                 outline && isOutlineCollapsed && styles.outlineCollapsed
               )}
-              style={
-                {
-                  "--outline-top": `${effectiveOffsetTop}px`,
-                  "--scroller-height": scrollerHeight
-                    ? `${scrollerHeight}px`
-                    : "100vh",
-                } as CSSProperties
-              }
+              style={cssVars({
+                "--outline-top": `${effectiveOffsetTop}px`,
+                "--scroller-height": scrollerHeight
+                  ? `${scrollerHeight}px`
+                  : "100vh",
+              })}
             >
               {outline && (
                 <OutlineSidebar
@@ -701,6 +714,7 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
                   isCollapsed={isOutlineCollapsed}
                   hasNodes={outlineHasNodes}
                   onHasNodesChange={onOutlineHasNodesChange}
+                  listId={listId}
                   eventNodes={eventNodes}
                   defaultCollapsedIds={defaultCollapsedIds}
                   scrollRef={scrollRef}
@@ -752,6 +766,7 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
                   }
                   onNavigatedToEvent={onNavigatedToEvent}
                   keyboardNavDisabled={keyboardNavDisabled}
+                  selection={selection}
                 />
               ) : emptyText !== null ? (
                 <NoContentsPanel text={emptyText} busy={emptyBusy} />

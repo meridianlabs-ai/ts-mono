@@ -3,18 +3,14 @@ import { create, Mutate, StoreApi, UseBoundStore } from "zustand";
 import { devtools, persist } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 
-import { createLogger, debounce } from "@tsmono/util";
+import { createLogger, debounce, fillPersistedDefaults } from "@tsmono/util";
 
 import { Capabilities, ClientStorage } from "../client/api/types";
 
 import { AppSlice, createAppSlice, initializeAppSlice } from "./appSlice";
 import { createLogSlice, initalializeLogSlice, LogSlice } from "./logSlice";
 import { createLogsSlice, initializeLogsSlice, LogsSlice } from "./logsSlice";
-import {
-  createSampleSlice,
-  initializeSampleSlice,
-  SampleSlice,
-} from "./sampleSlice";
+import { createSampleSlice, SampleSlice } from "./sampleSlice";
 import { createSearchSlice, SearchSlice } from "./searchSlice";
 
 const log = createLogger("store");
@@ -42,6 +38,7 @@ export type PersistedState = {
 };
 
 // Create a proxy store that forwards calls to the real store once initialized
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- store-proxy boundary: the wrapper forwards to the real bound store, and zustand's UseBoundStore signature (callable plus statics) can't be reconstructed structurally
 export const useStore = ((selector?: (state: StoreState) => unknown) => {
   if (!storeImplementation) {
     throw new Error(
@@ -61,6 +58,7 @@ export const initializeStore = (
   // Create the storage implementation
   const storageImplementation = {
     getItem: <T>(name: string): T | null => {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- persisted webview/store state (#555): the host returns whatever it stored, and T is the caller's claim
       return storage ? (storage.getItem(name) as T) : null;
     },
     setItem: debounce(<T>(name: string, value: T): void => {
@@ -79,33 +77,34 @@ export const initializeStore = (
   const store = create<StoreState>()(
     devtools(
       persist(
-        immer((set, get, store) => ({
+        immer((set, get) => ({
           // Initialize
           initialize: (capabilities) => {
             // Initialize application slices
             initializeAppSlice(set, capabilities);
             initializeLogsSlice(set);
             initalializeLogSlice(set);
-            initializeSampleSlice(set);
           },
 
           // Create the slices and merge them in
-          ...createAppSlice(set, get, store),
-          ...createLogsSlice(set, get, store),
-          ...createLogSlice(set, get, store),
-          ...createSampleSlice(set, get, store),
+          ...createAppSlice(set, get),
+          ...createLogsSlice(set, get),
+          ...createLogSlice(set, get),
+          ...createSampleSlice(set),
           ...createSearchSlice(set),
         })),
         {
           name: "app-storage",
           storage: storageImplementation,
           partialize: (state) =>
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- zustand-persist types partialize as StoreState -> StoreState, but a partial slice is exactly what it is for
             ({
-              app: { ...state.app, rehydrated: true },
+              app: state.app,
               log: state.log,
               logs: state.logs,
             }) as unknown as StoreState,
           version: 4,
+          merge: fillPersistedDefaults,
           onRehydrateStorage: (state: StoreState) => {
             return (hydrationState, error) => {
               log.debug("REHYDRATING STATE");
@@ -124,4 +123,8 @@ export const initializeStore = (
   // Set the implementation and initialize it
   storeImplementation = store;
   store.getState().initialize(capabilities);
+
+  // Purge the legacy Virtuoso list-position bags that pre-#525 sessions
+  // persisted; nothing reads or clears them anymore.
+  store.getState().appActions.removeBagsByPrefix("listPosition");
 };

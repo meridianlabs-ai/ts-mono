@@ -2,11 +2,17 @@ import clsx from "clsx";
 import { CSSProperties, FC, useMemo } from "react";
 
 import { ToolDropdownButton } from "@tsmono/react/components";
+import { IconName } from "@tsmono/react/icons";
+import { valueAsString } from "@tsmono/util";
 
 import { ScoreValue } from "../../../@types/extraInspect";
 import { ScoreLabel } from "../../../app/types";
 import { BasicSampleData } from "../../../client/api/types";
-import { kScoreTypeBoolean, kScoreTypePassFail } from "../../../constants";
+import {
+  kScoreTypeBoolean,
+  kScoreTypeOther,
+  kScoreTypePassFail,
+} from "../../../constants";
 import {
   resolveScorePanelSort,
   resolveScorePanelView,
@@ -15,7 +21,6 @@ import {
   useScorePanelSort,
   useScorePanelView,
 } from "../../../state/hooks";
-import { valueAsString } from "../../../utils/format";
 import {
   colorForValue,
   resolveScale,
@@ -40,7 +45,8 @@ interface ScorePanelProps {
 interface RenderedScore {
   label: ScoreLabel;
   key: string;
-  value: ScoreValue | undefined;
+  // null: dict-valued scores admit null entries (see scoreValue).
+  value: ScoreValue | null | undefined;
   scoreType: string;
   tone: Tone;
   /** 0–1, only set for numeric values. Drives the chip's blue
@@ -78,16 +84,17 @@ export const ScorePanel: FC<ScorePanelProps> = ({
     const initial = scores.map((label) => {
       const selected = evalDescriptor.score(sample, label);
       const descriptor = evalDescriptor.scoreDescriptor(label);
+      const scoreType = descriptor?.scoreType ?? kScoreTypeOther;
       // Pass/fail and boolean already render via semantic tones; opting
       // them into a configured color scale would clash with the
       // chipFail / chipWarn border. Match the grid's exclusion at
       // columns.tsx:559-560.
       const acceptsColorScale =
         colorScalesEnabled &&
-        descriptor.scoreType !== kScoreTypePassFail &&
-        descriptor.scoreType !== kScoreTypeBoolean;
+        scoreType !== kScoreTypePassFail &&
+        scoreType !== kScoreTypeBoolean;
       let bgColor: string | undefined;
-      if (acceptsColorScale) {
+      if (acceptsColorScale && descriptor) {
         const wire = wireScoreColorScales[label.name];
         if (wire) {
           const resolved = resolveScale(wire, {
@@ -103,8 +110,8 @@ export const ScorePanel: FC<ScorePanelProps> = ({
         label,
         key: `${label.scorer}__${label.name}`,
         value: selected?.value,
-        scoreType: descriptor.scoreType,
-        tone: scoreTone(selected?.value, descriptor.scoreType),
+        scoreType,
+        tone: scoreTone(selected?.value, scoreType),
         bgColor,
       };
     });
@@ -162,11 +169,11 @@ export const ScorePanel: FC<ScorePanelProps> = ({
   // Reflect the active sort direction in the trigger icon so users can
   // see at a glance whether the panel is currently sorted, and which
   // way. `arrow-down-up` for unsorted; up/down for asc/desc.
-  const sortIcon = !sort.column
-    ? "bi bi-arrow-down-up"
+  const sortIcon: IconName = !sort.column
+    ? "arrowDownUp"
     : sort.dir === "asc"
-      ? "bi bi-sort-up"
-      : "bi bi-sort-down";
+      ? "sortUp"
+      : "sortDown";
 
   return (
     <div className={clsx(styles.panel, tight && styles.tight)}>

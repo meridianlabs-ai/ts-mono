@@ -5,6 +5,11 @@ import { http, HttpResponse, passthrough } from "msw";
 import { beforeAll, expect, it } from "vitest";
 import { ZstdCodec } from "zstd-codec";
 
+import {
+  testAssistantMessage,
+  testInfoEvent,
+  testUserMessage,
+} from "@tsmono/inspect-common/testing";
 import { ApiError, encodeBase64Url } from "@tsmono/util";
 
 import { server } from "../../test/setup-msw";
@@ -16,24 +21,13 @@ import { useTranscript } from "./useTranscript";
 // Initialize zstd compression for tests
 let compressZstd: (data: Uint8Array) => Uint8Array;
 
-// zstd-codec ships no type declarations; describe just the slice this test uses.
-interface ZstdSimple {
-  compress(data: Uint8Array): Uint8Array;
-}
-interface ZstdModule {
-  Simple: new () => ZstdSimple;
-}
-const zstdCodec = ZstdCodec as {
-  run(cb: (zstd: ZstdModule) => void): void;
-};
-
 beforeAll(async () => {
   // zstd-codec loads WASM via a data URL that MSW intercepts. Passthrough
   // prevents MSW from erroring on this unhandled request.
   server.use(http.get(/octet-stream;base64,/, () => passthrough()));
 
   await new Promise<void>((resolve) => {
-    zstdCodec.run((zstd) => {
+    ZstdCodec.run((zstd) => {
       const simple = new zstd.Simple();
       compressZstd = (data: Uint8Array) => simple.compress(data);
       resolve();
@@ -60,36 +54,14 @@ const mockTranscriptInfo: TranscriptInfo = {
 
 const mockMessagesEvents: MessagesEventsResponse = {
   messages: [
-    {
-      role: "user",
-      content: "Hello",
-      id: null,
-      metadata: null,
-      source: null,
-      tool_call_id: null,
-    },
-    {
-      role: "assistant",
-      content: "Hi there!",
-      id: null,
-      metadata: null,
-      model: null,
-      source: null,
-      tool_calls: null,
-    },
+    testUserMessage({ content: "Hello" }),
+    testAssistantMessage({ content: "Hi there!" }),
   ],
   events: [
-    {
-      event: "info",
+    testInfoEvent({
       timestamp: "2025-01-15T10:00:00Z",
       data: { sample: true },
-      metadata: null,
-      pending: null,
-      source: null,
-      span_id: null,
-      uuid: null,
-      working_start: 0,
-    },
+    }),
   ],
   timelines: [],
 };
@@ -310,16 +282,7 @@ it("returns error for unsupported X-Content-Encoding", async () => {
 
 it("handles attachments in messages-events response", async () => {
   const messagesWithAttachmentRefs: MessagesEventsResponse = {
-    messages: [
-      {
-        role: "user",
-        content: "See attachment: {{att:image1}}",
-        id: null,
-        metadata: null,
-        source: null,
-        tool_call_id: null,
-      },
-    ],
+    messages: [testUserMessage({ content: "See attachment: {{att:image1}}" })],
     events: [],
     timelines: [],
     attachments: {

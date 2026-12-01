@@ -1,7 +1,7 @@
 import { EvalSample, LogUpdate } from "@tsmono/inspect-common/types";
+import { encodePathParts } from "@tsmono/util";
 
 import { sampleIdsEqual } from "../../app/shared/sample";
-import { encodePathParts } from "../../utils/uri";
 import { WorkResult } from "../../utils/workQueue";
 import {
   openRemoteLogFile,
@@ -21,6 +21,7 @@ import {
   PendingSampleResponse,
   ProgressCallback,
   SampleDataResponse,
+  SampleSummary,
 } from "./types";
 
 const isEvalFile = (file: string) => {
@@ -65,6 +66,7 @@ interface LoadedLogFile {
 export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
   let current_log: LogContents | undefined = undefined;
   let current_path: string | undefined = undefined;
+  const pendingLogs = new Map<string, Promise<LogContents>>();
 
   const loadedEvalFile: LoadedLogFile = {
     file: undefined,
@@ -99,30 +101,26 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
   ): Promise<LogContents> => {
     // If the requested log is different or no cached log exists, start fetching
     if (!cached || log_file !== current_path || !current_log) {
-      // If there's already a pending fetch, return the same promise
-      if (pending_log_promise) {
-        return pending_log_promise;
-      }
+      // Different logs can load concurrently during navigation and backfill.
+      const pending = pendingLogs.get(log_file);
+      if (pending) return pending;
 
       // Otherwise, create a new promise for fetching the log
-      pending_log_promise = api
+      const request = api
         .get_log_contents(log_file, 100)
         .then((log) => {
           current_log = log;
           current_path = log_file;
-          pending_log_promise = null;
           return log;
         })
-        .catch((err) => {
-          pending_log_promise = null;
-          throw err;
+        .finally(() => {
+          pendingLogs.delete(log_file);
         });
-
-      return pending_log_promise;
+      pendingLogs.set(log_file, request);
+      return request;
     }
     return current_log;
   };
-  let pending_log_promise: Promise<LogContents> | null = null;
 
   /**
    * Gets a log summary
@@ -149,19 +147,34 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
       }
     } else {
       const logContents = await get_log(log_file);
-      /**
-       * @type {import("./Types.js").SampleSummary[]}
-       */
-      const sampleSummaries = logContents.parsed.samples
-        ? logContents.parsed.samples?.map((sample) => {
+      // Samples in a parsed JSON log are already normalized (#555), so this
+      // projection genuinely satisfies SampleSummary.
+      const sampleSummaries: SampleSummary[] = logContents.parsed.samples
+        ? logContents.parsed.samples.map((sample) => {
             return {
               id: sample.id,
               epoch: sample.epoch,
+              uuid: sample.uuid,
               input: sample.input,
               target: sample.target,
               scores: sample.scores,
               metadata: sample.metadata,
               error: sample.error?.message,
+              // The summary's limit is the flattened form of the sample's
+              // limit object (mirrors Python's EvalSample.summary()).
+              limit: sample.limit?.type,
+              limit_reason: sample.limit?.reason,
+              retries: sample.error_retries?.length,
+              // A sample serialized into the log body is settled by
+              // definition.
+              completed: true,
+              model_usage: sample.model_usage,
+              role_usage: sample.role_usage,
+              model_fallbacks: sample.model_fallbacks,
+              started_at: sample.started_at,
+              completed_at: sample.completed_at,
+              total_time: sample.total_time,
+              working_time: sample.working_time,
             };
           })
         : [];
@@ -263,70 +276,6 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
     }
   };
 
-  /**
-   * Gets log headers
-   */
-  const get_log_summaries = async (
-    log_files: string[]
-  ): Promise<LogPreview[]> => {
-    // Prefer the API's batched endpoint for all formats: reading .eval
-    // headers client-side costs ~5 HTTP round-trips per file, which makes
-    // large log directories take minutes to hydrate.
-    try {
-      const summaries = await api.get_log_summaries(log_files);
-      if (summaries.length === log_files.length) {
-        return summaries;
-      }
-    } catch {
-      // fall through to per-file reads
-    }
-
-    const eval_files: Record<string, number> = {};
-    const json_files: Record<string, number> = {};
-    let index = 0;
-
-    // Separate files into eval_files and json_files
-    for (const file of log_files) {
-      if (isEvalFile(file)) {
-        eval_files[file] = index;
-      } else {
-        json_files[file] = index;
-      }
-      index++;
-    }
-
-    // Get the promises for eval log headers
-    const evalLogHeadersPromises = Object.keys(eval_files).map((file) =>
-      read_eval_file_log_summary(file).then((summary) => ({
-        index: eval_files[file], // Store original index
-        summary,
-      }))
-    );
-
-    // Get the promise for json log headers
-    const jsonLogHeadersPromise = api
-      .get_log_summaries(Object.keys(json_files))
-      .then((summaries) =>
-        summaries.map((summary, i) => ({
-          // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-          index: json_files[Object.keys(json_files)[i]], // eslint-disable-line @typescript-eslint/no-unsafe-assignment -- Store original index; TODO pre-existing noUncheckedIndexedAccess fallout
-          summary,
-        }))
-      );
-
-    // Wait for all promises to resolve
-    const summaries = await Promise.all([
-      ...evalLogHeadersPromises,
-      jsonLogHeadersPromise,
-    ]);
-
-    // Flatten the nested array and sort headers by their original index
-    const orderedSummaries = summaries.flat().sort((a, b) => a.index - b.index);
-
-    // Return only the header values in the correct order
-    return orderedSummaries.map(({ summary }) => summary);
-  };
-
   const read_one_summary = async (log_file: string): Promise<LogPreview> => {
     if (isEvalFile(log_file)) {
       return read_eval_file_log_summary(log_file);
@@ -339,6 +288,8 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
     return summary;
   };
 
+  // Batch first: reading .eval headers client-side costs ~5 HTTP round-trips
+  // per file, so large log directories take minutes per-file.
   // TODO(better fix): /log-headers should return per-file success|error results
   // (server: fastapi_server.py api_log_headers + read_eval_log_headers_async).
   // Until then one unreadable file fails the whole batched request, so isolate
@@ -411,12 +362,16 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
     last_message_pool?: number,
     last_call_pool?: number
   ): Promise<SampleDataResponse | undefined> => {
-    if (!api.eval_log_sample_data) {
+    // Bound so an implementation's methods keep `api` as their receiver.
+    const eval_log_sample_data = api.eval_log_sample_data?.bind(api);
+    const eval_log_sample_data_direct =
+      api.eval_log_sample_data_direct?.bind(api);
+    if (!eval_log_sample_data) {
       throw new Error("API doesn't supported streamed sample data");
     }
 
     const fetchViaProxy = () =>
-      api.eval_log_sample_data!(
+      eval_log_sample_data(
         log_file,
         id,
         epoch,
@@ -438,9 +393,9 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
     };
 
     let path = sampleDataPathByLog.get(log_file);
-    if (path === undefined && api.eval_log_sample_data_direct) {
+    if (path === undefined && eval_log_sample_data_direct) {
       try {
-        const probe = await api.eval_log_sample_data_direct(
+        const probe = await eval_log_sample_data_direct(
           log_file,
           id,
           epoch,
@@ -462,9 +417,9 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
       sampleDataPathByLog.set(log_file, path);
     }
 
-    if (path === "direct") {
+    if (path === "direct" && eval_log_sample_data_direct) {
       try {
-        const result = await api.eval_log_sample_data_direct!(
+        const result = await eval_log_sample_data_direct(
           log_file,
           id,
           epoch,
@@ -492,6 +447,14 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
     ? createMiddlewareWrapper([debugMiddleware])
     : <T extends AnyFn>(_name: string, fn: T): T => fn;
 
+  // Bound so an implementation's methods keep `api` as their receiver.
+  const download_log = api.download_log?.bind(api);
+  const get_user_info = api.get_user_info?.bind(api);
+  const edit_log = api.edit_log?.bind(api);
+  const list_searches = api.list_searches?.bind(api);
+  const post_search = api.post_search?.bind(api);
+  const get_search_result = api.get_search_result?.bind(api);
+
   return {
     client_events: middleware("client_events", () => {
       return api.client_events();
@@ -507,7 +470,6 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
     get_flow: middleware("get_flow", (dir?: string) => {
       return api.get_flow(dir);
     }),
-    get_log_summaries: middleware("get_log_summaries", get_log_summaries),
     get_log_summaries_settled: middleware(
       "get_log_summaries_settled",
       get_log_summaries_settled
@@ -548,9 +510,9 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
         return api.download_file(download_file, file_contents);
       }
     ),
-    download_log: api.download_log
+    download_log: download_log
       ? middleware("download_log", (log_file: string) => {
-          return api.download_log!(log_file);
+          return download_log(log_file);
         })
       : undefined,
     log_message: middleware(
@@ -565,11 +527,11 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
     get_log_sample_data: api.eval_log_sample_data
       ? middleware("get_log_sample_data", get_log_sample_data)
       : undefined,
-    get_user_info: api.get_user_info
-      ? middleware("get_user_info", () => api.get_user_info!())
+    get_user_info: get_user_info
+      ? middleware("get_user_info", () => get_user_info())
       : undefined,
     get_app_config: middleware("get_app_config", () => api.get_app_config()),
-    edit_log: api.edit_log
+    edit_log: edit_log
       ? middleware(
           "edit_log",
           async (
@@ -581,7 +543,7 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
             // edit for this log if the caller didn't pass one. See the
             // `editEtagByLog` block above for why this exists.
             const effective = if_match_etag ?? editEtagByLog.get(log_file);
-            const result = await api.edit_log!(log_file, update, effective);
+            const result = await edit_log(log_file, update, effective);
             // Remember the new etag for the next call. A response
             // without an etag (e.g. local-filesystem edit) leaves the
             // cache as-is so a subsequent S3-backed edit on the same
@@ -609,26 +571,21 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
           }
         )
       : undefined,
-    list_searches: api.list_searches
+    list_searches: list_searches
       ? middleware("list_searches", (search_type, count) =>
-          api.list_searches!(search_type, count)
+          list_searches(search_type, count)
         )
       : undefined,
-    post_search: api.post_search
+    post_search: post_search
       ? middleware("post_search", (transcriptDir, transcriptId, request) =>
-          api.post_search!(transcriptDir, transcriptId, request)
+          post_search(transcriptDir, transcriptId, request)
         )
       : undefined,
-    get_search_result: api.get_search_result
+    get_search_result: get_search_result
       ? middleware(
           "get_search_result",
           (transcriptDir, transcriptId, search_id, scope) =>
-            api.get_search_result!(
-              transcriptDir,
-              transcriptId,
-              search_id,
-              scope
-            )
+            get_search_result(transcriptDir, transcriptId, search_id, scope)
         )
       : undefined,
   };
@@ -670,15 +627,18 @@ const applyMiddleware = <T extends AnyFn>(
 ): T => {
   if (middlewares.length === 0) return fn;
 
-  return ((...args: Parameters<T>) => {
-    let result: ReturnType<T> = fn(...args) as ReturnType<T>;
+  /* eslint-disable @typescript-eslint/no-unsafe-type-assertion -- generic-signature boundary: TypeScript resolves `fn(...args)` against T's constraint (AnyFn, returning unknown) rather than T itself, and can't express "a wrapper with the same signature as T" for the return */
+  const wrapped = (...args: Parameters<T>): ReturnType<T> => {
+    let result = fn(...args) as ReturnType<T>;
 
     for (const middleware of middlewares) {
       result = middleware(name, fn, args, result);
     }
 
     return result;
-  }) as T;
+  };
+  return wrapped as T;
+  /* eslint-enable @typescript-eslint/no-unsafe-type-assertion */
 };
 
 const createMiddlewareWrapper = (middlewares: Middleware<AnyFn>[]) => {

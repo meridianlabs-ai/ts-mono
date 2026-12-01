@@ -1,15 +1,17 @@
 import clsx from "clsx";
 import { CSSProperties, FC } from "react";
 
+import { valueAsString } from "@tsmono/util";
+
 import { ScoreValue } from "../../../@types/extraInspect";
 import { kScoreTypeBoolean, kScoreTypePassFail } from "../../../constants";
-import { valueAsString } from "../../../utils/format";
 
 import { scoreTone, Tone } from "./scoreTone";
 import styles from "./ScoreValueDisplay.module.css";
 
 interface ScoreValueDisplayProps {
-  value: ScoreValue | undefined;
+  // null: dict-valued scores admit null entries (see scoreValue).
+  value: ScoreValue | null | undefined;
   scoreType: string;
   /** Pixel diameter for grade / bool circles. Plain text scales with
    *  the surrounding font size and ignores this. */
@@ -49,7 +51,9 @@ const CircleValue: FC<ScoreValueDisplayProps> = ({
     fontSize: Math.round(size * 0.55),
   };
 
-  if (scoreType === kScoreTypePassFail && value !== undefined) {
+  // != null: a null dict sub-score falls through to plain text (rendered
+  // empty) instead of a circle whose glyph would read "null".
+  if (scoreType === kScoreTypePassFail && value != null) {
     return (
       <span
         className={clsx(styles.circle, toneCircleClass(tone))}
@@ -75,8 +79,11 @@ const CircleValue: FC<ScoreValueDisplayProps> = ({
   return null;
 };
 
-const isCircleScoreType = (scoreType: string, value: ScoreValue | undefined) =>
-  (scoreType === kScoreTypePassFail && value !== undefined) ||
+const isCircleScoreType = (
+  scoreType: string,
+  value: ScoreValue | null | undefined
+) =>
+  (scoreType === kScoreTypePassFail && value != null) ||
   scoreType === kScoreTypeBoolean;
 
 export const ScoreValueDisplay: FC<ScoreValueDisplayProps> = ({
@@ -148,7 +155,7 @@ function toneMiniPillClass(tone: Tone): string | undefined {
   return styles.miniPillNeutral;
 }
 
-function formatPlainValue(v: ScoreValue | undefined): string {
+function formatPlainValue(v: ScoreValue | null | undefined): string {
   if (v === undefined || v === null) return "";
   if (Array.isArray(v)) return v.join(", ");
   if (typeof v === "object") return JSON.stringify(v);

@@ -7,13 +7,12 @@ import type {
 } from "@tsmono/inspect-common/types";
 import { ExpandablePanel } from "@tsmono/react/components";
 
-import { useDisplayMode } from "../../content/DisplayModeContext";
-import { defaultContext } from "../MessageContents";
+import { useCustomContent } from "../../content/DisplayModeContext";
 
 import { AnnotatedScreenshotOutput } from "./AnnotatedScreenshot";
 import styles from "./ClientToolCall.module.css";
 import { getDefaultCustomToolView } from "./customToolRendering";
-import { iconForTool } from "./tool";
+import { fullArgs, iconForTool } from "./tool";
 import { ToolBlock, ToolBlockInput, ToolBlockOutput } from "./ToolBlock";
 import { ToolCallErrorView } from "./ToolCallErrorView";
 import { ToolCallView, ToolCallViewProps } from "./ToolCallView";
@@ -35,6 +34,15 @@ export interface ClientToolCallProps {
   error?: ToolCallError;
   className?: string | string[];
   getCustomToolView?: (props: ToolCallViewProps) => ReactNode | undefined;
+  /** Rendered between the input zone and the output. */
+  afterInput?: ReactNode;
+  /** Rendered after the output. */
+  afterOutput?: ReactNode;
+  /** Rendered in place of the output, for a call that never ran. */
+  outputReplacement?: ReactNode;
+  /** Optional leading element rendered before the tool icon in the header
+   *  (e.g. a selection checkbox while evidence selection mode is on). */
+  headerLeading?: ReactNode;
 }
 
 /**
@@ -57,8 +65,12 @@ export const ClientToolCall: FC<ClientToolCallProps> = ({
   error,
   className,
   getCustomToolView,
+  afterInput,
+  afterOutput,
+  outputReplacement,
+  headerLeading,
 }) => {
-  const displayMode = useDisplayMode();
+  const customContent = useCustomContent();
 
   // Custom views render the call and its result as one self-contained UI —
   // give them the block frame without the header.
@@ -74,16 +86,32 @@ export const ClientToolCall: FC<ClientToolCallProps> = ({
     selfAnnotation,
     inputScreenshot,
   };
-  const customView =
-    displayMode === "rendered"
-      ? (getCustomToolView?.(viewProps) ?? getDefaultCustomToolView(viewProps))
-      : undefined;
+  const customView = customContent
+    ? (getCustomToolView?.(viewProps) ?? getDefaultCustomToolView(viewProps))
+    : undefined;
   if (customView) {
-    return <div className={clsx(styles.custom, className)}>{customView}</div>;
+    return (
+      <div className={clsx(styles.custom, className)}>
+        {headerLeading}
+        {customView}
+        {afterInput}
+        {outputReplacement}
+        {afterOutput}
+      </div>
+    );
   }
 
   const hasInput =
     (input !== undefined && input !== null && input !== "") || !!view?.content;
+  // Tools without a dedicated input descriptor carry all their args in the
+  // functionCall string; args too long for the one-line header summary get a
+  // real input zone instead (mirroring ServerToolCall's multi-line args).
+  // Gate on the whitespace-collapsed length, not raw newlines: formatArg
+  // pretty-prints every object/array value, so even tiny args like
+  // `coordinate: [100, 200]` are multi-line as a formatting artifact.
+  const argsBody = hasInput ? undefined : fullArgs(functionCall, title || tool);
+  const argsSummary = argsBody?.replace(/\s+/g, " ").trim();
+  const argsInInputZone = !!argsSummary && argsSummary.length > kMaxSummaryArgs;
   const showError = !!error;
   const showAnnotation = !!selfAnnotation && !!inputScreenshot;
   const showOutput = !showError && (hasOutputContent(output) || showAnnotation);
@@ -93,10 +121,11 @@ export const ClientToolCall: FC<ClientToolCallProps> = ({
       id={id}
       icon={iconForTool(tool)}
       title={title || tool}
-      summary={description ?? inlineArgs(functionCall, title || tool)}
+      summary={description ?? (argsInInputZone ? undefined : argsSummary)}
       className={className}
+      headerLeading={headerLeading}
     >
-      {hasInput ? (
+      {hasInput || argsInInputZone ? (
         <ToolBlockInput>
           <ExpandablePanel
             id={`${id}-tool-input`}
@@ -106,14 +135,17 @@ export const ClientToolCall: FC<ClientToolCallProps> = ({
             className={clsx("text-size-small")}
           >
             <ToolInput
-              contentType={contentType}
-              contents={input}
-              toolCallView={view}
+              contentType={hasInput ? contentType : undefined}
+              contents={hasInput ? input : argsBody}
+              toolCallView={hasInput ? view : undefined}
             />
           </ExpandablePanel>
         </ToolBlockInput>
       ) : null}
-      {showError ? (
+      {afterInput}
+      {outputReplacement ? (
+        outputReplacement
+      ) : showError ? (
         <ToolBlockOutput>
           <ToolCallErrorView error={error} />
           {/* A failed action is when seeing where the agent tried to act
@@ -123,7 +155,6 @@ export const ClientToolCall: FC<ClientToolCallProps> = ({
             <AnnotatedScreenshotOutput
               contents={inputScreenshot}
               annotation={selfAnnotation}
-              context={defaultContext()}
             />
           ) : null}
         </ToolBlockOutput>
@@ -132,26 +163,17 @@ export const ClientToolCall: FC<ClientToolCallProps> = ({
           <ToolCallView {...viewProps} section="output" />
         </ToolBlockOutput>
       ) : null}
+      {afterOutput}
     </ToolBlock>
   );
 };
 
-/** The args portion of the rendered function call (the text inside the
- * parens), as a single-line header summary. */
-const inlineArgs = (functionCall: string, tool: string): string | undefined => {
-  if (functionCall.startsWith(`${tool}(`) && functionCall.endsWith(")")) {
-    const inner = functionCall
-      .slice(tool.length + 1, -1)
-      .replace(/\s+/g, " ")
-      .trim();
-    return inner.length > 0 ? inner : undefined;
-  }
-  return functionCall !== tool ? functionCall : undefined;
-};
+/** Args longer than this can't meaningfully summarize on the single header
+ * line; they render in the input zone instead. */
+const kMaxSummaryArgs = 120;
 
 /** Whether the tool output has anything worth an output well. */
 const hasOutputContent = (output: ToolCallViewProps["output"]): boolean => {
-  if (output === undefined || output === null) return false;
   if (typeof output === "string") return output.trim().length > 0;
   if (typeof output === "number" || typeof output === "boolean") return true;
   const items = Array.isArray(output) ? output : [output];

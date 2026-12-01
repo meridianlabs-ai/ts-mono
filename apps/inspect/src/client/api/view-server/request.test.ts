@@ -1,19 +1,20 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { requestUrl } from "@tsmono/util";
+
 import { serverRequestApi } from "./request";
 
 describe("serverRequestApi customFetch", () => {
   test("routes requests through the provided customFetch", async () => {
     const calls: Array<{ url: string; method?: string }> = [];
-    const customFetch = vi.fn((input: string, init?: RequestInit) => {
-      calls.push({ url: input, method: init?.method });
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        statusText: "OK",
-        text: () => Promise.resolve("[]"),
-      } as unknown as Response);
-    }) as unknown as typeof fetch;
+    const customFetch = vi.fn(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ url: requestUrl(input), method: init?.method });
+        return Promise.resolve(
+          new Response("[]", { status: 200, statusText: "OK" })
+        );
+      }
+    );
 
     const api = serverRequestApi("/api", undefined, customFetch);
     await api.fetchString("GET", "/logs");
@@ -26,12 +27,7 @@ describe("serverRequestApi customFetch", () => {
   test("falls back to global fetch when no customFetch given", async () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        statusText: "OK",
-        text: () => Promise.resolve("[]"),
-      } as unknown as Response)
+      Promise.resolve(new Response("[]", { status: 200, statusText: "OK" }))
     );
     try {
       const api = serverRequestApi("/api");

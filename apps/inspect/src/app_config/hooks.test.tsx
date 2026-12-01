@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { ReactNode } from "react";
@@ -35,7 +36,6 @@ const baseApi = (): ClientAPI => ({
   get_logs: () => notMocked(),
   get_eval_set: () => Promise.resolve(undefined),
   get_flow: () => Promise.resolve(undefined),
-  get_log_summaries: () => notMocked(),
   get_log_summaries_settled: () => notMocked(),
   get_log_details: () => notMocked(),
   get_log_info: () => notMocked(),
@@ -216,6 +216,7 @@ const bootstrapFor = (
         resolveConfiguredDir: d.resolveConfiguredDir,
         createApi,
         capabilities: { downloadLogs: false, streamSamples: false },
+        browserDirect: false,
       },
       singleFileMode: d.singleFileMode,
       loader: d.singleFileMode ? "direct" : "replicator",

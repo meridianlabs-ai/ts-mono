@@ -4,7 +4,6 @@ import {
   FC,
   KeyboardEvent as ReactKeyboardEvent,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -17,16 +16,17 @@ import type {
   FilterSpec,
   FilterType,
 } from "@tsmono/inspect-components/columnFilter";
-import { FindBandUI, useFindBandShortcut } from "@tsmono/react/components";
-import { useProperty } from "@tsmono/react/hooks";
-
-import { useLogsListing } from "../../../state/hooks";
-import { DataGrid } from "../../shared/data-grid/DataGrid";
 import {
   buildSearchIndex,
+  DataGrid,
   findMatches,
   rowSearchText,
-} from "../../shared/data-grid/findMatches";
+} from "@tsmono/inspect-components/dataGrid";
+import { FindBandUI, useFindBandShortcut } from "@tsmono/react/components";
+import { useProperty, useUnmount } from "@tsmono/react/hooks";
+
+import { useLogsListing } from "../../../state/hooks";
+import { toFullUrlMaybe } from "../../routing/url";
 import gridStyles from "../../shared/gridCells.module.css";
 import {
   useLogsListingMatches,
@@ -109,7 +109,6 @@ export const LogListGrid: FC<LogListGridProps> = ({
 
   const handleRowActivate = useCallback(
     (row: LogListRow) => {
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
       if (row.url) navigate(row.url);
     },
     [navigate]
@@ -177,15 +176,13 @@ export const LogListGrid: FC<LogListGridProps> = ({
     [scopeKey, patchGridState]
   );
 
-  // Armed while the find band is open with an active match; closing the band
-  // or unmounting persists it as the selection (see below). An explicit row
-  // selection disarms it so the stale match can't clobber the user's click —
-  // navigating matches again re-arms via the sync effect.
-  const openBandMatchIdRef = useRef<string | undefined>(undefined);
+  // An explicit row selection disarms the find band's match (see `armedMatchId`
+  // below) so the stale match can't clobber the user's click.
+  const [matchDisarmed, setMatchDisarmed] = useState(false);
 
   const handleSelectedRowChange = useCallback(
     (row: LogListRow) => {
-      openBandMatchIdRef.current = undefined;
+      setMatchDisarmed(true);
       persistSelectedId(row.id);
     },
     [persistSelectedId]
@@ -282,35 +279,32 @@ export const LogListGrid: FC<LogListGridProps> = ({
   const activeMatchId =
     matchIds.length > 0 ? matchIds[activeMatchIndex] : undefined;
 
+  // Any change to the open band's active match re-arms it after a row click.
+  const [armedFor, setArmedFor] = useState({ showFind, activeMatchId });
+  if (
+    armedFor.showFind !== showFind ||
+    armedFor.activeMatchId !== activeMatchId
+  ) {
+    setArmedFor({ showFind, activeMatchId });
+    setMatchDisarmed(false);
+  }
+  // Closing the band or unmounting persists this as the selection, so closing
+  // doesn't snap back to the prior row (matches the AG grid). Display prefers
+  // `activeMatchId` while the band is open, so the persisted value only
+  // matters from then on.
+  const armedMatchId = showFind && !matchDisarmed ? activeMatchId : undefined;
+
   const closeFind = useCallback(() => {
-    // Persist the armed match as the selection so closing the band doesn't
-    // snap back to the prior row (matches the AG grid). Display prefers
-    // `activeMatchId` while the band is open, so the persisted value only
-    // matters from this point on. Reads the ref (not `activeMatchId`) so a
-    // row click since the last match navigation wins instead.
-    const id = openBandMatchIdRef.current;
-    if (id !== undefined) persistSelectedId(id);
-    openBandMatchIdRef.current = undefined;
+    if (armedMatchId !== undefined) persistSelectedId(armedMatchId);
     setShowFind(false);
     setFindTerm("");
     resetMatches();
     setCurrentMatchIndex(0);
-  }, [persistSelectedId, resetMatches]);
+  }, [armedMatchId, persistSelectedId, resetMatches]);
 
-  // Same persistence for the leave-without-closing path: unmounting (e.g.
-  // navigating away) with the band still open. Ref carries the latest match
-  // so the cleanup — which runs long after this render — doesn't act on a
-  // stale closure.
-  useEffect(() => {
-    openBandMatchIdRef.current = showFind ? activeMatchId : undefined;
-  }, [showFind, activeMatchId]);
-  useEffect(
-    () => () => {
-      const id = openBandMatchIdRef.current;
-      if (id !== undefined) persistSelectedId(id);
-    },
-    [persistSelectedId]
-  );
+  useUnmount(() => {
+    if (armedMatchId !== undefined) persistSelectedId(armedMatchId);
+  });
 
   const handleFindInputKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -372,6 +366,7 @@ export const LogListGrid: FC<LogListGridProps> = ({
           selectedRowId={activeMatchId ?? persistedSelectedId}
           onSelectedRowChange={handleSelectedRowChange}
           onRowActivate={handleRowActivate}
+          getRowHref={(row) => toFullUrlMaybe(row.url)}
           autoFocus
           ariaLabel="Evaluation logs"
           loading={totalRowCount === 0 && busy}

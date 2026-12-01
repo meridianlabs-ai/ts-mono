@@ -1,4 +1,5 @@
-import type { Content } from "@tsmono/inspect-common/types";
+import type { ChatMessage, Content } from "@tsmono/inspect-common/types";
+import { isRecord } from "@tsmono/util";
 
 export type ChatViewToolCallStyle = "compact" | "complete" | "omit";
 
@@ -27,8 +28,6 @@ export interface ChatViewLinkingOptions {
   enabled?: boolean;
   /** Build a shareable URL for a message id. */
   getMessageUrl?: (messageId: string) => string | undefined;
-  /** Icon class for the link button. Default: "bi bi-link-45deg". */
-  icon?: string;
 }
 
 export interface ChatViewToolOptions {
@@ -46,3 +45,10 @@ export interface ContentTool {
   type: "tool";
   content: Exclude<Content, { type: "tool_use" }>[];
 }
+
+/**
+ * Shallow guard for messages read out of unvalidated state blobs. ChatView
+ * dispatches on `role` and tolerates the rest, so that is what it checks.
+ */
+export const isChatMessage = (value: unknown): value is ChatMessage =>
+  isRecord(value) && typeof value["role"] === "string";

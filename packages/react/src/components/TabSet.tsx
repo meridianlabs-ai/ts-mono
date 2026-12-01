@@ -13,8 +13,10 @@ import {
 } from "react";
 
 import { useStatefulScrollPosition } from "../hooks";
+import { Icon, IconName } from "../icons";
 
-import moduleStyles from "./TabSet.module.css";
+import { inAppHref, inAppLinkClick } from "./inAppLink";
+import styles from "./TabSet.module.css";
 
 interface TabSetProps {
   id: string;
@@ -40,8 +42,12 @@ interface TabPanelProps {
   className?: string | string[];
   children?: ReactNode;
   title: string;
-  icon?: string;
+  icon?: IconName;
   onSelected: (e: MouseEvent<HTMLElement>) => void;
+  /** URL the tab navigates to. When set, the tab renders as a link so
+   *  cmd/ctrl/middle-click open it in a new tab; `onSelected` still handles
+   *  plain clicks. Ignored inside the VS Code webview. */
+  href?: string;
 }
 
 export const TabSet: FC<TabSetProps> = ({
@@ -65,10 +71,10 @@ export const TabSet: FC<TabSetProps> = ({
         className={clsx(
           "nav",
           type === "pills-small" ? "nav-pills" : `nav-${type}`,
-          type === "tabs" ? moduleStyles.tabStyle : undefined,
-          type === "pills-small" ? moduleStyles.pillSmallContainer : undefined,
+          type === "tabs" ? styles.tabStyle : undefined,
+          type === "pills-small" ? styles.pillSmallContainer : undefined,
           className,
-          moduleStyles.tabs
+          styles.tabs
         )}
         role="tablist"
         aria-orientation="horizontal"
@@ -84,7 +90,7 @@ export const TabSet: FC<TabSetProps> = ({
         ))}
         {tools && (
           <Fragment>
-            <li className={moduleStyles.tabSpacer} aria-hidden="true" />
+            <li className={styles.tabSpacer} aria-hidden="true" />
             <TabTools tools={tools} />
           </Fragment>
         )}
@@ -104,34 +110,58 @@ const Tab: FC<{
   const tabId = tab.props.id || computeTabId("tabset", index);
   const tabContentsId = computeTabContentsId(tab.props.id);
   const isActive = tab.props.selected;
+  const href = inAppHref(tab.props.href);
+  const tabClassName = clsx(
+    "nav-link",
+    className,
+    isActive && "active",
+    type === "tabs" && styles.tab,
+    type === "pills-small" ? "text-size-smallest" : "text-size-small",
+    "text-style-label"
+  );
+  const content = (
+    <>
+      {tab.props.icon && (
+        <Icon name={tab.props.icon} className={styles.tabIcon} />
+      )}
+      {tab.props.title}
+    </>
+  );
 
   return (
-    <li role="presentation" className={clsx("nav-item", moduleStyles.tabItem)}>
-      <button
-        id={tabId}
-        className={clsx(
-          "nav-link",
-          className,
-          isActive && "active",
-          type === "pills-small"
-            ? moduleStyles.pillSmall
-            : type === "pills"
-              ? moduleStyles.pill
-              : moduleStyles.tab,
-          type === "pills-small" ? "text-size-smallest" : "text-size-small",
-          "text-style-label"
-        )}
-        type="button"
-        role="tab"
-        aria-controls={tabContentsId}
-        aria-selected={isActive}
-        onClick={tab.props.onSelected}
-      >
-        {tab.props.icon && (
-          <i className={clsx(tab.props.icon, moduleStyles.tabIcon)} />
-        )}
-        {tab.props.title}
-      </button>
+    <li role="presentation" className={clsx("nav-item", styles.tabItem)}>
+      {href ? (
+        <a
+          id={tabId}
+          href={href}
+          className={clsx(tabClassName, styles.linkTab)}
+          role="tab"
+          aria-controls={tabContentsId}
+          aria-selected={isActive}
+          onClick={inAppLinkClick(tab.props.onSelected)}
+          onKeyDown={(e) => {
+            // Links activate on Enter natively; tabs also take Space.
+            if (e.key === " ") {
+              e.preventDefault();
+              e.currentTarget.click();
+            }
+          }}
+        >
+          {content}
+        </a>
+      ) : (
+        <button
+          id={tabId}
+          className={tabClassName}
+          type="button"
+          role="tab"
+          aria-controls={tabContentsId}
+          aria-selected={isActive}
+          onClick={tab.props.onSelected}
+        >
+          {content}
+        </button>
+      )}
     </li>
   );
 };
@@ -174,8 +204,8 @@ export const TabPanel: FC<TabPanelProps> = ({
         "tab-pane",
         selected && "show active",
         className,
-        moduleStyles.tabContents,
-        scrollable && moduleStyles.scrollable
+        styles.tabContents,
+        scrollable && styles.scrollable
       )}
       style={style}
     >
@@ -186,7 +216,7 @@ export const TabPanel: FC<TabPanelProps> = ({
 
 // Tab Tools Component
 const TabTools: FC<{ tools?: ReactNode }> = ({ tools }) => (
-  <div className={clsx("tab-tools", moduleStyles.tabTools)}>{tools}</div>
+  <div className={clsx("tab-tools", styles.tabTools)}>{tools}</div>
 );
 
 // Utility functions
@@ -197,8 +227,8 @@ const flattenChildren = (
   children: ReactNode
 ): ReactElement<TabPanelProps>[] => {
   return Children.toArray(children).flatMap((child) => {
-    if (isValidElement(child)) {
-      const element = child as ReactElement<TabPanelProps>;
+    if (isValidElement<TabPanelProps>(child)) {
+      const element = child;
 
       if (element.type === Fragment) {
         return flattenChildren(element.props.children);

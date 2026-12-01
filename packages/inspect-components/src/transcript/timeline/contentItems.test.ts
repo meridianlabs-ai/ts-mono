@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { ModelEvent } from "@tsmono/inspect-common/types";
+import {
+  testAssistantMessage,
+  testChatCompletionChoice,
+  testModelEvent,
+  testModelOutput,
+  testModelUsage,
+} from "@tsmono/inspect-common/testing";
 
 import { buildContentItems } from "./contentItems";
 import { TimelineEvent, TimelineSpan } from "./core";
@@ -24,63 +30,32 @@ import {
 
 /** Minimal TimelineEvent with a specific UUID. */
 function makeEventNode(uuid: string | null, startSec: number): TimelineEvent {
-  const event: ModelEvent = {
-    event: "model",
+  const event = testModelEvent({
     model: "test",
-    input: [],
-    input_refs: null,
-    tools: [],
-    tool_choice: "auto",
-    config: {},
-    output: {
+    output: testModelOutput({
+      model: "test",
       choices: uuid
         ? [
-            {
-              message: {
-                role: "assistant" as const,
+            testChatCompletionChoice({
+              message: testAssistantMessage({
                 content: "",
                 id: `msg-${uuid}`,
-                source: null,
-                tool_calls: null,
-                metadata: null,
-                model: null,
-              },
-              stop_reason: "stop",
-              logprobs: null,
-            },
+              }),
+            }),
           ]
         : [],
-      completion: "",
-      error: null,
-      metadata: null,
-      model: "test",
-      time: 1,
-      usage: {
+      usage: testModelUsage({
         input_tokens: 50,
         output_tokens: 50,
         total_tokens: 100,
-        input_tokens_cache_read: null,
-        input_tokens_cache_write: null,
-        reasoning_tokens: null,
-        total_cost: null,
-      },
-    },
+      }),
+    }),
     timestamp: ts(startSec).toISOString(),
     working_start: startSec,
     working_time: 1,
-    cache: null,
-    call: null,
     completed: ts(startSec + 1).toISOString(),
-    error: null,
-    metadata: null,
-    pending: null,
-    retries: null,
-    role: null,
-    span_id: null,
-    traceback: null,
-    traceback_ansi: null,
     uuid,
-  };
+  });
   return new TimelineEvent(event);
 }
 
@@ -187,10 +162,7 @@ describe("buildContentItems", () => {
 
       const agentNames = items
         .filter((i) => i.type === "agent_card")
-        .map((i) => {
-          if (i.type !== "agent_card") throw new Error("unreachable");
-          return i.agentNode.name;
-        });
+        .map((i) => i.agentNode.name);
 
       // S2: explore1, plan1, explore2, plan2, build, scoring
       expect(agentNames).toEqual([
@@ -236,9 +208,7 @@ describe("buildContentItems", () => {
       const agentCards = items.filter((i) => i.type === "agent_card");
       expect(agentCards.length).toBe(4); // 4 utility spans
 
-      const utilityCards = agentCards.filter(
-        (i) => i.type === "agent_card" && i.agentNode.utility
-      );
+      const utilityCards = agentCards.filter((i) => i.agentNode.utility);
       expect(utilityCards).toHaveLength(4);
     });
   });
@@ -259,10 +229,7 @@ describe("buildContentItems", () => {
       const items = buildContentItems(buildSpan!);
       const agentNames = items
         .filter((i) => i.type === "agent_card")
-        .map((i) => {
-          if (i.type !== "agent_card") throw new Error("unreachable");
-          return i.agentNode.name;
-        });
+        .map((i) => i.agentNode.name);
 
       expect(agentNames).toEqual(["Code", "Test", "Fix"]);
     });

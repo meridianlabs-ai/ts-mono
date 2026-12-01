@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "../../test/setup-msw";
 import { createTestWrapper } from "../../test/test-utils";
 
+import { topicTag } from "./queries";
 import { useTopicInvalidation } from "./useTopicInvalidation";
 
 /** Subset of MSW's SSE client used in tests. */
@@ -68,6 +69,21 @@ describe("useTopicInvalidation", () => {
     });
   });
 
+  it("becomes ready on a frame with only unrecognized topics (version skew)", async () => {
+    const clientReady = installSSEHandler();
+
+    const { result } = renderHook(() => useTopicInvalidation(), {
+      wrapper: createTestWrapper(),
+    });
+
+    const client = await clientReady;
+    client.send({ data: JSON.stringify({ "future-topic": "t1" }) });
+
+    await waitFor(() => {
+      expect(result.current).toBe(true);
+    });
+  });
+
   it("invalidates queries with matching topic key", async () => {
     const clientReady = installSSEHandler();
     const wrapper = createTestWrapper();
@@ -80,7 +96,7 @@ describe("useTopicInvalidation", () => {
       () => {
         const ready = useTopicInvalidation();
         const q = useQuery({
-          queryKey: ["scans", "/some/dir", "scans-inv"],
+          queryKey: ["scans", "/some/dir", topicTag("scans")],
           queryFn,
         });
         return { ready, q };
@@ -123,7 +139,7 @@ describe("useTopicInvalidation", () => {
       () => {
         const ready = useTopicInvalidation();
         const q = useQuery({
-          queryKey: ["scans", "/dir", "scans-inv"],
+          queryKey: ["scans", "/dir", topicTag("scans")],
           queryFn,
         });
         return { ready, q };
@@ -176,7 +192,7 @@ describe("useTopicInvalidation", () => {
 
     // The 5s reconnect timer may have been scheduled by onerror during close.
     // Advance past it to verify it doesn't cause errors (MSW handler was
-    // already consumed, so a reconnect would hit onUnhandledRequest: "error"
+    // already consumed, so a reconnect would hit onUnhandledFrame: "error"
     // if the timer leaked with real timers).
     await vi.advanceTimersByTimeAsync(6000);
 

@@ -11,15 +11,14 @@ interface ScannerResultsGroupProps {
 }
 
 export const ScannerResultsGroup: FC<ScannerResultsGroupProps> = ({
-  options = ["source", "label", "id", "epoch", "model"],
+  options,
 }) => {
   const setGroupResultsBy = useStore((state) => state.setGroupResultsBy);
   const groupResultsBy = useStore((state) => state.groupResultsBy);
 
   const handleChange = useCallback(
     (e: ChangeEvent<HTMLSelectElement>) => {
-      const sel = e.target;
-      setGroupResultsBy(sel.value as ResultGroup);
+      setGroupResultsBy(toVal(e.target.value));
     },
     [setGroupResultsBy]
   );

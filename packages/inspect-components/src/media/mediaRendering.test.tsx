@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render } from "@testing-library/react";
+import { render as renderUi } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -8,11 +8,15 @@ import type {
   ContentImage,
   ContentVideo,
 } from "@tsmono/inspect-common/types";
+import { TrustedContentWrapper } from "@tsmono/react/testing";
 
 import { ContentDocumentView } from "../chat/documents/ContentDocumentView";
 import { MessageContent } from "../chat/MessageContent";
-import { defaultContext } from "../chat/MessageContents";
 import { ToolOutput } from "../chat/tools/ToolOutput";
+
+// These tests exercise the rich rendering path, which needs trusted content.
+const render = (ui: Parameters<typeof renderUi>[0]) =>
+  renderUi(ui, { wrapper: TrustedContentWrapper });
 
 const remoteUrl = "https://example.com/media";
 const remoteMediaCases: [ContentImage | ContentAudio | ContentVideo, string][] =
@@ -26,9 +30,7 @@ describe("typed media rendering", () => {
   it.each(remoteMediaCases)(
     "renders remote %s content as a link",
     (content, mediaTag) => {
-      const { container } = render(
-        <MessageContent contents={[content]} context={defaultContext()} />
-      );
+      const { container } = render(<MessageContent contents={[content]} />);
 
       const link = container.querySelector("a");
       expect(container.querySelector(mediaTag)).toBeNull();
@@ -59,7 +61,6 @@ describe("typed media rendering", () => {
             format: "mp4",
           },
         ]}
-        context={defaultContext()}
       />
     );
 
@@ -70,12 +71,13 @@ describe("typed media rendering", () => {
   });
 
   it("does not preview remote image documents", () => {
-    const document = {
+    const document: ContentDocument = {
       type: "document",
       document: `${remoteUrl}.png`,
       filename: "remote.png",
       mime_type: "image/png",
-    } as ContentDocument;
+      citations: false,
+    };
     const { container } = render(
       <ContentDocumentView id="document" document={document} />
     );
@@ -89,12 +91,13 @@ describe("typed media rendering", () => {
   it.each(["image/png", "IMAGE/PNG"])(
     "previews inline image documents with matching MIME type %s",
     (mimeType) => {
-      const document = {
+      const document: ContentDocument = {
         type: "document",
         document: "data:image/png;base64,AAAA",
         filename: "inline.png",
         mime_type: mimeType,
-      } as ContentDocument;
+        citations: false,
+      };
       const { container } = render(
         <ContentDocumentView id="document" document={document} />
       );

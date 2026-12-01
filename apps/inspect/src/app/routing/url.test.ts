@@ -1,212 +1,24 @@
 /**
- * Tests for URL route parsing logic.
+ * Tests for URL route parsing and construction.
  *
- * These tests verify the regex-based URL parsing that extracts route parameters
- * from splat paths. The parsing logic is extracted here as pure functions to
- * avoid React Router dependencies in tests.
+ * The parsers are pure functions exported from url.ts, so these tests
+ * exercise the same code the routing hooks use.
  */
 import { describe, expect, test } from "vitest";
 
-import { directoryRelativeUrl } from "../../utils/uri";
+import { directoryRelativeUrl } from "@tsmono/util";
 
-// Constants copied from src/constants.ts to avoid import chain issues
-const kSampleTabIds = [
-  "messages",
-  "transcript",
-  "scoring",
-  "metadata",
-  "error",
-  "retry-errors",
-  "json",
-];
-
-const kWorkspaceTabs = [
-  "samples",
-  "json",
-  "info",
-  "models",
-  "task",
-  "timeline",
-  "error",
-];
-
-/**
- * Decodes a URL parameter that may be URL-encoded.
- * Safely handles already decoded strings.
- */
-const decodeUrlParam = (param: string | undefined): string | undefined => {
-  if (!param) return param;
-  try {
-    return decodeURIComponent(param);
-  } catch {
-    return param;
-  }
-};
-
-/**
- * Pure function that parses log route parameters from a splat path.
- * This is extracted from useLogRouteParams for testability.
- */
-function parseLogRouteParams(splatPath: string) {
-  // Check for sample UUID route pattern
-  const sampleUuidMatch = splatPath.match(
-    /^(.+?)\/samples\/sample_uuid\/([^/]+)(?:\/(.+?))?\/?\s*$/
-  );
-  if (sampleUuidMatch) {
-    const [, logPath, sampleUuid, sampleTabId] = sampleUuidMatch;
-    return {
-      logPath: decodeUrlParam(logPath),
-      tabId: undefined,
-      sampleTabId: decodeUrlParam(sampleTabId),
-      sampleId: undefined,
-      epoch: undefined,
-      sampleUuid: decodeUrlParam(sampleUuid),
-    };
-  }
-
-  // Check for full sample route pattern in splat path
-  // Pattern: logPath/samples/sample/sampleId/epoch/sampleTabId
-  const fullSampleUrlMatch = splatPath.match(
-    /^(.+?)\/samples\/sample\/([^/]+)(?:\/([^/]+)(?:\/(.+?))?)?\/?\s*$/
-  );
-  if (fullSampleUrlMatch) {
-    const [, logPath, sampleId, epoch, sampleTabId] = fullSampleUrlMatch;
-    return {
-      logPath: decodeUrlParam(logPath),
-      tabId: undefined,
-      sampleTabId: decodeUrlParam(sampleTabId),
-      sampleId: decodeUrlParam(sampleId),
-      epoch: epoch ? decodeUrlParam(epoch) : undefined,
-    };
-  }
-
-  // Check for sample URLs that might not match the formal route pattern
-  // Pattern: /logs/*/samples/sampleId/epoch or /logs/*/samples/sampleTabId
-  const sampleUrlMatch = splatPath.match(
-    /^(.+?)\/samples(?:\/([^/]+)(?:\/([^/]+))?)?$/
-  );
-  if (sampleUrlMatch) {
-    const [, logPath, firstSegment, secondSegment] = sampleUrlMatch;
-
-    if (firstSegment) {
-      const validSampleTabIds = new Set(kSampleTabIds);
-
-      if (validSampleTabIds.has(firstSegment) && !secondSegment) {
-        // This is /logs/*/samples/sampleTabId
-        return {
-          logPath: decodeUrlParam(logPath),
-          tabId: "samples",
-          sampleTabId: decodeUrlParam(firstSegment),
-          sampleId: undefined,
-          epoch: undefined,
-        };
-      } else {
-        // This is a sample URL with sampleId (and possibly epoch)
-        return {
-          logPath: decodeUrlParam(logPath),
-          tabId: undefined,
-          sampleTabId: undefined,
-          sampleId: decodeUrlParam(firstSegment),
-          epoch: secondSegment ? decodeUrlParam(secondSegment) : undefined,
-        };
-      }
-    } else {
-      // This is just /logs/*/samples (samples listing)
-      return {
-        logPath: decodeUrlParam(logPath),
-        tabId: "samples",
-        sampleTabId: undefined,
-        sampleId: undefined,
-        epoch: undefined,
-      };
-    }
-  }
-
-  // Regular log route pattern: /logs/path/to/file.eval/tabId?
-  const pathSegments = splatPath.split("/").filter(Boolean);
-
-  if (pathSegments.length === 0) {
-    return {
-      logPath: undefined,
-      tabId: undefined,
-      sampleTabId: undefined,
-      sampleId: undefined,
-      epoch: undefined,
-    };
-  }
-
-  const validTabIds = new Set(kWorkspaceTabs);
-
-  // Look for the first valid tab ID from right to left
-  let tabIdIndex = -1;
-  let foundTabId: string | undefined = undefined;
-
-  for (let i = pathSegments.length - 1; i >= 0; i--) {
-    const segment = pathSegments[i];
-    if (segment === undefined) continue;
-    const decodedSegment = decodeUrlParam(segment) || segment;
-
-    if (validTabIds.has(decodedSegment)) {
-      tabIdIndex = i;
-      foundTabId = decodedSegment;
-      break;
-    }
-  }
-
-  if (foundTabId && tabIdIndex > 0) {
-    const pathSlice = pathSegments.slice(0, tabIdIndex);
-    const firstSegment = pathSlice[0];
-    const logPath =
-      firstSegment?.endsWith(":") && !firstSegment.includes("://")
-        ? firstSegment +
-          (firstSegment === "file:" ? "///" : "//") +
-          pathSlice.slice(1).join("/")
-        : pathSlice.join("/");
-
-    return {
-      logPath: decodeUrlParam(logPath),
-      tabId: foundTabId,
-      sampleTabId: undefined,
-      sampleId: undefined,
-      epoch: undefined,
-    };
-  } else {
-    return {
-      logPath: decodeUrlParam(splatPath),
-      tabId: undefined,
-      sampleTabId: undefined,
-      sampleId: undefined,
-      epoch: undefined,
-    };
-  }
-}
-
-/**
- * Pure function that parses samples route parameters from a splat path.
- * This is extracted from useSamplesRouteParams for testability.
- */
-function parseSamplesRouteParams(splatPath: string) {
-  const sampleMatch = splatPath.match(
-    /^(.+?)\/sample\/([^/]+)\/([^/]+)(?:\/([^/]+))?\/?$/
-  );
-
-  if (sampleMatch) {
-    const [, logPath, sampleId, epoch, tabId] = sampleMatch;
-    return {
-      samplesPath: decodeUrlParam(logPath),
-      sampleId: decodeUrlParam(sampleId),
-      epoch: decodeUrlParam(epoch),
-      tabId: tabId ? decodeUrlParam(tabId) : undefined,
-    };
-  }
-
-  return {
-    samplesPath: splatPath ? decodeUrlParam(splatPath) : undefined,
-    sampleId: undefined,
-    epoch: undefined,
-    tabId: undefined,
-  };
-}
+import {
+  decodeUrlParam,
+  logSamplesUrl,
+  logsUrl,
+  parseLogRouteParams,
+  parseSamplesRouteParams,
+  printSampleUrl,
+  samplesSampleUrl,
+  samplesUrl,
+  tasksUrl,
+} from "./url";
 
 describe("parseLogRouteParams", () => {
   describe("sample UUID routes", () => {
@@ -464,6 +276,14 @@ describe("parseLogRouteParams", () => {
       expect(result.sampleId).toBeUndefined();
     });
 
+    test("the communication tab is recognized in samples context", () => {
+      const result = parseLogRouteParams(
+        "path/file.eval/samples/communication"
+      );
+      expect(result.sampleTabId).toBe("communication");
+      expect(result.sampleId).toBeUndefined();
+    });
+
     test("unknown segment after /samples/ is treated as sampleId", () => {
       // /samples/unknownvalue should be treated as sampleId
       const result = parseLogRouteParams("path/file.eval/samples/unknownvalue");
@@ -605,92 +425,42 @@ describe("decodeUrlParam", () => {
   });
 });
 
-/**
- * Helper function to encode path parts, copied from src/utils/uri.ts
- */
-function encodePathParts(url: string): string {
-  if (!url) return url;
+describe("names with a malformed percent sequence", () => {
+  // Log names come from the directory listing, so a literal "%" that is not
+  // valid percent-encoding must build a link rather than throw.
+  test.each([
+    ["100%done.eval", "/logs/100%25done.eval"],
+    ["50%-subset/run%zz.json", "/logs/50%25-subset/run%25zz.json"],
+  ])("logsUrl builds a link for %j", (name, expected) => {
+    expect(logsUrl(name, "/logs")).toBe(expected);
+  });
 
-  try {
-    const fullUrl = new URL(url);
-    fullUrl.pathname = fullUrl.pathname
-      .split("/")
-      .map((segment) =>
-        segment ? encodeURIComponent(decodeURIComponent(segment)) : ""
-      )
-      .join("/");
-    return fullUrl.toString();
-  } catch {
-    return url
-      .split("/")
-      .map((segment) =>
-        segment ? encodeURIComponent(decodeURIComponent(segment)) : ""
-      )
-      .join("/");
-  }
-}
-
-/**
- * URL construction function copied from src/app/routing/url.ts
- * Tests should verify this properly encodes sample IDs with special characters.
- */
-function logSamplesUrl(
-  logPath: string,
-  sampleId?: string | number,
-  sampleEpoch?: string | number,
-  sampleTabId?: string
-): string {
-  const decodedLogPath = decodeUrlParam(logPath) || logPath;
-
-  if (sampleId !== undefined && sampleEpoch !== undefined) {
-    // Encode sampleId to handle slashes and special characters
-    // This must be done before encodePathParts since it splits on /
-    const encodedSampleId = encodeURIComponent(String(sampleId));
-    return encodePathParts(
-      `/logs/${decodedLogPath}/samples/sample/${encodedSampleId}/${sampleEpoch}/${sampleTabId || ""}`
+  test("tasksUrl and samplesUrl build links", () => {
+    expect(tasksUrl("/logs/100%done.eval", "/logs")).toBe(
+      "/tasks/100%25done.eval"
     );
-  } else {
-    return encodePathParts(
-      `/logs/${decodedLogPath}/samples/${sampleTabId || ""}`
+    expect(samplesUrl("/logs/100%done.eval", "/logs")).toBe(
+      "/samples/100%25done.eval"
     );
-  }
-}
+  });
 
-/**
- * URL construction function copied from src/app/routing/url.ts
- */
-function samplesSampleUrl(
-  logPath: string,
-  sampleId: string | number,
-  epoch: string | number,
-  sampleTabId?: string
-): string {
-  const decodedLogPath = decodeUrlParam(logPath) || logPath;
-  // Encode sampleId to handle slashes and special characters
-  // This must be done before encodePathParts since it splits on /
-  const encodedSampleId = encodeURIComponent(String(sampleId));
-  return encodePathParts(
-    `/samples/${decodedLogPath}/sample/${encodedSampleId}/${epoch}/${sampleTabId || ""}`
-  );
-}
+  test("the built link parses back to the same log path", () => {
+    const url = logsUrl("/logs/50%-subset/100%done.eval", "/logs");
+    const splat = url.replace(/^\/logs\//, "");
+    expect(parseLogRouteParams(splat).logPath).toBe("50%-subset/100%done.eval");
+  });
 
-/**
- * URL construction function copied from src/app/routing/url.ts
- */
-function printSampleUrl(
-  logPath: string,
-  sampleId: string | number,
-  epoch: string | number,
-  view: string
-): string {
-  const decodedLogPath = decodeUrlParam(logPath) || logPath;
-  const encodedSampleId = encodeURIComponent(String(sampleId));
-  return (
-    encodePathParts(
-      `/logs/${decodedLogPath}/samples/sample/${encodedSampleId}/${epoch}/print`
-    ) + `?view=${view}`
-  );
-}
+  test("a hash route naming such a file builds sample links", () => {
+    const url = logSamplesUrl("50%-subset/100%done.eval", "s1", 1);
+    expect(url).toBe("/logs/50%25-subset/100%25done.eval/samples/sample/s1/1/");
+  });
+
+  test("already-encoded segments still round-trip unchanged", () => {
+    expect(logsUrl("nested%20dir/a%2Bb.eval")).toBe(
+      "/logs/nested%20dir/a%2Bb.eval"
+    );
+  });
+});
 
 describe("sample IDs with slashes", () => {
   test("logSamplesUrl encodes slashes in sample IDs", () => {
@@ -726,6 +496,35 @@ describe("sample IDs with slashes", () => {
     expect(url).toContain("?view=transcript");
   });
 
+  test("printSampleUrl appends one events param per selected event", () => {
+    const url = printSampleUrl(
+      "path/to/file.eval",
+      "s1",
+      1,
+      "transcript",
+      "/logs",
+      { item: "event", ids: ["ev/1", "ev-2"] }
+    );
+    expect(url).toContain("?view=transcript&events=ev%2F1&events=ev-2");
+  });
+
+  test("printSampleUrl appends one messages param per selected message", () => {
+    const url = printSampleUrl(
+      "path/to/file.eval",
+      "s1",
+      1,
+      "messages",
+      "/logs",
+      { item: "message", ids: ["msg-1", "m/2"] }
+    );
+    expect(url).toContain("?view=messages&messages=msg-1&messages=m%2F2");
+  });
+
+  test("printSampleUrl omits the events param without a selection", () => {
+    const url = printSampleUrl("path/to/file.eval", "s1", 1, "transcript");
+    expect(url.endsWith("?view=transcript")).toBe(true);
+  });
+
   test("parseLogRouteParams decodes slashes in sample IDs", () => {
     // When the URL has an encoded slash, parsing should decode it
     const result = parseLogRouteParams(
@@ -758,6 +557,19 @@ describe("sample IDs with slashes", () => {
     expect(result.sampleId).toBe("ascii/car");
     expect(result.epoch).toBe("1");
     expect(result.logPath).toBe("path/to/file.eval");
+  });
+
+  test("round-trip: a communication tab link parses back to its tab", () => {
+    const url = logSamplesUrl(
+      "path/to/file.eval",
+      "ascii/car",
+      1,
+      "communication"
+    );
+    const result = parseLogRouteParams(url.replace(/^\/logs\//, ""));
+    expect(result.sampleId).toBe("ascii/car");
+    expect(result.epoch).toBe("1");
+    expect(result.sampleTabId).toBe("communication");
   });
 
   test("round-trip: printSampleUrl then parseLogRouteParams", () => {

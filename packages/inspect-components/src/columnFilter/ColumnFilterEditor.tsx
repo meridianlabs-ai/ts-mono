@@ -7,6 +7,7 @@ import { AutocompleteInput } from "@tsmono/react/components";
 import styles from "./ColumnFilterEditor.module.css";
 import { DurationInput } from "./DurationInput";
 import { OPERATOR_LABELS } from "./operators";
+import { isUiOperator } from "./types";
 import type { FilterType, UiOperator } from "./types";
 
 interface FilterValueInputProps {
@@ -179,7 +180,8 @@ const ConditionRow: FC<ConditionRowProps> = ({
 
   const handleOperatorChange = useCallback(
     (event: ChangeEvent<HTMLSelectElement>) => {
-      onOperatorChange(event.target.value as UiOperator);
+      const value = event.target.value;
+      if (isUiOperator(value)) onOperatorChange(value);
     },
     [onOperatorChange]
   );
@@ -280,7 +282,8 @@ export const ColumnFilterEditor: FC<ColumnFilterEditorProps> = ({
 }) => {
   const handleJoinChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
-      onJoinChange?.(event.target.value as "and" | "or");
+      const value = event.target.value;
+      if (value === "and" || value === "or") onJoinChange?.(value);
     },
     [onJoinChange]
   );
@@ -302,9 +305,7 @@ export const ColumnFilterEditor: FC<ColumnFilterEditorProps> = ({
   );
 
   return (
-    // Escape/Enter are delegated from the fields inside, all of which are
-    // focusable in their own right — the container is not itself a control.
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape/Enter bubble up from the focusable fields inside; the container is not itself a control
     <div className={styles.filterContent} onKeyDown={handleKeyDown}>
       <ConditionRow
         columnId={columnId}

@@ -1,4 +1,8 @@
 import {
+  normalizeEvalSample,
+  normalizeSampleSummaries,
+} from "@tsmono/inspect-common/normalize";
+import {
   ConfigUpdate,
   EvalLog,
   EvalPlan,
@@ -16,6 +20,11 @@ import {
   ProgressCallback,
   SampleSummary,
 } from "../api/types";
+import {
+  normalizeConfigUpdates,
+  normalizeEvalHeader,
+  normalizeLogStart,
+} from "../utils/normalize";
 import { toLogPreview } from "../utils/type-utils";
 
 import {
@@ -25,11 +34,6 @@ import {
 } from "./remoteZipFile";
 
 const OPEN_RETRY_LIMIT = 5;
-
-// Maximum uncompressed sample size (512MB). Files larger than this will
-// fail to allocate memory in the browser, so we reject them early with a
-// clear error rather than crashing with "Array buffer allocation failed".
-const MAX_SAMPLE_SIZE_BYTES = 2048 * 1024 * 1024;
 
 interface SampleEntry {
   sampleId: string;
@@ -92,8 +96,8 @@ export const headerFromLogStart = (start: LogStart): EvalHeader => ({
   status: "started",
   eval: start.eval,
   plan: start.plan,
-  tags: start.eval?.tags ?? [],
-  metadata: start.eval?.metadata ?? {},
+  tags: start.eval.tags ?? [],
+  metadata: start.eval.metadata ?? {},
 });
 
 const JOURNAL_SUMMARIES_DIR = "_journal/summaries/";
@@ -140,7 +144,8 @@ export const readJournalConfigUpdatesFrom = async (
   const updates: ConfigUpdate[] = [];
   for (const entry of entries) {
     try {
-      updates.push((await readEntry(entry.name)) as ConfigUpdate);
+      // Malformed entries are dropped rather than poisoning the fold.
+      updates.push(...normalizeConfigUpdates([await readEntry(entry.name)]));
     } catch (error) {
       // The fold is last-wins in order: splicing around a failed middle
       // read would silently misreport later state, while a truncated tail
@@ -239,7 +244,7 @@ export const openRemoteLogFile = async (
 
       // Send bytes directly to the worker pool, avoiding a redundant
       // TextDecoder.decode + TextEncoder.encode round-trip on the main thread.
-      return asyncJsonParseBytes(data);
+      return await asyncJsonParseBytes(data);
     } catch (error) {
       if (error instanceof FileSizeLimitError) {
         throw error;
@@ -261,7 +266,6 @@ export const openRemoteLogFile = async (
    * Lists all samples in the zip file.
    */
   const listSamples = (): Promise<SampleEntry[]> => {
-    // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
     return Promise.resolve(
       Array.from(remoteZipFile.centralDirectory.keys())
         .filter(
@@ -269,13 +273,14 @@ export const openRemoteLogFile = async (
             filename.startsWith("samples/") && filename.endsWith(".json")
         )
         .map((filename) => {
-          // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-          const [sampleId, epochStr] = filename.split("/")[1].split("_epoch_");
-          return {
-            sampleId,
-            // @ts-expect-error pre-existing noUncheckedIndexedAccess violation (TODO: narrow when touched)
-            epoch: parseInt(epochStr.split(".")[0], 10),
-          };
+          const [sampleId, epochStr] = filename
+            .slice("samples/".length)
+            .split("_epoch_");
+          if (sampleId === undefined || epochStr === undefined) {
+            throw new Error(`Unexpected sample file name: ${filename}`);
+          }
+          // parseInt stops at the ".json" suffix.
+          return { sampleId, epoch: parseInt(epochStr, 10) };
         })
     );
   };
@@ -296,23 +301,13 @@ export const openRemoteLogFile = async (
       );
     }
 
-    // Check the uncompressed size before attempting to read – this avoids
-    // crashing the browser with "Array buffer allocation failed".
-    const entry = remoteZipFile.centralDirectory.get(sampleFile)!;
-    if (entry.uncompressedSize > MAX_SAMPLE_SIZE_BYTES) {
-      throw new FileSizeLimitError(sampleFile, MAX_SAMPLE_SIZE_BYTES);
-    }
-
     // Use a preprocessor to clear large events arrays
     const eventsPreprocessor: JSONPreprocessor = {
       preprocess: clearLargeEventsArray,
     };
-    return (await readJSONFile(
-      sampleFile,
-      undefined,
-      eventsPreprocessor,
-      onProgress
-    )) as EvalSample;
+    return normalizeEvalSample(
+      await readJSONFile(sampleFile, undefined, eventsPreprocessor, onProgress)
+    );
   };
 
   /**
@@ -320,12 +315,14 @@ export const openRemoteLogFile = async (
    */
   const readHeader = async (): Promise<EvalHeader> => {
     if (remoteZipFile.centralDirectory.has("header.json")) {
-      return (await readJSONFile("header.json")) as EvalHeader;
+      return normalizeEvalHeader(await readJSONFile("header.json"));
     } else {
       // While the eval is still running, header.json hasn't been
       // written yet — the recorder only flushes it at end-of-eval.
       // Fall back to start.json and synthesize a header from it.
-      const start = (await readJSONFile("_journal/start.json")) as LogStart;
+      const start = normalizeLogStart(
+        await readJSONFile("_journal/start.json")
+      );
       const header = headerFromLogStart(start);
       // Mid-run retunes are journaled immediately (one file per update,
       // consolidated into header.json only at end-of-eval) — fold them in
@@ -371,7 +368,7 @@ export const openRemoteLogFile = async (
             if (!Array.isArray(parsed)) {
               throw new Error(`Expected an array in ${filename}`);
             }
-            perFile[index] = parsed as SampleSummary[];
+            perFile[index] = normalizeSampleSummaries(parsed);
           } catch (error) {
             errors.push(error);
           }
@@ -399,7 +396,7 @@ export const openRemoteLogFile = async (
       // the recorder superseded re-logged samples in its flush buffer can
       // carry both a requeued sample's rows
       return dedupeSummaries(
-        (await readJSONFile("summaries.json")) as SampleSummary[]
+        normalizeSampleSummaries(await readJSONFile("summaries.json"))
       );
     } else {
       return readFallbackSummaries();
@@ -449,18 +446,21 @@ export const openRemoteLogFile = async (
         ),
       ]);
 
-      // TODO: This needs review. It compiled on main because we lied about things
-      // being present. EvalLogHeader has the types as optional that EvalLog says
-      // are required
-      return {
-        status: evalLogHeader.status,
+      const log = {
+        version: evalLogHeader.version ?? 2,
+        status: evalLogHeader.status ?? "started",
+        invalidated: evalLogHeader.invalidated ?? false,
         eval: evalLogHeader.eval,
         plan: evalLogHeader.plan,
         results: evalLogHeader.results,
         stats: evalLogHeader.stats,
         error: evalLogHeader.error,
+        tags: evalLogHeader.tags ?? [],
+        metadata: evalLogHeader.metadata ?? {},
         samples,
-      } as EvalLog;
+      };
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- boundary lift (#555): stats/plan are only written at end-of-eval, so an in-progress log genuinely lacks them despite EvalLog requiring them — EvalHeader models that with optional fields
+      return log as EvalLog;
     },
   };
 };

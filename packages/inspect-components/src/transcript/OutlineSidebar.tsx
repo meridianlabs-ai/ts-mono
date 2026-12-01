@@ -15,13 +15,14 @@ import {
 } from "react";
 
 import { StickyScroll } from "@tsmono/react/components";
+import { Icon } from "@tsmono/react/icons";
 
 import { TranscriptOutline } from "./outline/TranscriptOutline";
 import {
   outlineCollapseState,
   type OutlineCollapseState,
 } from "./outline/useOutlineCollapse";
-import styles from "./TranscriptLayout.module.css";
+import styles from "./OutlineSidebar.module.css";
 import { EventNode, type TranscriptCollapseState } from "./types";
 
 export interface TranscriptLayoutOutlineProps {
@@ -29,7 +30,6 @@ export interface TranscriptLayoutOutlineProps {
   onCollapsedChange: (collapsed: boolean) => void;
   toggleDisabled?: boolean;
   toggleTitle?: string;
-  toggleIcon: string;
   /** Header title shown next to the toggle icon when expanded. */
   title?: string;
   /** Name of the agent/subagent currently displayed. Shown as a header in the outline. */
@@ -54,6 +54,8 @@ export interface OutlineSidebarProps {
   defaultCollapsedIds: Record<string, boolean>;
   /** The main scroll container. */
   scrollRef: RefObject<HTMLDivElement | null>;
+  /** Transcript identity scoping the outline's persisted scroll state. */
+  listId?: string;
   running: boolean;
   backfilling: boolean;
   /** Resolved agent name header (outline.name or the selected row). */
@@ -72,6 +74,7 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
   eventNodes,
   defaultCollapsedIds,
   scrollRef,
+  listId,
   running,
   backfilling,
   agentName,
@@ -80,10 +83,11 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
   getEventUrl,
 }) => {
   // Capture the outline's own scroll container (the StickyScroll div, which
-  // has overflow-y:auto) into state so the outline's Virtuoso can use it as
-  // its scroll parent. Resolving into state (rather than reading a ref during
-  // render) guarantees a re-render once the element mounts. Also mirror it
-  // into the optional external ref callers pass for wheel forwarding.
+  // has overflow-y:auto) into state so the outline's virtual list can use it
+  // as its scroll parent. Resolving into state (rather than reading a ref
+  // during render) guarantees a re-render once the element mounts. Also
+  // mirror it into the optional external ref callers pass for wheel
+  // forwarding.
   const [outlineScrollEl, setOutlineScrollEl] = useState<HTMLDivElement | null>(
     null
   );
@@ -108,7 +112,7 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
       <StickyScroll
         ref={handleOutlineScrollRef}
         scrollRef={scrollRef}
-        className={styles.outline}
+        className={clsx(styles.outline, !isCollapsed && styles.expanded)}
         offsetTop={offsetTop}
       >
         {!isCollapsed ? (
@@ -133,7 +137,7 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
                 aria-label="Hide outline"
                 title={outline.toggleTitle ?? "Hide outline"}
               >
-                <i className="bi bi-x" />
+                <Icon name="close" />
               </button>
             </div>
             <TranscriptOutline
@@ -141,6 +145,7 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
               defaultCollapsedIds={defaultCollapsedIds}
               scrollRef={scrollRef}
               outlineScrollEl={outlineScrollEl}
+              listId={listId}
               running={running}
               backfilling={backfilling}
               agentName={agentName}
@@ -172,7 +177,7 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
             }
             aria-label="Show outline"
           >
-            <i className={outline.toggleIcon} />
+            <Icon name="sidebar" />
           </button>
         )}
       </StickyScroll>

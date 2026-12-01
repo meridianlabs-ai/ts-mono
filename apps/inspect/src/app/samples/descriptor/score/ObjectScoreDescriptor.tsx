@@ -34,10 +34,6 @@ export const objectScoreDescriptor = (
       return 0;
     },
     render: (score) => {
-      if (score === null || score === undefined) {
-        return "[null]";
-      }
-
       const scores: JSX.Element[] = [];
       const keys = Object.keys(score);
       keys.forEach((key) => {

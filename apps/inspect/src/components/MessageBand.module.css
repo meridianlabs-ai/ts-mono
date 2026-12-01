@@ -1,0 +1,39 @@
+.messageBand {
+  grid-template-columns: max-content auto max-content;
+  align-items: center;
+  column-gap: 0.5em;
+  font-size: var(--inspect-font-size-small);
+  border-bottom: solid 1px var(--bs-light-border-subtle);
+  padding: 0.3em 1em;
+  display: grid;
+}
+
+.messageBand.info {
+  background-color: var(--bs-light);
+}
+
+.messageBand.warning {
+  background-color: var(--bs-warning-bg-subtle);
+  color: var(--bs-warning-text-emphasis);
+}
+
+.messageBand.error {
+  background-color: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+}
+
+.messageBandBtn {
+  font-size: var(--inspect-font-size-title-secondary);
+  margin: 0;
+  padding: 0;
+  height: var(--inspect-font-size-title-secondary);
+  line-height: var(--inspect-font-size-title-secondary);
+}
+
+.messageBandBtn.error {
+  color: var(--bs-danger-text-emphasis);
+}
+
+.messageBandBtn.warning {
+  color: var(--bs-warning-text-emphasis);
+}

@@ -6,6 +6,7 @@
  * only").
  */
 import type { ChatMessage } from "@tsmono/inspect-common";
+import { jsonParse } from "@tsmono/util";
 
 import {
   ChunkByteStore,
@@ -65,7 +66,8 @@ const readJson = async <T>(
     `fetch ${name} — ${(bytes.byteLength / 1024).toFixed(1)}KB in ` +
       `${(performance.now() - startedAt).toFixed(0)}ms (sidecar, uncached)`
   );
-  return JSON.parse(decoder.decode(bytes)) as T;
+  // jsonParse: the shell and metadata can hold NaN/Infinity constants
+  return jsonParse<T>(decoder.decode(bytes));
 };
 
 /**

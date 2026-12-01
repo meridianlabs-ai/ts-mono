@@ -5,19 +5,17 @@ import {
   VscodeSingleSelect,
   VscodeTextfield,
 } from "@vscode-elements/react-elements";
+import { FC, useCallback, useMemo, useState } from "react";
+
 import {
-  ChangeEvent,
-  FC,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+  Modal,
+  NonIdealState,
+  TextInput,
+  type TextInputChange,
+} from "@tsmono/react/components";
+import { useDocumentTitle, useMirrorToStore } from "@tsmono/react/hooks";
+import { Icon } from "@tsmono/react/icons";
 
-import { Modal, NonIdealState, TextInput } from "@tsmono/react/components";
-import { useDocumentTitle } from "@tsmono/react/hooks";
-
-import { ApplicationIcons } from "../../icons";
 import { useStore } from "../../state/store";
 import { useAppConfig } from "../server/useAppConfig";
 import {
@@ -28,6 +26,7 @@ import {
   useValidationCases,
   useValidationSets,
 } from "../server/useValidations";
+import { eventValue } from "../utils/formEvents";
 
 import { ValidationCasesList } from "./components/ValidationCasesList";
 import { ValidationSetSelector } from "./components/ValidationSetSelector";
@@ -70,11 +69,10 @@ export const ValidationPanel: FC = () => {
   } = useValidationCases(selectedUri ?? skipToken);
 
   // Auto-select first validation set when loaded
-  useEffect(() => {
-    if (!selectedUri && validationSets && validationSets.length > 0) {
-      setSelectedUri(validationSets[0]);
-    }
-  }, [selectedUri, validationSets, setSelectedUri]);
+  useMirrorToStore(
+    selectedUri ? undefined : validationSets?.[0],
+    setSelectedUri
+  );
 
   // Mutations
   const updateMutation = useUpdateValidationCase(selectedUri ?? "");
@@ -119,8 +117,9 @@ export const ValidationPanel: FC = () => {
           );
         }
       };
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      updateCases();
+      updateCases().catch((error: unknown) => {
+        console.error("Bulk split update failed:", error);
+      });
     },
     [selectedUri, cases, updateMutation]
   );
@@ -200,7 +199,7 @@ export const ValidationPanel: FC = () => {
   };
 
   const handleNameInput = (e: Event) => {
-    const value = (e.target as HTMLInputElement).value;
+    const value = eventValue(e);
     setNewName(value);
   };
 
@@ -215,13 +214,13 @@ export const ValidationPanel: FC = () => {
   }
 
   // Check for empty state (no validation sets available)
-  const hasNoValidationSets = !setsError && validationSets?.length === 0;
+  const hasNoValidationSets = !setsError && validationSets.length === 0;
 
   if (hasNoValidationSets) {
     return (
       <div className={styles.container}>
         <NonIdealState
-          icon={ApplicationIcons.validation}
+          icon="validation"
           title="No Validation Sets in Project"
           description="Validation sets enable you to check scanner results against labeled cases."
           action={
@@ -240,11 +239,11 @@ export const ValidationPanel: FC = () => {
 
   // Filter handlers
   const handleSplitFilterChange = (e: Event) => {
-    const value = (e.target as HTMLSelectElement).value;
+    const value = eventValue(e);
     setSplitFilter(value || undefined);
   };
 
-  const handleSearchChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleSearchChange = (e: TextInputChange) => {
     setSearchText(e.target.value || undefined);
   };
 
@@ -260,7 +259,7 @@ export const ValidationPanel: FC = () => {
           </div>
         ) : (
           <ValidationSetSelector
-            validationSets={validationSets ?? []}
+            validationSets={validationSets}
             selectedUri={selectedUri}
             onSelect={handleSelectSet}
             autoSize={true}
@@ -278,7 +277,7 @@ export const ValidationPanel: FC = () => {
               title="Rename validation set"
               disabled={renameSetMutation.isPending}
             >
-              <i className={ApplicationIcons.rename} />
+              <Icon name="edit" />
             </button>
             <button
               type="button"
@@ -287,7 +286,7 @@ export const ValidationPanel: FC = () => {
               title="Delete validation set"
               disabled={deleteSetMutation.isPending}
             >
-              <i className={ApplicationIcons.trash} />
+              <Icon name="trash" />
             </button>
           </div>
         )}
@@ -306,7 +305,7 @@ export const ValidationPanel: FC = () => {
         {selectedUri && cases && (
           <div className={styles.filterControls}>
             <TextInput
-              icon={ApplicationIcons.search}
+              icon="search"
               value={searchText ?? ""}
               onChange={handleSearchChange}
               placeholder="Search..."
@@ -341,7 +340,7 @@ export const ValidationPanel: FC = () => {
               <div className={styles.error}>
                 Error loading cases: {casesError.message}
               </div>
-            ) : cases ? (
+            ) : (
               <ValidationCasesList
                 cases={cases}
                 transcriptsDir={transcriptsDir}
@@ -353,11 +352,11 @@ export const ValidationPanel: FC = () => {
                 isUpdating={updateMutation.isPending}
                 isDeleting={deleteCasesMutation.isPending}
               />
-            ) : null}
+            )}
           </>
         )}
 
-        {!selectedUri && !setsLoading && (
+        {!selectedUri && (
           <div className={styles.emptyState}>
             Select a validation set to view its cases.
           </div>

@@ -1,3 +1,5 @@
+import { valueAsString } from "@tsmono/util";
+
 import {
   isArrayValue,
   isBooleanValue,
@@ -7,8 +9,6 @@ import {
   ScanResultSummary,
   SortColumn,
 } from "../types";
-
-import { valueAsString } from "./format";
 
 export interface IdentifierInfo {
   taskSet?: string;
@@ -21,9 +21,6 @@ export const resultIdentifierStr = (
   summary?: ScanResultSummary
 ): string | undefined => {
   const identifier = resultIdentifier(summary);
-  if (!identifier) {
-    return undefined;
-  }
   if (identifier.secondaryId || identifier.epoch) {
     const id: string[] = [];
     if (identifier.taskSet) {
@@ -40,6 +37,7 @@ export const resultIdentifierStr = (
     }
     return result.join(" ");
   }
+  return undefined;
 };
 
 export const resultIdentifier = (
@@ -96,7 +94,8 @@ const getSampleIdentifier = (
 
 export const resultLog = (summary: ScanResultSummary): string | undefined => {
   if (summary.inputType === "transcript") {
-    return summary.transcriptMetadata["log"] as string;
+    const log = summary.transcriptMetadata["log"];
+    return typeof log === "string" ? log : undefined;
   }
   return undefined;
 };
@@ -106,7 +105,7 @@ export const resultLog = (summary: ScanResultSummary): string | undefined => {
  * Handles all valueType variants so search covers the displayed result content.
  */
 export const stringifyValue = (s: ScanResultSummary): string => {
-  if (s.value === null || s.value === undefined) return "";
+  if (s.value === null) return "";
   if (isStringValue(s)) return s.value;
   if (isNumberValue(s) || isBooleanValue(s)) return String(s.value);
   if (isArrayValue(s)) return s.value.map(String).join(" ");
@@ -129,13 +128,13 @@ export const sortValue = (
   b: ScanResultSummary
 ): number => {
   // Nulls sort last (after all other types)
-  if (a.value === null || a.value === undefined || a.valueType === "null") {
-    if (b.value === null || b.value === undefined || b.valueType === "null") {
+  if (a.value === null || a.valueType === "null") {
+    if (b.value === null || b.valueType === "null") {
       return 0;
     }
     return 1;
   }
-  if (b.value === null || b.value === undefined || b.valueType === "null") {
+  if (b.value === null || b.valueType === "null") {
     return -1;
   }
 

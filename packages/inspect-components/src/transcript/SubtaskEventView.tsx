@@ -3,17 +3,17 @@ import { FC, ReactNode } from "react";
 
 import type { SubtaskEvent } from "@tsmono/inspect-common/types";
 import { MetaDataGrid } from "@tsmono/inspect-components/content";
+import { Icon } from "@tsmono/react/icons";
+import { isRecord } from "@tsmono/util";
 
 import { EventPanel } from "./event/EventPanel";
 import { formatTiming, formatTitle } from "./event/utils";
 import styles from "./SubtaskEventView.module.css";
-import { EventNode, EventPanelCallbacks, EventType } from "./types";
-
-const kArrowRightIcon = "bi bi-arrow-right";
+import { EventNode, EventPanelCallbacks } from "./types";
 
 interface SubtaskEventViewProps {
   eventNode: EventNode<SubtaskEvent>;
-  childNodes: EventNode<EventType>[];
+  childNodes: EventNode[];
   className?: string;
   eventCallbacks?: EventPanelCallbacks;
 }
@@ -81,9 +81,9 @@ const SubtaskSummary: FC<SubtaskSummaryProps> = ({ input, result }) => {
       <div className={clsx("text-style-label", "text-size-small")}>Input</div>
       <div className={clsx("text-size-large", styles.subtaskLabel)}></div>
       <div className={clsx("text-style-label", "text-size-small")}>Output</div>
-      {input ? <Rendered values={input} /> : undefined}
+      <Rendered values={input} />
       <div className={clsx("text-size-title-secondary", styles.subtaskLabel)}>
-        <i className={kArrowRightIcon} />
+        <Icon name="arrowRight" />
       </div>
       <div>{output ? <Rendered values={output} /> : "-"}</div>
     </div>
@@ -91,23 +91,31 @@ const SubtaskSummary: FC<SubtaskSummaryProps> = ({ input, result }) => {
 };
 
 interface RenderedProps {
-  values: Array<unknown> | object | string | number;
+  values: unknown;
 }
 
 const Rendered: FC<RenderedProps> = ({ values }): ReactNode => {
   if (Array.isArray(values)) {
-    return values.map((val, index) => {
-      return <Rendered key={index} values={val as RenderedProps["values"]} />;
-    });
-  } else if (values && typeof values === "object") {
-    if (Object.keys(values).length === 0) {
-      return <None />;
-    } else {
-      return <MetaDataGrid entries={values as Record<string, unknown>} />;
-    }
-  } else {
+    return values.map((val: unknown, index) => (
+      <Rendered key={index} values={val} />
+    ));
+  }
+  if (isRecord(values)) {
+    return Object.keys(values).length === 0 ? (
+      <None />
+    ) : (
+      <MetaDataGrid entries={values} />
+    );
+  }
+  if (typeof values === "string") {
+    return values;
+  }
+  if (typeof values === "number" || typeof values === "boolean") {
     return String(values);
   }
+  // Null, or an object shape a subtask's input/result doesn't carry. String()
+  // would print "[object Object]" for the latter.
+  return <None />;
 };
 
 const None: FC = () => {

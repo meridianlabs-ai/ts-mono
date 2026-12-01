@@ -6,7 +6,6 @@ import { RecordTree, RenderedText } from "@tsmono/inspect-components/content";
 import { formatDateTime } from "@tsmono/util";
 
 import { EventPanel } from "./event/EventPanel";
-import { TranscriptIcons } from "./icons";
 import styles from "./ScoreEventView.module.css";
 import { ScoreValue } from "./ScoreValue";
 import { EventNode } from "./types";
@@ -35,7 +34,7 @@ export const ScoreEventView: FC<ScoreEventViewProps> = ({
       subTitle={
         event.timestamp ? formatDateTime(new Date(event.timestamp)) : undefined
       }
-      icon={TranscriptIcons.scorer}
+      icon="scorer"
     >
       <div data-name="Explanation" className={clsx(styles.explanation)}>
         {event.target ? (
@@ -59,6 +58,17 @@ export const ScoreEventView: FC<ScoreEventViewProps> = ({
         <div className={clsx(styles.wrappingContent)}>
           <RenderedText markdown={event.score.explanation || ""} />
         </div>
+        {event.score.reason ? (
+          <Fragment>
+            <div className={clsx(styles.separator)}></div>
+            <div className={"text-style-label"}>Reason</div>
+            {/* reason is a categorical literal (refusal, grader_failed, ...) or
+                a short custom string — render verbatim, not as markdown. */}
+            <div className={clsx(styles.wrappingContent)}>
+              {event.score.reason}
+            </div>
+          </Fragment>
+        ) : null}
         <div className={clsx(styles.separator)}></div>
         <div className={"text-style-label"}>Score</div>
         <ScoreValue score={event.score.value} />
@@ -69,7 +79,7 @@ export const ScoreEventView: FC<ScoreEventViewProps> = ({
           <RecordTree
             id={`${eventNode.id}-score-metadata`}
             record={event.score.metadata}
-            className={styles.metadataTree}
+            className={styles.metadata}
             defaultExpandLevel={0}
             copyButton={true}
           />

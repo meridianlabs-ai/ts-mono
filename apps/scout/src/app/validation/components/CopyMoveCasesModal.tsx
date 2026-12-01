@@ -1,4 +1,4 @@
-import { skipToken, useQueryClient } from "@tanstack/react-query";
+import { skipToken } from "@tanstack/react-query";
 import {
   VscodeButton,
   VscodeOption,
@@ -9,15 +9,15 @@ import { FC, useCallback, useMemo, useState } from "react";
 
 import { Modal } from "@tsmono/react/components";
 
-import { useApi } from "../../../state/store";
 import { ValidationCase } from "../../../types/api-types";
 import {
   useBulkDeleteValidationCases,
+  useCopyValidationCases,
   useCreateValidationSet,
   useValidationCases,
   useValidationSets,
-  validationQueryKeys,
 } from "../../server/useValidations";
+import { eventValue } from "../../utils/formEvents";
 import {
   extractUniqueSplits,
   generateNewSetUri,
@@ -33,6 +33,11 @@ const KEEP_ORIGINAL_SPLIT = "__keep__";
 
 /** Sentinel value meaning "remove split (set to null)" */
 const NO_SPLIT = "__none__";
+
+// Module-level so components stay compilable: React Compiler can't lower
+// value blocks (the ternary here) inside try/catch.
+const errorMessage = (err: unknown, fallback: string): string =>
+  err instanceof Error ? err.message : fallback;
 
 interface CopyMoveCasesModalProps {
   /** Whether to show the modal */
@@ -64,9 +69,6 @@ export const CopyMoveCasesModal: FC<CopyMoveCasesModalProps> = ({
   onHide,
   onSuccess,
 }) => {
-  const api = useApi();
-  const queryClient = useQueryClient();
-
   // Target selection state
   const [targetUri, setTargetUri] = useState<string | undefined>(undefined);
   // Default to keeping original splits
@@ -98,6 +100,7 @@ export const CopyMoveCasesModal: FC<CopyMoveCasesModalProps> = ({
 
   // Mutations
   const createSetMutation = useCreateValidationSet();
+  const copyCasesMutation = useCopyValidationCases();
   const deleteCasesMutation = useBulkDeleteValidationCases(sourceUri);
 
   // Reset state when modal opens/closes
@@ -115,7 +118,7 @@ export const CopyMoveCasesModal: FC<CopyMoveCasesModalProps> = ({
 
   // Handle target set selection
   const handleTargetChange = (e: Event) => {
-    const value = (e.target as HTMLSelectElement).value;
+    const value = eventValue(e);
     if (value === "__new__") {
       setShowNewSetInput(true);
       setNewSetName("");
@@ -130,13 +133,13 @@ export const CopyMoveCasesModal: FC<CopyMoveCasesModalProps> = ({
 
   // Handle new set name input
   const handleNewSetNameInput = (e: Event) => {
-    setNewSetName((e.target as HTMLInputElement).value);
+    setNewSetName(eventValue(e));
     setError(null);
   };
 
   // Handle split selection change
   const handleSplitChange = (e: Event) => {
-    const value = (e.target as HTMLSelectElement).value;
+    const value = eventValue(e);
     setTargetSplit(value);
   };
 
@@ -169,9 +172,7 @@ export const CopyMoveCasesModal: FC<CopyMoveCasesModalProps> = ({
       await createSetMutation.mutateAsync({ path: newUri, cases: [] });
       return newUri;
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to create validation set";
-      setError(message);
+      setError(errorMessage(err, "Failed to create validation set"));
       return undefined;
     }
   };
@@ -187,99 +188,83 @@ export const CopyMoveCasesModal: FC<CopyMoveCasesModalProps> = ({
     return targetSplit;
   };
 
-  // Copy cases to target
+  // Copy cases to target. Partial success still counts as success so a move
+  // goes on to delete from the source; only total failure aborts.
   const copyCasesToTarget = async (destUri: string): Promise<boolean> => {
-    const results = await Promise.allSettled(
-      selectedCases.map((c) =>
-        api.upsertValidationCase(destUri, getCaseKey(c.id), {
-          id: c.id,
-          target: c.target,
-          labels: c.labels,
-          split: getSplitForCase(c),
-          predicate: c.predicate ?? undefined,
-        })
-      )
-    );
-
-    const succeeded = results.filter((r) => r.status === "fulfilled").length;
-    const failed = results.filter((r) => r.status === "rejected").length;
-
-    if (failed > 0 && succeeded === 0) {
-      setError(`All ${failed} copy operations failed`);
+    try {
+      const { succeeded, failed } = await copyCasesMutation.mutateAsync({
+        destUri,
+        cases: selectedCases.map((c) => ({
+          caseId: getCaseKey(c.id),
+          data: {
+            id: c.id,
+            target: c.target,
+            labels: c.labels,
+            split: getSplitForCase(c),
+            predicate: c.predicate ?? undefined,
+          },
+        })),
+      });
+      if (failed > 0) {
+        setError(
+          `Warning: ${failed} of ${selectedIds.length} cases failed to copy. ${succeeded} succeeded.`
+        );
+      }
+      return true;
+    } catch (err) {
+      setError(errorMessage(err, "Failed to copy cases"));
       return false;
     }
+  };
 
-    if (failed > 0) {
-      // Partial success - show warning but continue
-      setError(
-        `Warning: ${failed} of ${selectedIds.length} cases failed to copy. ${succeeded} succeeded.`
-      );
-      // Still return true to proceed with move deletion if applicable
+  const performSubmit = async () => {
+    // Determine final target URI
+    let finalTargetUri = targetUri;
+
+    if (showNewSetInput) {
+      finalTargetUri = await handleCreateNewSet();
+      if (!finalTargetUri) {
+        return;
+      }
     }
 
-    return true;
+    if (!finalTargetUri) {
+      setError("Please select a target validation set");
+      return;
+    }
+
+    // Copy cases to target
+    const copySuccess = await copyCasesToTarget(finalTargetUri);
+    if (!copySuccess) {
+      return;
+    }
+
+    // If move mode, delete from source
+    if (mode === "move") {
+      try {
+        await deleteCasesMutation.mutateAsync(selectedIds);
+      } catch (err) {
+        // Cases were copied but deletion failed - inform user
+        const message = errorMessage(err, "Unknown error");
+        setError(
+          `Cases copied successfully, but failed to delete from source: ${message}`
+        );
+        return;
+      }
+    }
+
+    // Success!
+    onSuccess();
+    handleHide();
   };
 
   // Handle form submission
-  const handleSubmit = async () => {
+  const handleSubmit = (): void => {
     setIsProcessing(true);
     setError(null);
-
-    try {
-      // Determine final target URI
-      let finalTargetUri = targetUri;
-
-      if (showNewSetInput) {
-        finalTargetUri = await handleCreateNewSet();
-        if (!finalTargetUri) {
-          setIsProcessing(false);
-          return;
-        }
-      }
-
-      if (!finalTargetUri) {
-        setError("Please select a target validation set");
-        setIsProcessing(false);
-        return;
-      }
-
-      // Copy cases to target
-      const copySuccess = await copyCasesToTarget(finalTargetUri);
-      if (!copySuccess) {
-        setIsProcessing(false);
-        return;
-      }
-
-      // Invalidate target set cache to show new cases
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      queryClient.invalidateQueries({
-        queryKey: validationQueryKeys.cases(finalTargetUri),
-      });
-
-      // If move mode, delete from source
-      if (mode === "move") {
-        try {
-          await deleteCasesMutation.mutateAsync(selectedIds);
-        } catch (err) {
-          // Cases were copied but deletion failed - inform user
-          const message = err instanceof Error ? err.message : "Unknown error";
-          setError(
-            `Cases copied successfully, but failed to delete from source: ${message}`
-          );
-          setIsProcessing(false);
-          return;
-        }
-      }
-
-      // Success!
-      onSuccess();
-      handleHide();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Operation failed";
-      setError(message);
-    } finally {
-      setIsProcessing(false);
-    }
+    performSubmit()
+      .catch((err: unknown) => setError(errorMessage(err, "Operation failed")))
+      .finally(() => setIsProcessing(false));
   };
 
   const title = mode === "copy" ? "Copy Cases" : "Move Cases";
@@ -293,17 +278,14 @@ export const CopyMoveCasesModal: FC<CopyMoveCasesModalProps> = ({
     <Modal
       show={show}
       onHide={handleHide}
-      onSubmit={canSubmit ? () => void handleSubmit() : undefined}
+      onSubmit={canSubmit ? handleSubmit : undefined}
       title={title}
       footer={
         <>
           <VscodeButton secondary onClick={handleHide} disabled={isProcessing}>
             Cancel
           </VscodeButton>
-          <VscodeButton
-            onClick={() => void handleSubmit()}
-            disabled={!canSubmit}
-          >
+          <VscodeButton onClick={handleSubmit} disabled={!canSubmit}>
             {isProcessing ? processingLabel : actionLabel}
           </VscodeButton>
         </>

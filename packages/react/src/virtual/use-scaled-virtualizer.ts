@@ -5,14 +5,25 @@ import {
 } from "@tanstack/react-virtual";
 import { useCallback, useMemo, useRef } from "react";
 
-import { computeScale, SAFE_MAX_SPACER } from "./scale-coordinate-space";
+import {
+  computeScale,
+  SAFE_MAX_SPACER,
+  toContent,
+  toSpacer,
+} from "./scale-coordinate-space";
 
 export type ScaledVirtualizerOptions = {
   count: number;
   estimateSize: () => number;
   getScrollElement: () => HTMLElement | null;
   overscan?: number;
+  useFlushSync?: boolean;
   scrollPaddingStart?: number;
+  /** Offset (px) of the list within its scroll element, for embedded lists
+   *  with content above them in a shared scroller. Item coordinates include
+   *  it; getTotalSize() does not. NOT scale-aware — an embedded list large
+   *  enough to engage scaling (>~16M px) is unsupported. */
+  scrollMargin?: number;
 };
 
 export type ScaledVirtualizerResult = {
@@ -26,6 +37,8 @@ export type ScaledVirtualizerResult = {
 export function useScaledVirtualizer(
   opts: ScaledVirtualizerOptions
 ): ScaledVirtualizerResult {
+  // Opted out of the compiler; the react-hooks/incompatible-library disable in this file says why.
+  "use no memo";
   const scaleRef = useRef(1);
 
   // Intercept scroll-offset reads: the browser reports spacer-space
@@ -81,13 +94,15 @@ export function useScaledVirtualizer(
     []
   );
 
-  // eslint-disable-next-line react-hooks/incompatible-library
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual returns a stable instance whose methods return changing data; wrapping it is this hook's job, and VirtualList (opted out with 'use no memo') reads it fresh each render
   const virtualizer = useVirtualizer({
     count: opts.count,
     estimateSize: opts.estimateSize,
     getScrollElement: opts.getScrollElement,
     overscan: opts.overscan ?? 5,
+    useFlushSync: opts.useFlushSync,
     scrollPaddingStart: opts.scrollPaddingStart ?? 0,
+    scrollMargin: opts.scrollMargin ?? 0,
     observeElementOffset: scaledObserveElementOffset,
     scrollToFn: scaledScrollToFn,
   });
@@ -116,13 +131,17 @@ export function useScaledVirtualizer(
 
   const spacerHeight = scale === 1 ? contentTotal : SAFE_MAX_SPACER;
 
+  // Ref-backed (not closed over `scale`) so long-lived closures — the restore
+  // settle loop re-forces scrollTop across many frames while measurements
+  // change the scale — convert with the scale current at call time, not the
+  // one captured when the closure was created.
   const toContentScroll = useCallback(
-    (spacerScroll: number) => spacerScroll * scale,
-    [scale]
+    (spacerScroll: number) => toContent(spacerScroll, scaleRef.current),
+    []
   );
   const toSpacerScroll = useCallback(
-    (contentScroll: number) => contentScroll / scale,
-    [scale]
+    (contentScroll: number) => toSpacer(contentScroll, scaleRef.current),
+    []
   );
 
   return { virtualizer, scale, spacerHeight, toContentScroll, toSpacerScroll };

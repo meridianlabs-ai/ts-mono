@@ -1,14 +1,12 @@
-import {
-  RefObject,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { RefObject, useCallback, useEffect, useRef, useState } from "react";
+
+import { isReadonlyArray } from "@tsmono/util";
 
 const asArray = <T>(v: T | ReadonlyArray<T>): ReadonlyArray<T> =>
-  Array.isArray(v) ? (v as ReadonlyArray<T>) : [v as T];
+  isReadonlyArray(v) ? v : [v];
+
+const sameItems = <T>(a: ReadonlyArray<T>, b: ReadonlyArray<T>): boolean =>
+  a.length === b.length && a.every((item, i) => item === b[i]);
 
 export interface UseScrollDirectionOptions {
   /** Minimum px delta before recognizing a direction change. Default: 15 */
@@ -43,7 +41,7 @@ export interface UseScrollDirectionResult {
    *
    *  @param debounce When true, each scroll event that arrives during the
    *    lock resets the expiry timer so the lock stays active until scrolling
-   *    stops (useful for Virtuoso multi-pass settling). When false (default),
+   *    stops (useful for virtual-list multi-pass settling). When false (default),
    *    the lock uses a fixed timeout matching the CSS transition duration. */
   resetAnchor: (debounce?: boolean) => void;
   /** Imperatively set the hidden state. Used by callers that drive scroll
@@ -77,6 +75,8 @@ export function useScrollDirection(
     | ReadonlyArray<RefObject<HTMLElement | null>>,
   options?: UseScrollDirectionOptions
 ): UseScrollDirectionResult {
+  // Opted out of the compiler; the react-hooks/refs disable in this file says why.
+  "use no memo";
   const threshold = options?.threshold ?? 40;
   const transitionLockMs = options?.transitionLockMs ?? 250;
   const suppressRef = options?.suppressRef;
@@ -93,20 +93,49 @@ export function useScrollDirection(
   const transitionLockedRef = useRef(false);
   // True when the lock was set by resetAnchor (programmatic scroll).
   // Programmatic locks debounce: each scroll event resets the timer so the
-  // lock stays active while Virtuoso settles. Transition locks (from
+  // lock stays active while the virtual list settles. Transition locks (from
   // setHidden) use a fixed timeout so direction reversals aren't delayed.
   const programmaticLockRef = useRef(false);
   const lockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hidden, setHidden] = useState(options?.initialHidden ?? false);
 
-  // Normalize input to an array of refs.
-  const refArray: ReadonlyArray<RefObject<HTMLElement | null>> = useMemo(
-    () => asArray(scrollRef),
-    // Array identity changes each render unless the caller memoizes — treat
-    // the joined length + identity of the first ref as the stable key.
-    // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/use-memo -- non-literal dep list is intentional (stable key)
-    Array.isArray(scrollRef) ? scrollRef : [scrollRef]
+  const releaseLock = useCallback(() => {
+    transitionLockedRef.current = false;
+    programmaticLockRef.current = false;
+    if (lockTimerRef.current !== null) {
+      clearTimeout(lockTimerRef.current);
+      lockTimerRef.current = null;
+    }
+  }, []);
+
+  // Engage the lock for one `transitionLockMs` window, replacing any pending
+  // expiry AND its programmatic flag — a transition lock that supersedes a
+  // resetAnchor lock must not inherit its self-extending debounce semantics.
+  const engageLock = useCallback(
+    (programmatic: boolean, onExpire?: () => void) => {
+      transitionLockedRef.current = true;
+      programmaticLockRef.current = programmatic;
+      if (lockTimerRef.current !== null) {
+        clearTimeout(lockTimerRef.current);
+      }
+      lockTimerRef.current = setTimeout(() => {
+        transitionLockedRef.current = false;
+        programmaticLockRef.current = false;
+        lockTimerRef.current = null;
+        onExpire?.();
+      }, transitionLockMs);
+    },
+    [transitionLockMs]
   );
+
+  // The listener effect and the scroller-change reset below key on this
+  // array's identity, so it only changes when the refs themselves do —
+  // callers may pass a fresh array (or a different number of refs) each
+  // render.
+  const incomingRefs = asArray(scrollRef);
+  const [refArray, setRefArray] = useState(incomingRefs);
+  const primaryRefChanged = refArray[0] !== incomingRefs[0];
+  if (!sameItems(refArray, incomingRefs)) setRefArray(incomingRefs);
 
   // The primary scroll element (used by resetAnchor — typically the main
   // list's scroller).
@@ -122,15 +151,7 @@ export function useScrollDirection(
       const resolved = refArray
         .map((r) => r.current)
         .filter((el): el is HTMLElement => el != null);
-      setScrollEls((prev) => {
-        if (
-          prev.length === resolved.length &&
-          prev.every((el, i) => el === resolved[i])
-        ) {
-          return prev;
-        }
-        return resolved;
-      });
+      setScrollEls((prev) => (sameItems(prev, resolved) ? prev : resolved));
     };
     sync();
 
@@ -139,22 +160,19 @@ export function useScrollDirection(
     return () => observer.disconnect();
   }, [refArray]);
 
-  // Reset hidden when the scroller changes — different refs from the caller,
-  // or the same logical scroller remounting its element (loading→loaded
+  // Reset hidden when the primary scroller changes — a different ref from the
+  // caller (secondary scrollers joining or leaving don't count), or the same
+  // logical scroller remounting its element (loading→loaded
   // swaps, content switches): a fresh scroller starts at the top, where the
   // headroom shows. EXCEPT while suppressed: a nav-owned deep-link mount
   // swaps its element mid-landing, and wiping the forced/initial state there
   // painted the headroom expanded right before the landing re-collapsed it.
-  // eslint-disable-next-line react-hooks/refs -- stores the ref ARRAY's identity for change detection; no .current read
-  const [prevRefs, setPrevRefs] = useState(refArray);
   const [prevPrimary, setPrevPrimary] = useState<HTMLElement | null>(
     scrollEls[0] ?? null
   );
   const primaryEl = scrollEls[0] ?? null;
   const scrollerChanged =
-    prevRefs !== refArray ||
-    (prevPrimary !== primaryEl && prevPrimary !== null);
-  if (prevRefs !== refArray) setPrevRefs(refArray);
+    primaryRefChanged || (prevPrimary !== primaryEl && prevPrimary !== null);
   if (prevPrimary !== primaryEl) setPrevPrimary(primaryEl);
   // eslint-disable-next-line react-hooks/refs -- deliberate render-phase gate: the reset must be suppressed in the SAME render the scroller swaps, or the headroom paints expanded for a frame before a nav-owned landing re-collapses it
   if (scrollerChanged && hidden && !suppressRef?.current) {
@@ -165,9 +183,10 @@ export function useScrollDirection(
   useEffect(() => {
     directionAnchorsRef.current = new WeakMap();
     lastDirectionsRef.current = new WeakMap();
-    transitionLockedRef.current = false;
-
-    if (scrollEls.length === 0) return;
+    // Lock state belongs to the previous scroller set — release it wholesale
+    // (a stale programmatic flag surviving the swap would make the next
+    // transition lock self-extend).
+    releaseLock();
 
     // Track previous suppression state to reset anchors when suppression ends.
     let wasSuppressed = suppressRef?.current ?? false;
@@ -225,13 +244,11 @@ export function useScrollDirection(
 
       if (transitionLockedRef.current) {
         if (programmaticLockRef.current && lockTimerRef.current !== null) {
-          clearTimeout(lockTimerRef.current);
-          lockTimerRef.current = setTimeout(() => {
-            transitionLockedRef.current = false;
-            programmaticLockRef.current = false;
-            lockTimerRef.current = null;
+          // Debounce: extend the programmatic lock until scrolling idles,
+          // then re-anchor at the settled position.
+          engageLock(true, () => {
             directionAnchorsRef.current.set(el, el.scrollTop);
-          }, transitionLockMs);
+          });
         }
         return;
       }
@@ -244,14 +261,7 @@ export function useScrollDirection(
       const shouldHide = direction === "down" && scrollTop > 10;
       setHidden((prev) => {
         if (prev === shouldHide) return prev;
-        transitionLockedRef.current = true;
-        if (lockTimerRef.current !== null) {
-          clearTimeout(lockTimerRef.current);
-        }
-        lockTimerRef.current = setTimeout(() => {
-          transitionLockedRef.current = false;
-          lockTimerRef.current = null;
-        }, transitionLockMs);
+        engageLock(false);
         return shouldHide;
       });
     };
@@ -265,9 +275,11 @@ export function useScrollDirection(
       for (const { el, handler } of handlers) {
         el.removeEventListener("scroll", handler);
       }
+      // Covers unmount too — no pending expiry timer outlives the hook.
+      releaseLock();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- suppressRef is a stable ref (read at event time, never during render); listing it trips react-hooks/refs
-  }, [scrollEls, threshold, transitionLockMs, stayHiddenOnUpScroll]);
+  }, [scrollEls, threshold, stayHiddenOnUpScroll, engageLock, releaseLock]);
 
   const resetAnchor = useCallback(
     (debounce?: boolean) => {
@@ -275,18 +287,9 @@ export function useScrollDirection(
       if (primary) {
         directionAnchorsRef.current.set(primary, primary.scrollTop);
       }
-      transitionLockedRef.current = true;
-      programmaticLockRef.current = !!debounce;
-      if (lockTimerRef.current !== null) {
-        clearTimeout(lockTimerRef.current);
-      }
-      lockTimerRef.current = setTimeout(() => {
-        transitionLockedRef.current = false;
-        programmaticLockRef.current = false;
-        lockTimerRef.current = null;
-      }, transitionLockMs);
+      engageLock(!!debounce);
     },
-    [primaryRef, transitionLockMs]
+    [primaryRef, engageLock]
   );
 
   const setHiddenExternal = useCallback(
@@ -295,18 +298,11 @@ export function useScrollDirection(
         if (prev === next) return prev;
         // Match the internal state-change path: engage the transition lock so
         // scroll events from the imminent imperative scroll don't fight us.
-        transitionLockedRef.current = true;
-        if (lockTimerRef.current !== null) {
-          clearTimeout(lockTimerRef.current);
-        }
-        lockTimerRef.current = setTimeout(() => {
-          transitionLockedRef.current = false;
-          lockTimerRef.current = null;
-        }, transitionLockMs);
+        engageLock(false);
         return next;
       });
     },
-    [transitionLockMs]
+    [engageLock]
   );
 
   return { hidden, resetAnchor, setHidden: setHiddenExternal };

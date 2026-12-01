@@ -3,42 +3,19 @@ import {
   VscodeRadioGroup,
   VscodeTextfield,
 } from "@vscode-elements/react-elements";
-import { FC, useEffect, useState } from "react";
+import { FC, useState } from "react";
 
 import type { JsonValue } from "@tsmono/inspect-common/types";
 import { useDebouncedCallback } from "@tsmono/react/hooks";
+import { valueAsString } from "@tsmono/util";
 
-import { valueAsString } from "../../utils/format";
+import { eventValue } from "../../utils/formEvents";
 
-type TargetMode = "true" | "false" | "other" | "unset";
-
-/**
- * Determines the mode based on the target value.
- * - null/undefined = "unset" (user hasn't selected anything)
- * - "" (empty string) = "other" (user selected "Other" but hasn't typed a value)
- * - "true"/true = "true"
- * - "false"/false = "false"
- * - any other value = "other"
- */
-function getTargetMode(target?: JsonValue): TargetMode {
-  if (target === undefined || target === null) {
-    return "unset";
-  }
-  if (target === "true" || target === true) {
-    return "true";
-  }
-  if (target === "false" || target === false) {
-    return "false";
-  }
-  // Empty string or any other value = "other"
-  return "other";
-}
+import { getTargetMode, toTargetMode, type TargetMode } from "./targetMode";
 
 interface ValidationCaseTargetEditorProps {
   target?: JsonValue;
   onChange: (newTarget: string) => void;
-  /** Called when the mode changes (e.g., user selects "other" radio) */
-  onModeChange?: (isOtherMode: boolean) => void;
 }
 
 /**
@@ -46,13 +23,8 @@ interface ValidationCaseTargetEditorProps {
  */
 export const ValidationCaseTargetEditor: FC<
   ValidationCaseTargetEditorProps
-> = ({ target, onChange, onModeChange }) => {
+> = ({ target, onChange }) => {
   const [mode, setMode] = useState<TargetMode>(() => getTargetMode(target));
-
-  // Notify parent when mode changes
-  useEffect(() => {
-    onModeChange?.(mode === "other");
-  }, [mode, onModeChange]);
   const [customValue, setCustomValue] = useState(() =>
     getTargetMode(target) === "other" ? valueAsString(target ?? "") : ""
   );
@@ -60,32 +32,28 @@ export const ValidationCaseTargetEditor: FC<
   const [isTyping, setIsTyping] = useState(false);
 
   // Sync mode and customValue when target prop changes externally
-  // (e.g., data loads, switching cases/sets, or after our save completes)
-  // Skip sync while user is typing to avoid overwriting during debounce
-  useEffect(() => {
-    if (isTyping) return;
-
-    const newMode = getTargetMode(target);
-    // TODO: lint react-hooks/set-state-in-effect - consider if fixing this violation makes sense
-    /* eslint-disable react-hooks/set-state-in-effect */
-    setMode(newMode);
-    if (newMode === "other") {
-      setCustomValue(valueAsString(target ?? ""));
-    } else {
-      setCustomValue("");
+  // (e.g., data loads, switching cases/sets, or after our save completes),
+  // and once more when typing stops. Skip sync while the user is typing to
+  // avoid overwriting during debounce.
+  const [synced, setSynced] = useState({ target, isTyping });
+  if (synced.target !== target || synced.isTyping !== isTyping) {
+    setSynced({ target, isTyping });
+    if (!isTyping) {
+      const newMode = getTargetMode(target);
+      setMode(newMode);
+      setCustomValue(newMode === "other" ? valueAsString(target ?? "") : "");
     }
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, [target, isTyping]);
+  }
 
   // Debounce only the text input changes
-  const debouncedOnChange = useDebouncedCallback((value: unknown) => {
+  const debouncedOnChange = useDebouncedCallback((value: string) => {
     // Call onChange first to update the cache before clearing the typing flag.
-    onChange(value as string);
+    onChange(value);
     setIsTyping(false);
   }, 600);
 
   const handleRadioChange = (value: string) => {
-    const newMode = value as TargetMode;
+    const newMode = toTargetMode(value);
     setMode(newMode);
 
     if (newMode === "other") {
@@ -106,11 +74,7 @@ export const ValidationCaseTargetEditor: FC<
 
   return (
     <div>
-      <VscodeRadioGroup
-        onChange={(e) =>
-          handleRadioChange((e.target as HTMLInputElement).value)
-        }
-      >
+      <VscodeRadioGroup onChange={(e) => handleRadioChange(eventValue(e))}>
         <VscodeRadio
           name="target-mode"
           label="True"
@@ -135,9 +99,7 @@ export const ValidationCaseTargetEditor: FC<
         <VscodeTextfield
           value={customValue}
           placeholder="Enter target value"
-          onInput={(e) =>
-            handleCustomValueChange((e.target as HTMLInputElement).value)
-          }
+          onInput={(e) => handleCustomValueChange(eventValue(e))}
           style={{ marginTop: "8px" }}
         />
       )}
