@@ -46,9 +46,11 @@ const readBundleContext = (): StaticBundleContext | undefined => {
     }
   }
 
-  // Fall back to URL params for ad-hoc testing.
+  // URL params for ad-hoc testing on the dev server only: in a served
+  // build they would let any link point a trusted Scout origin at another
+  // host's data.
   const urlParams = new URLSearchParams(window.location.search);
-  if (urlParams.get("bundle") === "true") {
+  if (import.meta.env.DEV && urlParams.get("bundle") === "true") {
     return {
       bundleBaseUrl: urlParams.get("bundle_base") ?? undefined,
     };
