@@ -4,7 +4,6 @@ import {
   ReactNode,
   RefObject,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
 } from "react";
@@ -27,6 +26,7 @@ import {
 import {
   useChromeNavOwnership,
   useLatestRef,
+  useMirrorToStore,
   useOpenEventFocus,
   useReflectEventNavigationInUrl,
   type ChromeTarget,
@@ -329,13 +329,8 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
     (state) => state.sampleActions.setSelectedOutlineId
   );
 
-  // Sync initial event ID to outline selection for deep-link navigation
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (initialEventId) {
-      setSelectedOutlineId(initialEventId);
-    }
-  }, [initialEventId, setSelectedOutlineId]);
+  // Scroll tracking writes this selection too, and the later write wins.
+  useMirrorToStore(initialEventId || undefined, setSelectedOutlineId);
 
   // ---------------------------------------------------------------------------
   // Deep-link URL builder

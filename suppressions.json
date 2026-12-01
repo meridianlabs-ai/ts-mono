@@ -98,11 +98,6 @@
       "count": 1
     }
   },
-  "apps/inspect/src/app/samples/transcript/TranscriptPanel.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "apps/inspect/src/app/shared/samples-grid/colorScale.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
