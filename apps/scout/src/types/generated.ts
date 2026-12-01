@@ -1059,6 +1059,8 @@ export interface components {
             /** Content */
             content: string | (components["schemas"]["ContentText"] | components["schemas"]["ContentReasoning"] | components["schemas"]["ContentImage"] | components["schemas"]["ContentAudio"] | components["schemas"]["ContentVideo"] | components["schemas"]["ContentData"] | components["schemas"]["ContentToolUse"] | components["schemas"]["ContentDocument"])[];
             error?: components["schemas"]["ToolCallError"] | null;
+            /** Execution Id */
+            execution_id?: string | null;
             /** Function */
             function?: string | null;
             /** Id */
@@ -1581,6 +1583,18 @@ export interface components {
         CostInterval: {
             /** Every */
             every: number;
+        };
+        /**
+         * CoveredMessage
+         * @description The tool result message a person's `human()` decision at an agent bridge's check was published as covering (`SentinelEvent.covered_message`).
+         *
+         *     Experimental: not yet a stable API; may change without notice.
+         */
+        CoveredMessage: {
+            /** Digest */
+            digest: string;
+            /** Observed */
+            observed: boolean;
         };
         /**
          * CreateValidationSetRequest
@@ -2941,6 +2955,8 @@ export interface components {
              * @constant
              */
             event: "review";
+            /** Execution Id */
+            execution_id?: string | null;
             /** Explanation */
             explanation?: string | null;
             /** Message */
@@ -3728,10 +3744,13 @@ export interface components {
              * @default false
              */
             audit: boolean;
+            /** Call Digest */
+            call_digest?: string | null;
             /** Completed */
             completed?: string | null;
             /** Conversation */
             conversation: string;
+            covered_message?: components["schemas"]["CoveredMessage"] | null;
             /** Error */
             error?: string | null;
             /**
@@ -3769,6 +3788,8 @@ export interface components {
             /** References */
             references: components["schemas"]["Reference"][];
             remote?: components["schemas"]["SentinelRemote"] | null;
+            /** Result Digest */
+            result_digest?: string | null;
             /** Span Id */
             span_id?: string | null;
             /**
@@ -4365,10 +4386,14 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             } | null;
+            /** Origin */
+            origin?: string | null;
             /** Pending */
             pending?: boolean | null;
             /** Result */
             result: string | number | boolean | components["schemas"]["ContentText"] | components["schemas"]["ContentImage"] | components["schemas"]["ContentAudio"] | components["schemas"]["ContentVideo"] | components["schemas"]["ContentDocument"] | (components["schemas"]["ContentText"] | components["schemas"]["ContentImage"] | components["schemas"]["ContentAudio"] | components["schemas"]["ContentVideo"] | components["schemas"]["ContentDocument"])[];
+            /** Review Cancelled */
+            review_cancelled?: boolean | null;
             /** Span Id */
             span_id?: string | null;
             /** Timestamp */
