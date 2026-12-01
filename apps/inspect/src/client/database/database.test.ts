@@ -508,7 +508,6 @@ describe("Database Service", () => {
       return {
         preview_attempts: 0,
         details_attempts: 0,
-        details_settled_seq: 0,
         ...overrides,
       };
     }
@@ -519,7 +518,6 @@ describe("Database Service", () => {
         preview_attempts: 2,
         details_fetch_error: "kaboom",
         details_attempts: 1,
-        details_settled_seq: 3,
       });
 
       await databaseService.writeFetchStates({
@@ -608,7 +606,6 @@ describe("Database Service", () => {
             [file]: {
               preview_attempts: 1,
               details_attempts: 0,
-              details_settled_seq: 0,
             },
           }),
       ],
@@ -735,7 +732,6 @@ describe("Database Service", () => {
         "/test/logs/eval1.json": {
           preview_attempts: 3,
           details_attempts: 2,
-          details_settled_seq: 1,
         },
       });
 

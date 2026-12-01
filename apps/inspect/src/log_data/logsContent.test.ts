@@ -37,7 +37,6 @@ const row = (name: string): Log => ({
   depth: "listed",
   preview_attempts: 0,
   details_attempts: 0,
-  details_settled_seq: 0,
 });
 
 describe("writeListing", () => {
@@ -129,8 +128,7 @@ describe("writeListing", () => {
     await writeFetchStates(db, logDir, {
       [name]: {
         preview_attempts: 0,
-        details_attempts: 0,
-        details_settled_seq: 3,
+        details_attempts: 3,
       },
     });
 
@@ -138,7 +136,7 @@ describe("writeListing", () => {
 
     expect(queryClient.getQueryData(logKey(logDir, name))).toMatchObject({
       mtime: 2,
-      details_settled_seq: 3,
+      details_attempts: 3,
     });
   });
 });
@@ -251,7 +249,6 @@ describe("mergeFetchStates", () => {
   const fetchState = {
     preview_attempts: 2,
     details_attempts: 0,
-    details_settled_seq: 0,
   };
 
   afterEach(() => {

@@ -35,7 +35,6 @@ const newRow = (handle: LogHandle): Log => ({
   depth: "listed",
   preview_attempts: 0,
   details_attempts: 0,
-  details_settled_seq: 0,
 });
 
 /** IndexedDB distinguishes numeric and string keys, while sample identity

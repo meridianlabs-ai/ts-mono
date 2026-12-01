@@ -103,7 +103,6 @@ export interface LogsContentSink {
   writeDetails(
     details: Record<string, LogDetails>
   ): Promise<Record<string, Error>>;
-  mergeFetchStates(states: Record<string, LogFetchState>): void;
   writeFetchStates(states: Record<string, LogFetchState>): Promise<void>;
   resetDepth(names: string[]): Promise<void>;
   clearFile(name: string): Promise<void>;
@@ -210,7 +209,6 @@ const kMaxFetchAttempts = 5;
 const emptyFetchState = (): LogFetchState => ({
   preview_attempts: 0,
   details_attempts: 0,
-  details_settled_seq: 0,
 });
 
 const withFailure = (
@@ -258,7 +256,7 @@ export class FetchEngine {
   private readonly _freshDetails = new Set<string>();
   // Names with an ACTIVE (non-passive) fetch() outstanding — a passive call
   // (ensure-presence, e.g. a sample-adjacent mount) never adds itself here,
-  // so its settle must not bump `details_settled_seq`. A later active call
+  // so a cache hit doesn't refresh on its behalf. A later active call
   // joining the same in-flight fetch adds the key too, upgrading it.
   private readonly _activeSettles = new Set<string>();
   // Engine generation, bumped on every stop() — a batch claimed under an
@@ -666,13 +664,7 @@ export class FetchEngine {
             )
             .catch(() => {});
           deps.sink.mergePreviews({ [name]: preview });
-          // A waitered settle bumps the session-local "landed" counter, but
-          // only for ACTIVE demand (someone genuinely wants this log open) —
-          // a passive ensure-presence fetch (sample-adjacent mount) must not
-          // refire LogLoadController just because it happened to settle here.
-          if (this._activeSettles.delete(name)) {
-            this.bumpDetailsSettledSeq(name, deps);
-          }
+          this._activeSettles.delete(name);
         }
         waiter.resolve();
       } else {
@@ -683,23 +675,6 @@ export class FetchEngine {
         this._throttledFlushDetailWrites();
       }
     });
-  }
-
-  private bumpDetailsSettledSeq(name: string, deps: FetchEngineDeps): void {
-    const base = this._fetchStates[name] ?? emptyFetchState();
-    const bumped: LogFetchState = {
-      ...base,
-      details_settled_seq: base.details_settled_seq + 1,
-    };
-    this._fetchStates[name] = bumped;
-    // Cache-only push first — the immediate signal for the guarded
-    // per-handle query. Persisting it too closes the loss window where an
-    // in-flight `useLogFetchState` queryFn (a full `readFetchStates` scan)
-    // settles AFTER this push and overwrites the seq back to null for a
-    // recreated/late-mounted per-handle entry (staleTime: Infinity — it
-    // would never self-correct).
-    deps.sink.mergeFetchStates({ [name]: bumped });
-    void deps.sink.writeFetchStates({ [name]: bumped }).catch(() => {});
   }
 
   /**
@@ -737,15 +712,13 @@ export class FetchEngine {
         row.preview_attempts > 0 ||
         row.details_attempts > 0 ||
         row.preview_fetch_error !== undefined ||
-        row.details_fetch_error !== undefined ||
-        row.details_settled_seq > 0
+        row.details_fetch_error !== undefined
       ) {
         reset[row.name] = {
           preview_fetch_error: row.preview_fetch_error,
           details_fetch_error: row.details_fetch_error,
           preview_attempts: 0,
           details_attempts: 0,
-          details_settled_seq: row.details_settled_seq,
         };
       }
     }
@@ -816,9 +789,8 @@ export class FetchEngine {
    * fetch.
    *
    * `opts.demand` (default `"active"`) marks WHO is asking: `"passive"` is
-   * ensure-presence — it never bumps `details_settled_seq` and, on a cache
-   * hit, never re-enqueues a background refresh. An active call sharing an
-   * in-flight passive fetch upgrades it (the settle still bumps).
+   * ensure-presence — on a cache hit it never re-enqueues a background
+   * refresh. An active call sharing an in-flight passive fetch upgrades it.
    */
   public ensure(
     logFile: string,
@@ -896,22 +868,15 @@ export class FetchEngine {
       this._pendingFetches.delete(key);
       // Consult `_activeSettles` live (not a `passive` flag captured at call
       // start) so an active fetch that joined this same pending fetch while
-      // the db read above was in flight still gets credit — the set, not the
-      // originating call, is the source of truth for "does this settle count
-      // as active demand."
+      // the db read above was in flight still counts as active demand.
       const active = this._activeSettles.delete(key);
       waiter.resolve();
       if (!active) {
         // Ensure-presence only: the data exists, so resolve — but nobody
-        // actively wants this log open, so no "landed" signal and no
-        // background refresh (an active fetch later triggers both).
+        // actively wants this log open, so no background refresh (an active
+        // fetch later triggers one).
         return;
       }
-      // A cache hit is a waitered success settle too — without this bump,
-      // already-cached logs never signal "landed" and settle-seq consumers
-      // (LogLoadController) hang on their guard. The background refresh below
-      // completes unwaitered and correctly does not bump.
-      this.bumpDetailsSettledSeq(key, deps);
       // The row may be stale (e.g. edited server-side since it was cached);
       // refresh in the background at the caller's priority.
     }

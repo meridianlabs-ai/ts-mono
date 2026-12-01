@@ -58,7 +58,6 @@ const newRow = (handle: LogHandle): Log => ({
   depth: "listed",
   preview_attempts: 0,
   details_attempts: 0,
-  details_settled_seq: 0,
 });
 
 /**
@@ -256,7 +255,6 @@ const retrievalFacts = (row: Log): LogFetchState => ({
   preview_attempts: row.preview_attempts,
   details_fetch_error: row.details_fetch_error,
   details_attempts: row.details_attempts,
-  details_settled_seq: row.details_settled_seq,
 });
 
 /**
@@ -502,7 +500,6 @@ export const createLogsContentSink = (
   writeListing: (handles) => writeListing(db, logDir, handles),
   writePreviews: (previews) => writePreviews(db, logDir, previews),
   writeDetails: (details) => writeDetails(db, logDir, details),
-  mergeFetchStates: (states) => mergeFetchStates(logDir, states),
   writeFetchStates: (states) => writeFetchStates(db, logDir, states),
   resetDepth: (names) => resetDepth(db, logDir, names),
   clearFile: (name) => clearFile(db, logDir, name),

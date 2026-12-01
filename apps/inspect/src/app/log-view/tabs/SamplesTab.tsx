@@ -413,7 +413,9 @@ export const SamplesTab: FC<SamplesTabProps> = ({
           const cur = selectedScores[i];
           return cur && cur.scorer === s.scorer && cur.name === s.name;
         });
-      if (!sameAsBefore) setSelectedScores(newSelected);
+      if (!sameAsBefore && selectedLogFile !== undefined) {
+        setSelectedScores(selectedLogFile, newSelected);
+      }
 
       const nonScoreVisibility: Record<string, boolean> = {};
       for (const [key, value] of Object.entries(next)) {
@@ -425,6 +427,7 @@ export const SamplesTab: FC<SamplesTabProps> = ({
       scores,
       selectedScores,
       setSelectedScores,
+      selectedLogFile,
       setColumnVisibility,
       allScoreFields,
     ]

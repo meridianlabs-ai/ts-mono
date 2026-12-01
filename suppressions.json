@@ -35,11 +35,6 @@
       "count": 2
     }
   },
-  "apps/inspect/src/app/routing/loaders/LogLoadController.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "apps/inspect/src/app/routing/loaders/SampleLoadController.tsx": {
     "tsmono/no-raw-use-effect": {
       "count": 1
