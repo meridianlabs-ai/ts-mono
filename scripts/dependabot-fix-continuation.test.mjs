@@ -12,11 +12,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import {
-  newBatchBranch,
-  requireSha,
-  selectContinuation,
-} from "./dependabot-fix-continuation.mjs";
+import { selectContinuation } from "./dependabot-fix-continuation.mjs";
 
 const pr = (number, overrides = {}) => ({
   number,
@@ -96,52 +92,9 @@ test("with several eligible PRs, picks the oldest and reports the rest as skippe
   ]);
 });
 
-test("a new batch branch is named after the run date", () => {
-  const date = new Date("2026-09-16T10:00:00Z");
-  assert.equal(newBatchBranch([], date), "dependabot-fix/2026-09-16");
-  assert.equal(
-    newBatchBranch(["dependabot-fix/2026-09-15"], date),
-    "dependabot-fix/2026-09-16"
-  );
-});
-
-test("a new batch branch never reuses a name that exists in origin", () => {
-  const date = new Date("2026-09-16T10:00:00Z");
-  assert.equal(
-    newBatchBranch(["dependabot-fix/2026-09-16"], date),
-    "dependabot-fix/2026-09-16-2"
-  );
-  assert.equal(
-    newBatchBranch(
-      ["dependabot-fix/2026-09-16", "dependabot-fix/2026-09-16-2"],
-      date
-    ),
-    "dependabot-fix/2026-09-16-3"
-  );
-});
-
-test("the run's start must be a full lowercase commit SHA", () => {
-  const sha = "0123456789abcdef0123456789abcdef01234567";
-  assert.equal(requireSha(sha, "x"), sha);
-  for (const bad of [
-    undefined,
-    "",
-    sha.slice(1),
-    sha.toUpperCase(),
-    `${sha}\n`,
-  ]) {
-    assert.throws(
-      () => requireSha(bad, "tip of b"),
-      /run's start \(tip of b\)/
-    );
-  }
-});
-
-const NEW_BRANCH = /^dependabot-fix\/\d{4}-\d{2}-\d{2}$/;
-
 // End-to-end: real git against a local bare origin, `gh` replaced by a shim
 // that serves canned JSON. Exercises the ls-remote parsing, the
-// checkout/merge, and the GITHUB_OUTPUT contract `--select-only` callers read.
+// checkout/merge, and the report on stdout.
 const SCRIPT = fileURLToPath(
   new URL("./dependabot-fix-continuation.mjs", import.meta.url)
 );
@@ -222,9 +175,7 @@ const fixture = (branches, mainChange) => {
 const runScript = ({ root, work, bin }, prs, args = []) => {
   const prsFile = join(root, "prs.json");
   writeFileSync(prsFile, JSON.stringify(prs));
-  const output = join(root, "output.txt");
-  writeFileSync(output, "");
-  const r = spawnSync(process.execPath, [SCRIPT, ...args], {
+  return spawnSync(process.execPath, [SCRIPT, ...args], {
     cwd: work,
     encoding: "utf8",
     env: {
@@ -232,18 +183,9 @@ const runScript = ({ root, work, bin }, prs, args = []) => {
       ...GIT_ENV,
       PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}`,
       FAKE_GH_PRS: prsFile,
-      GITHUB_OUTPUT: output,
-      GITHUB_STEP_SUMMARY: "",
       DEFAULT_BRANCH: "main",
     },
   });
-  const outputs = Object.fromEntries(
-    readFileSync(output, "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => line.split(/=(.*)/s).slice(0, 2))
-  );
-  return { ...r, outputs };
 };
 
 test("e2e: fork PR named dependabot-fix/* is skipped and nothing is checked out", (t) => {
@@ -255,27 +197,22 @@ test("e2e: fork PR named dependabot-fix/* is skipped and nothing is checked out"
     pr(3, { headRefName: "dependabot-fix/evil", isCrossRepository: true }),
   ]);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.outputs.branch, NEW_BRANCH);
-  assert.equal(r.outputs.continuing, "false");
-  assert.equal(r.outputs.pr_url, "");
-  assert.equal(r.outputs.merge_conflicts, "false");
   assert.match(
     r.stdout,
     /skipped `dependabot-fix\/evil` \(PR 3\): cross-repository/
   );
+  assert.match(r.stdout, /none: no eligible continuation PR/);
   assert.equal(git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"), "main");
   assert.equal(readFileSync(join(fx.work, "other.txt"), "utf8"), "base\n");
 });
 
-test("e2e: no dependabot-fix branches in origin still names a fresh branch (one gh call, for its head name)", (t) => {
+test("e2e: no dependabot-fix branches in origin prints none and leaves the checkout alone", (t) => {
   const fx = fixture([]);
   t.after(() => rmSync(fx.root, { recursive: true, force: true }));
   const r = runScript(fx, []);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.outputs.branch, NEW_BRANCH);
-  assert.equal(r.outputs.continuing, "false");
-  assert.equal(r.outputs.merge_conflicts, "false");
   assert.match(r.stdout, /none: no `dependabot-fix\/\*` branch in origin/);
+  assert.equal(git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"), "main");
 });
 
 test("e2e: same-repo PR is checked out with main merged cleanly", (t) => {
@@ -284,15 +221,13 @@ test("e2e: same-repo PR is checked out with main merged cleanly", (t) => {
   const tip = git(fx.work, "rev-parse", `origin/${BATCH_BRANCH.name}`);
   const r = runScript(fx, [BATCH_PR]);
   assert.equal(r.status, 0, r.stderr);
-  // The start is the branch's tip before the merge, not the merge commit.
-  assert.deepEqual(r.outputs, {
-    branch: BATCH_BRANCH.name,
-    continuing: "true",
-    pr_number: "4",
-    pr_url: BATCH_PR.url,
-    start: tip,
-    merge_conflicts: "false",
-  });
+  assert.ok(
+    r.stdout.includes(
+      `continuing \`${BATCH_BRANCH.name}\` (PR 4, ${BATCH_PR.url})`
+    ),
+    r.stdout
+  );
+  assert.match(r.stdout, /merged `main`: clean/);
   assert.notEqual(git(fx.work, "rev-parse", "HEAD"), tip);
   assert.equal(
     git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"),
@@ -318,82 +253,42 @@ test("e2e: merge conflicts are reported and left in the worktree", (t) => {
   t.after(() => rmSync(fx.root, { recursive: true, force: true }));
   const r = runScript(fx, [BATCH_PR]);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.outputs.branch, BATCH_BRANCH.name);
-  assert.equal(r.outputs.merge_conflicts, "true");
-  assert.match(r.stdout, /CONFLICTS/);
+  assert.match(r.stdout, /merged `main`: CONFLICTS left in the worktree/);
+  assert.equal(
+    git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"),
+    BATCH_BRANCH.name
+  );
   assert.match(
     readFileSync(join(fx.work, "pnpm-workspace.yaml"), "utf8"),
     /^<{7} /m
   );
 });
 
-test("e2e: --select-only names the branch and PR but checks nothing out", (t) => {
-  const fx = fixture([BATCH_BRANCH], { file: "other.txt", content: "main\n" });
-  t.after(() => rmSync(fx.root, { recursive: true, force: true }));
-  const r = runScript(fx, [BATCH_PR], ["--select-only"]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(r.outputs, {
-    branch: BATCH_BRANCH.name,
-    continuing: "true",
-    pr_number: "4",
-    pr_url: BATCH_PR.url,
-    start: git(fx.work, "rev-parse", `origin/${BATCH_BRANCH.name}`),
-  });
-  assert.match(r.stdout, /checkout deferred/);
-  assert.equal(git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"), "main");
-  assert.equal(
-    readFileSync(join(fx.work, "pnpm-workspace.yaml"), "utf8"),
-    "overrides:\n  a: ^1\n"
-  );
-  assert.equal(git(fx.work, "branch", "--list", BATCH_BRANCH.name), "");
-});
-
-test("e2e: a new batch branch skips a head name an open fork PR uses", (t) => {
-  const fx = fixture([]);
-  t.after(() => rmSync(fx.root, { recursive: true, force: true }));
-  const today = `dependabot-fix/${new Date().toISOString().slice(0, 10)}`;
-  const r = runScript(
-    fx,
-    [pr(3, { headRefName: today, isCrossRepository: true })],
-    ["--select-only"]
-  );
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.outputs.branch, `${today}-2`);
-  assert.equal(r.outputs.continuing, "false");
-  assert.match(r.stdout, /an open PR already uses that head name/);
-});
-
-test("e2e: --select-only with nothing to continue names a branch that is not in origin", (t) => {
-  const fx = fixture([
-    { name: "dependabot-fix/stale", file: "other.txt", content: "old\n" },
-  ]);
-  t.after(() => rmSync(fx.root, { recursive: true, force: true }));
-  const r = runScript(fx, [], ["--select-only"]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.outputs.branch, NEW_BRANCH);
-  assert.equal(r.outputs.continuing, "false");
-  assert.equal(r.outputs.pr_number, "");
-  assert.equal(r.outputs.merge_conflicts, undefined);
-  assert.equal(git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"), "main");
-  // A new batch starts from the checkout it is cut from, not a branch tip.
-  assert.equal(r.outputs.start, git(fx.work, "rev-parse", "HEAD"));
-});
-
-test("e2e: a failed read of origin's branches fails the script with no outputs", (t) => {
+test("e2e: a failed read of origin's branches fails the script and checks nothing out", (t) => {
   const fx = fixture([BATCH_BRANCH]);
   t.after(() => rmSync(fx.root, { recursive: true, force: true }));
   git(fx.work, "remote", "set-url", "origin", join(fx.root, "missing.git"));
-  const r = runScript(fx, [BATCH_PR], ["--select-only"]);
+  const r = runScript(fx, [BATCH_PR]);
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /git ls-remote/);
-  assert.deepEqual(r.outputs, {});
+  assert.equal(git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"), "main");
 });
 
-test("e2e: a gh failure fails the script rather than falling back to a fresh branch", (t) => {
+test("e2e: a gh failure fails the script rather than reporting nothing to continue", (t) => {
   const fx = fixture([BATCH_BRANCH]);
   t.after(() => rmSync(fx.root, { recursive: true, force: true }));
   writeFileSync(join(fx.bin, "gh"), "#!/bin/sh\nexit 4\n", { mode: 0o755 });
   const r = runScript(fx, []);
   assert.notEqual(r.status, 0);
-  assert.equal(r.outputs.branch, undefined);
+  assert.doesNotMatch(r.stdout, /none:/);
+  assert.equal(git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"), "main");
+});
+
+test("e2e: an argument such as the removed --select-only is refused before any checkout", (t) => {
+  const fx = fixture([BATCH_BRANCH]);
+  t.after(() => rmSync(fx.root, { recursive: true, force: true }));
+  const r = runScript(fx, [BATCH_PR], ["--select-only"]);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /takes no arguments/);
+  assert.equal(git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"), "main");
 });
