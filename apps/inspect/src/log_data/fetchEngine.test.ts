@@ -282,8 +282,8 @@ const createFakeDb = (initialRows: Log[] = []): FakeDb => {
 
 // `db`, when provided, is a realism relay — mirrors how the real sink
 // (logsContent.ts) persists through to IndexedDB, so tests can exercise
-// persistence round-trips (start()-time reset, settle-seq bumps, invalidation
-// resets) without a real database.
+// persistence round-trips (start()-time reset, invalidation resets) without
+// a real database.
 const createFakeSink = (db?: FakeDb) => {
   const calls = {
     replaceRows: [] as Log[][],
@@ -295,7 +295,7 @@ const createFakeSink = (db?: FakeDb) => {
     writeDetails: [] as Record<string, LogDetails>[],
     writeFetchStates: [] as Record<string, LogFetchState>[],
     // Accumulated view of the latest fetch-state per file, as observed
-    // through either merge or write calls — stands in for the cache mirror.
+    // through write calls — stands in for the cache mirror.
     fetchStates: {} satisfies Record<string, LogFetchState> as Record<
       string,
       LogFetchState
