@@ -209,11 +209,6 @@
       "count": 1
     }
   },
-  "apps/inspect/src/state/hooks.ts": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "apps/inspect/src/state/logsSlice.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1

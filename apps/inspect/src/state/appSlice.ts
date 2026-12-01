@@ -39,7 +39,6 @@ export interface AppSlice {
 
     getMessageVisible: (name: string, defaultValue?: boolean) => boolean;
     setMessageVisible: (name: string, value: boolean) => void;
-    clearMessageVisible: (name: string) => void;
 
     getPropertyValue: <T>(bagName: string, key: string, defaultValue?: T) => T;
     setPropertyValue: <T>(bagName: string, key: string, value: T) => void;
@@ -216,11 +215,6 @@ export const createAppSlice = (
       setMessageVisible: (name: string, value: boolean) => {
         set((state) => {
           state.app.messages[name] = value;
-        });
-      },
-      clearMessageVisible: (name: string) => {
-        set((state) => {
-          delete state.app.messages[name];
         });
       },
       getPropertyValue: <T>(
