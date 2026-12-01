@@ -25,14 +25,10 @@ export const MessageBand: FC<MessageBandProps> = ({ id, message, type }) => {
     setVisible(false);
   }, [setVisible]);
 
+  if (!visible) return null;
+
   return (
-    <div
-      className={clsx(
-        styles.messageBand,
-        typeStyles[type],
-        !visible && styles.hidden
-      )}
-    >
+    <div className={clsx(styles.messageBand, typeStyles[type])}>
       <Icon name={logLevelIcon(type) ?? "info"} />
       {message}
       <button
