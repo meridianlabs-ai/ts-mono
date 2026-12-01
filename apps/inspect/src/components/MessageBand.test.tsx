@@ -16,7 +16,6 @@ import {
 import { startTestApp, stopTestApp, TestApp } from "../test/testApp";
 
 import { MessageBand } from "./MessageBand";
-import styles from "./MessageBand.module.css";
 
 beforeEach(() => {
   startTestApp({ logDir: "file:///logs" });
@@ -57,24 +56,22 @@ const open = (path: string) => {
   return go;
 };
 
-const isDismissed = () =>
-  screen.getByText("Too large").classList.contains(styles.hidden);
+const isShown = () => screen.queryByText("Too large") !== null;
 
 describe("MessageBand", () => {
   it("keeps a dismissal to the log it was dismissed in", async () => {
     const go = open("/logs/a.eval");
-    expect(isDismissed()).toBe(false);
+    expect(isShown()).toBe(true);
 
     fireEvent.click(screen.getByTitle("Close"));
-    expect(isDismissed()).toBe(true);
+    expect(isShown()).toBe(false);
 
+    // The log list unmounts the band; log b mounts a new one.
     await go("/logs");
-    expect(screen.queryByText("Too large")).toBeNull();
-
     await go("/logs/b.eval");
-    expect(isDismissed()).toBe(false);
+    expect(isShown()).toBe(true);
 
     await go("/logs/a.eval");
-    expect(isDismissed()).toBe(true);
+    expect(isShown()).toBe(false);
   });
 });

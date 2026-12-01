@@ -8,10 +8,6 @@
   display: grid;
 }
 
-.messageBand.hidden {
-  display: none;
-}
-
 .messageBand.info {
   background-color: var(--bs-light);
 }
