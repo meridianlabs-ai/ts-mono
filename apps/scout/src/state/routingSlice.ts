@@ -1,3 +1,4 @@
+import { clearResultsListState } from "./scanSlice";
 import type { StoreSlice } from "./store";
 
 // Session memory for list selection and directory choices outside their routes.
@@ -12,9 +13,13 @@ export interface RoutingSlice {
 }
 
 export const createRoutingSlice: StoreSlice<RoutingSlice> = (set) => ({
+  // Every scan route selects its scan, result pages included, so this is
+  // where the results list's view state is dropped for the scan being left.
   setSelectedScanLocation: (location: string) =>
     set((state) => {
+      if (state.selectedScanLocation === location) return;
       state.selectedScanLocation = location;
+      clearResultsListState(state);
     }),
   setUserScansDir: (path: string) => {
     set((state) => {

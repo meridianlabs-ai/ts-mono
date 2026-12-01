@@ -6,6 +6,27 @@ import {
 
 import type { StoreSlice } from "./store";
 
+// Each transcript view keeps its collapse choices under its own scope, and
+// the map is persisted, so only the most recently written scopes are kept.
+export const kMaxCollapseScopes = 20;
+
+const writeCollapseScope = (
+  scopes: Record<string, Record<string, boolean>>,
+  scope: string,
+  events: Record<string, boolean>
+) => {
+  // Re-inserting moves the scope to the end of the key order.
+  delete scopes[scope];
+  scopes[scope] = events;
+  const keys = Object.keys(scopes);
+  for (const key of keys.slice(
+    0,
+    Math.max(0, keys.length - kMaxCollapseScopes)
+  )) {
+    delete scopes[key];
+  }
+};
+
 export interface TranscriptState {
   excludedTypes?: string[];
   collapsed?: boolean;
@@ -14,7 +35,8 @@ export interface TranscriptState {
   validationSidebarCollapsed?: boolean;
 }
 
-// One open transcript: event collapse state, outline, and search panels.
+// Open transcript state: collapse choices (one scope per transcript view,
+// most recent kept), outline, and search panels.
 export interface TranscriptSlice {
   transcriptCollapsedEvents: Record<string, Record<string, boolean>>;
   transcriptOutlineId?: string;
@@ -83,10 +105,10 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
     collapsed: boolean
   ) => {
     set((state) => {
-      if (!state.transcriptCollapsedEvents[scope]) {
-        state.transcriptCollapsedEvents[scope] = {};
-      }
-      state.transcriptCollapsedEvents[scope][event] = collapsed;
+      writeCollapseScope(state.transcriptCollapsedEvents, scope, {
+        ...state.transcriptCollapsedEvents[scope],
+        [event]: collapsed,
+      });
     });
   },
   setTranscriptCollapsedEvents: (
@@ -94,7 +116,7 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
     events: Record<string, boolean>
   ) => {
     set((state) => {
-      state.transcriptCollapsedEvents[scope] = events;
+      writeCollapseScope(state.transcriptCollapsedEvents, scope, events);
     });
   },
   setTranscriptState(updater) {

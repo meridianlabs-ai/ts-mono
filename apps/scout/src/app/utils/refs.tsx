@@ -4,7 +4,6 @@ import { useSearchParams } from "react-router";
 import type { Event } from "@tsmono/inspect-common/types";
 import { ChatView } from "@tsmono/inspect-components/chat";
 import {
-  kTranscriptCollapseScope,
   TranscriptViewNodes,
   useEventNodes,
 } from "@tsmono/inspect-components/transcript";
@@ -15,6 +14,10 @@ import { scanResultRoute } from "../../router/url";
 import { useScanRoute } from "../../router/useScanRoute";
 import { useStore } from "../../state/store";
 import { ScannerInput } from "../../types/api-types";
+import {
+  collapseScopes,
+  resultCollapseKey,
+} from "../transcript/collapseScopes";
 import {
   isEventInput,
   isEventsInput,
@@ -33,7 +36,7 @@ export const useMarkdownRefs = (
   summary?: ScanResultSummary,
   inputData?: ScannerInput
 ) => {
-  const { scansDir, scanPath } = useScanRoute();
+  const { scansDir, scanPath, location } = useScanRoute();
   const [currentSearchParams] = useSearchParams();
 
   const buildUrl = (queryParams: string) => {
@@ -60,7 +63,8 @@ export const useMarkdownRefs = (
             return buildUrl(`event=${encodeURIComponent(refId)}`);
           }
         },
-        inputData
+        inputData,
+        location ?? scanPath
       )
     : [];
   return refs;
@@ -69,9 +73,13 @@ export const useMarkdownRefs = (
 export const toMarkdownRefs = (
   summary: ScanResultSummary,
   makeReferenceUrl: MakeReferenceUrl,
-  inputData?: ScannerInput
+  inputData: ScannerInput | undefined,
+  scanLocation: string
 ) => {
-  const refLookup = referenceTable(inputData);
+  const refLookup = referenceTable(
+    resultCollapseKey(scanLocation, summary.identifier, "input"),
+    inputData
+  );
 
   const refs: MarkdownReference[] = [];
   for (const ref of summary.messageReferences) {
@@ -103,6 +111,7 @@ export const toMarkdownRefs = (
 };
 
 const referenceTable = (
+  collapseKey: string,
   inputData?: ScannerInput
 ): Record<string, () => ReactNode> => {
   if (!inputData) {
@@ -151,6 +160,7 @@ const referenceTable = (
       [inputData.input.uuid]: () => {
         return (
           <TranscriptView
+            collapseKey={collapseKey}
             id={"input-event-preview"}
             events={[inputData.input]}
           />
@@ -164,6 +174,7 @@ const referenceTable = (
           acc[event.uuid] = () => {
             return (
               <TranscriptView
+                collapseKey={collapseKey}
                 id={`input-event-preview-${index}`}
                 events={inputData.input}
               />
@@ -180,7 +191,13 @@ const referenceTable = (
     >((acc, event) => {
       if (event.uuid) {
         acc[event.uuid] = () => {
-          return <TranscriptView id={"input-event-preview"} events={[event]} />;
+          return (
+            <TranscriptView
+              collapseKey={collapseKey}
+              id={"input-event-preview"}
+              events={[event]}
+            />
+          );
         };
       }
       return acc;
@@ -212,23 +229,25 @@ const referenceTable = (
 // Inline transcript preview component (replaces the old TranscriptView wrapper)
 // =============================================================================
 
-const TranscriptView: FC<{ id: string; events: Event[] }> = ({
-  id,
-  events,
-}) => {
+const TranscriptView: FC<{
+  id: string;
+  collapseKey: string;
+  events: Event[];
+}> = ({ id, collapseKey, events }) => {
   const { eventNodes, defaultCollapsedIds } = useEventNodes(events, false);
   const collapsedEvents = useStore((state) => state.transcriptCollapsedEvents);
   const setTranscriptCollapsedEvent = useStore(
     (state) => state.setTranscriptCollapsedEvent
   );
 
-  const collapsedTranscript = collapsedEvents[kTranscriptCollapseScope];
+  const scope = collapseScopes(collapseKey).transcript;
+  const collapsedTranscript = collapsedEvents[scope];
 
   const onCollapseTranscript = useCallback(
     (nodeId: string, collapsed: boolean) => {
-      setTranscriptCollapsedEvent(kTranscriptCollapseScope, nodeId, collapsed);
+      setTranscriptCollapsedEvent(scope, nodeId, collapsed);
     },
-    [setTranscriptCollapsedEvent]
+    [setTranscriptCollapsedEvent, scope]
   );
 
   return (

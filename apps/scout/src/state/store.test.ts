@@ -10,6 +10,7 @@ import {
   type DataframeState,
 } from "./dataframeState";
 import { createStore } from "./store";
+import { kMaxCollapseScopes } from "./transcriptSlice";
 
 const kStorageKey = "inspect-scout-storage";
 
@@ -172,6 +173,63 @@ describe("validation case selection", () => {
     expect(store.getState().validationCaseSelection).toEqual({
       constructor: false,
     });
+  });
+});
+
+describe("scan results list state", () => {
+  const setListState = (store: ReturnType<typeof createStore>) => {
+    store.getState().setScansSearchText("s1");
+    store.getState().setGroupResultsBy("label");
+    store.getState().setSortResults([{ column: "Value", direction: "desc" }]);
+  };
+
+  it("clears when a different scan is selected", () => {
+    const store = createStore(apiScoutServer());
+    store.getState().setSelectedScanLocation("scan_id=A");
+    setListState(store);
+
+    store.getState().setSelectedScanLocation("scan_id=B");
+
+    expect(store.getState().scansSearchText).toBeUndefined();
+    expect(store.getState().groupResultsBy).toBeUndefined();
+    expect(store.getState().sortResults).toBeUndefined();
+  });
+
+  it("stays while the same scan stays selected", () => {
+    const store = createStore(apiScoutServer());
+    store.getState().setSelectedScanLocation("scan_id=A");
+    setListState(store);
+
+    store.getState().setSelectedScanLocation("scan_id=A");
+
+    expect(store.getState().scansSearchText).toBe("s1");
+    expect(store.getState().groupResultsBy).toBe("label");
+    expect(store.getState().sortResults).toEqual([
+      { column: "Value", direction: "desc" },
+    ]);
+  });
+});
+
+describe("transcript collapse scopes", () => {
+  it("keeps only the most recently written scopes", () => {
+    const store = createStore(apiScoutServer());
+    const { setTranscriptCollapsedEvent, setTranscriptCollapsedEvents } =
+      store.getState();
+    setTranscriptCollapsedEvent("first", "e1", true);
+    for (let i = 1; i < kMaxCollapseScopes; i++) {
+      setTranscriptCollapsedEvents(`scope-${i}`, { e1: true });
+    }
+
+    // Writing to the oldest scope makes it the newest, so the next new
+    // scope pushes out scope-1 instead.
+    setTranscriptCollapsedEvent("first", "e2", false);
+    setTranscriptCollapsedEvents("newest", { e1: true });
+
+    const scopes = store.getState().transcriptCollapsedEvents;
+    expect(Object.keys(scopes)).toHaveLength(kMaxCollapseScopes);
+    expect(scopes.first).toEqual({ e1: true, e2: false });
+    expect(scopes).not.toHaveProperty("scope-1");
+    expect(scopes.newest).toEqual({ e1: true });
   });
 });
 
