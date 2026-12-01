@@ -1,7 +1,8 @@
 /**
- * Chunked-sample transcript e2e tests: scrolling a transcript whose rows load
- * a chunk at a time, read through the zip. Row accounting and the
- * scroll-anchor rules are unit-tested beside the data layer and the panel.
+ * Chunked-sample transcript e2e tests: scrolling and event links in a
+ * transcript whose rows load a chunk at a time, read through the zip. Row
+ * accounting, the scroll-anchor rules and event-link lookup are unit-tested
+ * beside the data layer and the panel.
  */
 
 import { expect, test } from "./fixtures/app";
@@ -24,6 +25,19 @@ const agentFixture = {
 const agentTranscript = "/#/logs/solo-agent.eval/samples/sample/1/1/transcript";
 // The tool calls of the sample's last third.
 const lateToolCall = /read_email|browse_products_online|send_email/;
+
+// Its events carry uuids, and the score event that ends it has not loaded
+// when the sample opens.
+const scoredFixture = {
+  path: new URL(
+    "../src/log_data/chunked/fixtures/logs/chunked/ais-decoder.eval",
+    import.meta.url
+  ),
+  logFile: "ais-decoder.eval",
+  preview: { task: "ais-decoder", model: "openai/gpt-5.4", status: "success" },
+};
+const eventUrl = (uuid: string) =>
+  `/#/logs/ais-decoder.eval/samples/sample/1/1/transcript?event=${uuid}`;
 
 // Real time: nothing in the DOM says a newly revealed chunk has loaded.
 const WHEEL_NOTCH_MS = 100;
@@ -213,4 +227,51 @@ test("a chunked transcript keeps its place when the event filter changes", async
 
   const moved = (await modelCall.evaluate(topEdge)) - before;
   expect(Math.abs(moved)).toBeLessThan(5);
+});
+
+test("an event link opens a chunked transcript at that event", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [scoredFixture]);
+  // The second model call. Its text starts just under the sticky chrome:
+  // a row earlier puts it past 500px, a row later above the viewport.
+  await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
+  const secondCall = page.getByText("map the workspace structure");
+  await expect.poll(() => secondCall.evaluate(topEdge)).toBeGreaterThan(100);
+  await expect.poll(() => secondCall.evaluate(topEdge)).toBeLessThan(350);
+
+  // The score event, in a chunk the first link never loaded.
+  const scoreEvent = eventUrl("2wynLrmrqu2Au35zaCNVZL");
+  const score = page.getByRole("tab", { name: "Explanation" });
+  await page.goto(scoreEvent);
+  await expect(score).toBeInViewport();
+
+  // A link expands a span collapsed over its event.
+  await page
+    .getByRole("button", { name: "Collapse scorer: model_graded_qa" })
+    .click();
+  await expect(score).toHaveCount(0);
+  await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
+  await expect(page.getByText("10,976 tokens")).toBeInViewport();
+  await page.goto(scoreEvent);
+  await expect(score).toBeInViewport();
+});
+
+test("an event link to a missing event says so, and an empty one is no link", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [scoredFixture]);
+  await page.goto(eventUrl("no-such-event"));
+
+  const notFound = page.getByText("Event not found in this sample.");
+  const firstSolver = page.getByText("solver: inspect_swe/codex_cli");
+  await expect(notFound).toBeVisible();
+  await expect(firstSolver).toBeInViewport();
+
+  // An empty param is no link.
+  await page.goto(eventUrl(""));
+  await expect(firstSolver).toBeInViewport();
+  await expect(notFound).toHaveCount(0);
 });

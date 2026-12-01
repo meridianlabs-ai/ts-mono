@@ -79,6 +79,7 @@ import { isHostedEnvironment, isVscode } from "@tsmono/util";
 import { Events } from "../../@types/extraInspect";
 import { getApi } from "../../app_config";
 import { SampleSummary } from "../../client/api/types";
+import { MessageBand } from "../../components/MessageBand";
 import {
   kSampleActivityTabId,
   kSampleCommunicationTabId,
@@ -95,6 +96,7 @@ import {
 import {
   kDefaultMessageRowOptions,
   messagesFromEvents,
+  useChunkedEventOrdinal,
   useMessagesExport,
   useSampleMessages,
 } from "../../log_data";
@@ -280,6 +282,16 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     messagesTabOpen ? sampleDetailNavigation.message : null
   );
   const exportMessages = useMessagesExport(sampleData);
+  // Gated like `?message=` above: only the Transcript tab lands on an event.
+  const linkedEventId =
+    (effectiveSelectedTab === kSampleTranscriptTabId &&
+      sampleDetailNavigation.event) ||
+    null;
+  const linkedEventOrdinal = useChunkedEventOrdinal(
+    sampleHandle,
+    sampleData.chunked,
+    linkedEventId
+  );
 
   // Tab selection
   const sampleUrlBuilder = useSampleUrlBuilder();
@@ -1025,17 +1037,33 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
               />
 
               {sampleData.chunked ? (
-                <div className={styles.tabContent}>
-                  <ChunkedTranscriptPanel
-                    id={`${baseId}-transcript-display-${id}`}
-                    // sample identity in the key: anchor/selection refs must
-                    // not survive a switch between two chunked samples
-                    key={`${baseId}-chunked-transcript-${id}-${sampleData.chunked.shell.id}-${sampleData.chunked.shell.epoch}`}
-                    scrollRef={scrollRef}
-                    offsetTop={stickyOffsetTop}
-                    chunked={sampleData.chunked}
-                  />
-                </div>
+                // The panel jumps to a linked event as it mounts.
+                linkedEventOrdinal.loading ? null : (
+                  <div className={styles.tabContent}>
+                    {linkedEventOrdinal.data === null ||
+                    linkedEventOrdinal.error ? (
+                      <MessageBand
+                        id={`event-link-${sampleData.chunked.shell.id}-${sampleData.chunked.shell.epoch}-${linkedEventId}`}
+                        message={
+                          linkedEventOrdinal.error
+                            ? "The linked event could not be looked up."
+                            : "Event not found in this sample."
+                        }
+                        type="warning"
+                      />
+                    ) : null}
+                    <ChunkedTranscriptPanel
+                      id={`${baseId}-transcript-display-${id}`}
+                      // Keyed by sample and link: anchor/selection refs must
+                      // not outlive either, and a new link lands by remounting.
+                      key={`${baseId}-chunked-transcript-${id}-${sampleData.chunked.shell.id}-${sampleData.chunked.shell.epoch}-${linkedEventId ?? ""}`}
+                      scrollRef={scrollRef}
+                      offsetTop={stickyOffsetTop}
+                      chunked={sampleData.chunked}
+                      initialOrdinal={linkedEventOrdinal.data ?? undefined}
+                    />
+                  </div>
+                )
               ) : sampleEvents.length === 0 ? (
                 sampleData.status === "loading" ? null : (
                   <NoContentsPanel

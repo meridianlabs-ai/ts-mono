@@ -21,7 +21,11 @@ import {
   useTimelinesArray,
   useTranscriptTimeline,
 } from "@tsmono/inspect-components/transcript";
-import { useAfterEveryRender, useEventListener } from "@tsmono/react/hooks";
+import {
+  useAfterEveryRender,
+  useEventListener,
+  useMountEffect,
+} from "@tsmono/react/hooks";
 
 import {
   defaultCollapsedSpanIds,
@@ -47,6 +51,8 @@ interface ChunkedTranscriptPanelProps {
   scrollRef: RefObject<HTMLDivElement | null>;
   offsetTop?: number;
   chunked: ChunkedSample;
+  /** Event ordinal to open at: a resolved `?event=` link. */
+  initialOrdinal?: number;
 }
 
 /**
@@ -68,6 +74,7 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
   scrollRef,
   offsetTop,
   chunked,
+  initialOrdinal,
 }) => {
   // Opted out of the compiler; the react-hooks/incompatible-library disable in this file says why.
   "use no memo";
@@ -295,6 +302,23 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     },
     [virtualizer, rows]
   );
+  useMountEffect(() => {
+    if (initialOrdinal === undefined) {
+      return;
+    }
+    // A collapsed span has no row for the events inside it.
+    const enclosing = new Set(chunked.skel.spanStackAt(initialOrdinal));
+    chunked.skeleton.spans.forEach((span, i) => {
+      if (
+        enclosing.has(i) &&
+        span.begin < initialOrdinal &&
+        rows.isCollapsed(span.id)
+      ) {
+        collapseEvent(kTranscriptCollapseScope, span.id, false);
+      }
+    });
+    jumpToOrdinal(initialOrdinal);
+  });
 
   // Swimlane selection: scroll the body to the selected span's begin
   // ordinal (the body always renders the full raw tree — see docstring).
