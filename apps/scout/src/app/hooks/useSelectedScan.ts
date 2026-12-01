@@ -11,8 +11,8 @@ import { useScan } from "../server/useScan";
 export const useSelectedScan = (): AsyncData<Status> => {
   const { resolvedScansDir, scanPath } = useScanRoute();
 
-  // Remember the scan being viewed so the last route can be restored
-  // (see useRestoreLastRoute). Routes without a scan yield "".
+  // Selecting a different scan clears the results list's view state (see
+  // setSelectedScanLocation). Routes without a scan yield "".
   const setSelectedScanLocation = useStore(
     (state) => state.setSelectedScanLocation
   );

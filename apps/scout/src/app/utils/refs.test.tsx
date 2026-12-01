@@ -13,7 +13,9 @@ describe("toMarkdownRefs", () => {
         eventReferences: [{ type: "event", id, cite: "[E1]" }],
       });
 
-      expect(toMarkdownRefs(summary, () => undefined)).toEqual([]);
+      expect(
+        toMarkdownRefs(summary, () => undefined, undefined, "scan_id=a")
+      ).toEqual([]);
     }
   );
 });

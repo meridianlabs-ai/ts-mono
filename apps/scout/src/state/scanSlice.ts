@@ -1,6 +1,6 @@
 import { ResultGroup, ScanResultSummary, SortColumn } from "../app/types";
 
-import type { StoreSlice } from "./store";
+import type { StoreSlice, StoreState } from "./store";
 
 // One open scan: its scanner results, the selected result dataframe, and the
 // view settings that are cleared when switching scans.
@@ -43,6 +43,13 @@ export interface ScanSlice {
   setDataframeShowFilterColumns: (show: boolean) => void;
 }
 
+// The results list's view state belongs to one scan.
+export const clearResultsListState = (state: StoreState) => {
+  state.groupResultsBy = undefined;
+  state.scansSearchText = undefined;
+  state.sortResults = undefined;
+};
+
 export const createScanSlice: StoreSlice<ScanSlice> = (set) => ({
   visibleScannerResults: [],
   visibleScannerResultsCount: 0,
@@ -67,15 +74,12 @@ export const createScanSlice: StoreSlice<ScanSlice> = (set) => ({
       state.visibleScannerResultsCount = count;
     });
   },
-  // Also drops the transcript view state (transcriptSlice) shown inside the
-  // scan, since it belongs to the scan being left.
+  // Run when the scans list opens; also drops transcript view state.
   clearScanState: () => {
     set((state) => {
       state.transcriptCollapsedEvents = {};
       state.transcriptOutlineId = undefined;
-      state.groupResultsBy = undefined;
-      state.scansSearchText = undefined;
-      state.sortResults = undefined;
+      clearResultsListState(state);
     });
   },
   setSelectedResultsView: (view: string) => {

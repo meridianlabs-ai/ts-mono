@@ -72,7 +72,7 @@ const renderAt = async (initialRoute: string) => {
 };
 
 describe("useSelectedScan", () => {
-  it("loads the routed scan and remembers its location for route restoration", async () => {
+  it("loads the routed scan and records its location as the selected scan", async () => {
     const { result, store } = await renderAt(
       `/scan/${encodeBase64Url(scansDir)}/${scanPath}`
     );

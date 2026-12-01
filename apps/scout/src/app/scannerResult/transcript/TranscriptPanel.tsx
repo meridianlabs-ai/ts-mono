@@ -2,17 +2,17 @@ import clsx from "clsx";
 import { FC, useCallback, useMemo, useRef } from "react";
 
 import type { Event } from "@tsmono/inspect-common/types";
-import {
-  kTranscriptCollapseScope,
-  TranscriptLayout,
-} from "@tsmono/inspect-components/transcript";
+import { TranscriptLayout } from "@tsmono/inspect-components/transcript";
 
 import { useStore } from "../../../state/store";
+import { collapseScopes } from "../../transcript/collapseScopes";
 
 import styles from "./TranscriptPanel.module.css";
 
 interface TranscriptPanelProps {
   id: string;
+  /** Names the transcript whose collapse choices this panel keeps. */
+  collapseKey: string;
   events: Event[];
 }
 
@@ -25,6 +25,7 @@ interface TranscriptPanelProps {
  */
 export const TranscriptPanel: FC<TranscriptPanelProps> = ({
   id,
+  collapseKey,
   events: rawEvents,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -46,6 +47,7 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = ({
     return rawEvents;
   }, [rawEvents]);
 
+  const scope = collapseScopes(collapseKey).transcript;
   const collapsedEvents = useStore((state) => state.transcriptCollapsedEvents);
   const setTranscriptCollapsedEvent = useStore(
     (state) => state.setTranscriptCollapsedEvent
@@ -56,16 +58,16 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = ({
 
   const onCollapseTranscript = useCallback(
     (nodeId: string, collapsed: boolean) => {
-      setTranscriptCollapsedEvent(kTranscriptCollapseScope, nodeId, collapsed);
+      setTranscriptCollapsedEvent(scope, nodeId, collapsed);
     },
-    [setTranscriptCollapsedEvent]
+    [setTranscriptCollapsedEvent, scope]
   );
 
   const onSetTranscriptCollapsed = useCallback(
     (ids: Record<string, boolean>) => {
-      setTranscriptCollapsedEvents(kTranscriptCollapseScope, ids);
+      setTranscriptCollapsedEvents(scope, ids);
     },
-    [setTranscriptCollapsedEvents]
+    [setTranscriptCollapsedEvents, scope]
   );
 
   return (
@@ -76,7 +78,7 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = ({
         listId={id}
         timeline={{ showSwimlanes: false }}
         collapseState={{
-          transcript: collapsedEvents[kTranscriptCollapseScope],
+          transcript: collapsedEvents[scope],
           onCollapseTranscript,
           onSetTranscriptCollapsed,
         }}
