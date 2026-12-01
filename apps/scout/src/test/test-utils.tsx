@@ -1,14 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type PropsWithChildren } from "react";
 
+import type { ScoutApiV2 } from "../api/api";
 import { apiScoutServer } from "../api/api-scout-server";
 import { ApiProvider, createStore, StoreProvider } from "../state/store";
 
-export function createTestWrapper(): React.ComponentType<PropsWithChildren> {
-  return createTestWrapperWithStore().wrapper;
+export function createTestWrapper(
+  api?: ScoutApiV2
+): React.ComponentType<PropsWithChildren> {
+  return createTestWrapperWithStore(api).wrapper;
 }
 
-export function createTestWrapperWithStore(): {
+export function createTestWrapperWithStore(api = apiScoutServer()): {
   wrapper: React.ComponentType<PropsWithChildren>;
   store: ReturnType<typeof createStore>;
 } {
@@ -21,7 +24,6 @@ export function createTestWrapperWithStore(): {
     },
   });
 
-  const api = apiScoutServer();
   const store = createStore(api);
 
   const wrapper = function TestWrapper({ children }: PropsWithChildren) {
