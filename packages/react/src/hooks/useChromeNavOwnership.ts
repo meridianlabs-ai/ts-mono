@@ -144,15 +144,21 @@ export interface UseChromeNavOwnershipResult {
 export function useChromeNavOwnership(
   scrollRef:
     | RefObject<HTMLElement | null>
-    | ReadonlyArray<RefObject<HTMLElement | null>>,
+    | readonly [
+        RefObject<HTMLElement | null>,
+        ...RefObject<HTMLElement | null>[],
+      ],
   options: UseChromeNavOwnershipOptions
 ): UseChromeNavOwnershipResult {
+  // Opted out of the compiler; the react-hooks/todo disable in this file says why.
+  "use no memo";
   const { ownedForKey, findActiveRef, expandOnlyAtTop, extraTargets } = options;
   const resetKey = options.resetKey ?? null;
 
   const [initialOwned] = useState(ownedForKey);
   const localNavOwnsRef = useRef(initialOwned);
   const navOwnsRef = options.navOwnsRef ?? localNavOwnsRef;
+  /* eslint-disable react-hooks/todo, react-hooks/memo-dependencies -- a ref-shaped view over two refs, one possibly host-owned, rebuilt when either ref object is swapped; the compiler can't lower the getter, so it never sees the refs the deps list, and this hook bails anyway on its deliberate render-phase ref writes below */
   const suppressRef = useMemo(
     () => ({
       get current() {
@@ -161,6 +167,7 @@ export function useChromeNavOwnership(
     }),
     [findActiveRef, navOwnsRef]
   );
+  /* eslint-enable react-hooks/todo, react-hooks/memo-dependencies */
 
   const { hidden, resetAnchor, setHidden } = useScrollDirection(scrollRef, {
     ...options.scrollDirection,
@@ -172,7 +179,7 @@ export function useChromeNavOwnership(
   });
 
   // The release-gesture container is the primary (first) scroller.
-  const primaryRef = isReadonlyArray(scrollRef) ? scrollRef[0]! : scrollRef;
+  const primaryRef = isReadonlyArray(scrollRef) ? scrollRef[0] : scrollRef;
   useChromeNavOwnershipRelease(navOwnsRef, primaryRef);
 
   const extraTargetsRef = useRef(extraTargets);

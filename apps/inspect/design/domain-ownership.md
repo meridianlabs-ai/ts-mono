@@ -174,8 +174,8 @@ writes; a binding that grows a queryFn has sunk too low.
   `useEvalSampleData(logDir, currentSampleHandle)`; likewise
   `useSelectedSampleInvalidation()`. (`state/hooks.ts`)
 - **Reaction controller** — the residual non-derivable side effects of the
-  details query settling: per-log score resets,
-  workspace-tab default for empty logs. No fetching. (`LogLoadController`)
+  details query settling: per-log score resets. No fetching.
+  (`LogLoadController`)
 - **Sample reaction controller** — resets per-sample UI state that isn't
   derivable from the new sample (scroll/list positions, collapsed events,
   timeline selection), keyed on sample identity. No fetching.
@@ -188,7 +188,8 @@ params and this layer binds them.
 
 ### UI state (leaf)
 
-Filters, tab preferences, highlighted rows, and grid state belong in zustand.
+Filters, highlighted rows, and grid state belong in zustand. The sample tab
+lives only in the URL.
 The current log/sample belongs to the router; `CurrentSelectionProvider`
 resolves the route through the configuration trust boundary and derives the
 single-sample inline case from summaries. Its context contains no writable
@@ -198,7 +199,7 @@ selection. Data consumers bind to that context rather than a store mirror.
 never an active data source. `loadedLog` is no longer stored. The public embed
 hooks subscribe to the actual router outside RouterProvider and derive loaded
 status from the data cache. See [route ownership](../../../design/route-state-ownership.md)
-for VS Code restoration, compatibility, and remaining tab mirrors.
+for VS Code restoration and compatibility.
 
 The store remains known only by components/handlers; nothing writes into it
 from acquisition (engine status flows through its own external store).

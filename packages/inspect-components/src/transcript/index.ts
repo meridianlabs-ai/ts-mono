@@ -22,6 +22,7 @@ export type {
 } from "./types";
 
 // Transform utilities
+export { isDiffOnlyStateChange } from "./transform/collapse";
 export { fixupEventStream, kSandboxSignalName } from "./transform/fixups";
 export { flatTree } from "./transform/flatten";
 export { FocusTurnView } from "./FocusTurnView";
@@ -50,6 +51,11 @@ export {
 
 // Event utilities
 export { eventTitle, formatTiming, formatTitle } from "./event/utils";
+export {
+  communicationAgent,
+  communicationLine,
+  type CommunicationLinePart,
+} from "./CommunicationEventView";
 
 // Search text and event serialization
 export { eventSearchText, eventsToMarkdown, eventsToStr } from "./eventText";

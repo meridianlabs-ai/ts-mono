@@ -4,12 +4,16 @@ import {
   ReactNode,
   RefObject,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import {
+  Navigate,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router";
 
 import type { Event } from "@tsmono/inspect-common/types";
 import {
@@ -41,7 +45,6 @@ import {
   type ActivityRailItem,
 } from "@tsmono/react/components";
 import {
-  navigateAndForget,
   useCopyToClipboard,
   useMountEffect,
   useProperty,
@@ -73,6 +76,26 @@ export const kTranscriptMessagesTabId = "transcript-messages";
 export const kTranscriptEventsTabId = "transcript-events";
 export const kTranscriptMetadataTabId = "transcript-metadata";
 export const kTranscriptInfoTabId = "transcript-info";
+
+// An event link opens Events over ?tab; a message link opens Messages unless
+// ?tab names another tab.
+export const selectTranscriptTab = (
+  searchParams: URLSearchParams,
+  available: readonly string[],
+  defaultTab: string
+): string => {
+  const requested = searchParams.get("event")
+    ? kTranscriptEventsTabId
+    : searchParams.get("tab") ||
+      (searchParams.get("message") ? kTranscriptMessagesTabId : null);
+  return requested && available.includes(requested) ? requested : defaultTab;
+};
+
+const withTab = (searchParams: URLSearchParams, tab: string): string => {
+  const next = new URLSearchParams(searchParams);
+  next.set("tab", tab);
+  return `?${next.toString()}`;
+};
 
 interface TranscriptBodyProps {
   transcript: Transcript;
@@ -120,7 +143,6 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     getEventFocusUrl,
     onOpenEventFocus,
   } = useTranscriptNavigation();
-  const tabParam = searchParams.get("tab");
 
   // Get event or message ID from query params for deep linking
   const eventParam = searchParams.get("event");
@@ -135,19 +157,31 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     `${resolvedTranscriptsDir}\u0000${transcript.transcript_id}`
   );
 
-  // Selected tab — default to Events when the transcript has events
   const hasEvents = transcript.events.length > 0;
+  const hasMetadata = Object.keys(transcript.metadata).length > 0;
   const defaultTab = hasEvents
     ? kTranscriptEventsTabId
     : kTranscriptMessagesTabId;
-  const selectedTranscriptTab = useStore(
-    (state) => state.selectedTranscriptTab
+  const resolvedSelectedTranscriptTab = selectTranscriptTab(
+    searchParams,
+    [
+      ...(hasEvents ? [kTranscriptEventsTabId] : []),
+      kTranscriptMessagesTabId,
+      ...(hasMetadata ? [kTranscriptMetadataTabId] : []),
+      kTranscriptInfoTabId,
+    ],
+    defaultTab
   );
-  const setSelectedTranscriptTab = useStore(
-    (state) => state.setSelectedTranscriptTab
-  );
-  const resolvedSelectedTranscriptTab =
-    tabParam || selectedTranscriptTab || defaultTab;
+
+  // Write the tab an event or message link picked into ?tab, so it outlives
+  // the link params when the timeline or prev/next clears them.
+  const location = useLocation();
+  const linkedTabSearch =
+    (searchParams.get("event") || searchParams.get("message")) &&
+    searchParams.get("tab") !== resolvedSelectedTranscriptTab
+      ? withTab(searchParams, resolvedSelectedTranscriptTab)
+      : undefined;
+
   const searchScope: TranscriptSearchScope | undefined =
     resolvedSelectedTranscriptTab === kTranscriptMessagesTabId
       ? "messages"
@@ -170,19 +204,17 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
 
   const handleTabChange = useCallback(
     (tabId: string) => {
-      //  update both store and URL
-      setSelectedTranscriptTab(tabId);
       setSearchParams((prevParams) => {
         const newParams = new URLSearchParams(prevParams);
         newParams.set("tab", tabId);
-        // Clear deep link params so the auto-switch effect doesn't
-        // fight the user's explicit tab choice
+        // An event link outranks ?tab, and a message link would scroll the
+        // clicked tab to its message, so drop both
         newParams.delete("event");
         newParams.delete("message");
         return newParams;
       });
     },
-    [setSelectedTranscriptTab, setSearchParams]
+    [setSearchParams]
   );
 
   const onNavigatedToEvent = useReflectEventNavigationInUrl(setSearchParams);
@@ -195,37 +227,14 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
     (eventId: string, selectedKey?: string) => {
       const url = getEventUrl(eventId, selectedKey);
       if (!url) return;
-      navigateAndForget(navigate, url, { replace: true });
+      navigate(url, { replace: true });
     },
     [getEventUrl, navigate]
   );
 
-  // Auto-switch tab based on deep link params
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    const targetTab = eventParam
-      ? kTranscriptEventsTabId
-      : messageParam && !tabParam
-        ? kTranscriptMessagesTabId
-        : null;
-    if (!targetTab || resolvedSelectedTranscriptTab === targetTab) return;
-    setSelectedTranscriptTab(targetTab);
-    setSearchParams((prevParams) => {
-      const newParams = new URLSearchParams(prevParams);
-      newParams.set("tab", targetTab);
-      return newParams;
-    });
-  }, [
-    eventParam,
-    messageParam,
-    tabParam,
-    resolvedSelectedTranscriptTab,
-    setSelectedTranscriptTab,
-    setSearchParams,
-  ]);
-
   // Transcript Filtering
-  const transcriptFilterButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [transcriptFilterButtonEl, setTranscriptFilterButtonEl] =
+    useState<HTMLButtonElement | null>(null);
   const [transcriptFilterShowing, setTranscriptFilterShowing] = useState(false);
   const toggleTranscriptFilterShowing = useCallback(() => {
     setTranscriptFilterShowing((prev) => !prev);
@@ -375,7 +384,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
         onClick={toggleTranscriptFilterShowing}
         className={styles.tabTool}
         subtle={true}
-        ref={transcriptFilterButtonRef}
+        ref={setTranscriptFilterButtonEl}
       />
     );
 
@@ -535,8 +544,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
       <TranscriptFilterPopover
         showing={transcriptFilterShowing}
         setShowing={setTranscriptFilterShowing}
-        // eslint-disable-next-line react-hooks/refs -- positionEl accepts null; PopOver/Popper handles this in effects and updates when ref is populated
-        positionEl={transcriptFilterButtonRef.current}
+        positionEl={transcriptFilterButtonEl}
       />
     </TabPanel>
   ) : null;
@@ -544,7 +552,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
   // Events tab first when available, then Messages
   const tabPanels = [...(eventsPanel ? [eventsPanel] : []), messagesPanel];
 
-  if (Object.keys(transcript.metadata).length > 0) {
+  if (hasMetadata) {
     tabPanels.push(
       <TabPanel
         key="transcript-metadata"
@@ -605,6 +613,17 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
 
   return (
     <DisplayModeContext.Provider value={displayModeContextValue}>
+      {/* Before the tab set, so the lane selection's URL write lands last. */}
+      {linkedTabSearch && (
+        <Navigate
+          replace
+          to={{
+            pathname: location.pathname,
+            search: linkedTabSearch,
+            hash: location.hash,
+          }}
+        />
+      )}
       {tabSet}
     </DisplayModeContext.Provider>
   );

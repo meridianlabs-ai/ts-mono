@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { FC, useCallback, useMemo, useRef, useState } from "react";
 
+import { hasOpenPopover } from "@tsmono/react/components";
 import { useCollapsibleIds, useProperty } from "@tsmono/react/hooks";
 import { Icon, IconName } from "@tsmono/react/icons";
 
@@ -141,6 +142,8 @@ export interface TimelineSwimLanesProps {
   highlightedKeys?: ReadonlyMap<string, number>;
   /** Drill into a branch row as a standalone spliced timeline. */
   onPunchDown?: (rowKey: string, label: string) => void;
+  /** Rows offering `onPunchDown`. */
+  canPunchDown?: (rowKey: string) => boolean;
 }
 
 // =============================================================================
@@ -159,6 +162,7 @@ export const TimelineSwimLanes: FC<TimelineSwimLanesProps> = ({
   defaultCollapsed: defaultCollapsedProp,
   highlightedKeys,
   onPunchDown,
+  canPunchDown,
 }) => {
   const { selected, select: onSelect, clearSelection } = timeline;
 
@@ -349,6 +353,9 @@ export const TimelineSwimLanes: FC<TimelineSwimLanesProps> = ({
           break;
         }
         case "Escape": {
+          // An open popover in the swimlane (options, timeline picker) owns
+          // this Escape; preventDefault would stop the browser closing it.
+          if (hasOpenPopover(e.currentTarget)) break;
           e.preventDefault();
           clearSelection();
           break;
@@ -402,7 +409,7 @@ export const TimelineSwimLanes: FC<TimelineSwimLanesProps> = ({
         onMarkerNavigate={onMarkerNavigate}
         connector={branchConnectors.get(layout.key)}
         onPunchDown={
-          layout.branch && onPunchDown
+          onPunchDown && canPunchDown?.(layout.key)
             ? () => onPunchDown(layout.key, layout.name)
             : undefined
         }
@@ -489,25 +496,24 @@ function computeBranchConnectors(
   const connectors = new Map<string, BranchConnector>();
 
   // Build index of layout positions by key for fast lookup.
-  const indexByKey = new Map<string, number>();
-  for (let i = 0; i < layouts.length; i++) {
-    indexByKey.set(layouts[i]!.key, i);
+  const byKey = new Map<string, { index: number; layout: RowLayout }>();
+  for (const [index, layout] of layouts.entries()) {
+    byKey.set(layout.key, { index, layout });
   }
 
-  for (let i = 0; i < layouts.length; i++) {
-    const layout = layouts[i]!;
+  for (const [i, layout] of layouts.entries()) {
     if (!layout.branch) continue;
 
     // Extract branchedFrom UUID from the branch key.
     const match = kBranchKeyPattern.exec(layout.key);
-    if (!match) continue;
-    const branchedFrom = match[1]!;
+    const branchedFrom = match?.[1];
+    if (branchedFrom === undefined) continue;
 
     // Find parent: strip the /branch-... suffix to get the parent key.
     const parentKey = layout.key.replace(kBranchKeyPattern, "");
-    const parentIndex = indexByKey.get(parentKey);
-    if (parentIndex === undefined) continue;
-    const parentLayout = layouts[parentIndex]!;
+    const parent = byKey.get(parentKey);
+    if (!parent) continue;
+    const { index: parentIndex, layout: parentLayout } = parent;
 
     // Find the branch marker on the parent with matching reference.
     const marker = parentLayout.markers.find(
@@ -616,10 +622,8 @@ const SwimlaneRow: FC<SwimlaneRowProps> = ({
 
   return (
     <div className={styles.row} role="row">
-      {/* Label cell — depth-based indentation; clicking selects the whole row.
-          Keyboard selection is the grid's own Arrow/Escape handling, and the
-          cell takes tabIndex -1 so the grid keeps a single tab stop. */}
-      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
+      {/* Label cell — depth-based indentation; clicking selects the whole row. */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events -- keyboard selection is the grid's own Arrow/Escape handler; the cell takes tabIndex -1 so the grid keeps a single tab stop */}
       <div
         className={clsx(
           styles.label,
@@ -799,9 +803,11 @@ const HeaderRow: FC<HeaderRowProps> = ({
 }) => {
   const hasBreadcrumbs = breadcrumbs && breadcrumbs.length > 1;
   const rootDisplay = node.name === "solvers" ? "main" : node.name;
+  const previousView = views?.stack.at(-1);
 
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const optionsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [optionsButtonEl, setOptionsButtonEl] =
+    useState<HTMLButtonElement | null>(null);
 
   return (
     <div className={styles.breadcrumbRow}>
@@ -815,7 +821,7 @@ const HeaderRow: FC<HeaderRowProps> = ({
           <span className={styles.breadcrumbDivider}>/</span>
         </>
       )}
-      {views && views.stack.length > 0 && (
+      {views && previousView && (
         <>
           <button
             type="button"
@@ -824,7 +830,7 @@ const HeaderRow: FC<HeaderRowProps> = ({
             title="Back to branch overview"
           >
             <Icon name="chevronLeft" />
-            {views.stack.at(-1)!.label}
+            {previousView.label}
           </button>
           <span className={styles.breadcrumbDivider}>/</span>
         </>
@@ -864,7 +870,7 @@ const HeaderRow: FC<HeaderRowProps> = ({
       )}
       {timelineConfig && (
         <button
-          ref={optionsButtonRef}
+          ref={setOptionsButtonEl}
           type="button"
           className={styles.optionsButton}
           onClick={() => setOptionsOpen((prev) => !prev)}
@@ -900,8 +906,7 @@ const HeaderRow: FC<HeaderRowProps> = ({
         <TimelineOptionsPopover
           isOpen={optionsOpen}
           setIsOpen={setOptionsOpen}
-          // eslint-disable-next-line react-hooks/refs -- positionEl accepts null; PopOver handles this in effects
-          positionEl={optionsButtonRef.current}
+          positionEl={optionsButtonEl}
           config={timelineConfig}
           onToggleBranches={onToggleBranches}
         />

@@ -84,13 +84,18 @@ interface ClaimStamp {
  * The cache write surface the engine writes results through — the
  * `logsContent` seam bound to a log dir (and its database) at the composition
  * root. `write*`/`clear*`/`reset*` persist to the database and mirror into
- * the cache; `seed*`/`set*`/`merge*` are cache-only (for data that is
+ * the cache; `replace*`/`set*`/`merge*` are cache-only (for data that is
  * transient or already persisted). `writeDetails` takes transport payloads —
  * the sink normalizes them into the entity stores; the engine never learns
  * about the split, only which payloads could not be ingested.
  */
 export interface LogsContentSink {
-  seedRows(rows: Log[]): void;
+  /** Replaces the directory's full row list — `rows` must be the complete
+   *  current set, not one row or a delta. */
+  replaceRows(rows: Log[]): void;
+  /** Upserts by name into the row list — known names are patched in place,
+   *  unknown names are appended. */
+  mergeRows(patches: Record<string, Partial<Log>>): void;
   setListing(handles: LogHandle[]): void;
   mergePreviews(previews: Record<string, LogPreview>): void;
   writeListing(handles: LogHandle[]): Promise<Log[]>;
@@ -346,7 +351,6 @@ export class FetchEngine {
         } else if (head?.kind === "details") {
           this.onDetailsComplete(results, inputs);
         }
-        return Promise.resolve();
       },
     });
   }
@@ -521,18 +525,18 @@ export class FetchEngine {
     if (this._deps !== deps) {
       return;
     }
-    const names = Object.keys(failures).filter(
-      (name) =>
+    const current = Object.entries(failures).filter(
+      ([name]) =>
         claims[name] !== undefined &&
         claims[name] === this._latestDetailsClaim.get(name)
     );
-    if (names.length === 0) {
+    if (current.length === 0) {
       return;
     }
     const updates: Record<string, LogFetchState> = {};
-    for (const name of names) {
+    for (const [name, failure] of current) {
       const next: LogFetchState = {
-        ...withFailure(this._fetchStates[name], "details", failures[name]!),
+        ...withFailure(this._fetchStates[name], "details", failure),
         details_attempts: kMaxFetchAttempts,
       };
       this._fetchStates[name] = next;
@@ -721,7 +725,7 @@ export class FetchEngine {
     if (!rows) {
       return;
     }
-    deps.sink.seedRows(rows);
+    deps.sink.replaceRows(rows);
     this._handles = rows;
 
     // A restart retries every previously-failed file once more — zero the
@@ -858,8 +862,15 @@ export class FetchEngine {
     }
     const waiter = deferred<void>();
     this._pendingFetches.set(key, waiter);
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    this.beginFetch(key, opts.priority, waiter, opts.fresh ?? false);
+    this.beginFetch(key, opts.priority, waiter, opts.fresh ?? false).catch(
+      (caught: unknown) => {
+        if (this._pendingFetches.get(key) === waiter) {
+          this._pendingFetches.delete(key);
+          this._activeSettles.delete(key);
+        }
+        waiter.reject(toError(caught));
+      }
+    );
     return waiter.promise;
   }
 
@@ -881,7 +892,7 @@ export class FetchEngine {
     }
     if (cached?.header !== undefined && cached.status !== "started") {
       this.ensureListed(key);
-      deps.sink.seedRows([cached]);
+      deps.sink.mergeRows({ [cached.name]: cached });
       this._pendingFetches.delete(key);
       // Consult `_activeSettles` live (not a `passive` flag captured at call
       // start) so an active fetch that joined this same pending fetch while

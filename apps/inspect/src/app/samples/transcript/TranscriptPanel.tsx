@@ -4,7 +4,6 @@ import {
   ReactNode,
   RefObject,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
 } from "react";
@@ -25,8 +24,9 @@ import {
   type TranscriptViewNodesHandle,
 } from "@tsmono/inspect-components/transcript";
 import {
-  navigateAndForget,
   useChromeNavOwnership,
+  useLatestRef,
+  useMirrorToStore,
   useOpenEventFocus,
   useReflectEventNavigationInUrl,
   type ChromeTarget,
@@ -256,15 +256,17 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
   // also participates in headroom-direction detection.
   const outlineScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const scrollRefs = useMemo(() => [scrollRef, outlineScrollRef], [scrollRef]);
+  const scrollRefs = useMemo(
+    () => [scrollRef, outlineScrollRef] as const,
+    [scrollRef]
+  );
 
   // While the find band is open it scrolls matches into view (Ctrl+F → next /
   // prev); those programmatic scrolls would otherwise read as user direction
   // changes and flicker the swimlanes open/closed. Freeze headroom detection
   // while find is active (a ref so the scroll handler sees the live value).
   const showFind = useStore((state) => state.app.showFind);
-  const findActiveRef = useRef(showFind);
-  findActiveRef.current = showFind;
+  const findActiveRef = useLatestRef(showFind);
 
   // Nav (deep links, f/h/j/k/l, go-to-turn) forces the chrome and suppresses
   // natural scroll detection while it owns it; a physical gesture hands
@@ -327,13 +329,8 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
     (state) => state.sampleActions.setSelectedOutlineId
   );
 
-  // Sync initial event ID to outline selection for deep-link navigation
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (initialEventId) {
-      setSelectedOutlineId(initialEventId);
-    }
-  }, [initialEventId, setSelectedOutlineId]);
+  // Scroll tracking writes this selection too, and the later write wins.
+  useMirrorToStore(initialEventId || undefined, setSelectedOutlineId);
 
   // ---------------------------------------------------------------------------
   // Deep-link URL builder
@@ -405,7 +402,7 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
       if (selectedKey) {
         setTimelineSelected(selectedKey);
       }
-      navigateAndForget(navigate, url, { replace: true });
+      navigate(url, { replace: true });
     },
     [getEventUrl, navigate, setTimelineSelected]
   );

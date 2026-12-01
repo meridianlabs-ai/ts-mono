@@ -3,7 +3,11 @@ import { EvalSample } from "@tsmono/inspect-common/types";
 import { expandEvents } from "@tsmono/inspect-common/utils";
 
 import { ClientAPI, SampleSummary } from "../client/api/types";
-import { resolveAttachments } from "../utils/attachments";
+import {
+  resolveEventAttachments,
+  resolveInputAttachments,
+  resolveMessageAttachments,
+} from "../utils/attachments";
 
 /**
  * The backend has no EvalSample for the sample (e.g. a running sample whose buffer
@@ -33,15 +37,15 @@ export const resolveSample = (raw: unknown): EvalSample => {
   sample.events_data = null;
 
   const attachments = sample.attachments;
-  sample.input = resolveAttachments(sample.input, attachments);
-  sample.messages = resolveAttachments(sample.messages, attachments);
-  sample.events = resolveAttachments(sample.events, attachments);
+  sample.input = resolveInputAttachments(sample.input, attachments);
+  sample.messages = resolveMessageAttachments(sample.messages, attachments);
+  sample.events = resolveEventAttachments(sample.events, attachments);
   // Retry-attempt events carry their own attachment:// refs into the shared
   // sample.attachments map; resolve them too before the map is cleared.
   if (sample.error_retries) {
     sample.error_retries = sample.error_retries.map((retry) => ({
       ...retry,
-      events: resolveAttachments(retry.events, attachments),
+      events: resolveEventAttachments(retry.events, attachments),
     }));
   }
   sample.attachments = {};
@@ -99,6 +103,7 @@ export const synthesizeErroredSampleFromSummary = (
     completed_at: summary.completed_at ?? null,
     total_time: summary.total_time ?? null,
     working_time: summary.working_time ?? null,
+    sentinel_stats: summary.sentinel_stats ?? null,
     // SampleSummary.limit is a string but EvalSample.limit is an object,
     // so don't propagate it.
     limit: null,

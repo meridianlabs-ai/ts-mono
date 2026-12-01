@@ -55,8 +55,7 @@ const initialState = {
 // Create the app slice using StoreState directly
 export const createLogSlice = (
   set: (fn: (state: StoreState) => void) => void,
-  get: () => StoreState,
-  _store: unknown
+  get: () => StoreState
 ): LogSlice => {
   const slice = {
     // State
@@ -139,10 +138,6 @@ export const initalializeLogSlice = (
   set: (fn: (state: StoreState) => void) => void
 ) => {
   set((state) => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (!state.log) {
-      state.log = initialState;
-    }
     if ("selectedSampleHandle" in state.log) {
       const legacy: unknown = state.log.selectedSampleHandle;
       if (

@@ -26,6 +26,8 @@ export interface SampleSlice {
     setVisiblePopover: (id: string) => void;
     clearVisiblePopover: () => void;
 
+    setTerminalsViewOpen: (open: boolean) => void;
+
     setSelectedOutlineId: (id: string) => void;
     clearSelectedOutlineId: () => void;
 
@@ -62,6 +64,7 @@ export const evidenceSelectionKey = (
 
 const initialState: SampleState = {
   visiblePopover: undefined,
+  terminalsViewOpen: false,
 
   collapsedEvents: null,
   collapsedMode: null,
@@ -81,9 +84,7 @@ const initialState: SampleState = {
 };
 
 export const createSampleSlice = (
-  set: (fn: (state: StoreState) => void) => void,
-  _get: () => StoreState,
-  _store: unknown
+  set: (fn: (state: StoreState) => void) => void
 ): SampleSlice => {
   const slice = {
     // Actions
@@ -117,11 +118,8 @@ export const createSampleSlice = (
             state.sample.collapsedEvents[scope] = {};
           }
 
-          if (collapsed) {
-            state.sample.collapsedEvents[scope][id] = true;
-          } else {
-            delete state.sample.collapsedEvents[scope][id];
-          }
+          // An explicit false overrides a node that starts collapsed.
+          state.sample.collapsedEvents[scope][id] = collapsed;
         });
       },
       setCollapsedIds: (key: string, collapsed: Record<string, true>) => {
@@ -164,6 +162,11 @@ export const createSampleSlice = (
       clearVisiblePopover: () => {
         set((state) => {
           state.sample.visiblePopover = undefined;
+        });
+      },
+      setTerminalsViewOpen: (open: boolean) => {
+        set((state) => {
+          state.sample.terminalsViewOpen = open;
         });
       },
       setSelectedOutlineId: (id: string) => {
@@ -223,15 +226,4 @@ export const createSampleSlice = (
   } as const;
 
   return slice;
-};
-
-export const initializeSampleSlice = (
-  set: (fn: (state: StoreState) => void) => void
-) => {
-  set((state) => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (!state.sample) {
-      state.sample = initialState;
-    }
-  });
 };

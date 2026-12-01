@@ -848,6 +848,8 @@ export interface components {
              * @constant
              */
             event: "approval";
+            /** Execution Id */
+            execution_id?: string | null;
             /** Explanation */
             explanation?: string | null;
             /** Message */
@@ -1057,6 +1059,8 @@ export interface components {
             /** Content */
             content: string | (components["schemas"]["ContentText"] | components["schemas"]["ContentReasoning"] | components["schemas"]["ContentImage"] | components["schemas"]["ContentAudio"] | components["schemas"]["ContentVideo"] | components["schemas"]["ContentData"] | components["schemas"]["ContentToolUse"] | components["schemas"]["ContentDocument"])[];
             error?: components["schemas"]["ToolCallError"] | null;
+            /** Execution Id */
+            execution_id?: string | null;
             /** Function */
             function?: string | null;
             /** Id */
@@ -1189,6 +1193,125 @@ export interface components {
             } | null;
             /** Trigger */
             trigger?: components["schemas"]["Manual"] | components["schemas"]["TurnInterval"] | components["schemas"]["TimeInterval"] | components["schemas"]["TokenInterval"] | components["schemas"]["CostInterval"] | components["schemas"]["BudgetPercent"] | null;
+        };
+        /**
+         * CommunicationDelivery
+         * @description For `delivered`, whom a record reached and in what order.
+         */
+        CommunicationDelivery: {
+            /** Recipients */
+            recipients: string[];
+            /** Seq */
+            seq?: number | null;
+        };
+        /**
+         * CommunicationEvent
+         * @description Communication between agents: a record sent or delivered, a read of what others communicated, or a wait for others.
+         *
+         *     Experimental: not yet a stable API.
+         */
+        CommunicationEvent: {
+            /** Agent */
+            agent: string;
+            /** Agent Span Id */
+            agent_span_id?: string | null;
+            /** Channel */
+            channel?: string | null;
+            /** Data */
+            data: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            delivery?: components["schemas"]["CommunicationDelivery"] | null;
+            /**
+             * Event
+             * @default communication
+             * @constant
+             */
+            event: "communication";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sent" | "delivered" | "read" | "waited";
+            /** Loop Span Id */
+            loop_span_id?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Nested
+             * @default false
+             */
+            nested: boolean;
+            /** Pending */
+            pending?: boolean | null;
+            /** Record Ids */
+            record_ids: string[];
+            send?: components["schemas"]["CommunicationSend"] | null;
+            /** Source */
+            source: string;
+            /** Span Id */
+            span_id?: string | null;
+            /** Timestamp */
+            timestamp: string;
+            /** Uuid */
+            uuid?: string | null;
+            wait?: components["schemas"]["CommunicationWait"] | null;
+            /** Working Start */
+            working_start: number;
+        };
+        /**
+         * CommunicationRecord
+         * @description For `sent`, what one agent communicated: a message, or a change to state other agents read.
+         */
+        CommunicationRecord: {
+            /** Content */
+            content?: string | null;
+            /** Id */
+            id?: string | null;
+            /** Kind */
+            kind: string;
+            /** Recipients */
+            recipients: string[];
+            /** Reply To */
+            reply_to?: string | null;
+            /** Sender */
+            sender: string;
+            /** To */
+            to: string[];
+        };
+        /**
+         * CommunicationRejection
+         * @description For `sent`, why a record that was sent was not delivered.
+         */
+        CommunicationRejection: {
+            /** Control */
+            control: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * CommunicationSend
+         * @description For `sent`, the record an agent sent, and why it was refused if it was.
+         */
+        CommunicationSend: {
+            record: components["schemas"]["CommunicationRecord"];
+            rejected?: components["schemas"]["CommunicationRejection"] | null;
+        };
+        /**
+         * CommunicationWait
+         * @description For `waited`, an agent waiting for other agents.
+         */
+        CommunicationWait: {
+            /** Channels */
+            channels: string[];
+            /** Duration */
+            duration: number;
+            /** Id */
+            id?: string | null;
+            /** Outcome */
+            outcome: string;
         };
         /**
          * CompactionEvent
@@ -1355,7 +1478,7 @@ export interface components {
          * ContentReasoning
          * @description Reasoning content.
          *
-         *     See the specification for [thinking blocks](https://docs.anthropic.com/en/docs/build-with-claude/extended-thinking#understanding-thinking-blocks) for Claude models.
+         *     See the specification for [thinking blocks](https://platform.claude.com/docs/en/build-with-claude/extended-thinking) for Claude models.
          */
         ContentReasoning: {
             internal?: components["schemas"]["JsonValue"] | null;
@@ -1460,6 +1583,18 @@ export interface components {
         CostInterval: {
             /** Every */
             every: number;
+        };
+        /**
+         * CoveredMessage
+         * @description The tool result message a person's `human()` decision at an agent bridge's check was published as covering (`SentinelEvent.covered_message`).
+         *
+         *     Experimental: not yet a stable API; may change without notice.
+         */
+        CoveredMessage: {
+            /** Digest */
+            digest: string;
+            /** Observed */
+            observed: boolean;
         };
         /**
          * CreateValidationSetRequest
@@ -2268,7 +2403,7 @@ export interface components {
                 [key: string]: string;
             } | null;
             /** Events */
-            events: (components["schemas"]["SampleInitEvent"] | components["schemas"]["SampleLimitEvent"] | components["schemas"]["SandboxEvent"] | components["schemas"]["StateEvent"] | components["schemas"]["StoreEvent"] | components["schemas"]["ModelEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["AnchorEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["ReviewEvent"] | components["schemas"]["SentinelEvent"] | components["schemas"]["BranchEvent"] | components["schemas"]["CheckpointEvent"] | components["schemas"]["CompactionEvent"] | components["schemas"]["InputEvent"] | components["schemas"]["InterruptEvent"] | components["schemas"]["ScoreEvent"] | components["schemas"]["ScoreEditEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["LoggerEvent"] | components["schemas"]["InfoEvent"] | components["schemas"]["SpanBeginEvent"] | components["schemas"]["SpanEndEvent"] | components["schemas"]["StepEvent"] | components["schemas"]["SubtaskEvent"])[];
+            events: (components["schemas"]["SampleInitEvent"] | components["schemas"]["SampleLimitEvent"] | components["schemas"]["SandboxEvent"] | components["schemas"]["StateEvent"] | components["schemas"]["StoreEvent"] | components["schemas"]["ModelEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["AnchorEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["ReviewEvent"] | components["schemas"]["SentinelEvent"] | components["schemas"]["CommunicationEvent"] | components["schemas"]["SwarmEvent"] | components["schemas"]["BranchEvent"] | components["schemas"]["CheckpointEvent"] | components["schemas"]["CompactionEvent"] | components["schemas"]["InputEvent"] | components["schemas"]["InterruptEvent"] | components["schemas"]["ScoreEvent"] | components["schemas"]["ScoreEditEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["LoggerEvent"] | components["schemas"]["InfoEvent"] | components["schemas"]["SpanBeginEvent"] | components["schemas"]["SpanEndEvent"] | components["schemas"]["StepEvent"] | components["schemas"]["SubtaskEvent"])[];
             events_data?: components["schemas"]["EventsData"] | null;
             /** Messages */
             messages: (components["schemas"]["ChatMessageSystem"] | components["schemas"]["ChatMessageUser"] | components["schemas"]["ChatMessageAssistant"] | components["schemas"]["ChatMessageTool"])[];
@@ -2337,6 +2472,8 @@ export interface components {
          * @description Call to a language model.
          */
         ModelEvent: {
+            /** Agent Tool Call Ids */
+            agent_tool_call_ids?: string[] | null;
             /** Cache */
             cache?: ("read" | "write") | null;
             call?: components["schemas"]["ModelCall"] | null;
@@ -2364,6 +2501,8 @@ export interface components {
             } | null;
             /** Model */
             model: string;
+            /** Origin */
+            origin?: string | null;
             output: components["schemas"]["ModelOutput"];
             /** Pending */
             pending?: boolean | null;
@@ -2816,6 +2955,8 @@ export interface components {
              * @constant
              */
             event: "review";
+            /** Execution Id */
+            execution_id?: string | null;
             /** Explanation */
             explanation?: string | null;
             /** Message */
@@ -3312,7 +3453,7 @@ export interface components {
          */
         ScannerInputResponse: {
             /** Input */
-            input: components["schemas"]["Transcript"] | components["schemas"]["ChatMessageSystem"] | components["schemas"]["ChatMessageUser"] | components["schemas"]["ChatMessageAssistant"] | components["schemas"]["ChatMessageTool"] | (components["schemas"]["ChatMessageSystem"] | components["schemas"]["ChatMessageUser"] | components["schemas"]["ChatMessageAssistant"] | components["schemas"]["ChatMessageTool"])[] | components["schemas"]["SampleInitEvent"] | components["schemas"]["SampleLimitEvent"] | components["schemas"]["SandboxEvent"] | components["schemas"]["StateEvent"] | components["schemas"]["StoreEvent"] | components["schemas"]["ModelEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["AnchorEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["ReviewEvent"] | components["schemas"]["SentinelEvent"] | components["schemas"]["BranchEvent"] | components["schemas"]["CheckpointEvent"] | components["schemas"]["CompactionEvent"] | components["schemas"]["InputEvent"] | components["schemas"]["InterruptEvent"] | components["schemas"]["ScoreEvent"] | components["schemas"]["ScoreEditEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["LoggerEvent"] | components["schemas"]["InfoEvent"] | components["schemas"]["SpanBeginEvent"] | components["schemas"]["SpanEndEvent"] | components["schemas"]["StepEvent"] | components["schemas"]["SubtaskEvent"] | (components["schemas"]["SampleInitEvent"] | components["schemas"]["SampleLimitEvent"] | components["schemas"]["SandboxEvent"] | components["schemas"]["StateEvent"] | components["schemas"]["StoreEvent"] | components["schemas"]["ModelEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["AnchorEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["ReviewEvent"] | components["schemas"]["SentinelEvent"] | components["schemas"]["BranchEvent"] | components["schemas"]["CheckpointEvent"] | components["schemas"]["CompactionEvent"] | components["schemas"]["InputEvent"] | components["schemas"]["InterruptEvent"] | components["schemas"]["ScoreEvent"] | components["schemas"]["ScoreEditEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["LoggerEvent"] | components["schemas"]["InfoEvent"] | components["schemas"]["SpanBeginEvent"] | components["schemas"]["SpanEndEvent"] | components["schemas"]["StepEvent"] | components["schemas"]["SubtaskEvent"])[] | components["schemas"]["Timeline"] | components["schemas"]["Timeline"][];
+            input: components["schemas"]["Transcript"] | components["schemas"]["ChatMessageSystem"] | components["schemas"]["ChatMessageUser"] | components["schemas"]["ChatMessageAssistant"] | components["schemas"]["ChatMessageTool"] | (components["schemas"]["ChatMessageSystem"] | components["schemas"]["ChatMessageUser"] | components["schemas"]["ChatMessageAssistant"] | components["schemas"]["ChatMessageTool"])[] | components["schemas"]["SampleInitEvent"] | components["schemas"]["SampleLimitEvent"] | components["schemas"]["SandboxEvent"] | components["schemas"]["StateEvent"] | components["schemas"]["StoreEvent"] | components["schemas"]["ModelEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["AnchorEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["ReviewEvent"] | components["schemas"]["SentinelEvent"] | components["schemas"]["CommunicationEvent"] | components["schemas"]["SwarmEvent"] | components["schemas"]["BranchEvent"] | components["schemas"]["CheckpointEvent"] | components["schemas"]["CompactionEvent"] | components["schemas"]["InputEvent"] | components["schemas"]["InterruptEvent"] | components["schemas"]["ScoreEvent"] | components["schemas"]["ScoreEditEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["LoggerEvent"] | components["schemas"]["InfoEvent"] | components["schemas"]["SpanBeginEvent"] | components["schemas"]["SpanEndEvent"] | components["schemas"]["StepEvent"] | components["schemas"]["SubtaskEvent"] | (components["schemas"]["SampleInitEvent"] | components["schemas"]["SampleLimitEvent"] | components["schemas"]["SandboxEvent"] | components["schemas"]["StateEvent"] | components["schemas"]["StoreEvent"] | components["schemas"]["ModelEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["AnchorEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["ReviewEvent"] | components["schemas"]["SentinelEvent"] | components["schemas"]["CommunicationEvent"] | components["schemas"]["SwarmEvent"] | components["schemas"]["BranchEvent"] | components["schemas"]["CheckpointEvent"] | components["schemas"]["CompactionEvent"] | components["schemas"]["InputEvent"] | components["schemas"]["InterruptEvent"] | components["schemas"]["ScoreEvent"] | components["schemas"]["ScoreEditEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["LoggerEvent"] | components["schemas"]["InfoEvent"] | components["schemas"]["SpanBeginEvent"] | components["schemas"]["SpanEndEvent"] | components["schemas"]["StepEvent"] | components["schemas"]["SubtaskEvent"])[] | components["schemas"]["Timeline"] | components["schemas"]["Timeline"][];
             input_data?: components["schemas"]["EventsData"] | null;
             /**
              * Input Type
@@ -3392,6 +3533,11 @@ export interface components {
              * @default 0
              */
             tokens: number;
+            /**
+             * Unscored
+             * @default 0
+             */
+            unscored: number;
             validation?: components["schemas"]["ValidationResults"] | null;
         };
         /**
@@ -3442,7 +3588,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** Reason */
-            reason?: ("invalid_response_format" | "refusal" | "no_response" | "grader_failed" | "scoring_failed") | string | null;
+            reason?: ("invalid_response_format" | "refusal" | "no_response" | "grader_failed" | "scoring_failed" | "excluded" | "zeroed") | string | null;
             /** Value */
             value: string | number | boolean | (string | number | boolean)[] | {
                 [key: string]: string | number | boolean | null;
@@ -3475,7 +3621,7 @@ export interface components {
              * Reason
              * @default UNCHANGED
              */
-            reason?: ("invalid_response_format" | "refusal" | "no_response" | "grader_failed" | "scoring_failed") | string | "UNCHANGED" | null;
+            reason?: ("invalid_response_format" | "refusal" | "no_response" | "grader_failed" | "scoring_failed" | "excluded" | "zeroed") | string | "UNCHANGED" | null;
             /**
              * Value
              * @default UNCHANGED
@@ -3598,8 +3744,13 @@ export interface components {
              * @default false
              */
             audit: boolean;
+            /** Call Digest */
+            call_digest?: string | null;
+            /** Completed */
+            completed?: string | null;
             /** Conversation */
             conversation: string;
+            covered_message?: components["schemas"]["CoveredMessage"] | null;
             /** Error */
             error?: string | null;
             /**
@@ -3608,6 +3759,8 @@ export interface components {
              * @constant
              */
             event: "sentinel";
+            /** Execution Id */
+            execution_id?: string | null;
             /** Explanation */
             explanation?: string | null;
             /** Factory */
@@ -3630,8 +3783,13 @@ export interface components {
             path: string;
             /** Pending */
             pending?: boolean | null;
+            /** Reason */
+            reason?: string | null;
             /** References */
             references: components["schemas"]["Reference"][];
+            remote?: components["schemas"]["SentinelRemote"] | null;
+            /** Result Digest */
+            result_digest?: string | null;
             /** Span Id */
             span_id?: string | null;
             /**
@@ -3639,11 +3797,8 @@ export interface components {
              * @enum {string}
              */
             stage: "model_input" | "model_output" | "tool_call" | "tool_result";
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "reported" | "cancelled" | "bypassed" | "superseded" | "error";
+            /** Status */
+            status: ("reported" | "cancelled" | "bypassed" | "superseded" | "error" | "unjudged") | string;
             /** Step Id */
             step_id: string;
             /** Suspicion */
@@ -3656,6 +3811,65 @@ export interface components {
             uuid?: string | null;
             /** Working Start */
             working_start: number;
+            /** Working Time */
+            working_time?: number | null;
+        };
+        /**
+         * SentinelRemote
+         * @description Where a report from a sentinel running outside the eval came from: the model's proxy Inspect reached it through, and the agent's model call it judged.
+         *
+         *     Experimental: not yet a stable API; may change without notice.
+         */
+        SentinelRemote: {
+            /** Human Reviews */
+            human_reviews?: components["schemas"]["SentinelRemoteHumanReview"][] | null;
+            /** Models */
+            models?: components["schemas"]["SentinelRemoteModel"][] | null;
+            /** Proxy Url */
+            proxy_url: string;
+            /** Reply Received */
+            reply_received?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+            /** Request Received */
+            request_received?: string | null;
+            /**
+             * Trimmed
+             * @default false
+             */
+            trimmed: boolean;
+        };
+        /**
+         * SentinelRemoteHumanReview
+         * @description A question a remote sentinel's `human()` asked a person about a step, and how it ended.
+         *
+         *     Experimental: not yet a stable API; may change without notice.
+         */
+        SentinelRemoteHumanReview: {
+            /** Answered */
+            answered?: string | null;
+            /** Asked */
+            asked?: string | null;
+            /** Decision */
+            decision?: string | null;
+            /** Id */
+            id: string;
+            /** Reason */
+            reason?: string | null;
+            /** Resolution */
+            resolution?: ("answered" | "timed_out" | "cancelled") | string | null;
+        };
+        /**
+         * SentinelRemoteModel
+         * @description A model a remote sentinel's monitors and protocols called while judging a step.
+         *
+         *     Experimental: not yet a stable API; may change without notice.
+         */
+        SentinelRemoteModel: {
+            /** Model */
+            model: string;
+            /** Role */
+            role?: string | null;
         };
         /**
          * SnapshotDetails
@@ -3933,6 +4147,42 @@ export interface components {
             };
         };
         /**
+         * SwarmEvent
+         * @description Evidence from an agent swarm (inspect_swarm) other than communication: a member's result, the final answer's selection, the swarm's ledger or its metrics.
+         *
+         *     The swarm defines `kind` and the format of `data`. Experimental: not yet a stable API.
+         */
+        SwarmEvent: {
+            /** Data */
+            data: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Event
+             * @default swarm
+             * @constant
+             */
+            event: "swarm";
+            /** Kind */
+            kind: string;
+            /** Member */
+            member?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            } | null;
+            /** Pending */
+            pending?: boolean | null;
+            /** Span Id */
+            span_id?: string | null;
+            /** Timestamp */
+            timestamp: string;
+            /** Uuid */
+            uuid?: string | null;
+            /** Working Start */
+            working_start: number;
+        };
+        /**
          * TimeInterval
          * @description Fire after a wall-clock interval.
          *
@@ -4089,6 +4339,16 @@ export interface components {
         /**
          * ToolEvent
          * @description Call to a tool.
+         *
+         *     A host tool that `sandbox_agent_bridge(bridged_tools=...)` runs for a
+         *     sandboxed agent is recorded with `metadata["bridge"]`: `server` and `tool`
+         *     (the bridged server and the tool name within it, also the event's
+         *     `function`), `function` (the name the model called it by, or `None`),
+         *     `proposal_id` (the id of the model's proposing tool call, or `None`) and
+         *     `grant` (`"consumed"` when a proposal matched, `"denied"` when the call
+         *     was refused for lack of one, `"exempt"` when a server registered with
+         *     `require_proposal=False` ran it without one, or `None` when the request
+         *     was rejected before that check).
          */
         ToolEvent: {
             /** Agent */
@@ -4099,6 +4359,8 @@ export interface components {
             arguments: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+            /** Call Message Id */
+            call_message_id?: string | null;
             /** Completed */
             completed?: string | null;
             error?: components["schemas"]["ToolCallError"] | null;
@@ -4110,6 +4372,8 @@ export interface components {
             event: "tool";
             /** Events */
             events: unknown[];
+            /** Execution Id */
+            execution_id?: string | null;
             /** Failed */
             failed?: boolean | null;
             /** Function */
@@ -4122,10 +4386,14 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             } | null;
+            /** Origin */
+            origin?: string | null;
             /** Pending */
             pending?: boolean | null;
             /** Result */
             result: string | number | boolean | components["schemas"]["ContentText"] | components["schemas"]["ContentImage"] | components["schemas"]["ContentAudio"] | components["schemas"]["ContentVideo"] | components["schemas"]["ContentDocument"] | (components["schemas"]["ContentText"] | components["schemas"]["ContentImage"] | components["schemas"]["ContentAudio"] | components["schemas"]["ContentVideo"] | components["schemas"]["ContentDocument"])[];
+            /** Review Cancelled */
+            review_cancelled?: boolean | null;
             /** Span Id */
             span_id?: string | null;
             /** Timestamp */
@@ -4168,7 +4436,7 @@ export interface components {
          *     ```python
          *     ChatCompletionToolParam(
          *         type="function",
-         *         function=tool.model_dump(exclude_none=True),
+         *         function=tool.model_dump(mode="json", exclude_none=True),
          *     )
          *     ```
          *
@@ -4180,9 +4448,12 @@ export interface components {
          *     ToolParam(
          *         name=tool.name,
          *         description=tool.description,
-         *         input_schema=tool.parameters.model_dump(exclude_none=True),
+         *         input_schema=tool.parameters.model_dump(mode="json", exclude_none=True),
          *     )
          *     ```
+         *
+         *     Dump in JSON mode, as shown, so parameter defaults such as an `Enum`
+         *     member are converted to JSON values.
          */
         ToolInfo: {
             /** Description */
@@ -4246,13 +4517,15 @@ export interface components {
             /** Error */
             error?: string | null;
             /** Events */
-            events: (components["schemas"]["SampleInitEvent"] | components["schemas"]["SampleLimitEvent"] | components["schemas"]["SandboxEvent"] | components["schemas"]["StateEvent"] | components["schemas"]["StoreEvent"] | components["schemas"]["ModelEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["AnchorEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["ReviewEvent"] | components["schemas"]["SentinelEvent"] | components["schemas"]["BranchEvent"] | components["schemas"]["CheckpointEvent"] | components["schemas"]["CompactionEvent"] | components["schemas"]["InputEvent"] | components["schemas"]["InterruptEvent"] | components["schemas"]["ScoreEvent"] | components["schemas"]["ScoreEditEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["LoggerEvent"] | components["schemas"]["InfoEvent"] | components["schemas"]["SpanBeginEvent"] | components["schemas"]["SpanEndEvent"] | components["schemas"]["StepEvent"] | components["schemas"]["SubtaskEvent"])[];
+            events: (components["schemas"]["SampleInitEvent"] | components["schemas"]["SampleLimitEvent"] | components["schemas"]["SandboxEvent"] | components["schemas"]["StateEvent"] | components["schemas"]["StoreEvent"] | components["schemas"]["ModelEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["AnchorEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["ReviewEvent"] | components["schemas"]["SentinelEvent"] | components["schemas"]["CommunicationEvent"] | components["schemas"]["SwarmEvent"] | components["schemas"]["BranchEvent"] | components["schemas"]["CheckpointEvent"] | components["schemas"]["CompactionEvent"] | components["schemas"]["InputEvent"] | components["schemas"]["InterruptEvent"] | components["schemas"]["ScoreEvent"] | components["schemas"]["ScoreEditEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["LoggerEvent"] | components["schemas"]["InfoEvent"] | components["schemas"]["SpanBeginEvent"] | components["schemas"]["SpanEndEvent"] | components["schemas"]["StepEvent"] | components["schemas"]["SubtaskEvent"])[];
             /** Limit */
             limit?: string | null;
             /** Message Count */
             message_count?: number | null;
             /** Messages */
             messages: (components["schemas"]["ChatMessageSystem"] | components["schemas"]["ChatMessageUser"] | components["schemas"]["ChatMessageAssistant"] | components["schemas"]["ChatMessageTool"])[];
+            /** Messages From */
+            messages_from?: string[] | null;
             /** Metadata */
             metadata: {
                 [key: string]: unknown;
@@ -4322,6 +4595,8 @@ export interface components {
             limit?: string | null;
             /** Message Count */
             message_count?: number | null;
+            /** Messages From */
+            messages_from?: string[] | null;
             /** Metadata */
             metadata: {
                 [key: string]: unknown;

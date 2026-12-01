@@ -12,21 +12,14 @@ history for this file.
 
 ## State mirrors
 
-- `app/log-view/LogViewContainer.tsx`: URL `tabId` is mirrored into
-  `tabs.workspace`. Fix: make the URL canonical and have clicks only navigate.
-- `app/samples/SampleDetailComponent.tsx`: URL `tabId` is copied into the
-  store's sample tab for store-only readers. Fix: the reader hook derives
-  `urlTabId ?? storeTab`.
-- `app/samples/transcript/TranscriptPanel.tsx`: the `initialEventId` prop is
-  mirrored into `selectedOutlineId`. Fix: set it in the navigation handler that
-  produces the deep link, or track the last-applied id during render.
+- `app/samples/transcript/TranscriptPanel.tsx`: `useMirrorToStore` writes the
+  `initialEventId` prop into `selectedOutlineId`, and scroll tracking writes the
+  same field. Whichever lands last wins, so a fresh `?event=` load can end on
+  the tracker's row instead of the linked one. Fix: track the last-applied id
+  during render and let it outrank the tracker until the next scroll.
 
 ## Derived or reset state written from effects
 
-- `app/samples/SampleDisplay.tsx`: a sample with zero events forces the
-  messages tab into the global store whenever `sample` identity changes, which
-  can override the user's choice. Fix: the store holds "unset" until the user
-  picks; derive the default during render.
 - `app/samples/list/useSamplesView.ts`: newly seen columns are seeded into the
   store after render, so the first frame is unseeded. Fix: merge at render;
   persist only through user-action writers.
@@ -35,12 +28,10 @@ history for this file.
   alongside the samples in `setDisplayedSamples`, have consumers ignore a
   mismatched scope, and delete `previousSamplesPath`.
 - `app/routing/loaders/SampleLoadController.tsx`: watches selection identity
-  to drop per-sample UI bags. Fix: do the resets in the `selectSample` action
-  (it already has an identity-changed branch) and delete the controller.
-- `state/hooks.ts` `useMessageVisibility`: clears visibility on
-  `selectedLogFile` / `selectedSampleHandle` change using a first-render ref,
-  so remounted instances skip the clear and leak stale state. Fix: clear
-  centrally in the `selectLogFile` / `selectSample` actions.
+  to drop per-sample UI bags, collapsed events, evidence and timeline
+  selection. The route owns the selection, so no store action sees the change.
+  Fix: key that state by sample identity, as `useMessageVisibility` keys its
+  dismissals by log file, and delete the controller.
 
 ## Data flow
 

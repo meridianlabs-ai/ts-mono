@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 import {
   ConfigUpdate,
@@ -6,7 +6,7 @@ import {
   EvalSample,
 } from "@tsmono/inspect-common/types";
 import { effectiveEvalConfig } from "@tsmono/inspect-common/utils";
-import { useUnmount } from "@tsmono/react/hooks";
+import { useMirrorToStore, useUnmount } from "@tsmono/react/hooks";
 import { AsyncData, createLogger, isRecord } from "@tsmono/util";
 
 import { getApi, useLogDir } from "../app_config";
@@ -164,8 +164,7 @@ export const useEvalScorePanelSort = (): ScorePanelSortState | undefined => {
     if (!stored) return undefined;
     return {
       column: stored.column ?? null,
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      dir: stored.dir ?? "asc",
+      dir: stored.dir,
     };
   }, [stored]);
 };
@@ -319,8 +318,7 @@ export const useEvalDescriptor = () => {
   const scores = useScores();
   const sampleSummaries = useSelectedSampleSummariesData();
   return useMemo(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    return scores ? createEvalDescriptor(scores, sampleSummaries) : null;
+    return createEvalDescriptor(scores, sampleSummaries);
   }, [scores, sampleSummaries]);
 };
 
@@ -394,18 +392,16 @@ export const useFilteredSamples = () => {
     };
   }, [samplesDescriptor, sampleSummaries, filter]);
 
-  // Publishing the error is a side effect, so it belongs in an effect rather
-  // than the memo above: a store write during render makes SampleFilter update
-  // while SamplesTab is rendering, and leaves the memo impure — which React
-  // Compiler is free to cache, stranding a stale error on the filter input.
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (filterError) {
-      setFilterError(filterError);
+  // Mirrored after commit, not written from the memo: a store write during
+  // render updates SampleFilter mid-render and leaves the memo impure for the
+  // compiler to cache. `null`, not `undefined`, so clearing is mirrored too.
+  useMirrorToStore(filterError ?? null, (error) => {
+    if (error) {
+      setFilterError(error);
     } else {
       clearFilterError();
     }
-  }, [filterError, setFilterError, clearFilterError]);
+  });
 
   return samples;
 };
@@ -464,65 +460,20 @@ export const useCollapseSampleEvent = (
 };
 
 export const useMessageVisibility = (
-  id: string,
-  scope: "sample" | "eval"
+  id: string
 ): [boolean, (visible: boolean) => void] => {
+  // A dismissal lasts for one log: another log shows the message again.
+  const key = `${useCurrentLogFile() ?? ""}:${id}`;
   const visible = useStore((state) =>
-    state.appActions.getMessageVisible(id, true)
+    state.appActions.getMessageVisible(key, true)
   );
-  const setVisible = useStore((state) => state.appActions.setMessageVisible);
-  const clearVisible = useStore(
-    (state) => state.appActions.clearMessageVisible
+  const setMessageVisible = useStore(
+    (state) => state.appActions.setMessageVisible
   );
-
-  // Track if this is the first render (rehydrate)
-  const isFirstRender = useRef(true);
-
-  // Reset state if the eval changes, but not during initialization
-  const selectedLogFile = useCurrentLogFile();
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    // Skip the first effect run
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-
-    log.debug("clear message (eval)", id);
-    clearVisible(id);
-  }, [selectedLogFile, clearVisible, id]);
-
-  // Maybe reset state if sample changes
-  const sampleHandle = useCurrentSampleHandle();
-
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    // Skip the first effect run for sample changes too
-    if (isFirstRender.current) {
-      return;
-    }
-
-    if (scope === "sample") {
-      log.debug("clear message (sample)", id);
-      clearVisible(id);
-    }
-  }, [
-    sampleHandle?.logFile,
-    sampleHandle?.id,
-    sampleHandle?.epoch,
-    clearVisible,
-    id,
-    scope,
-  ]);
-
-  return useMemo(() => {
-    log.debug("visibility", id, visible);
-    const set = (visible: boolean) => {
-      log.debug("set visiblity", id);
-      setVisible(id, visible);
-    };
-    return [visible, set];
-  }, [visible, setVisible, id]);
+  const setVisible = (visible: boolean) => {
+    setMessageVisible(key, visible);
+  };
+  return [visible, setVisible];
 };
 
 export const useSamplePopover = (id: string) => {

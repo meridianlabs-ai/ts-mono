@@ -1,3 +1,6 @@
+import type { ToolEvent } from "@tsmono/inspect-common/types";
+
+import { proposalIdOf } from "./transform/toolSentinels";
 import { EventNode } from "./types";
 
 /**
@@ -42,16 +45,12 @@ export function computeHasToolEventsAtDepth(
 
     // Pop every entry at this depth or deeper; whatever remains is the nearest
     // preceding node strictly shallower than `depth`.
-    while (
-      shallowerStack.length > 0 &&
-      shallowerStack[shallowerStack.length - 1]!.depth >= depth
-    ) {
+    let top = shallowerStack.at(-1);
+    while (top && top.depth >= depth) {
       shallowerStack.pop();
+      top = shallowerStack.at(-1);
     }
-    const prevShallower =
-      shallowerStack.length > 0
-        ? shallowerStack[shallowerStack.length - 1]!.index
-        : -1;
+    const prevShallower = top ? top.index : -1;
     shallowerStack.push({ index: i, depth });
 
     if (node.event.event === "tool") {
@@ -82,6 +81,25 @@ const noToolEvents: ReadonlySet<string> = new Set();
 export function computeToolEventIdsAtLevel(
   eventNodes: EventNode[]
 ): ReadonlySet<string>[] {
+  return toolIdsAtLevel(eventNodes, (event) => event.id);
+}
+
+/**
+ * For each event node, the model's ids (`proposalIdOf`) for the calls the
+ * tool events at its level ran, which the model's output names them by. A
+ * bridge may hand a call to its scaffold under a new id, which the tool event
+ * and the scaffold's messages carry (`computeToolEventIdsAtLevel`).
+ */
+export function computeToolProposalIdsAtLevel(
+  eventNodes: EventNode[]
+): ReadonlySet<string>[] {
+  return toolIdsAtLevel(eventNodes, proposalIdOf);
+}
+
+function toolIdsAtLevel(
+  eventNodes: EventNode[],
+  idOf: (event: ToolEvent) => string
+): ReadonlySet<string>[] {
   const levelKeys = new Array<string>(eventNodes.length);
   const idsByLevel = new Map<string, Set<string>>();
   const shallowerStack: { index: number; depth: number }[] = [];
@@ -90,16 +108,12 @@ export function computeToolEventIdsAtLevel(
     const node = eventNodes[i];
     if (!node) continue;
     const depth = node.depth;
-    while (
-      shallowerStack.length > 0 &&
-      shallowerStack[shallowerStack.length - 1]!.depth >= depth
-    ) {
+    let top = shallowerStack.at(-1);
+    while (top && top.depth >= depth) {
       shallowerStack.pop();
+      top = shallowerStack.at(-1);
     }
-    const parent =
-      shallowerStack.length > 0
-        ? shallowerStack[shallowerStack.length - 1]!.index
-        : -1;
+    const parent = top ? top.index : -1;
     shallowerStack.push({ index: i, depth });
 
     const levelKey = `${parent}:${depth}`;
@@ -110,7 +124,7 @@ export function computeToolEventIdsAtLevel(
         ids = new Set();
         idsByLevel.set(levelKey, ids);
       }
-      ids.add(node.event.id);
+      ids.add(idOf(node.event));
     }
   }
 

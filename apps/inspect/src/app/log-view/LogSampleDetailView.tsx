@@ -79,7 +79,6 @@ export const LogSampleDetailView: FC = () => {
     <SampleDetailComponent
       sampleId={sampleId}
       epoch={epoch}
-      tabId={sampleTabId}
       navigation={navigation}
       navbarConfig={{
         // Add sample identifier to path so log file becomes clickable

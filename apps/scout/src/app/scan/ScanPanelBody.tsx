@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import {
@@ -43,12 +43,10 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
   selectedScan,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedTab = useStore((state) => state.selectedResultsTab);
-  const setSelectedResultsTab = useStore(
-    (state) => state.setSelectedResultsTab
-  );
+  const tabParam = searchParams.get("tab");
+  const selectedTab =
+    tabParam === kTabIdInfo || tabParam === kTabIdJson ? tabParam : kTabIdScans;
 
-  const selectedScanner = useStore((state) => state.selectedScanner);
   const visibleScannerResults = useStore(
     (state) => state.visibleScannerResults
   );
@@ -70,22 +68,7 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
     setButtonElement(element);
   };
 
-  // Sync URL tab parameter with store on mount and URL changes
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    const tabParam = searchParams.get("tab");
-    if (tabParam) {
-      // Valid tab IDs
-      const validTabs = [kTabIdScans, kTabIdInfo, kTabIdJson];
-      if (validTabs.includes(tabParam)) {
-        setSelectedResultsTab(tabParam);
-      }
-    }
-  }, [searchParams, setSelectedResultsTab]);
-
-  // Helper function to update both store and URL
   const handleTabChange = (tabId: string) => {
-    setSelectedResultsTab(tabId);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -155,12 +138,10 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
       options.push("model");
     }
     return options;
-    // TODO: lint react-hooks/exhaustive-deps - refactor to avoid the lint
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedScanner, visibleScannerResults]);
+  }, [visibleScannerResults]);
 
   const tools: ReactNode[] = [];
-  if (selectedTab === kTabIdScans || selectedTab === undefined) {
+  if (selectedTab === kTabIdScans) {
     if (selectedResultsView === kSegmentList) {
       tools.push(<ScannerResultsSearch key={"scan-results-search"} />);
     }
@@ -221,7 +202,7 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
             label: kSegmentDataframe,
           },
         ]}
-        onSegmentChange={(segmentId: string, _index: number) => {
+        onSegmentChange={(segmentId: string) => {
           setSelectedResultsView(segmentId);
         }}
       />
@@ -240,7 +221,7 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
       >
         <TabPanel
           id={kTabIdScans}
-          selected={selectedTab === kTabIdScans || selectedTab === undefined}
+          selected={selectedTab === kTabIdScans}
           title="Results"
           onSelected={() => {
             handleTabChange(kTabIdScans);

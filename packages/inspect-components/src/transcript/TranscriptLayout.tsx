@@ -342,6 +342,7 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
     viewNodesRef: eventsListRef ?? nullViewNodesRef,
     onHeadroomResetAnchor,
     onHeadroomSetHidden,
+    recordsExecutionIds: mergedEventNodeContext.recordsExecutionIds,
   });
 
   // ---------------------------------------------------------------------------
@@ -606,7 +607,6 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
 
   const { onCollapseTranscript, onExpandNodes } = useTranscriptCollapse({
     eventNodes,
-    defaultCollapsedIds,
     collapseState,
     bulkCollapse,
     eventCount: events.length,
@@ -689,6 +689,7 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
                     regionCounts={regionCounts}
                     highlightedKeys={highlightedKeys}
                     onPunchDown={views.pushByRowKey}
+                    canPunchDown={views.canPushByRowKey}
                   />
                 </div>
               </StickyScroll>

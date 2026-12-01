@@ -1,5 +1,5 @@
 import Dexie from "dexie";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LogFilesResponse, LogHandle } from "@tsmono/inspect-common";
 import { testEvalSpec } from "@tsmono/inspect-common/testing";
@@ -12,8 +12,9 @@ import {
   LogHeader,
   LogPreview,
 } from "../client/api/types";
-import { OpenDatabase } from "../client/database";
+import { DB_NAME, OpenDatabase } from "../client/database";
 import { toLogHeader, toLogPreview } from "../client/utils/type-utils";
+import { queryClient } from "../state/queryClient";
 import { WorkResult } from "../utils/workQueue";
 
 import {
@@ -23,6 +24,7 @@ import {
   LogsContentSink,
 } from "./fetchEngine";
 import { syncListing } from "./listingSync";
+import { createLogsContentSink } from "./logsContent";
 import {
   testClientAPI,
   testEngineDatabase,
@@ -285,7 +287,8 @@ const createFakeDb = (initialRows: Log[] = []): FakeDb => {
 // resets) without a real database.
 const createFakeSink = (db?: FakeDb) => {
   const calls = {
-    seedRows: [] as Log[][],
+    replaceRows: [] as Log[][],
+    mergeRows: [] as Record<string, Partial<Log>>[],
     setListing: [] as LogHandle[][],
     mergePreviews: [] as Record<string, LogPreview>[],
     writeListing: [] as LogHandle[][],
@@ -304,8 +307,11 @@ const createFakeSink = (db?: FakeDb) => {
     clearAll: 0,
   };
   const sink: LogsContentSink = {
-    seedRows: (rows) => {
-      calls.seedRows.push(rows);
+    replaceRows: (rows) => {
+      calls.replaceRows.push(rows);
+    },
+    mergeRows: (patches) => {
+      calls.mergeRows.push(patches);
     },
     setListing: (handles) => {
       calls.setListing.push(handles);
@@ -444,6 +450,21 @@ describe("FetchEngine.ensure (detailed)", () => {
     ).rejects.toThrow("fetch failed: a.eval");
   });
 
+  it("rejects the waiter when the cache read fails", async () => {
+    const fake = createFakeApi();
+    const { engine } = await createEngine({
+      api: fake.api,
+      database: {
+        ...createFakeDb(),
+        readLogRow: () => Promise.reject(new Error("cache read failed")),
+      },
+    });
+
+    await expect(
+      engine.ensure("a.eval", { depth: "detailed", priority: "user" })
+    ).rejects.toThrow("cache read failed");
+  });
+
   it("read-through: cached completed details resolve immediately, then refresh in the background", async () => {
     const cached = detailedRow(handle("a.eval"), "success", {
       tags: ["cached"],
@@ -454,12 +475,12 @@ describe("FetchEngine.ensure (detailed)", () => {
       database: createFakeDb([cached]),
     });
 
-    const seedsAtStart = sinkCalls.seedRows.length;
+    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
 
-    // The hit seeds the cached row into the cache (beyond the start() seed).
-    expect(sinkCalls.seedRows.length).toBe(seedsAtStart + 1);
-    expect(sinkCalls.seedRows[seedsAtStart]).toEqual([cached]);
+    // The hit merges the cached row into the cache (beyond the start() seed).
+    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart + 1);
+    expect(sinkCalls.mergeRows[mergesAtStart]).toEqual({ "a.eval": cached });
     // The background refresh still fetches fresh data and writes it through.
     await vi.waitFor(() => {
       expect(fake.detailCalls).toEqual([{ file: "a.eval", cached: false }]);
@@ -477,12 +498,12 @@ describe("FetchEngine.ensure (detailed)", () => {
       database: createFakeDb([cached]),
     });
 
-    const seedsAtStart = sinkCalls.seedRows.length;
+    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
 
     // The settle came from the network (fresh, success), not the stale row —
-    // no read-through seed happened.
-    expect(sinkCalls.seedRows.length).toBe(seedsAtStart);
+    // no read-through merge happened.
+    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart);
     expect(sinkCalls.writeDetails).toContainEqual({
       "a.eval": makeDetails("a.eval"),
     });
@@ -582,7 +603,7 @@ describe("FetchEngine.start", () => {
       database: createFakeDb(rows),
     });
 
-    expect(sinkCalls.seedRows).toEqual([rows]);
+    expect(sinkCalls.replaceRows).toEqual([rows]);
     expect(engine.listing()).toEqual(rows);
     // Seeding is cache-only: nothing is re-persisted or fetched.
     expect(sinkCalls.writeDetails).toEqual([]);
@@ -618,8 +639,8 @@ describe("FetchEngine.start", () => {
     rowsA.resolve([previewedRow(handle("a.eval", 1))]);
     await startA;
 
-    expect(sinkA.calls.seedRows).toEqual([]);
-    expect(sinkB.calls.seedRows).toEqual([[rowB]]);
+    expect(sinkA.calls.replaceRows).toEqual([]);
+    expect(sinkB.calls.replaceRows).toEqual([[rowB]]);
     expect(engine.listing()).toEqual([rowB]);
   });
 });
@@ -1524,15 +1545,15 @@ describe("FetchEngine passive vs active demand (F2)", () => {
       database: createFakeDb([cached]),
     });
 
-    const seedsAtStart = sinkCalls.seedRows.length;
+    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", {
       depth: "detailed",
       priority: "user",
       demand: "passive",
     });
 
-    expect(sinkCalls.seedRows.length).toBe(seedsAtStart + 1);
-    expect(sinkCalls.seedRows[seedsAtStart]).toEqual([cached]);
+    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart + 1);
+    expect(sinkCalls.mergeRows[mergesAtStart]).toEqual({ "a.eval": cached });
     expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq ?? 0).toBe(0);
     await tick();
     expect(fake.detailCalls).toEqual([]);
@@ -2068,5 +2089,61 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
     expect(sinkCalls.writeDetails).toContainEqual({
       "good.eval": makeDetails("good.eval"),
     });
+  });
+});
+
+describe("FetchEngine backfill over the real database", () => {
+  const engine = new FetchEngine({ statsDelayMs: 0 });
+  let dbHandle: OpenDatabase | undefined;
+
+  afterEach(async () => {
+    engine.stop();
+    dbHandle?.close();
+    queryClient.clear();
+    await Dexie.delete(DB_NAME);
+  });
+
+  it("leaves every backfilled row detailed, so the next sync fetches nothing", async () => {
+    const logDir = "file:///logs";
+    const listing = Array.from({ length: 60 }, (_, i) =>
+      handle(`${logDir}/f${i}.eval`, 1)
+    );
+    const names = listing.map((h) => h.name);
+    const db = await OpenDatabase.open();
+    dbHandle = db;
+    const fake = createFakeApi();
+    await engine.start({
+      api: fake.api,
+      database: db,
+      sink: createLogsContentSink(db, logDir),
+      logDir,
+    });
+
+    // A cold dir: every file is new, so the listing invalidates all of them.
+    await engine.applyListing({
+      listing,
+      invalidated: names,
+      deleted: [],
+      persistListing: true,
+    });
+    await vi.waitFor(() => {
+      expect(fake.detailCalls).toHaveLength(60);
+      expect(engine.getStatus().syncing).toBe(false);
+    });
+    await vi.waitFor(async () => {
+      const rows = await db.readLogRows(names);
+      expect(names.filter((name) => rows[name]?.header === undefined)).toEqual(
+        []
+      );
+    });
+
+    await engine.applyListing({
+      listing,
+      invalidated: [],
+      deleted: [],
+      persistListing: true,
+    });
+    await vi.waitFor(() => expect(engine.getStatus().syncing).toBe(false));
+    expect(fake.detailCalls).toHaveLength(60);
   });
 });

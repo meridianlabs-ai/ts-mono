@@ -213,6 +213,9 @@ export const hasCompletedSettledSummary = async (
  * only in the pending buffer never vanishes while an invalidation refetch is
  * in flight. In db-less sessions this push is the only source of settled
  * rows.
+ *
+ * `rows` replaces the entry outright — it must be every row for the file,
+ * not a delta; use `mergeSampleSummaries` for partial/incremental updates.
  */
 export const pushFileSamples = async (
   logDir: string,
@@ -232,7 +235,6 @@ export const pushFileSamples = async (
 /** Mark every samples listing under the dir stale and refetch the observed
  *  ones (Dexie-backed, so a refetch is a local read). */
 export const invalidateSamplesListings = (logDir: string): void => {
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
   queryClient.invalidateQueries({
     queryKey: samplesListingDirKey(logDir),
   });

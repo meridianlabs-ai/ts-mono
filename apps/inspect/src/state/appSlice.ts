@@ -3,7 +3,6 @@ import { clearDocumentSelection, getOwn } from "@tsmono/util";
 
 import { AppState } from "../app/types";
 import { Capabilities } from "../client/api/types";
-import { kLogViewSamplesTabId, kSampleTranscriptTabId } from "../constants";
 
 import { StoreState } from "./store";
 
@@ -13,15 +12,9 @@ export interface AppSlice {
   appActions: {
     setShowFind: (show: boolean) => void;
     hideFind: () => void;
-    setNativeFind: (nativeFind: boolean) => void;
 
     setShowingTranscriptFilterDialog: (showing: boolean) => void;
     setShowingOptionsDialog: (showing: boolean) => void;
-    setWorkspaceTab: (tab: string) => void;
-    clearWorkspaceTab: () => void;
-
-    setSampleTab: (tab: string) => void;
-    clearSampleTab: () => void;
 
     getScrollPosition: (name: string) => number | undefined;
     setScrollPosition: (name: string, value: number) => void;
@@ -46,7 +39,6 @@ export interface AppSlice {
 
     getMessageVisible: (name: string, defaultValue?: boolean) => boolean;
     setMessageVisible: (name: string, value: boolean) => void;
-    clearMessageVisible: (name: string) => void;
 
     getPropertyValue: <T>(bagName: string, key: string, defaultValue?: T) => T;
     setPropertyValue: <T>(bagName: string, key: string, value: T) => void;
@@ -61,18 +53,11 @@ export interface AppSlice {
   };
 }
 
-const kDefaultWorkspaceTab = kLogViewSamplesTabId;
-const kDefaultSampleTab = kSampleTranscriptTabId;
-
 const initialState: AppState = {
   showFind: false,
   dialogs: {
     transcriptFilter: false,
     options: false,
-  },
-  tabs: {
-    workspace: kDefaultWorkspaceTab,
-    sample: kDefaultSampleTab,
   },
   scrollPositions: {},
   listPositions: {},
@@ -86,8 +71,7 @@ const initialState: AppState = {
 
 export const createAppSlice = (
   set: (fn: (state: StoreState) => void) => void,
-  get: () => StoreState,
-  _store: unknown
+  get: () => StoreState
 ): AppSlice => {
   const getBoolRecord = (
     record: Record<string, boolean>,
@@ -125,10 +109,6 @@ export const createAppSlice = (
           state.app.showFind = false;
         });
       },
-      setNativeFind: (nativeFind: boolean) =>
-        set((state) => {
-          state.app.nativeFind = nativeFind;
-        }),
       setShowingTranscriptFilterDialog: (showing: boolean) => {
         const state = get();
         const isShowing = state.app.dialogs.transcriptFilter;
@@ -147,26 +127,6 @@ export const createAppSlice = (
         }
         set((state) => {
           state.app.dialogs.options = showing;
-        });
-      },
-      setWorkspaceTab: (tab: string) => {
-        set((state) => {
-          state.app.tabs.workspace = tab;
-        });
-      },
-      clearWorkspaceTab: () => {
-        set((state) => {
-          state.app.tabs.workspace = kDefaultWorkspaceTab;
-        });
-      },
-      setSampleTab: (tab: string) => {
-        set((state) => {
-          state.app.tabs.sample = tab;
-        });
-      },
-      clearSampleTab: () => {
-        set((state) => {
-          state.app.tabs.sample = kDefaultSampleTab;
         });
       },
       getScrollPosition: (name: string) => {
@@ -255,11 +215,6 @@ export const createAppSlice = (
       setMessageVisible: (name: string, value: boolean) => {
         set((state) => {
           state.app.messages[name] = value;
-        });
-      },
-      clearMessageVisible: (name: string) => {
-        set((state) => {
-          delete state.app.messages[name];
         });
       },
       getPropertyValue: <T>(
@@ -360,9 +315,5 @@ export const initializeAppSlice = (
 ) => {
   set((state) => {
     state.capabilities = capabilities;
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (!state.app) {
-      state.app = initialState;
-    }
   });
 };

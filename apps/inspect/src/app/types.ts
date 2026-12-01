@@ -4,6 +4,7 @@ import {
   ApprovalEvent,
   AttachmentData,
   BranchEvent,
+  CommunicationEvent,
   CompactionEvent,
   ContentDocument,
   ContentImage,
@@ -24,6 +25,7 @@ import {
   StepEvent,
   StoreEvent,
   SubtaskEvent,
+  SwarmEvent,
   ToolEvent,
 } from "@tsmono/inspect-common/types";
 import type { ColumnFilter } from "@tsmono/inspect-components/columnFilter";
@@ -34,12 +36,7 @@ import { SampleSummary } from "../client/api/types";
 import type { SamplesViewState } from "./samples/list/samplesView";
 
 export interface AppState {
-  nativeFind?: boolean;
   showFind: boolean;
-  tabs: {
-    workspace: string;
-    sample: string;
-  };
   dialogs: {
     transcriptFilter: boolean;
     options: boolean;
@@ -156,6 +153,9 @@ export interface EvidenceSelectionState {
 
 export interface SampleState {
   visiblePopover?: string;
+  /** A sample's shared terminals view is mounted: the log and sample headers
+   *  collapse to give it the height. */
+  terminalsViewOpen: boolean;
 
   collapsedEvents: Record<string, Record<string, boolean>> | null;
   collapsedIdBuckets: Record<string, Record<string, boolean>>;
@@ -184,6 +184,8 @@ export type Event =
   | ApprovalEvent
   | ReviewEvent
   | SentinelEvent
+  | CommunicationEvent
+  | SwarmEvent
   | InputEvent
   | ScoreEvent
   | ErrorEvent

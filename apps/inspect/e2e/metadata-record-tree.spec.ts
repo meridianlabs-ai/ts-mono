@@ -96,7 +96,10 @@ test("nodes collapse and expand", async ({ page, network }) => {
   await expect(tree.getByText("alpha:", { exact: true })).toBeVisible();
 });
 
-test("tab flips keep the tree usable", async ({ page, network }) => {
+test("tab flips keep the tree usable and don't scroll it back to the top", async ({
+  page,
+  network,
+}) => {
   await openMetadataTab(page, network);
 
   const tree = page.locator('[id^="task-sample-metadata-"]');
@@ -105,7 +108,26 @@ test("tab flips keep the tree usable", async ({ page, network }) => {
   await page.getByRole("tab", { name: "Messages" }).click();
   await expect(page.getByText("Hi there")).toBeVisible();
 
-  await page.getByRole("tab", { name: "Metadata" }).click();
+  await page.getByRole("tab", { name: "Info" }).click();
   await expect(tree.getByText("summary:", { exact: true })).toBeVisible();
   await expect(tree.getByText("key_000:", { exact: true })).toBeVisible();
+
+  // The sample view's scroller is the nearest ancestor that scrolls.
+  const scrollTop = () =>
+    tree.evaluate((el) => {
+      let node = el.parentElement;
+      while (node && node.scrollHeight <= node.clientHeight) {
+        node = node.parentElement;
+      }
+      return node?.scrollTop ?? 0;
+    });
+  await tree.getByText("key_000:", { exact: true }).hover();
+  await page.mouse.wheel(0, 2000);
+  await expect.poll(scrollTop).toBeGreaterThan(1000);
+  // The position is saved after a one-second debounce.
+  await page.waitForTimeout(1500);
+  await page.getByRole("tab", { name: "Messages" }).click();
+  await expect(page.getByText("Hi there")).toBeVisible();
+  await page.getByRole("tab", { name: "Info" }).click();
+  await expect.poll(scrollTop).toBeGreaterThan(1000);
 });
