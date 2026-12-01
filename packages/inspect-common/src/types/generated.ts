@@ -1439,6 +1439,18 @@ export interface components {
             every: number;
         };
         /**
+         * CoveredMessage
+         * @description The tool result message a person's `human()` decision at an agent bridge's check was published as covering (`SentinelEvent.covered_message`).
+         *
+         *     Experimental: not yet a stable API; may change without notice.
+         */
+        CoveredMessage: {
+            /** Digest */
+            digest: string;
+            /** Observed */
+            observed: boolean;
+        };
+        /**
          * DocumentCitation
          * @description A citation that refers to a page range in a document.
          */
@@ -3840,8 +3852,7 @@ export interface components {
             completed?: string | null;
             /** Conversation */
             conversation: string;
-            /** Covered Digest */
-            covered_digest?: string | null;
+            covered_message?: components["schemas"]["CoveredMessage"] | null;
             /** Error */
             error?: string | null;
             /**
