@@ -173,9 +173,11 @@ export class RowSpace {
     }
     const [clo, chi] = this.chunkBounds(lo);
     const est = Math.max(at(this.chunkRows, lo), 1);
+    // The first ordinal rowIndexForOrdinal maps to this slot, so an anchor
+    // taken from a placeholder resolves back to it.
     const estOrdinal = Math.min(
       chi - 1,
-      clo + Math.floor(((offset + 0.5) / est) * (chi - clo))
+      clo + Math.ceil((offset * (chi - clo)) / est)
     );
     return { kind: "placeholder", chunkIdx: lo, estOrdinal, globalIndex };
   }
@@ -200,7 +202,7 @@ export class RowSpace {
     const [lo, hi] = this.chunkBounds(c);
     return (
       at(this.prefix, c) +
-      Math.floor(((ordinal - lo) / (hi - lo)) * at(this.chunkRows, c))
+      Math.floor(((ordinal - lo) * at(this.chunkRows, c)) / (hi - lo))
     );
   }
 

@@ -33,7 +33,11 @@ import { useStore } from "../../../../state/store";
 import { ChunkedRowView, rowNodeId } from "./ChunkedRowView";
 import styles from "./ChunkedTranscriptPanel.module.css";
 import { outlineViewTree } from "./mainViewOutline";
-import { anchorAtTop, type ScrollAnchor } from "./scrollAnchor";
+import {
+  anchorAfterCorrection,
+  anchorAfterScroll,
+  type ScrollAnchor,
+} from "./scrollAnchor";
 import { useChunkedRows } from "./useChunkedRows";
 
 interface ChunkedTranscriptPanelProps {
@@ -191,40 +195,62 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
   // Ordinal anchoring (spec amendment 3): a row-count correction above the
   // viewport shifts content, so hold the ordinal at the viewport's top and
   // re-scroll only when its row index moved. Chunks loading below it leave
-  // the index alone, so they never move the view.
+  // the index alone, so they never move the view. A jump holds its target
+  // instead, until the user scrolls away.
   const anchorRef = useRef<ScrollAnchor | undefined>(undefined);
+  // Whether the view sits where a jump to row `index` scrolls it. Within a
+  // pixel: the element rounds the offset it was given.
+  const atRowOffset = (index: number): boolean => {
+    const scrollTop = scrollRef.current?.scrollTop;
+    const offset = virtualizer.getOffsetForIndex(index, "start")?.[0];
+    return (
+      scrollTop !== undefined &&
+      offset !== undefined &&
+      Math.abs(scrollTop - offset) <= 1
+    );
+  };
   useEventListener(
     scrollRef,
     "scroll",
     () => {
-      const offset = scrollRef.current?.scrollTop;
+      const scrollTop = scrollRef.current?.scrollTop;
       // +1: a row ending at the top edge is not the one on screen
       const top =
-        offset === undefined
+        scrollTop === undefined
           ? undefined
-          : virtualizer.getVirtualItemForOffset(offset + 1);
+          : virtualizer.getVirtualItemForOffset(scrollTop + 1);
       if (top !== undefined) {
-        anchorRef.current = anchorAtTop(
-          anchorRef.current,
-          rows.slotAt(top.index),
-          rows.rowIndexForOrdinal
+        const anchor = anchorRef.current;
+        anchorRef.current = anchorAfterScroll(
+          anchor,
+          anchor !== undefined && atRowOffset(anchor.index),
+          rows.slotAt(top.index)
         );
       }
     },
-    { passive: true }
+    // Capture: the virtualizer's own scroll handler renders synchronously,
+    // and the effect below would scroll a jump back before this listener saw
+    // that the user had moved away from it.
+    { capture: true, passive: true }
   );
+  // Every render: corrected row counts and measured row heights both arrive
+  // as renders, and a jump held short of its row waits on either.
   // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
-    const anchor = anchorRef.current;
-    if (anchor === undefined) {
+    if (anchorRef.current === undefined) {
       return;
     }
-    const index = rows.rowIndexForOrdinal(anchor.ordinal);
-    if (index !== anchor.index) {
-      anchorRef.current = { ordinal: anchor.ordinal, index };
+    const index = rows.rowIndexForOrdinal(anchorRef.current.ordinal);
+    const { anchor, scroll } = anchorAfterCorrection(
+      anchorRef.current,
+      index,
+      atRowOffset(index)
+    );
+    anchorRef.current = anchor;
+    if (scroll) {
       virtualizer.scrollToIndex(index, { align: "start" });
     }
-  }, [rows, virtualizer]);
+  });
 
   const eventCallbacks = useMemo(
     () => ({
@@ -245,7 +271,7 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
   const jumpToOrdinal = useCallback(
     (ordinal: number) => {
       const index = rows.rowIndexForOrdinal(ordinal);
-      anchorRef.current = { ordinal, index };
+      anchorRef.current = { ordinal, index, jump: true };
       virtualizer.scrollToIndex(index, { align: "start" });
     },
     [virtualizer, rows]
