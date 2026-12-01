@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { transcriptColumns as tc } from "../../query";
+import { ConditionBuilder, transcriptColumns as tc } from "../../query";
 import type { Pagination } from "../../types/api-types";
 
 import {
@@ -131,16 +131,63 @@ describe("evaluateCondition", () => {
     ).toBe(true);
   });
 
-  it("treats NULLs inside IN lists as SQL does", () => {
-    // match found → true regardless of NULLs in the list
+  // Scout's server rewrites IN (a, NULL) as `IN (a) OR IS NULL` and
+  // NOT IN (a, NULL) as `NOT IN (a) AND IS NOT NULL`.
+  it("treats NULLs inside IN lists as Scout's server does", () => {
+    const nullModel = row({ model: null });
     expect(evaluateCondition(row({}), tc.model.in(["gpt-4", null]))).toBe(true);
-    // no match but list has NULL → unknown, so IN and NOT IN both exclude
     expect(evaluateCondition(row({}), tc.model.in(["nope", null]))).toBe(false);
     expect(evaluateCondition(row({}), tc.model.notIn(["nope", null]))).toBe(
+      true
+    );
+    expect(evaluateCondition(row({}), tc.model.notIn(["gpt-4", null]))).toBe(
       false
     );
-    // no match, no NULLs → NOT IN includes
-    expect(evaluateCondition(row({}), tc.model.notIn(["nope"]))).toBe(true);
+    expect(evaluateCondition(nullModel, tc.model.in(["nope", null]))).toBe(
+      true
+    );
+    expect(evaluateCondition(nullModel, tc.model.in([null]))).toBe(true);
+    expect(evaluateCondition(nullModel, tc.model.notIn(["nope", null]))).toBe(
+      false
+    );
+    expect(
+      evaluateCondition(nullModel, tc.model.in(["nope", null]).not())
+    ).toBe(false);
+  });
+
+  it("treats empty IN lists as constants", () => {
+    expect(evaluateCondition(row({}), tc.model.in([]))).toBe(false);
+    expect(evaluateCondition(row({}), tc.model.notIn([]))).toBe(true);
+    expect(evaluateCondition(row({ model: null }), tc.model.notIn([]))).toBe(
+      true
+    );
+  });
+
+  it("reads backslash escapes in LIKE patterns as the filter UI writes them", () => {
+    const pct = ConditionBuilder.simple("model", "ILIKE", "%50\\%%");
+    expect(evaluateCondition(row({ model: "a 50% cut" }), pct)).toBe(true);
+    expect(evaluateCondition(row({ model: "a 500 cut" }), pct)).toBe(false);
+    const under = ConditionBuilder.simple("model", "LIKE", "a\\_b");
+    expect(evaluateCondition(row({ model: "a_b" }), under)).toBe(true);
+    expect(evaluateCondition(row({ model: "axb" }), under)).toBe(false);
+  });
+
+  it("matches LIKE wildcards across newlines", () => {
+    const r = row({ error: "Traceback:\nValueError: boom" });
+    expect(evaluateCondition(r, tc.error.like("%boom%"))).toBe(true);
+    expect(evaluateCondition(r, tc.error.notLike("%boom%"))).toBe(false);
+    expect(evaluateCondition(r, tc.error.like("Traceback:_Value%"))).toBe(true);
+  });
+
+  it("matches LIKE against an object-valued cell's JSON text", () => {
+    const r = row({ metadata: { tags: ["alpha", "beta"] } });
+    expect(evaluateCondition(r, tc.field("tags").like('%"beta"%'))).toBe(true);
+    expect(evaluateCondition(r, tc.field("tags").notLike("%beta%"))).toBe(
+      false
+    );
+    expect(evaluateCondition(row({ score: 0.5 }), tc.score.like("0.%"))).toBe(
+      true
+    );
   });
 
   it("resolves custom columns through the metadata object", () => {

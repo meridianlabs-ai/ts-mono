@@ -1,41 +1,40 @@
-import type { Event } from "@tsmono/inspect-common/types";
-import { expandEvents } from "@tsmono/inspect-common/utils";
+import { normalizeEvents } from "@tsmono/inspect-common/normalize";
 import { encodeBase64Url } from "@tsmono/util";
 
 import type { Condition, OrderByModel } from "../../query";
 import {
   ActiveScansResponse,
   AppConfig,
-  CreateValidationSetRequest,
-  MessagesEventsResponse,
   Pagination,
   ProjectConfig,
-  ProjectConfigInput,
   Result,
-  ScanJobConfig,
   ScannerInputResponse,
   ScannersResponse,
+  ScanRow,
   ScansResponse,
   SearchInputListResponse,
-  SearchRequest,
-  SearchResponse,
   Status,
   Transcript,
   TranscriptInfo,
   TranscriptsResponse,
   ValidationCase,
-  ValidationCaseRequest,
 } from "../../types/api-types";
 import {
   NoPersistence,
   ScalarValue,
   ScanResultDetail,
   ScoutApiV2,
-  SearchResultScope,
   TopicVersions,
 } from "../api";
 import { resolveAttachments } from "../attachmentsHelpers";
 import { expandInputEvents } from "../expandInputEvents";
+import {
+  normalizeStatus,
+  normalizeTranscript,
+  type WireMessagesEvents,
+  type WireStatus,
+  type WireTranscriptInfo,
+} from "../normalize";
 
 import type { BundleManifest, CatalogManifest } from "./bundle-format";
 import { kBundleFormatName, kBundleFormatVersion } from "./bundle-format";
@@ -63,9 +62,9 @@ export interface StaticBundleContext {
 }
 
 /** Combined per-transcript file: listing info plus full content. */
-type TranscriptFile = MessagesEventsResponse & { info: TranscriptInfo };
+type TranscriptFile = WireMessagesEvents & { info: WireTranscriptInfo };
 
-type ScanDetailFile = ScannerInputResponse & { scan_events?: Event[] };
+type ScanDetailFile = ScannerInputResponse & { scan_events?: unknown };
 
 const unsupported = <T>(op: string): Promise<T> =>
   Promise.reject(new StaticBundleError(op));
@@ -114,22 +113,31 @@ export const apiScoutStatic = (
     return manifestPromise;
   };
 
-  const catalogs = new Map<string, StaticCatalog>();
-  const getCatalog = async (
+  const catalogSection = async (
     kind: "transcripts" | "scans"
-  ): Promise<StaticCatalog> => {
-    let catalog = catalogs.get(kind);
-    if (!catalog) {
-      const manifest = await getManifest();
-      const section: CatalogManifest | undefined = manifest[kind];
-      if (!section) {
-        throw new Error(`Bundle contains no ${kind} catalog`);
-      }
-      catalog = catalogs.get(kind) ?? new StaticCatalog(baseUrl, section);
-      catalogs.set(kind, catalog);
+  ): Promise<CatalogManifest> => {
+    const section = (await getManifest())[kind];
+    if (!section) {
+      throw new Error(`Bundle contains no ${kind} catalog`);
     }
-    return catalog;
+    return section;
   };
+  let transcriptsCatalog: Promise<StaticCatalog<TranscriptInfo>> | undefined;
+  const getTranscriptsCatalog = (): Promise<StaticCatalog<TranscriptInfo>> =>
+    (transcriptsCatalog ??= catalogSection("transcripts").then(
+      (section) => new StaticCatalog<TranscriptInfo>(baseUrl, section)
+    )).catch((err: unknown) => {
+      transcriptsCatalog = undefined;
+      throw err;
+    });
+  let scansCatalog: Promise<StaticCatalog<ScanRow>> | undefined;
+  const getScansCatalog = (): Promise<StaticCatalog<ScanRow>> =>
+    (scansCatalog ??= catalogSection("scans").then(
+      (section) => new StaticCatalog<ScanRow>(baseUrl, section)
+    )).catch((err: unknown) => {
+      scansCatalog = undefined;
+      throw err;
+    });
 
   const transcriptUrl = (id: string): string =>
     joinUrl(
@@ -187,12 +195,8 @@ export const apiScoutStatic = (
       orderBy?: OrderByModel | OrderByModel[],
       pagination?: Pagination
     ): Promise<TranscriptsResponse> => {
-      const catalog = await getCatalog("transcripts");
-      return (await catalog.query(
-        filter,
-        orderBy,
-        pagination
-      )) as TranscriptsResponse;
+      const catalog = await getTranscriptsCatalog();
+      return catalog.query(filter, orderBy, pagination);
     },
 
     getScans: async (
@@ -201,12 +205,8 @@ export const apiScoutStatic = (
       orderBy?: OrderByModel | OrderByModel[],
       pagination?: Pagination
     ): Promise<ScansResponse> => {
-      const catalog = await getCatalog("scans");
-      return (await catalog.query(
-        filter,
-        orderBy,
-        pagination
-      )) as ScansResponse;
+      const catalog = await getScansCatalog();
+      return catalog.query(filter, orderBy, pagination);
     },
 
     getTranscriptsColumnValues: async (
@@ -214,14 +214,14 @@ export const apiScoutStatic = (
       column: string,
       filter: Condition | undefined
     ): Promise<ScalarValue[]> =>
-      (await getCatalog("transcripts")).distinct(column, filter),
+      (await getTranscriptsCatalog()).distinct(column, filter),
 
     getScansColumnValues: async (
       _scansDir: string,
       column: string,
       filter: Condition | undefined
     ): Promise<ScalarValue[]> =>
-      (await getCatalog("scans")).distinct(column, filter),
+      (await getScansCatalog()).distinct(column, filter),
 
     // --- Single-item reads (O(1); no catalog load) ---
 
@@ -234,29 +234,37 @@ export const apiScoutStatic = (
     ): Promise<Transcript> => {
       const parsed = await fetchJsonZst<TranscriptFile>(transcriptUrl(id));
 
-      const { info, messages, timelines, attachments } = parsed;
-      const events = expandEvents(parsed.events, parsed.events_data ?? null);
+      // Boundary normalization (#555), as the live client does: bundled
+      // transcripts come from logs written by many inspect versions.
+      const transcript = normalizeTranscript(
+        {
+          ...parsed.info,
+          messages: parsed.messages,
+          events: parsed.events,
+          timelines: parsed.timelines,
+        },
+        parsed.events_data
+      );
 
-      return {
-        ...info,
-        ...(attachments && Object.keys(attachments).length > 0
-          ? {
-              messages: resolveAttachments(messages, attachments),
-              events: resolveAttachments(events, attachments),
-              timelines,
-            }
-          : { messages, events, timelines }),
-      };
+      const { attachments } = parsed;
+      return attachments && Object.keys(attachments).length > 0
+        ? {
+            ...transcript,
+            messages: resolveAttachments(transcript.messages, attachments),
+            events: resolveAttachments(transcript.events, attachments),
+          }
+        : transcript;
     },
 
-    getScan: (_scansDir: string, scanPath: string): Promise<Status> =>
-      fetchJson<Status>(scanUrl(scanPath, "status.json")),
+    getScan: async (_scansDir: string, scanPath: string): Promise<Status> =>
+      normalizeStatus(
+        await fetchJson<WireStatus>(scanUrl(scanPath, "status.json"))
+      ),
 
     getScannerDataframe: (
       _scansDir: string,
       scanPath: string,
-      scanner: string,
-      _excludeColumns?: string[]
+      scanner: string
     ): Promise<ArrayBuffer> =>
       fetchBytes(
         scanUrl(scanPath, "scanners", `${encodeURIComponent(scanner)}.arrow`)
@@ -285,72 +293,35 @@ export const apiScoutStatic = (
             parsed.input_data
           ),
         },
-        scanEvents: parsed.scan_events ?? [],
+        scanEvents: normalizeEvents(parsed.scan_events),
       };
     },
 
     // --- Search / validation: hidden in static bundles ---
 
-    getSearches: (
-      _searchType: SearchRequest["type"],
-      _count: number
-    ): Promise<SearchInputListResponse> => Promise.resolve({ items: [] }),
+    getSearches: (): Promise<SearchInputListResponse> =>
+      Promise.resolve({ items: [] }),
 
-    getSearchResult: (
-      _transcriptDir: string,
-      _transcriptId: string,
-      _searchId: string,
-      _scope: SearchResultScope
-    ): Promise<Result | null> => Promise.resolve(null),
+    getSearchResult: (): Promise<Result | null> => Promise.resolve(null),
 
     getValidationSets: (): Promise<string[]> => Promise.resolve([]),
 
-    getValidationCases: (_uri: string): Promise<ValidationCase[]> =>
-      Promise.resolve([]),
+    getValidationCases: (): Promise<ValidationCase[]> => Promise.resolve([]),
 
-    getValidationCase: (
-      _uri: string,
-      _caseId: string
-    ): Promise<ValidationCase> => unsupported("getValidationCase"),
+    getValidationCase: (): Promise<ValidationCase> =>
+      unsupported("getValidationCase"),
 
     // --- Mutation methods: always throw in static mode ---
 
-    postCode: (_condition: Condition): Promise<Record<string, string>> =>
-      unsupported("postCode"),
-
-    updateProjectConfig: (
-      _config: ProjectConfigInput,
-      _etag: string | null
-    ): Promise<{ config: ProjectConfig; etag: string }> =>
-      unsupported("updateProjectConfig"),
-
-    startScan: (_config: ScanJobConfig): Promise<Status> =>
-      unsupported("startScan"),
-
-    createValidationSet: (
-      _request: CreateValidationSetRequest
-    ): Promise<string> => unsupported("createValidationSet"),
-
-    upsertValidationCase: (
-      _uri: string,
-      _caseId: string,
-      _data: ValidationCaseRequest
-    ): Promise<ValidationCase> => unsupported("upsertValidationCase"),
-
-    deleteValidationCase: (_uri: string, _caseId: string): Promise<void> =>
-      unsupported("deleteValidationCase"),
-
-    deleteValidationSet: (_uri: string): Promise<void> =>
-      unsupported("deleteValidationSet"),
-
-    renameValidationSet: (_uri: string, _newName: string): Promise<string> =>
-      unsupported("renameValidationSet"),
-
-    postSearch: (
-      _transcriptDir: string,
-      _transcriptId: string,
-      _request: SearchRequest
-    ): Promise<SearchResponse> => unsupported("postSearch"),
+    postCode: () => unsupported("postCode"),
+    updateProjectConfig: () => unsupported("updateProjectConfig"),
+    startScan: () => unsupported("startScan"),
+    createValidationSet: () => unsupported("createValidationSet"),
+    upsertValidationCase: () => unsupported("upsertValidationCase"),
+    deleteValidationCase: () => unsupported("deleteValidationCase"),
+    deleteValidationSet: () => unsupported("deleteValidationSet"),
+    renameValidationSet: () => unsupported("renameValidationSet"),
+    postSearch: () => unsupported("postSearch"),
 
     storage: NoPersistence,
   };

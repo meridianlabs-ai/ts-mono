@@ -1,4 +1,7 @@
-import type { Condition, OrderByModel, ScalarValue } from "../../query";
+import { likeToRegExp } from "@tsmono/inspect-common/query";
+import { isRecord } from "@tsmono/util";
+
+import type { Condition, OrderByModel } from "../../query";
 import { isCompoundCondition, isTuple } from "../../query";
 import type { Pagination } from "../../types/api-types";
 
@@ -16,17 +19,14 @@ export const resolveCell = (
   if (column.includes(".")) {
     let value: unknown = row;
     for (const part of column.split(".")) {
-      if (value === null || typeof value !== "object") return undefined;
-      value = (value as Record<string, unknown>)[part];
+      if (!isRecord(value)) return undefined;
+      value = value[part];
     }
     return value;
   }
 
   const metadata = row["metadata"];
-  if (metadata && typeof metadata === "object") {
-    return (metadata as Record<string, unknown>)[column];
-  }
-  return undefined;
+  return isRecord(metadata) ? metadata[column] : undefined;
 };
 
 /**
@@ -71,6 +71,10 @@ const evaluateTruth = (
       return cell === null || cell === undefined;
     case "IS NOT NULL":
       return cell !== null && cell !== undefined;
+    case "IN":
+      return inList(cell, target);
+    case "NOT IN":
+      return notInList(cell, target);
     default:
       break;
   }
@@ -91,12 +95,6 @@ const evaluateTruth = (
       return target === null ? null : scalarCompare(cell, target) > 0;
     case ">=":
       return target === null ? null : scalarCompare(cell, target) >= 0;
-    // Branch on the operator, not isScalarArray: isTuple claims any
-    // 2-element array, which would misclassify a 2-value IN list.
-    case "IN":
-      return inList(cell, target);
-    case "NOT IN":
-      return notTruth(inList(cell, target));
     case "LIKE":
       return likeMatch(cell, target, false);
     case "NOT LIKE":
@@ -116,11 +114,27 @@ const evaluateTruth = (
 
 const notTruth = (t: Truth): Truth => (t === null ? null : !t);
 
-/** SQL IN: true on a match, unknown if no match but the list has NULLs. */
+const isNullish = (v: unknown): boolean => v === null || v === undefined;
+
+// Scout's server rewrites NULLs in an IN list rather than leaving them to
+// SQL: `IN (a, NULL)` is `col IN (a) OR col IS NULL`, `NOT IN (a, NULL)` is
+// `col NOT IN (a) AND col IS NOT NULL`, and an empty list is a constant.
+// Branch on the operator, not isScalarArray: isTuple claims any 2-element
+// array, which would misclassify a 2-value IN list.
 const inList = (cell: unknown, target: unknown): Truth => {
   if (!Array.isArray(target)) return false;
-  if (target.some((v) => v !== null && cell === v)) return true;
-  return target.includes(null) ? null : false;
+  const values = target.filter((v) => v !== null);
+  const hasNull = values.length < target.length;
+  if (isNullish(cell)) return hasNull ? true : values.length > 0 ? null : false;
+  return values.includes(cell);
+};
+
+const notInList = (cell: unknown, target: unknown): Truth => {
+  if (!Array.isArray(target) || target.length === 0) return true;
+  const values = target.filter((v) => v !== null);
+  const hasNull = values.length < target.length;
+  if (isNullish(cell)) return hasNull ? false : null;
+  return !values.includes(cell);
 };
 
 const between = (cell: unknown, target: unknown): Truth => {
@@ -135,7 +149,7 @@ const comparableString = (v: unknown): string => {
   if (typeof v === "string") return v;
   if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint")
     return v.toString();
-  return JSON.stringify(v) ?? "";
+  return JSON.stringify(v);
 };
 
 /** SQL-ish ordering: nulls sort first, numbers numerically, rest as strings. */
@@ -155,20 +169,16 @@ const likeRegex = (pattern: string, caseInsensitive: boolean): RegExp => {
   const key = (caseInsensitive ? "i:" : ":") + pattern;
   let re = likeRegexCache.get(key);
   if (!re) {
-    re = new RegExp(
-      "^" +
-        pattern
-          .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-          .replace(/%/g, ".*")
-          .replace(/_/g, ".") +
-        "$",
-      caseInsensitive ? "i" : ""
-    );
+    re = likeToRegExp(pattern, caseInsensitive);
     if (likeRegexCache.size >= 500) likeRegexCache.clear();
     likeRegexCache.set(key, re);
   }
   return re;
 };
+
+// The server casts a non-text cell to its JSON text before LIKE.
+const likeText = (cell: unknown): string =>
+  typeof cell === "string" ? cell : JSON.stringify(cell);
 
 const likeMatch = (
   cell: unknown,
@@ -176,8 +186,8 @@ const likeMatch = (
   caseInsensitive: boolean
 ): Truth => {
   if (pattern === null) return null;
-  if (typeof cell !== "string" || typeof pattern !== "string") return false;
-  return likeRegex(pattern, caseInsensitive).test(cell);
+  if (typeof pattern !== "string") return false;
+  return likeRegex(pattern, caseInsensitive).test(likeText(cell));
 };
 
 /** Stable, multi-column sort matching SQL semantics. */
@@ -206,7 +216,7 @@ export const applyPagination = <T extends Record<string, unknown>>(
   orderBy: OrderByModel | OrderByModel[] | undefined,
   pagination: Pagination | undefined,
   idColumn: string
-): { items: T[]; nextCursor: Record<string, ScalarValue> | null } => {
+): { items: T[]; nextCursor: Record<string, unknown> | null } => {
   if (!pagination) return { items: [...rows], nextCursor: null };
 
   const orderColumns = orderBy
@@ -220,41 +230,36 @@ export const applyPagination = <T extends Record<string, unknown>>(
     { column: idColumn, direction: "ASC" },
   ];
 
-  let filtered: T[] = [...rows];
-  if (pagination.cursor) {
-    filtered = filtered.filter((row) =>
-      cursorIncludes(row, pagination.cursor!, sortColumns, pagination.direction)
-    );
-  }
+  const cursor = pagination.cursor;
+  const filtered = cursor
+    ? rows.filter((row) =>
+        cursorIncludes(row, cursor, sortColumns, pagination.direction)
+      )
+    : [...rows];
 
   const sorted = applyOrderBy(filtered, sortColumns);
-  if (pagination.direction === "backward") {
+  const backward = pagination.direction === "backward";
+  if (backward) {
     sorted.reverse();
   }
 
-  const window = sorted.slice(0, pagination.limit);
-
-  let nextCursor: Record<string, ScalarValue> | null = null;
-  if (window.length === pagination.limit && window.length > 0) {
-    const edge: T =
-      pagination.direction === "forward"
-        ? window[window.length - 1]!
-        : window[0]!;
-    nextCursor = Object.fromEntries(
-      sortColumns.map((c) => [
-        c.column,
-        resolveCell(edge, c.column) as ScalarValue,
-      ])
-    );
+  // Backward pages are returned in forward order, like the server's.
+  const items = sorted.slice(0, pagination.limit);
+  if (backward) {
+    items.reverse();
   }
 
-  // For backward pagination the server returns rows in original (forward)
-  // order, so flip back.
-  if (pagination.direction === "backward") {
-    window.reverse();
-  }
+  // The cursor continues from the page's far edge: its last row going
+  // forward, its first row going backward (the server's `results[0]`).
+  const edge = backward ? items[0] : items.at(-1);
+  const nextCursor =
+    items.length === pagination.limit && edge
+      ? Object.fromEntries(
+          sortColumns.map((c) => [c.column, resolveCell(edge, c.column)])
+        )
+      : null;
 
-  return { items: window, nextCursor };
+  return { items, nextCursor };
 };
 
 /**

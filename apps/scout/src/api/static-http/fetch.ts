@@ -1,6 +1,6 @@
 import { decompress as decompressZstd } from "fzstd";
 
-import { asyncJsonParseBytes } from "@tsmono/util";
+import { asyncJsonParse, asyncJsonParseBytes } from "@tsmono/util";
 
 export const joinUrl = (base: string, ...parts: string[]): string => {
   const trimmedBase = base.endsWith("/") ? base.slice(0, -1) : base;
@@ -20,7 +20,7 @@ const fetchOk = async (url: string): Promise<Response> => {
 
 export const fetchJson = async <T>(url: string): Promise<T> => {
   const res = await fetchOk(url);
-  return (await res.json()) as T;
+  return asyncJsonParse<T>(await res.text());
 };
 
 export const fetchBytes = async (url: string): Promise<ArrayBuffer> => {

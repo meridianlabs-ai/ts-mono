@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { encodeBase64Url } from "@tsmono/util";
 
+import { createStatus } from "../../test/objectFactories";
 import { server } from "../../test/setup-msw";
 import { setupZstdCompress } from "../../test/zstd";
 import type { TranscriptInfo } from "../../types/api-types";
@@ -11,7 +12,7 @@ import type { TranscriptInfo } from "../../types/api-types";
 import { apiScoutStatic, StaticBundleError } from "./api-scout-static";
 import type { BundleManifest } from "./bundle-format";
 
-let compress: (data: unknown) => Uint8Array;
+let compress: (data: unknown) => ArrayBuffer;
 
 beforeAll(async () => {
   compress = await setupZstdCompress();
@@ -81,7 +82,7 @@ describe("apiScoutStatic", () => {
         return HttpResponse.json(manifest);
       }),
       http.get(`${baseUrl}/transcripts/catalog/shard-0.json.zst`, () =>
-        HttpResponse.arrayBuffer(compress([info]).buffer as ArrayBuffer)
+        HttpResponse.arrayBuffer(compress([info]))
       )
     );
     const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
@@ -96,7 +97,7 @@ describe("apiScoutStatic", () => {
     useManifest(manifest);
     server.use(
       http.get(`${baseUrl}/transcripts/catalog/shard-0.json.zst`, () =>
-        HttpResponse.arrayBuffer(compress([info]).buffer as ArrayBuffer)
+        HttpResponse.arrayBuffer(compress([info]))
       )
     );
     const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
@@ -120,7 +121,7 @@ describe("apiScoutStatic", () => {
             events: [],
             timelines: [],
             attachments: { ["a".repeat(32)]: "hello" },
-          }).buffer as ArrayBuffer
+          })
         )
       )
     );
@@ -129,6 +130,23 @@ describe("apiScoutStatic", () => {
     expect(transcript.transcript_id).toBe("t1");
     expect(transcript.model).toBe("gpt-4");
     expect(transcript.messages[0]).toMatchObject({ content: "hello" });
+  });
+
+  it("normalizes a transcript written without newer fields", async () => {
+    const oldInfo: Omit<TranscriptInfo, "metadata"> = {
+      transcript_id: "t1",
+      model: "gpt-4",
+    };
+    server.use(
+      http.get(`${baseUrl}/transcripts/items/t1.json.zst`, () =>
+        HttpResponse.arrayBuffer(compress({ info: oldInfo, messages: [] }))
+      )
+    );
+    const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
+    const transcript = await api.getTranscript("/transcripts", "t1");
+    expect(transcript.metadata).toEqual({});
+    expect(transcript.events).toEqual([]);
+    expect(transcript.timelines).toEqual([]);
   });
 
   it("sanitizes path separators in transcript item ids", async () => {
@@ -140,7 +158,7 @@ describe("apiScoutStatic", () => {
             messages: [],
             events: [],
             timelines: [],
-          }).buffer as ArrayBuffer
+          })
         )
       )
     );
@@ -170,7 +188,7 @@ describe("apiScoutStatic", () => {
     server.use(
       http.get(
         `${baseUrl}/scans/items/${encodeBase64Url(scanPath)}/status.json`,
-        () => HttpResponse.json({ complete: true })
+        () => HttpResponse.json(createStatus({ complete: true }))
       )
     );
     const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
@@ -181,13 +199,7 @@ describe("apiScoutStatic", () => {
   it("rejects mutations with StaticBundleError", async () => {
     const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
     await expect(
-      api.startScan({} as Parameters<typeof api.startScan>[0])
-    ).rejects.toBeInstanceOf(StaticBundleError);
-    await expect(
-      api.updateProjectConfig(
-        {} as Parameters<typeof api.updateProjectConfig>[0],
-        null
-      )
+      api.renameValidationSet("uri", "renamed")
     ).rejects.toBeInstanceOf(StaticBundleError);
     await expect(api.deleteValidationSet("uri")).rejects.toBeInstanceOf(
       StaticBundleError

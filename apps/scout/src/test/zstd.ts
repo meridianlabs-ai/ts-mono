@@ -17,7 +17,7 @@ interface ZstdModule {
  * `beforeAll`.
  */
 export const setupZstdCompress = async (): Promise<
-  (data: unknown) => Uint8Array
+  (data: unknown) => ArrayBuffer
 > => {
   // zstd-codec loads WASM via a data URL that MSW intercepts. Passthrough
   // prevents MSW from erroring on this unhandled request.
@@ -30,9 +30,14 @@ export const setupZstdCompress = async (): Promise<
   return new Promise((resolve) => {
     zstdCodec.run((zstd) => {
       const simple = new zstd.Simple();
-      resolve((data: unknown) =>
-        simple.compress(new TextEncoder().encode(JSON.stringify(data)))
-      );
+      resolve((data: unknown) => {
+        const bytes = simple.compress(
+          new TextEncoder().encode(JSON.stringify(data))
+        );
+        const out = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(out).set(bytes);
+        return out;
+      });
     });
   });
 };

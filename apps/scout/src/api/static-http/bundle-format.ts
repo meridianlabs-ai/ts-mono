@@ -52,7 +52,8 @@ export interface CatalogManifest {
 }
 
 export interface BundleManifest {
-  format: typeof kBundleFormatName;
+  /** Checked against `kBundleFormatName` when the manifest loads. */
+  format: string;
   version: number;
   generated_at?: string;
   transcripts?: CatalogManifest;

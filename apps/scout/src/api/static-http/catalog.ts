@@ -11,16 +11,17 @@ import {
   applyPagination,
   cursorIncludes,
   evaluateCondition,
+  resolveCell,
   scalarCompare,
 } from "./condition-eval";
 import { fetchJson, fetchJsonZst, joinUrl } from "./fetch";
 
 type Row = Record<string, unknown>;
 
-export interface ListingResult {
-  items: Row[];
+export interface ListingResult<T extends Row> {
+  items: T[];
   total_count: number;
-  next_cursor: Record<string, ScalarValue> | null;
+  next_cursor: Record<string, unknown> | null;
 }
 
 const normalizeOrderBy = (
@@ -36,9 +37,9 @@ const normalizeOrderBy = (
  * (no filter, sorted by the manifest's default_order column) fetches only
  * the shards whose min/max range overlaps the requested page.
  */
-export class StaticCatalog {
-  private readonly shardRows = new Map<string, Promise<Row[]>>();
-  private allRowsPromise: Promise<Row[]> | undefined;
+export class StaticCatalog<T extends Row> {
+  private readonly shardRows = new Map<string, Promise<T[]>>();
+  private allRowsPromise: Promise<T[]> | undefined;
   private columnValuesPromise: Promise<ColumnValuesFile> | undefined;
 
   constructor(
@@ -54,11 +55,12 @@ export class StaticCatalog {
     filter: Condition | undefined,
     orderBy: OrderByModel | OrderByModel[] | undefined,
     pagination: Pagination | undefined
-  ): Promise<ListingResult> {
+  ): Promise<ListingResult<T>> {
     const orderColumns = normalizeOrderBy(orderBy);
+    const shardOrder = this.shardSkipOrder(orderColumns);
 
-    if (!filter && pagination && this.canShardSkip(orderColumns)) {
-      return this.queryDefaultOrder(orderColumns[0]!, pagination);
+    if (!filter && pagination && shardOrder) {
+      return this.queryDefaultOrder(shardOrder, pagination);
     }
 
     const rows = await this.loadAll();
@@ -84,7 +86,7 @@ export class StaticCatalog {
     filter: Condition | undefined
   ): Promise<ScalarValue[]> {
     if (!filter && this.manifest.column_values) {
-      const values = await this.loadColumnValues();
+      const values = await this.loadColumnValues(this.manifest.column_values);
       const precomputed = values[column];
       if (precomputed) return precomputed;
     }
@@ -103,10 +105,10 @@ export class StaticCatalog {
   // Cached promises are evicted on rejection so a transient fetch failure
   // doesn't poison the cache — react-query retries then get a fresh attempt.
 
-  private loadShard(entry: ShardEntry): Promise<Row[]> {
+  private loadShard(entry: ShardEntry): Promise<T[]> {
     let promise = this.shardRows.get(entry.path);
     if (!promise) {
-      promise = fetchJsonZst<Row[]>(joinUrl(this.baseUrl, entry.path)).catch(
+      promise = fetchJsonZst<T[]>(joinUrl(this.baseUrl, entry.path)).catch(
         (err: unknown) => {
           this.shardRows.delete(entry.path);
           throw err;
@@ -117,7 +119,7 @@ export class StaticCatalog {
     return promise;
   }
 
-  private loadAll(): Promise<Row[]> {
+  private loadAll(): Promise<T[]> {
     if (!this.allRowsPromise) {
       this.allRowsPromise = Promise.all(
         this.manifest.shards.map((s) => this.loadShard(s))
@@ -131,10 +133,10 @@ export class StaticCatalog {
     return this.allRowsPromise;
   }
 
-  private loadColumnValues(): Promise<ColumnValuesFile> {
+  private loadColumnValues(path: string): Promise<ColumnValuesFile> {
     if (!this.columnValuesPromise) {
       this.columnValuesPromise = fetchJson<ColumnValuesFile>(
-        joinUrl(this.baseUrl, this.manifest.column_values!)
+        joinUrl(this.baseUrl, path)
       ).catch((err: unknown) => {
         this.columnValuesPromise = undefined;
         throw err;
@@ -145,18 +147,19 @@ export class StaticCatalog {
 
   /**
    * The shard-skip fast path applies only to pages of the default ordering:
-   * a single orderBy on the manifest's default_order column, no filter, and
-   * shard stats present.
+   * a single orderBy on the manifest's default_order column, and no filter.
+   * Returns that orderBy when it applies.
    */
-  private canShardSkip(orderColumns: OrderByModel[]): boolean {
-    return (
-      orderColumns.length === 1 &&
-      orderColumns[0]!.column === this.manifest.default_order.column &&
-      this.manifest.shards.length > 0 &&
-      this.manifest.shards.every(
-        (s) => s.min !== undefined && s.max !== undefined
-      )
-    );
+  private shardSkipOrder(
+    orderColumns: OrderByModel[]
+  ): OrderByModel | undefined {
+    const [only, ...rest] = orderColumns;
+    return only &&
+      rest.length === 0 &&
+      only.column === this.manifest.default_order.column &&
+      this.manifest.shards.length > 0
+      ? only
+      : undefined;
   }
 
   /**
@@ -169,7 +172,7 @@ export class StaticCatalog {
   private async queryDefaultOrder(
     orderBy: OrderByModel,
     pagination: Pagination
-  ): Promise<ListingResult> {
+  ): Promise<ListingResult<T>> {
     const column = orderBy.column;
     const idColumn = this.manifest.id_column;
     const sortColumns: OrderByModel[] = [
@@ -188,10 +191,8 @@ export class StaticCatalog {
     const cursor = pagination.cursor ?? undefined;
     const cursorVal = cursor?.[column];
 
-    const collected: Row[] = [];
-    for (let i = 0; i < ordered.length; i++) {
-      const shard = ordered[i]!;
-
+    const collected: T[] = [];
+    for (const [i, shard] of ordered.entries()) {
       // Shards entirely on the already-seen side of the cursor can't
       // contribute; boundary ties (== cursor value) are kept for the id
       // tiebreak.
@@ -217,9 +218,14 @@ export class StaticCatalog {
       // shards matter only if their leading edge ties with it.
       const sorted = applyOrderBy(qualifying, sortColumns);
       if (pagination.direction === "backward") sorted.reverse();
-      const windowEdge = sorted.slice(0, pagination.limit).at(-1)!;
+      const windowEdge = sorted.slice(0, pagination.limit).at(-1);
       const nextLeading = reverse ? next.max : next.min;
-      if (scalarCompare(nextLeading, windowEdge[column]) !== 0) break;
+      if (
+        !windowEdge ||
+        scalarCompare(nextLeading, resolveCell(windowEdge, column)) !== 0
+      ) {
+        break;
+      }
     }
 
     const { items, nextCursor } = applyPagination(
@@ -236,7 +242,17 @@ export class StaticCatalog {
   }
 }
 
-/** Compute distinct sorted scalar values for a column across a row collection. */
+const isScalar = (value: unknown): value is ScalarValue =>
+  value === null ||
+  typeof value === "string" ||
+  typeof value === "number" ||
+  typeof value === "boolean";
+
+/**
+ * Distinct sorted scalar values for a column, resolved the way filters
+ * resolve it (so custom metadata fields get suggestions too). Object values
+ * can't be offered as a filter value and are skipped.
+ */
 const collectDistinct = (
   rows: readonly Row[],
   column: string
@@ -244,9 +260,8 @@ const collectDistinct = (
   const seen = new Set<string>();
   const out: ScalarValue[] = [];
   for (const row of rows) {
-    const raw = row[column];
-    if (raw === undefined) continue;
-    const value = raw as ScalarValue;
+    const value = resolveCell(row, column);
+    if (!isScalar(value)) continue;
     const key =
       value === null ? "__null__" : `${typeof value}:${String(value)}`;
     if (seen.has(key)) continue;

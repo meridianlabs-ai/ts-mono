@@ -9,7 +9,7 @@ import { setupZstdCompress } from "../../test/zstd";
 import type { CatalogManifest } from "./bundle-format";
 import { StaticCatalog } from "./catalog";
 
-let compress: (data: unknown) => Uint8Array;
+let compress: (data: unknown) => ArrayBuffer;
 
 beforeAll(async () => {
   compress = await setupZstdCompress();
@@ -20,16 +20,36 @@ const baseUrl = "/bundle/api";
 // Three shards globally sorted ascending by date (two rows each).
 const shardRows = [
   [
-    { transcript_id: "t1", date: "2026-01-01", model: "gpt-4" },
-    { transcript_id: "t2", date: "2026-01-02", model: "claude-3" },
+    { transcript_id: "t1", date: "2026-01-01", model: "gpt-4", metadata: {} },
+    {
+      transcript_id: "t2",
+      date: "2026-01-02",
+      model: "claude-3",
+      metadata: { difficulty: "hard" },
+    },
   ],
   [
-    { transcript_id: "t3", date: "2026-01-03", model: "gpt-4" },
-    { transcript_id: "t4", date: "2026-01-04", model: "claude-3" },
+    {
+      transcript_id: "t3",
+      date: "2026-01-03",
+      model: "gpt-4",
+      metadata: { difficulty: "easy" },
+    },
+    {
+      transcript_id: "t4",
+      date: "2026-01-04",
+      model: "claude-3",
+      metadata: { difficulty: { level: 3 } },
+    },
   ],
   [
-    { transcript_id: "t5", date: "2026-01-05", model: "gpt-4" },
-    { transcript_id: "t6", date: "2026-01-06", model: "gpt-4" },
+    {
+      transcript_id: "t5",
+      date: "2026-01-05",
+      model: "gpt-4",
+      metadata: { difficulty: "hard" },
+    },
+    { transcript_id: "t6", date: "2026-01-06", model: "gpt-4", metadata: {} },
   ],
 ];
 
@@ -55,7 +75,7 @@ beforeEach(() => {
     ...shardRows.map((rows, i) =>
       http.get(`${baseUrl}/transcripts/catalog/shard-${i}.json.zst`, () => {
         shardFetches[i]!++;
-        return HttpResponse.arrayBuffer(compress(rows).buffer as ArrayBuffer);
+        return HttpResponse.arrayBuffer(compress(rows));
       })
     ),
     http.get(`${baseUrl}/transcripts/columns.json`, () =>
@@ -152,7 +172,7 @@ describe("StaticCatalog shard-skip fast path", () => {
     server.use(
       ...tiedRows.map((rows, i) =>
         http.get(`${baseUrl}/tied/shard-${i}.json.zst`, () =>
-          HttpResponse.arrayBuffer(compress(rows).buffer as ArrayBuffer)
+          HttpResponse.arrayBuffer(compress(rows))
         )
       )
     );
@@ -213,6 +233,43 @@ describe("StaticCatalog full-load path", () => {
   });
 });
 
+// Pages backward from a cursor at t1 (date DESC), following each page's
+// cursor until the listing runs out.
+const backwardPages = async (
+  catalog: StaticCatalog<Record<string, unknown>>,
+  filter: Parameters<StaticCatalog<Record<string, unknown>>["query"]>[0]
+): Promise<unknown[][]> => {
+  const pages: unknown[][] = [];
+  let cursor: Record<string, unknown> | null = {
+    date: "2026-01-01",
+    transcript_id: "t1",
+  };
+  while (cursor && pages.length < 5) {
+    const result = await catalog.query(
+      filter,
+      { column: "date", direction: "DESC" },
+      { limit: 2, direction: "backward", cursor }
+    );
+    pages.push(result.items.map((r) => r["transcript_id"]));
+    cursor = result.next_cursor;
+  }
+  return pages;
+};
+
+describe("StaticCatalog backward pagination", () => {
+  const expected = [["t3", "t2"], ["t5", "t4"], ["t6"]];
+
+  it("follows backward cursors without repeating rows (shard-skip path)", async () => {
+    const catalog = new StaticCatalog(baseUrl, manifest);
+    expect(await backwardPages(catalog, undefined)).toEqual(expected);
+  });
+
+  it("follows backward cursors without repeating rows (full-load path)", async () => {
+    const catalog = new StaticCatalog(baseUrl, manifest);
+    expect(await backwardPages(catalog, tc.model.like("%"))).toEqual(expected);
+  });
+});
+
 describe("StaticCatalog failure recovery", () => {
   it("retries shard fetches after a transient failure", async () => {
     let attempts = 0;
@@ -234,9 +291,7 @@ describe("StaticCatalog failure recovery", () => {
         if (attempts === 1) {
           return HttpResponse.arrayBuffer(new ArrayBuffer(0), { status: 500 });
         }
-        return HttpResponse.arrayBuffer(
-          compress(shardRows[0]).buffer as ArrayBuffer
-        );
+        return HttpResponse.arrayBuffer(compress(shardRows[0]));
       })
     );
 
@@ -264,5 +319,24 @@ describe("StaticCatalog distinct", () => {
     const catalog = new StaticCatalog(baseUrl, manifest);
     const values = await catalog.distinct("model", tc.date.gte("2026-01-05"));
     expect(values).toEqual(["gpt-4"]);
+  });
+
+  it("resolves a metadata column the precomputed file lacks", async () => {
+    const catalog = new StaticCatalog(baseUrl, manifest);
+    // t4's object value can't be offered as a filter value.
+    expect(await catalog.distinct("difficulty", undefined)).toEqual([
+      "easy",
+      "hard",
+    ]);
+  });
+
+  it("resolves a metadata column under a filter", async () => {
+    const catalog = new StaticCatalog(baseUrl, manifest);
+    expect(
+      await catalog.distinct("difficulty", tc.date.gte("2026-01-03"))
+    ).toEqual(["easy", "hard"]);
+    expect(
+      await catalog.distinct("metadata.difficulty", tc.model.eq("claude-3"))
+    ).toEqual(["hard"]);
   });
 });
