@@ -298,7 +298,10 @@ const safeImgSrc = (value: string): string | undefined => {
   return canonicalImageSource(value);
 };
 
-const LOCAL_URL_REFERENCE = /url\(\s*(['"]?)#[-\w]*\1\s*\)/gi;
+// CSS whitespace only: JS `\s` also takes NBSP and friends, which CSS keeps
+// in the URL, turning `url(\u00a0#x)` into a relative fetch.
+const LOCAL_URL_REFERENCE =
+  /url\([ \t\n\r\f]*(['"]?)#[-\w]*\1[ \t\n\r\f]*\)/gi;
 
 /** Inline styles' allowlist, plus same-document `url(#id)` references. */
 const isSafePaintValue = (attribute: string, value: string): boolean =>
@@ -378,7 +381,9 @@ const isSafeStyleValue = (property: string, value: string): boolean => {
   if (UNSAFE_CSS_PATTERN.test(value) || RAW_CSS_REJECT_PATTERN.test(value)) {
     return false;
   }
-  for (const call of value.matchAll(/([-\w]*)\s*\(/g)) {
+  // The lookbehind starts each match at a name's first character, so a long
+  // name with no `(` is scanned once rather than from every offset.
+  for (const call of value.matchAll(/(?<![-\w])([-\w]*)\s*\(/g)) {
     if (!SAFE_CSS_FUNCTIONS.has((call[1] ?? "").toLowerCase())) {
       return false;
     }

@@ -149,6 +149,9 @@ describe("sanitizeRenderedHtml fetching attributes", () => {
     ["fill", `\\75rl(${remote})`],
     ["mask", `image-set('${remote}' 1x)`],
     ["mask", `-webkit-image-set('${remote}' 1x)`],
+    // NBSP is not CSS whitespace: this is a relative URL that fetches.
+    ["fill", "url(\u00a0#x)"],
+    ["fill", "url(#x\u00a0)"],
   ])("drops %s=%s", (attribute, value) => {
     const rect = parse(
       sanitizeRenderedHtml(`<svg><rect ${attribute}="${value}"></rect></svg>`)
@@ -167,6 +170,15 @@ describe("sanitizeRenderedHtml fetching attributes", () => {
     expect(rect?.getAttribute("stroke")).toBe("rgb(255, 0, 0)");
     expect(rect?.getAttribute("mask")).toBe("url('#m')");
     expect(rect?.getAttribute("clip-path")).toBe("none");
+  });
+
+  it("checks a long paint value in linear time", () => {
+    const rect = parse(
+      sanitizeRenderedHtml(
+        `<svg><rect fill="${"a".repeat(200_000)}"></rect></svg>`
+      )
+    ).querySelector("rect");
+    expect(rect?.getAttribute("fill")).toHaveLength(200_000);
   });
 
   it.each([

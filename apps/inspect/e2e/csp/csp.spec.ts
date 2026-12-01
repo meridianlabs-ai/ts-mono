@@ -150,6 +150,8 @@ test("rendering vectors cause no CSP report", async ({ page, network }) => {
   await page.goto(sampleUrl("csp-canary.json", "canary", "messages"));
 
   await expect(page.locator("mjx-container")).toHaveCount(kCanaryFormulaCount);
+  // A surviving javascript: link reports only when clicked, so check for it.
+  await expect(page.locator('a[href^="javascript:" i]')).toHaveCount(0);
   await page.evaluate(
     () =>
       new Promise((resolve) =>
