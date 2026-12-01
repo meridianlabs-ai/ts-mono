@@ -138,7 +138,7 @@ export interface ScoutApiV2 {
 
   /**
    * True when running against a static bundle (no backend). Mutation methods
-   * reject with StaticBundleError; live-update methods are no-ops. UI surfaces
+   * reject with StaticBundleError; topic updates fire once, then never. UI surfaces
    * should disable scan/config/validation editing.
    */
   readOnly: boolean;

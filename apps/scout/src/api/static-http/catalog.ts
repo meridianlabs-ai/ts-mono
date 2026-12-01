@@ -1,3 +1,5 @@
+import { isRecord } from "@tsmono/util";
+
 import type { Condition, OrderByModel, ScalarValue } from "../../query";
 import type { Pagination } from "../../types/api-types";
 
@@ -47,10 +49,6 @@ export class StaticCatalog<T extends Row> {
     private readonly manifest: CatalogManifest
   ) {}
 
-  get idColumn(): string {
-    return this.manifest.id_column;
-  }
-
   async query(
     filter: Condition | undefined,
     orderBy: OrderByModel | OrderByModel[] | undefined,
@@ -97,11 +95,6 @@ export class StaticCatalog<T extends Row> {
     return collectDistinct(filtered, column);
   }
 
-  async hasRow(id: string): Promise<boolean> {
-    const rows = await this.loadAll();
-    return rows.some((row) => row[this.manifest.id_column] === id);
-  }
-
   // Cached promises are evicted on rejection so a transient fetch failure
   // doesn't poison the cache — react-query retries then get a fresh attempt.
 
@@ -145,11 +138,6 @@ export class StaticCatalog<T extends Row> {
     return this.columnValuesPromise;
   }
 
-  /**
-   * The shard-skip fast path applies only to pages of the default ordering:
-   * a single orderBy on the manifest's default_order column, and no filter.
-   * Returns that orderBy when it applies.
-   */
   private shardSkipOrder(
     orderColumns: OrderByModel[]
   ): OrderByModel | undefined {
@@ -162,13 +150,8 @@ export class StaticCatalog<T extends Row> {
       : undefined;
   }
 
-  /**
-   * Serve one page by loading shards in traversal order until the window is
-   * full. Shards are written globally sorted ascending by the stat column,
-   * so once `limit` qualifying rows are collected, later shards can only
-   * contribute on boundary ties (equal stat value, id tiebreak) — detected
-   * by comparing the next shard's leading edge against the window edge.
-   */
+  // Once a page is full, a later shard can only add rows that tie the
+  // window edge, so loading stops at the first shard that can't tie.
   private async queryDefaultOrder(
     orderBy: OrderByModel,
     pagination: Pagination
@@ -191,7 +174,7 @@ export class StaticCatalog<T extends Row> {
     const cursor = pagination.cursor ?? undefined;
     const cursorVal = cursor?.[column];
 
-    const collected: T[] = [];
+    let collected: T[] = [];
     for (const [i, shard] of ordered.entries()) {
       // Shards entirely on the already-seen side of the cursor can't
       // contribute; boundary ties (== cursor value) are kept for the id
@@ -201,7 +184,8 @@ export class StaticCatalog<T extends Row> {
         if (reverse && scalarCompare(shard.min, cursorVal) > 0) continue;
       }
 
-      collected.push(...(await this.loadShard(shard)));
+      // concat, not push(...rows): spreading a large shard overflows the stack.
+      collected = collected.concat(await this.loadShard(shard));
 
       const qualifying = cursor
         ? collected.filter((row) =>
@@ -248,11 +232,8 @@ const isScalar = (value: unknown): value is ScalarValue =>
   typeof value === "number" ||
   typeof value === "boolean";
 
-/**
- * Distinct sorted scalar values for a column, resolved the way filters
- * resolve it (so custom metadata fields get suggestions too). Object values
- * can't be offered as a filter value and are skipped.
- */
+// Resolved the way filters resolve a column, so metadata fields get
+// suggestions too; objects are offered as the JSON text filters compare.
 const collectDistinct = (
   rows: readonly Row[],
   column: string
@@ -260,7 +241,9 @@ const collectDistinct = (
   const seen = new Set<string>();
   const out: ScalarValue[] = [];
   for (const row of rows) {
-    const value = resolveCell(row, column);
+    const raw = resolveCell(row, column);
+    const value =
+      isRecord(raw) || Array.isArray(raw) ? JSON.stringify(raw) : raw;
     if (!isScalar(value)) continue;
     const key =
       value === null ? "__null__" : `${typeof value}:${String(value)}`;

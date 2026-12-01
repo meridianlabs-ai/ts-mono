@@ -323,20 +323,21 @@ describe("StaticCatalog distinct", () => {
 
   it("resolves a metadata column the precomputed file lacks", async () => {
     const catalog = new StaticCatalog(baseUrl, manifest);
-    // t4's object value can't be offered as a filter value.
+    // t4's object value is offered as its JSON text, as the server does.
     expect(await catalog.distinct("difficulty", undefined)).toEqual([
       "easy",
       "hard",
+      '{"level":3}',
     ]);
   });
 
   it("resolves a metadata column under a filter", async () => {
     const catalog = new StaticCatalog(baseUrl, manifest);
     expect(
-      await catalog.distinct("difficulty", tc.date.gte("2026-01-03"))
-    ).toEqual(["easy", "hard"]);
+      await catalog.distinct("difficulty", tc.date.gte("2026-01-05"))
+    ).toEqual(["hard"]);
     expect(
       await catalog.distinct("metadata.difficulty", tc.model.eq("claude-3"))
-    ).toEqual(["hard"]);
+    ).toEqual(["hard", '{"level":3}']);
   });
 });

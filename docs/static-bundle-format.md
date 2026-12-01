@@ -113,8 +113,10 @@ the version; layout-breaking changes do.
 1. Rows are **globally sorted ascending** by `default_order.column` across
    the shard sequence (nulls first). Equal values may span shard boundaries;
    the viewer handles boundary ties via the `id_column` tiebreak.
-2. `min`/`max` are the shard's actual bounds for that column (`null` if the
-   shard holds only nulls for it).
+2. `min`/`max` are the shard's first and last values for that column, nulls
+   included: `min` is `null` whenever the shard holds any null. The viewer
+   relies on this to page nulls, so don't compute `min` with a null-skipping
+   `MIN()`.
 3. `row_count` sums to the catalog's `row_count`.
 
 Recommended shard size: 2,000–5,000 rows (a few hundred KB compressed).

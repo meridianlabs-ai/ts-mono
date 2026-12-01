@@ -63,7 +63,10 @@ const evaluateTruth = (
     return left === null || right === null ? null : false;
   }
 
-  const cell = resolveCell(row, condition.left);
+  // Object cells compare as JSON text: the server stores and suggests
+  // JSON-backed columns (metadata, packages, scan args) that way.
+  const raw = resolveCell(row, condition.left);
+  const cell = isRecord(raw) || Array.isArray(raw) ? JSON.stringify(raw) : raw;
   const target = condition.right;
 
   switch (condition.operator) {
@@ -155,10 +158,14 @@ const comparableString = (v: unknown): string => {
 /** SQL-ish ordering: nulls sort first, numbers numerically, rest as strings. */
 export const scalarCompare = (a: unknown, b: unknown): number => {
   if (a === b) return 0;
-  if (a === null || a === undefined) return -1;
-  if (b === null || b === undefined) return 1;
+  if (isNullish(a)) return isNullish(b) ? 0 : -1;
+  if (isNullish(b)) return 1;
   if (typeof a === "number" && typeof b === "number") return a - b;
-  return comparableString(a) < comparableString(b) ? -1 : 1;
+  // Equal JSON text compares equal so the id tiebreaker decides, even for
+  // two distinct objects with the same content.
+  const sa = comparableString(a);
+  const sb = comparableString(b);
+  return sa === sb ? 0 : sa < sb ? -1 : 1;
 };
 
 // Compiled LIKE patterns are cached: the full-load path evaluates the same

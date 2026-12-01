@@ -179,6 +179,17 @@ describe("evaluateCondition", () => {
     expect(evaluateCondition(r, tc.error.like("Traceback:_Value%"))).toBe(true);
   });
 
+  it("compares an object-valued cell by its JSON text", () => {
+    const r = row({ metadata: { team: "alpha" } });
+    const text = '{"team":"alpha"}';
+    expect(evaluateCondition(r, tc.field("metadata").eq(text))).toBe(true);
+    expect(evaluateCondition(r, tc.field("metadata").ne(text))).toBe(false);
+    expect(evaluateCondition(r, tc.field("metadata").in([text]))).toBe(true);
+    expect(evaluateCondition(r, tc.field("metadata").notIn([text]))).toBe(
+      false
+    );
+  });
+
   it("matches LIKE against an object-valued cell's JSON text", () => {
     const r = row({ metadata: { tags: ["alpha", "beta"] } });
     expect(evaluateCondition(r, tc.field("tags").like('%"beta"%'))).toBe(true);
@@ -277,6 +288,33 @@ describe("applyPagination", () => {
     // partial page: no further cursor
     expect(page3.nextCursor).toBeNull();
   });
+
+  it.each(["ASC", "DESC"] as const)(
+    "pages %s through equal object and missing/null values by id",
+    (direction) => {
+      const rows = [
+        { transcript_id: "a", opts: { t: 0 } },
+        { transcript_id: "b", opts: { t: 0 } },
+        { transcript_id: "c", opts: { t: 0 } },
+        { transcript_id: "d", opts: null },
+        { transcript_id: "e" },
+      ];
+      const seen: unknown[] = [];
+      let cursor: Record<string, unknown> | null | undefined;
+      for (let i = 0; i < 5; i++) {
+        const page = applyPagination(
+          rows,
+          { column: "opts", direction },
+          { limit: 2, direction: "forward", cursor },
+          "transcript_id"
+        );
+        seen.push(...page.items.map((r) => r.transcript_id));
+        cursor = page.nextCursor;
+        if (!cursor) break;
+      }
+      expect([...seen].sort()).toEqual(["a", "b", "c", "d", "e"]);
+    }
+  );
 
   it("returns backward pages in forward order", () => {
     const back: Pagination = {

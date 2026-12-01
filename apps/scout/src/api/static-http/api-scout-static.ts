@@ -144,7 +144,7 @@ export const apiScoutStatic = (
       baseUrl,
       "transcripts",
       "items",
-      `${sanitizeTranscriptId(id)}.json.zst`
+      encodeURIComponent(`${sanitizeTranscriptId(id)}.json.zst`)
     );
 
   const scanUrl = (scanPath: string, ...parts: string[]): string =>
@@ -224,14 +224,22 @@ export const apiScoutStatic = (
       (await getScansCatalog()).distinct(column, filter),
 
     // --- Single-item reads (O(1); no catalog load) ---
+    // Each checks the cached manifest first, so a deep link into a newer
+    // bundle reports the version instead of misreading its files.
 
-    hasTranscript: (_transcriptsDir: string, id: string): Promise<boolean> =>
-      urlExists(transcriptUrl(id)),
+    hasTranscript: async (
+      _transcriptsDir: string,
+      id: string
+    ): Promise<boolean> => {
+      await getManifest();
+      return urlExists(transcriptUrl(id));
+    },
 
     getTranscript: async (
       _transcriptsDir: string,
       id: string
     ): Promise<Transcript> => {
+      await getManifest();
       const parsed = await fetchJsonZst<TranscriptFile>(transcriptUrl(id));
 
       // Boundary normalization (#555), as the live client does: bundled
@@ -256,19 +264,23 @@ export const apiScoutStatic = (
         : transcript;
     },
 
-    getScan: async (_scansDir: string, scanPath: string): Promise<Status> =>
-      normalizeStatus(
+    getScan: async (_scansDir: string, scanPath: string): Promise<Status> => {
+      await getManifest();
+      return normalizeStatus(
         await fetchJson<WireStatus>(scanUrl(scanPath, "status.json"))
-      ),
+      );
+    },
 
-    getScannerDataframe: (
+    getScannerDataframe: async (
       _scansDir: string,
       scanPath: string,
       scanner: string
-    ): Promise<ArrayBuffer> =>
-      fetchBytes(
+    ): Promise<ArrayBuffer> => {
+      await getManifest();
+      return fetchBytes(
         scanUrl(scanPath, "scanners", `${encodeURIComponent(scanner)}.arrow`)
-      ),
+      );
+    },
 
     getScannerDataframeDetail: async (
       _scansDir: string,
@@ -276,6 +288,7 @@ export const apiScoutStatic = (
       scanner: string,
       uuid: string
     ): Promise<ScanResultDetail> => {
+      await getManifest();
       const parsed = await fetchJsonZst<ScanDetailFile>(
         scanUrl(
           scanPath,

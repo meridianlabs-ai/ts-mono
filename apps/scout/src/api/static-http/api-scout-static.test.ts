@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { http, HttpResponse } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { encodeBase64Url } from "@tsmono/util";
 
@@ -57,6 +57,8 @@ const useManifest = (m: BundleManifest) =>
   server.use(http.get(`${baseUrl}/manifest.json`, () => HttpResponse.json(m)));
 
 describe("apiScoutStatic", () => {
+  beforeEach(() => useManifest(manifest));
+
   it("reports readOnly and workbench capability", () => {
     const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
     expect(api.readOnly).toBe(true);
@@ -147,6 +149,49 @@ describe("apiScoutStatic", () => {
     expect(transcript.metadata).toEqual({});
     expect(transcript.events).toEqual([]);
     expect(transcript.timelines).toEqual([]);
+  });
+
+  it("percent-encodes the transcript item name", async () => {
+    server.use(
+      http.head(`${baseUrl}/transcripts/items/:file`, ({ params }) =>
+        params["file"] === "run#12.json.zst"
+          ? new HttpResponse(null, { status: 200 })
+          : new HttpResponse(null, { status: 404 })
+      )
+    );
+    const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
+    expect(await api.hasTranscript("/transcripts", "run#12")).toBe(true);
+  });
+
+  it("reports a missing transcript but rejects other probe failures", async () => {
+    server.use(
+      http.head(
+        `${baseUrl}/transcripts/items/gone.json.zst`,
+        () => new HttpResponse(null, { status: 404 })
+      ),
+      http.head(
+        `${baseUrl}/transcripts/items/busy.json.zst`,
+        () => new HttpResponse(null, { status: 503 })
+      )
+    );
+    const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
+    expect(await api.hasTranscript("/transcripts", "gone")).toBe(false);
+    await expect(api.hasTranscript("/transcripts", "busy")).rejects.toThrow(
+      /503/
+    );
+  });
+
+  it("rejects detail reads from an unsupported bundle version", async () => {
+    useManifest({ ...manifest, version: 99 });
+    server.use(
+      http.get(`${baseUrl}/transcripts/items/t1.json.zst`, () =>
+        HttpResponse.arrayBuffer(compress({ info, messages: [] }))
+      )
+    );
+    const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
+    await expect(api.getTranscript("/transcripts", "t1")).rejects.toThrow(
+      /Unsupported bundle manifest/
+    );
   });
 
   it("sanitizes path separators in transcript item ids", async () => {

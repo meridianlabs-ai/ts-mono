@@ -22,8 +22,8 @@ export interface ShardEntry {
   /**
    * Min/max of the catalog's `default_order.column` within this shard.
    * Shards are written globally sorted ascending by that column (nulls
-   * first), so these ranges only overlap at boundary ties. Null when the
-   * shard contains only null values for the column.
+   * first), so these ranges only overlap at boundary ties. `min` is null
+   * whenever the shard holds any null (it is the shard's first value).
    */
   min: ScalarValue;
   max: ScalarValue;
