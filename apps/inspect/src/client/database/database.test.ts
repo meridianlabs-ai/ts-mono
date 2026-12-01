@@ -27,7 +27,7 @@ import {
 } from "../api/types";
 import { prepareLogDetails } from "../utils/type-utils";
 
-import { DB_NAME } from "./schema";
+import { DB_NAME, type LogRecord } from "./schema";
 import { OpenDatabase } from "./service";
 
 // Helper function to create test LogSummary
@@ -186,18 +186,53 @@ describe("Database Service", () => {
       );
     });
 
+    test("a listing does not replace the task a log's header supplied", async () => {
+      const file = "/test/logs/eval1.json";
+      await databaseService.writeLogs([
+        { name: file, task: "from-file-name", task_id: "listed-id", mtime: 1 },
+      ]);
+      await writeLogDetails({ [file]: createTestLogInfo() });
+      const detailed = await databaseService.readLogRow(file);
+
+      await databaseService.writeLogs([
+        { name: file, task: "from-file-name", task_id: "listed-id", mtime: 1 },
+      ]);
+
+      const row = await databaseService.readLogRow(file);
+      expect(row?.task).toBe("test-task");
+      expect(row?.task_id).toBe(detailed?.task_id);
+    });
+
+    test("re-listing an unchanged row does not rewrite it", async () => {
+      const handle = { name: "/test/logs/eval1.json", task: "t", mtime: 1 };
+      const raw = new Dexie(DB_NAME);
+      await raw.open();
+      const writtenAt = async () =>
+        (await raw.table<LogRecord>("logs").toCollection().first())?.cached_at;
+      await databaseService.writeLogs([handle]);
+      const first = await writtenAt();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      await databaseService.writeLogs([handle]);
+
+      expect(await writtenAt()).toBe(first);
+      raw.close();
+    });
+
     test("re-listing preserves a row's depth and content", async () => {
       await databaseService.writeLogPreviews({
         "/test/logs/eval1.json": createTestLogSummary(),
       });
 
-      // The next listing sync upserts the identity tier only.
+      // The next listing sync upserts the identity tier only, and the task
+      // a header supplied outranks the listing's file-name one.
       await databaseService.writeLogs([
-        { name: "/test/logs/eval1.json", task: "renamed-task" },
+        { name: "/test/logs/eval1.json", task: "from-file-name", mtime: 5 },
       ]);
 
       const row = await databaseService.readLogRow("/test/logs/eval1.json");
-      expect(row?.task).toBe("renamed-task");
+      expect(row?.task).toBe(createTestLogSummary().task);
+      expect(row?.mtime).toBe(5);
       expect(row?.depth).toBe("previewed");
       expect(row?.status).toBe("success");
     });

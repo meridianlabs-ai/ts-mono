@@ -80,6 +80,25 @@ describe("writeListing", () => {
     expect(await db.getSyncScope("~/logs")).toBeUndefined();
   });
 
+  test.each([
+    ["persisted", "file:///logs", "file:///logs/a.eval"],
+    ["cache-only", "~/logs", "file:///home/me/logs/a.eval"],
+  ])(
+    "a %s listing does not replace the task a log's header supplied",
+    async (_, logDir, name) => {
+      const listed = { name, mtime: 1, task: "from-file-name" };
+      await writeListing(db, logDir, [listed]);
+      await writeDetails(db, logDir, { [name]: testLogDetails() });
+      const headerTask = testLogDetails().eval.task;
+      expect(getLogRows(logDir)[0]?.task).toBe(headerTask);
+
+      const rows = await writeListing(db, logDir, [listed]);
+
+      expect(rows[0]?.task).toBe(headerTask);
+      expect(getLogRows(logDir)[0]?.task).toBe(headerTask);
+    }
+  );
+
   test("keeps a details write that lands in the cache after the read-back", async () => {
     const logDir = "file:///logs";
     const name = "file:///logs/a.eval";

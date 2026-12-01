@@ -8,6 +8,8 @@ import { ListingUpdate } from "./fetchEngine";
  *  against, and application of the diff result. */
 export interface ListingTarget {
   listing(): LogHandle[];
+  /** Whether a listing sync has landed in this session. */
+  synced(): boolean;
   epoch(): number;
   applyListing(update: ListingUpdate): Promise<LogHandle[]>;
 }
@@ -63,29 +65,41 @@ export const syncListing = async (
     });
   }
 
-  // Fetch the updated list of logs from the server
-  const response = await api.get_logs(mtime, localFiles.length);
+  // A session's first sync asks for the whole listing. The local one was
+  // hydrated from the database, and the newest-mtime-and-count token can't
+  // see a file moved or renamed while no session was watching.
+  const firstSync = !engine.synced();
+  const response = await api.get_logs(
+    firstSync ? 0 : mtime,
+    firstSync ? 0 : localFiles.length
+  );
   const updatedLogs = response.files;
   const localFilesByName = new Map(localFiles.map((file) => [file.name, file]));
   const updatedNames = new Set(updatedLogs.map((file) => file.name));
 
-  const deleted =
-    response.response_type === "full"
-      ? localFiles
-          .filter((current) => !updatedNames.has(current.name))
-          .map((file) => file.name)
-      : [];
+  const complete = firstSync || response.response_type === "full";
+  const deleted = complete
+    ? localFiles
+        .filter((current) => !updatedNames.has(current.name))
+        .map((file) => file.name)
+    : [];
 
   // Files that are new, or whose remote mtime is newer than the local copy
-  // (or whose mtimes are missing, in which case assume changed).
+  // (or whose mtimes are missing, in which case assume changed). Against a
+  // complete listing an older mtime is a change too.
   const invalidated = updatedLogs
     .filter((remoteLog) => {
       const localCopy = localFilesByName.get(remoteLog.name);
       if (!localCopy) {
         return true;
       }
-      if (remoteLog.mtime && localCopy.mtime) {
-        return remoteLog.mtime > localCopy.mtime;
+      if (
+        typeof remoteLog.mtime === "number" &&
+        typeof localCopy.mtime === "number"
+      ) {
+        return complete
+          ? remoteLog.mtime !== localCopy.mtime
+          : remoteLog.mtime > localCopy.mtime;
       }
       return true;
     })

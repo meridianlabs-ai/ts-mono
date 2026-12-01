@@ -14,6 +14,7 @@ import {
   PreparedLogDetails,
   prepareLogDetails,
   previewTier,
+  withListingIdentity,
 } from "../client/utils/type-utils";
 import { queryClient } from "../state/queryClient";
 
@@ -92,8 +93,8 @@ export const setRows = (logDir: string, rows: Log[]): void => {
 
 /**
  * Activate a listing (cache-only): known files keep their depth/content and
- * update identity fields; unknown files start at listed depth. Row order
- * follows `handles`.
+ * take the listing's identity (see `withListingIdentity`); unknown files
+ * start at listed depth. Row order follows `handles`.
  */
 export const setListing = (logDir: string, handles: LogHandle[]): void => {
   const byName = new Map(currentLogs(logDir).map((row) => [row.name, row]));
@@ -101,7 +102,7 @@ export const setListing = (logDir: string, handles: LogHandle[]): void => {
     logDir,
     handles.map((handle) => {
       const existing = byName.get(handle.name);
-      return existing ? { ...existing, ...handle } : newRow(handle);
+      return existing ? withListingIdentity(existing, handle) : newRow(handle);
     })
   );
 };
@@ -286,8 +287,12 @@ export const writeListing = async (
       const listed = new Map(handles.map((handle) => [handle.name, handle]));
       const rows = all.map((row) => {
         const cached = held.get(row.name);
+        const handle = listed.get(row.name);
         return cached
-          ? { ...cached, ...listed.get(row.name), ...retrievalFacts(row) }
+          ? {
+              ...(handle ? withListingIdentity(cached, handle) : cached),
+              ...retrievalFacts(row),
+            }
           : row;
       });
       setRows(logDir, rows);
