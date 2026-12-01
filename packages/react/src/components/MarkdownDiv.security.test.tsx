@@ -58,6 +58,46 @@ describe("MarkdownDiv rendered HTML sanitization", () => {
     expect(container.querySelector("table")).toBeNull();
   });
 
+  // Attributes keep a raw `<`, so two \href values can spell a <code> pair
+  // around the formula's escaped text.
+  it.each([
+    ["<code>", "$\\href{<code>}{a}\\text{<table></table>}\\href{</code>}{b}$"],
+    ["<sup>", "$\\text{<sup>}y\\text{</sup><table></table>}$"],
+  ])(
+    "keeps markdown's %s un-escaping out of formula output",
+    async (_label, payload) => {
+      const { container } = render(<MarkdownDiv markdown={payload} />);
+
+      await waitFor(() => {
+        expect(container.querySelector("mjx-container")).not.toBeNull();
+      });
+
+      expect(container.querySelector("table")).toBeNull();
+      expect(
+        container.querySelector("mjx-container code, mjx-container sup")
+      ).toBeNull();
+    }
+  );
+
+  it("still un-escapes markdown's own code and sup", async () => {
+    const { container } = render(
+      <MarkdownDiv markdown={"$x$ `a<b && c` x<sup>2</sup>"} />
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector("mjx-container")).not.toBeNull();
+    });
+
+    expect(container.querySelector("code")?.textContent).toBe("a<b && c");
+    expect(container.querySelector("sup")?.textContent).toBe("2");
+  });
+
+  it("renders a definition-like span inside a formula", async () => {
+    const html = await renderMarkdown("$\\text{[a]: b}$", "full");
+    expect(html).toContain("<mtext>[a] b</mtext>");
+    expect(html).not.toContain("767A125E");
+  });
+
   it("sanitizes HTML added by post-processing before insertion", async () => {
     const { container } = render(
       <MarkdownDiv

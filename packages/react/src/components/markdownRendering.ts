@@ -3,7 +3,7 @@
  * Extracted for testability (no CSS/React imports).
  */
 
-import markdownit, { type MarkdownIt } from "markdown-it";
+import markdownit, { type Env, type MarkdownIt } from "markdown-it";
 
 import {
   canonicalImageSource,
@@ -101,6 +101,27 @@ export const unescapeHtmlForMath = (content: string): string => {
     .replace(/&quot;/g, '"');
 };
 
+// The full pipeline un-escapes entities inside <code> and <sup> after
+// markdown renders, which must not reach MathJax's output: its attributes keep
+// a raw `<`, so a formula could spell a <code> pair around its own escaped
+// text. Formulas render to a placeholder and are put back afterwards.
+// markdown-it replaces NUL in its input, so only this rule emits one.
+const kMathOutputs = Symbol("mathOutputs");
+const kMathPlaceholder = /\0(\d+)\0/g;
+
+const stashMathOutput = (env: Env | undefined, html: string): string => {
+  const outputs = env?.[kMathOutputs];
+  if (!Array.isArray(outputs)) return html;
+  outputs.push(html);
+  return `\0${outputs.length - 1}\0`;
+};
+
+const restoreMathOutput = (html: string, outputs: string[]): string =>
+  html.replace(
+    kMathPlaceholder,
+    (match, index: string) => outputs[Number(index)] ?? match
+  );
+
 export const getMarkdownInstance = async (
   renderer: MarkdownRenderer,
   contentHasMath?: boolean
@@ -172,25 +193,18 @@ export const getMarkdownInstance = async (
     // entity-encoded by the pipeline for XSS safety, but MathJax needs
     // the raw characters (e.g. < for \lt comparisons). This is safe
     // because MathJax renders to SVG, not to injectable HTML.
-    const origInline = md.renderer.rules.math_inline;
-    const origBlock = md.renderer.rules.math_block;
-
-    if (origInline) {
-      md.renderer.rules.math_inline = (tokens, idx, options, env, self) => {
+    for (const rule of ["math_inline", "math_block"]) {
+      const original = md.renderer.rules[rule];
+      if (!original) continue;
+      md.renderer.rules[rule] = (tokens, idx, options, env, self) => {
         const token = tokens[idx];
         if (token) {
-          token.content = unescapeHtmlForMath(token.content);
+          token.content = unescapeHtmlForMath(unprotectMarkdown(token.content));
         }
-        return withoutMathJaxStyle(origInline(tokens, idx, options, env, self));
-      };
-    }
-    if (origBlock) {
-      md.renderer.rules.math_block = (tokens, idx, options, env, self) => {
-        const token = tokens[idx];
-        if (token) {
-          token.content = unescapeHtmlForMath(token.content);
-        }
-        return withoutMathJaxStyle(origBlock(tokens, idx, options, env, self));
+        return stashMathOutput(
+          env,
+          withoutMathJaxStyle(original(tokens, idx, options, env, self))
+        );
       };
     }
   }
@@ -409,10 +423,12 @@ const renderFullPipelineMarkdown = async (
   const preparedForMarkdown = restoreBackslashesForLatex(protectedText);
 
   let html = preparedForMarkdown;
+  const mathOutputs: string[] = [];
   try {
     const md = await getMarkdownInstance(renderer, hasMathContent(markdown));
-    html = md.render(preparedForMarkdown);
+    html = md.render(preparedForMarkdown, { [kMathOutputs]: mathOutputs });
   } catch (ex) {
+    mathOutputs.length = 0;
     console.log("Unable to markdown render content");
     console.error(ex);
   }
@@ -425,7 +441,7 @@ const renderFullPipelineMarkdown = async (
   // For `sup` tags, reverse the escaping if we can
   const withSup = unescapeSupHtmlEntities(withCode);
 
-  return withSup;
+  return restoreMathOutput(withSup, mathOutputs);
 };
 
 const renderTextOnlyMarkdown = async (markdown: string): Promise<string> => {
