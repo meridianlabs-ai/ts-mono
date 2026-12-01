@@ -97,8 +97,16 @@ the URL. Remaining work includes derived score state and the Samples grid's
 remembered navigation order. Those need their own
 behavioral boundaries before removal. Filters, column widths, scroll, and
 expansion are legitimate UI state. Non-route UI persistence remains debounced
-with its existing timing limitations. Do not replace the remaining mirrors
-with a broader generic mirroring abstraction.
+with its existing timing limitations. Do not replace the remaining
+route-to-store mirrors with a broader generic mirroring abstraction.
+
+Scout's dataframe columns run the other way. The store owns them (and
+persists them in VS Code), and `?cols` follows them through
+`useSearchParamSync` so the address bar is a shareable link. Any navigation
+that brings a different `cols`, including an opened link or Back, replaces the
+stored columns. Default columns write no `cols`, so a Default link opens on the
+reader's own columns, and Back to an entry without `cols` keeps the current
+ones.
 
 ## Verification
 

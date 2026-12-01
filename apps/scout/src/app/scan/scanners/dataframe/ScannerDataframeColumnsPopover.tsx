@@ -1,12 +1,11 @@
 import clsx from "clsx";
-import { FC, Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { FC, Fragment, useCallback, useState } from "react";
 
 import { PopOver } from "@tsmono/react/components";
-import { useMountEffect } from "@tsmono/react/hooks";
+import { useSearchParamSync } from "@tsmono/react/hooks";
 import { Icon } from "@tsmono/react/icons";
 
-import { getColumnsParam, updateColumnsParam } from "../../../../router/url";
+import { kDataframeColumnsQueryParam } from "../../../../router/url";
 import { useStore } from "../../../../state/store";
 import { ColumnPreset, useUserSettings } from "../../../../state/userSettings";
 
@@ -188,48 +187,27 @@ const useDataframeColumns = () => {
   };
 };
 
-/**
- * Hook to sync dataframe column selection with the URL `cols` query param.
- * On mount, if `cols` is present in the URL, applies those columns.
- * On column changes, updates the URL param to keep it in sync.
- */
-const useColumnsUrlSync = (filtered: string[], isDefault: boolean) => {
-  const [searchParams, setSearchParams] = useSearchParams();
+const columnsMatch = (a: string[], b: string[]): boolean =>
+  a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
+
+// Default writes no param and None an empty one, so a link tells them apart.
+const toColumnsParam = (columns: string[]): string | undefined =>
+  columnsMatch(columns, defaultColumns) ? undefined : columns.join(",");
+
+const useColumnsUrlSync = (filtered: string[]) => {
   const setFilteredColumns = useStore(
     (state) => state.setDataframeFilterColumns
   );
-  const initializedRef = useRef(false);
-  const skipFirstSyncRef = useRef(true);
-
-  // On mount: apply URL columns if present
-  useMountEffect(() => {
-    if (initializedRef.current) return;
-    initializedRef.current = true;
-
-    const urlColumns = getColumnsParam(searchParams);
-    if (urlColumns) {
-      setFilteredColumns(urlColumns);
+  useSearchParamSync(
+    kDataframeColumnsQueryParam,
+    toColumnsParam(filtered),
+    (param) => {
+      const columns = param.split(",").filter(Boolean);
+      setFilteredColumns(columns);
+      return toColumnsParam(columns);
     }
-  });
-
-  // On column changes: update URL param (skip first run to avoid overwriting
-  // the URL before the store has re-rendered with the URL-sourced columns)
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (skipFirstSyncRef.current) {
-      skipFirstSyncRef.current = false;
-      return;
-    }
-
-    setSearchParams(
-      (prev) => updateColumnsParam(prev, isDefault ? undefined : filtered),
-      { replace: true }
-    );
-  }, [filtered, isDefault, setSearchParams]);
+  );
 };
-
-const columnsMatch = (a: string[], b: string[]): boolean =>
-  a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
 
 const MAX_PRESET_NAME_LENGTH = 20;
 
@@ -412,7 +390,7 @@ export const ScannerDataframeColumnsPopover: FC<
     arrangedColumns,
   } = useDataframeColumns();
 
-  useColumnsUrlSync(filtered, isDefaultFilter);
+  useColumnsUrlSync(filtered);
 
   const presets = useUserSettings((s) => s.dataframeColumnPresets);
   const setPresets = useUserSettings((s) => s.setDataframeColumnPresets);
