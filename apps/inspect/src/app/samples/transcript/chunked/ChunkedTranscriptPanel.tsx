@@ -21,6 +21,7 @@ import {
   useTimelinesArray,
   useTranscriptTimeline,
 } from "@tsmono/inspect-components/transcript";
+import { useEventListener } from "@tsmono/react/hooks";
 
 import {
   defaultCollapsedSpanIds,
@@ -32,6 +33,7 @@ import { useStore } from "../../../../state/store";
 import { ChunkedRowView, rowNodeId } from "./ChunkedRowView";
 import styles from "./ChunkedTranscriptPanel.module.css";
 import { outlineViewTree } from "./mainViewOutline";
+import { anchorAtTop, type ScrollAnchor } from "./scrollAnchor";
 import { useChunkedRows } from "./useChunkedRows";
 
 interface ChunkedTranscriptPanelProps {
@@ -186,32 +188,43 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     }
   }, [items, rows]);
 
-  // Ordinal anchoring (spec amendment 3): row-count corrections above the
-  // viewport shift content, so track the topmost visible ordinal and
-  // re-scroll to its corrected row index whenever accounting changes.
-  const anchorRef = useRef<number | undefined>(undefined);
-  const versionRef = useRef(rows.version);
+  // Ordinal anchoring (spec amendment 3): a row-count correction above the
+  // viewport shifts content, so hold the ordinal at the viewport's top and
+  // re-scroll only when its row index moved. Chunks loading below it leave
+  // the index alone, so they never move the view.
+  const anchorRef = useRef<ScrollAnchor | undefined>(undefined);
+  useEventListener(
+    scrollRef,
+    "scroll",
+    () => {
+      const offset = scrollRef.current?.scrollTop;
+      // +1: a row ending at the top edge is not the one on screen
+      const top =
+        offset === undefined
+          ? undefined
+          : virtualizer.getVirtualItemForOffset(offset + 1);
+      if (top !== undefined) {
+        anchorRef.current = anchorAtTop(
+          anchorRef.current,
+          rows.slotAt(top.index),
+          rows.rowIndexForOrdinal
+        );
+      }
+    },
+    { passive: true }
+  );
   // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
-    if (rows.version !== versionRef.current) {
-      versionRef.current = rows.version;
-      if (anchorRef.current !== undefined) {
-        virtualizer.scrollToIndex(rows.rowIndexForOrdinal(anchorRef.current), {
-          align: "start",
-        });
-      }
+    const anchor = anchorRef.current;
+    if (anchor === undefined) {
+      return;
     }
-  });
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    const first = items.find((item) => rows.slotAt(item.index).kind === "row");
-    if (first !== undefined) {
-      const slot = rows.slotAt(first.index);
-      if (slot.kind === "row") {
-        anchorRef.current = slot.row.ordinal;
-      }
+    const index = rows.rowIndexForOrdinal(anchor.ordinal);
+    if (index !== anchor.index) {
+      anchorRef.current = { ordinal: anchor.ordinal, index };
+      virtualizer.scrollToIndex(index, { align: "start" });
     }
-  }, [items, rows]);
+  }, [rows, virtualizer]);
 
   const eventCallbacks = useMemo(
     () => ({
@@ -231,10 +244,9 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
 
   const jumpToOrdinal = useCallback(
     (ordinal: number) => {
-      anchorRef.current = ordinal;
-      virtualizer.scrollToIndex(rows.rowIndexForOrdinal(ordinal), {
-        align: "start",
-      });
+      const index = rows.rowIndexForOrdinal(ordinal);
+      anchorRef.current = { ordinal, index };
+      virtualizer.scrollToIndex(index, { align: "start" });
     },
     [virtualizer, rows]
   );
