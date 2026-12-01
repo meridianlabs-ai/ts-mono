@@ -305,11 +305,6 @@
       "count": 1
     }
   },
-  "apps/scout/src/app/validation/components/ValidationCaseTargetEditor.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "apps/scout/src/debugging/navigationDebugging.tsx": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1

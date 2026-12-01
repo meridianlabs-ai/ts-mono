@@ -247,6 +247,38 @@ describe("ValidationCaseEditor", () => {
     expect(screen.queryByText("Predicate")).toBeNull();
   });
 
+  it("shows the predicate once a labeled case saves an Other target", async () => {
+    const labeled: ValidationCase = {
+      ...validationCase("t1"),
+      labels: { a: true },
+    };
+    const { postBodies } = installCaseServer(new Map([["t1", labeled]]));
+    await renderEditor("t1");
+    await waitFor(() => expect(radio("Labels").checked).toBe(true));
+
+    fireEvent.click(radio("Values"));
+    fireEvent.click(await waitFor(() => radio("Other")));
+    fireEvent.input(await waitFor(targetInput), { target: { value: "foo" } });
+
+    await screen.findByText("Saved", {}, { timeout: 2000 });
+    expect(screen.getByText("Predicate")).toBeDefined();
+    expect(postBodies).toEqual([
+      expect.objectContaining({ target: "foo", labels: null }),
+    ]);
+  });
+
+  it("shows the predicate for a saved target the radios read as Other", async () => {
+    const capitalized: ValidationCase = {
+      ...validationCase("t1"),
+      target: "True",
+    };
+    installCaseServer(new Map([["t1", capitalized]]));
+    await renderEditor("t1");
+
+    await waitFor(() => expect(radio("Other").checked).toBe(true));
+    expect(screen.getByText("Predicate")).toBeDefined();
+  });
+
   it("stays open on an empty case after deleting, without refetching the case", async () => {
     const existing: ValidationCase = {
       ...validationCase("t1"),
