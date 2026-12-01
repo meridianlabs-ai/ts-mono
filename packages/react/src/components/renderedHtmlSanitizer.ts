@@ -300,10 +300,9 @@ const safeImgSrc = (value: string): string | undefined => {
 
 // CSS whitespace only: JS `\s` also takes NBSP and friends, which CSS keeps
 // in the URL, turning `url(\u00a0#x)` into a relative fetch.
-const LOCAL_URL_REFERENCE =
-  /url\([ \t\n\r\f]*(['"]?)#[-\w]*\1[ \t\n\r\f]*\)/gi;
+const LOCAL_URL_REFERENCE = /url\([ \t\n\r\f]*(['"]?)#[-\w]*\1[ \t\n\r\f]*\)/gi;
 
-/** Inline styles' allowlist, plus same-document `url(#id)` references. */
+// Inline styles' allowlist, plus same-document `url(#id)` references.
 const isSafePaintValue = (attribute: string, value: string): boolean =>
   isSafeStyleValue(attribute, value.replace(LOCAL_URL_REFERENCE, ""));
 
@@ -381,9 +380,9 @@ const isSafeStyleValue = (property: string, value: string): boolean => {
   if (UNSAFE_CSS_PATTERN.test(value) || RAW_CSS_REJECT_PATTERN.test(value)) {
     return false;
   }
-  // The lookbehind starts each match at a name's first character, so a long
-  // name with no `(` is scanned once rather than from every offset.
-  for (const call of value.matchAll(/(?<![-\w])([-\w]*)\s*\(/g)) {
+  // Linear on long names and whitespace runs: the lookbehind anchors each
+  // match at a name's start, and CSS allows no space before a function's `(`.
+  for (const call of value.matchAll(/(?<![-\w])([-\w]*)\(/g)) {
     if (!SAFE_CSS_FUNCTIONS.has((call[1] ?? "").toLowerCase())) {
       return false;
     }

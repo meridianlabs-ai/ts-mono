@@ -172,13 +172,14 @@ describe("sanitizeRenderedHtml fetching attributes", () => {
     expect(rect?.getAttribute("clip-path")).toBe("none");
   });
 
-  it("checks a long paint value in linear time", () => {
+  it.each([
+    ["name", "a".repeat(200_000)],
+    ["whitespace run", `a${" ".repeat(200_000)}b`],
+  ])("checks a long paint value (%s) in linear time", (_label, value) => {
     const rect = parse(
-      sanitizeRenderedHtml(
-        `<svg><rect fill="${"a".repeat(200_000)}"></rect></svg>`
-      )
+      sanitizeRenderedHtml(`<svg><rect fill="${value}"></rect></svg>`)
     ).querySelector("rect");
-    expect(rect?.getAttribute("fill")).toHaveLength(200_000);
+    expect(rect?.getAttribute("fill")).toBe(value);
   });
 
   it.each([

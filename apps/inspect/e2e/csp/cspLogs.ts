@@ -9,7 +9,7 @@ import { createEvalLog, createEvalSample } from "../fixtures/test-data";
 
 import { kMp4DataUri, kWavDataUri } from "./media";
 
-export const kProbeHost = "probe.csp.test";
+const kProbeHost = "probe.csp.test";
 const probe = (path: string): string => `https://${kProbeHost}/${path}`;
 
 export const kTerminalText = "csp-terminal-ok";

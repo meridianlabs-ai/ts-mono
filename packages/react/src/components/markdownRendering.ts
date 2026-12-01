@@ -24,13 +24,8 @@ const property = (value: unknown, key: string): unknown =>
     ? Reflect.get(value, key)
     : undefined;
 
-/**
- * MathJax's lite DOM serializer writes some attributes (href, src, style, ...)
- * and the text of some elements (title, ...) without escaping them, and TeX
- * reaches both (\href, \mmlToken, \unicode, \texttip, echoed errors), so a
- * formula could inject markup. This makes it escape quotes in every attribute
- * and markup in every element's text.
- */
+// MathJax's serializer leaves some attributes and element text unescaped, and
+// TeX reaches both (\href, \texttip, ...). Emptying its lists escapes them all.
 const escapeMathJaxSerializer = (): void => {
   const parser = property(
     property(
@@ -90,8 +85,7 @@ export const hasMathContent = (text: string): boolean =>
 // Module-level cache for lazy-initialized markdown-it instances
 const mdInstanceCache: Record<string, MarkdownIt> = {};
 
-/** Unescape HTML entities within math token content before MathJax processing.
- *  This is safe because MathJax renders TeX to SVG/MathML, not raw HTML. */
+/** Unescape HTML entities within math token content before MathJax processing. */
 export const unescapeHtmlForMath = (content: string): string => {
   return content
     .replace(/&lt;/g, "<")
@@ -101,11 +95,8 @@ export const unescapeHtmlForMath = (content: string): string => {
     .replace(/&quot;/g, '"');
 };
 
-// The full pipeline un-escapes entities inside <code> and <sup> after
-// markdown renders, which must not reach MathJax's output: its attributes keep
-// a raw `<`, so a formula could spell a <code> pair around its own escaped
-// text. Formulas render to a placeholder and are put back afterwards.
-// markdown-it replaces NUL in its input, so only this rule emits one.
+// Formula output skips the <code>/<sup> un-escaping: its attributes keep a raw
+// `<`, which could open a <code> pair. markdown-it replaces input NULs.
 const kMathOutputs = Symbol("mathOutputs");
 const kMathPlaceholder = /\0(\d+)\0/g;
 
@@ -191,8 +182,8 @@ export const getMarkdownInstance = async (
     // Wrap math renderers to unescape HTML entities in TeX content
     // before MathJax processes them. HTML chars in LaTeX blocks are
     // entity-encoded by the pipeline for XSS safety, but MathJax needs
-    // the raw characters (e.g. < for \lt comparisons). This is safe
-    // because MathJax renders to SVG, not to injectable HTML.
+    // the raw characters (e.g. < for \lt comparisons). That is safe only
+    // because escapeMathJaxSerializer escapes MathJax's output.
     for (const rule of ["math_inline", "math_block"]) {
       const original = md.renderer.rules[rule];
       if (!original) continue;
