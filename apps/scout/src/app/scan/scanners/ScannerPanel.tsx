@@ -9,17 +9,17 @@ import { Footer } from "../../components/Footer";
 import { useDataframeData } from "../../components/useDataframeData";
 import { useSelectedScanDataframe } from "../../hooks/useSelectedScanDataframe";
 import { useSelectedScanner } from "../../hooks/useSelectedScanner";
+import { ScanResultSummary } from "../../types";
 
 import { ScannerResultsBody } from "./results/ScannerResultsBody";
 import styles from "./ScannerPanel.module.css";
 import { ScannerSidebar } from "./ScannerSidebar";
 
-export const ScannerPanel: FC<{ selectedScan: Status }> = ({
-  selectedScan,
-}) => {
-  const visibleItemsCount = useStore(
-    (state) => state.visibleScannerResultsCount
-  );
+export const ScannerPanel: FC<{
+  selectedScan: Status;
+  /** The list's results, derived by ScanPanelBody. */
+  visibleResults: ScanResultSummary[];
+}> = ({ selectedScan, visibleResults }) => {
   const selectedScanner = useSelectedScanner();
 
   const {
@@ -48,12 +48,13 @@ export const ScannerPanel: FC<{ selectedScan: Status }> = ({
           scannerId={selectedScanner.data ?? "unknown"}
           selectedScan={selectedScan}
           dataframe={dataframe}
+          visibleResults={visibleResults}
           selectedScanner={selectedScannerInfo}
         />
       </div>
       <Footer
         id={"scanner-panel-footer"}
-        itemCount={isDataframe ? dataframe.rows.length : visibleItemsCount}
+        itemCount={isDataframe ? dataframe.rows.length : visibleResults.length}
         paginated={false}
         labels={{
           singular: "result",

@@ -17,13 +17,9 @@ import { useScanRoute } from "../../../../router/useScanRoute";
 import { useStore } from "../../../../state/store";
 import { Status } from "../../../../types/api-types";
 import { useScanResultSummaries } from "../../../hooks/useScanResultSummaries";
-import { ScanResultSummary, SortColumn } from "../../../types";
-import {
-  resultIdentifierStr,
-  resultLog,
-  sortByColumns,
-  stringifyValue,
-} from "../../../utils/results";
+import { kDefaultResultsSort } from "../../../hooks/useVisibleScannerResults";
+import { ScanResultSummary } from "../../../types";
+import { resultIdentifierStr, resultLog } from "../../../utils/results";
 import {
   kFilterAllResults,
   kFilterNegativeResults,
@@ -55,11 +51,14 @@ const isResultGroup = (
 interface ScannerResultsListProps {
   id: string;
   columnTable?: ColumnTable;
+  /** The results to show, already filtered, searched and sorted. */
+  visibleResults: ScanResultSummary[];
   selectedScan: Status;
 }
 export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   id,
   columnTable,
+  visibleResults: filteredSummaries,
   selectedScan,
 }) => {
   // Url data
@@ -79,12 +78,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   const scansSearchText = useStore((state) => state.scansSearchText);
 
   // Setters
-  const setVisibleScannerResults = useStore(
-    (state) => state.setVisibleScannerResults
-  );
-  const setVisibleScannerResultsCount = useStore(
-    (state) => state.setVisibleScannerResultsCount
-  );
   const setSelectedScanResult = useStore(
     (state) => state.setSelectedScanResult
   );
@@ -101,53 +94,13 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     setSelectedFilter
   );
 
-  const kDefaultSort: SortColumn[] = useMemo(
-    () => [{ column: "Result", direction: "asc" }],
-    []
-  );
-
-  // The sort used for rendering: user-explicit or default id/epoch asc.
-  const activeSort = sortResults ?? kDefaultSort;
-
   // Sync the default to the store so the column header shows the sort indicator.
   useMirrorToStore(
-    !sortResults && scannerSummaries.length > 0 ? kDefaultSort : undefined,
+    !sortResults && scannerSummaries.length > 0
+      ? kDefaultResultsSort
+      : undefined,
     setSortResults
   );
-
-  // Apply text filtering to the scanner summaries
-  const filteredSummaries = useMemo(() => {
-    let textFiltered = scannerSummaries;
-    if (scansSearchText && scansSearchText.length > 0) {
-      const lowerSearch = scansSearchText.toLowerCase();
-      textFiltered = scannerSummaries.filter((s) => {
-        const searchable = [
-          resultIdentifierStr(s),
-          resultLog(s),
-          s.label,
-          s.explanation,
-          s.transcriptModel,
-          s.scanError,
-          stringifyValue(s),
-        ]
-          .filter(Boolean)
-          .join("\n")
-          .toLowerCase();
-        return searchable.includes(lowerSearch);
-      });
-    }
-
-    // Filter results by value if needed
-    const resultsFiltered =
-      selectedFilter === kFilterNegativeResults
-        ? textFiltered.filter((s) => !s.value)
-        : selectedFilter === kFilterPositiveResults ||
-            selectedFilter === undefined
-          ? textFiltered.filter((s) => !!s.value)
-          : textFiltered;
-
-    return [...resultsFiltered].sort((a, b) => sortByColumns(a, b, activeSort));
-  }, [scannerSummaries, selectedFilter, scansSearchText, activeSort]);
 
   // Compute the optimal column layout based on the current data
   const gridDescriptor = useMemo(() => {
@@ -323,16 +276,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
       : filteredSummaries[0]?.identifier || undefined,
     setSelectedScanResult
   );
-
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    setVisibleScannerResults(filteredSummaries);
-    setVisibleScannerResultsCount(filteredSummaries.length);
-  }, [
-    filteredSummaries,
-    setVisibleScannerResults,
-    setVisibleScannerResultsCount,
-  ]);
 
   const selectedItemIndex = useMemo(() => {
     if (selectedScanResult) {

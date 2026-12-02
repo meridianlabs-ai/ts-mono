@@ -8,12 +8,14 @@ import { useScanDataframe } from "../server/useScanDataframe";
 
 import { useSelectedScanner } from "./useSelectedScanner";
 
-export const useSelectedScanDataframe = (): AsyncData<ColumnTable> => {
+export const useSelectedScanDataframe = (
+  enabled = true
+): AsyncData<ColumnTable> => {
   const { resolvedScansDir, scanPath } = useScanRoute();
   const scanner = useSelectedScanner();
 
   return useScanDataframe(
-    resolvedScansDir && scanPath && scanner.data
+    enabled && resolvedScansDir && scanPath && scanner.data
       ? {
           scansDir: resolvedScansDir,
           scanPath,

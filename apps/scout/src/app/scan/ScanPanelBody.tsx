@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { ReactNode, useMemo, useRef, useState } from "react";
+import { ReactNode, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import {
@@ -13,8 +13,8 @@ import {
 import { GRID_STATE_NAME } from "../../state/dataframeState";
 import { useStore } from "../../state/store";
 import { Status } from "../../types/api-types";
-import { ResultGroup } from "../types";
-import { resultIdentifierStr, resultLog } from "../utils/results";
+import { useSelectedScanDataframe } from "../hooks/useSelectedScanDataframe";
+import { useVisibleScannerResults } from "../hooks/useVisibleScannerResults";
 
 import { ScanInfo } from "./info/ScanInfo";
 import { DataframeGridApiProvider } from "./scanners/dataframe/DataframeGridApiContext";
@@ -27,7 +27,10 @@ import {
 import { ScannerDataframeFilterColumnsButton } from "./scanners/dataframe/ScannerDataframeFilterColumnsButton";
 import { ScannerDataframeWrapTextButton } from "./scanners/dataframe/ScannerDataframeWrapTextButton";
 import { ScannerResultsFilter } from "./scanners/results/ScannerResultsFilter";
-import { ScannerResultsGroup } from "./scanners/results/ScannerResultsGroup";
+import {
+  resultGroupOptions,
+  ScannerResultsGroup,
+} from "./scanners/results/ScannerResultsGroup";
 import { ScannerResultsSearch } from "./scanners/results/ScannerResultsSearch";
 import { ScannerPanel } from "./scanners/ScannerPanel";
 import styles from "./ScanPanelBody.module.css";
@@ -46,10 +49,6 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
   const tabParam = searchParams.get("tab");
   const selectedTab =
     tabParam === kTabIdInfo || tabParam === kTabIdJson ? tabParam : kTabIdScans;
-
-  const visibleScannerResults = useStore(
-    (state) => state.visibleScannerResults
-  );
 
   const chooseColumnnsRef = useRef<HTMLButtonElement | null>(null);
   const [buttonElement, setButtonElement] = useState<HTMLButtonElement | null>(
@@ -81,64 +80,19 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
 
   const selectedResultsView =
     useStore((state) => state.selectedResultsView) || kSegmentList;
+
+  // Derived once for the list, its count and its grouping options. The Info
+  // and JSON tabs don't load the results table at all.
+  const { data: columnTable } = useSelectedScanDataframe(
+    selectedTab === kTabIdScans
+  );
+  const visibleResults = useVisibleScannerResults(
+    selectedResultsView === kSegmentList ? columnTable : undefined,
+    selectedScan.complete
+  );
   const setSelectedResultsView = useStore(
     (state) => state.setSelectedResultsView
   );
-
-  // Figure out whether grouping should be shown
-  const groupOptions: Array<ResultGroup> = useMemo(() => {
-    if (visibleScannerResults.length === 0) {
-      return [];
-    }
-
-    const hasLabel = visibleScannerResults.some(
-      (summary) => summary.label !== undefined
-    );
-
-    const logCount = visibleScannerResults.reduce((logs, summary) => {
-      const log = resultLog(summary);
-      if (log) {
-        logs.add(log);
-        return logs;
-      } else {
-        return logs;
-      }
-    }, new Set<string>()).size;
-    const hasManyLogs = logCount > 1;
-
-    const idStrs = visibleScannerResults
-      .map((summary) => resultIdentifierStr(summary))
-      .filter((id): id is string => id !== undefined);
-    const hasRepeatedIds = idStrs.length !== new Set(idStrs).size;
-
-    const epochStrs = visibleScannerResults
-      .map((summary) => summary.transcriptMetadata.epoch)
-      .filter((e): e is number => e !== undefined);
-    const hasEpochs = new Set(epochStrs).size > 1;
-
-    const models = visibleScannerResults
-      .map((summary) => summary.transcriptModel)
-      .filter((m) => m !== undefined);
-    const hasModels = models.length > 1;
-
-    const options: Array<ResultGroup> = [];
-    if (hasLabel) {
-      options.push("label");
-    }
-    if (hasManyLogs) {
-      options.push("source");
-    }
-    if (hasRepeatedIds) {
-      options.push("id");
-    }
-    if (hasEpochs) {
-      options.push("epoch");
-    }
-    if (hasModels) {
-      options.push("model");
-    }
-    return options;
-  }, [visibleScannerResults]);
 
   const tools: ReactNode[] = [];
   if (selectedTab === kTabIdScans) {
@@ -177,11 +131,11 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
       );
     }
 
-    if (selectedResultsView === kSegmentList && groupOptions.length > 0) {
+    if (selectedResultsView === kSegmentList) {
       tools.push(
         <ScannerResultsGroup
           key={"scan-results-grouping"}
-          options={groupOptions}
+          options={resultGroupOptions(visibleResults)}
         />
       );
     }
@@ -227,7 +181,10 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
             handleTabChange(kTabIdScans);
           }}
         >
-          <ScannerPanel selectedScan={selectedScan} />
+          <ScannerPanel
+            selectedScan={selectedScan}
+            visibleResults={visibleResults}
+          />
         </TabPanel>
 
         <TabPanel

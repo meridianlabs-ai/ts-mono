@@ -25,7 +25,6 @@ import { useScannerParam } from "../../router/useScannerParam";
 import { useScanRoute } from "../../router/useScanRoute";
 import { useStore } from "../../state/store";
 import { ScansNavbar } from "../components/ScansNavbar";
-import { useEnsureVisibleScannerResults } from "../hooks/useEnsureVisibleScannerResults";
 import { useSelectedScan } from "../hooks/useSelectedScan";
 import { useSelectedScanResultData } from "../hooks/useSelectedScanResultData";
 import { useSelectedScanResultDetail } from "../hooks/useSelectedScanResultDetail";
@@ -121,10 +120,6 @@ export const ScannerResultPanel: FC = () => {
   const scanLocation = location ?? scanPath;
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Seed the prev/next navigator list when this page is opened directly
-  // (deep link / reload) and the scan-list view never mounted to populate it.
-  useEnsureVisibleScannerResults();
-
   // Required server data
   const { loading: scanLoading, data: selectedScan } = useSelectedScan();
   const { displayScansDir, resolvedScansDirSource, setScansDir } =
@@ -148,10 +143,6 @@ export const ScannerResultPanel: FC = () => {
       return updateValidationParam(prevParams, !isCurrentlyOpen);
     });
   }, [setSearchParams]);
-
-  const visibleScannerResults = useStore(
-    (state) => state.visibleScannerResults
-  );
 
   const { data: selectedResult, loading: resultLoading } =
     useSelectedScanResultData(scanResultUuid);
@@ -424,7 +415,7 @@ export const ScannerResultPanel: FC = () => {
         scansDirSource={resolvedScansDirSource}
         setScansDir={setScansDir}
       >
-        {visibleScannerResults.length > 0 && <ScannerResultNav />}
+        <ScannerResultNav />
       </ScansNavbar>
       <LoadingBar
         loading={

@@ -101,10 +101,6 @@ export const createStore = (api: ScoutApiV2) =>
           ),
           version: 1,
           merge: fillPersistedDefaults,
-          partialize: (state) => {
-            const { visibleScannerResults, ...persistedState } = state;
-            return persistedState;
-          },
         }
       )
     )
