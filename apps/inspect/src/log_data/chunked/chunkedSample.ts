@@ -79,7 +79,8 @@ const readJson = async <T>(
  * Open a chunked sample. `entryNames` is the log's central-directory name
  * set — the persisted chunk layout (per-sequence starts) plus optional
  * metadata detection; the three parsed artifacts — shell, skeleton,
- * stats — are fetched in parallel.
+ * stats — are fetched in parallel, then the last messages chunk is read
+ * to bound `message_refs`. Throws if the sidecars disagree.
  */
 export const openChunkedSample = async (
   source: EntryByteSource,
@@ -114,8 +115,7 @@ export const openChunkedSample = async (
     );
 
   const messages = reader<ChatMessage>("messages");
-  // Only the final chunk is needed to bound refs; event chunks and the rest
-  // of the conversation remain lazy.
+  // The final chunk alone gives the message count; the rest stays lazy.
   const lastMessageStart = messages.starts.at(-1);
   const messageCount =
     lastMessageStart === undefined

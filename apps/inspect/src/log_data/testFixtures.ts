@@ -25,6 +25,7 @@ import {
   type ChunkedEvent,
   type ChunkedSample,
   type SampleSkeleton,
+  type SkeletonSpan,
 } from "./chunked";
 import { type EngineDatabase } from "./fetchEngine";
 import { type EvalSampleData } from "./sampleData";
@@ -136,13 +137,38 @@ export const failingSequenceReader = <T>(error: Error): SequenceReader<T> =>
     undefined
   );
 
-const emptySkeleton: SampleSkeleton = {
+/** A span holding only its begin and end markers at `[begin, begin + 1]`. */
+export const testSkeletonSpan = (
+  overrides: Partial<SkeletonSpan> = {}
+): SkeletonSpan => {
+  const begin = overrides.begin ?? 0;
+  return {
+    id: "s",
+    name: overrides.id ?? "s",
+    begin,
+    extent: [begin, begin + 1],
+    t: ["2024-01-01T00:00:00+00:00", "2024-01-01T00:00:00+00:00"],
+    working: [0, 0],
+    events: 2,
+    models: 0,
+    gap_models: [0],
+    children: {},
+    ...overrides,
+  };
+};
+
+export const testSkeleton = (
+  spans: SkeletonSpan[] = [],
+  counts: SampleSkeleton["counts"] = { events: 0, models: 0 }
+): SampleSkeleton => ({
   version: 1,
-  counts: { events: 0, models: 0 },
-  spans: [],
+  counts,
+  spans,
   notables: [],
   overflow: {},
-};
+});
+
+const emptySkeleton = testSkeleton();
 
 /**
  * A ChunkedSample whose conversation reads from `messages`; everything

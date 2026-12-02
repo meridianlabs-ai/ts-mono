@@ -1,28 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { testSkeleton, testSkeletonSpan } from "../testFixtures";
+
 import { openChunkedSample } from "./chunkedSample";
 import type { SampleSkeleton } from "./types";
 
-const skeleton = (): SampleSkeleton => ({
-  version: 1,
-  counts: { events: 3, models: 1 },
-  spans: [
-    {
-      id: "s",
-      name: "s",
-      begin: 0,
-      extent: [0, 2],
-      t: ["2024-01-01T00:00:00Z", "2024-01-01T00:00:01Z"],
-      working: [0, 1],
-      events: 3,
-      models: 1,
-      gap_models: [1],
-      children: { model: 1 },
-    },
-  ],
-  notables: [],
-  overflow: {},
-});
+const skeleton = (): SampleSkeleton =>
+  testSkeleton(
+    [
+      testSkeletonSpan({
+        extent: [0, 2],
+        events: 3,
+        models: 1,
+        gap_models: [1],
+        children: { model: 1 },
+      }),
+    ],
+    { events: 3, models: 1 }
+  );
 
 const open = (refs: unknown = [[0, 1]], structure: unknown = skeleton()) => {
   const prefix = "samples/x_epoch_1";

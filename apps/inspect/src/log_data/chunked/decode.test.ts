@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { testSpanBeginEvent } from "@tsmono/inspect-common/testing";
 
+import { testSkeleton, testSkeletonSpan } from "../testFixtures";
+
 import { ChunkByteStore, SequenceReader } from "./chunkStore";
 import { decodeRange } from "./decode";
 import { SkeletonIndex } from "./skeletonIndex";
-import type { ChunkedEvent, SampleSkeleton } from "./types";
+import type { ChunkedEvent } from "./types";
 
-// Intentionally bypass the opener: a decode walk must reject non-progress
-// even if a caller mutates a previously validated skeleton.
+// Bypasses the opener, which rejects this skeleton before decode sees it.
 describe("decode progress", () => {
   it.each([true, false])(
     "rejects an inverted extent when collapsed=%s",
@@ -23,26 +24,16 @@ describe("decode progress", () => {
         [0],
         1
       );
-      const skeleton: SampleSkeleton = {
-        version: 1,
-        counts: { events: 1, models: 0 },
-        spans: [
-          {
-            id: "s",
-            name: "s",
-            begin: 0,
+      const skeleton = testSkeleton(
+        [
+          testSkeletonSpan({
             extent: [0, -1],
-            t: [event.timestamp, event.timestamp],
-            working: [0, 0],
             events: 1,
-            models: 0,
-            gap_models: [0],
             children: collapsed ? { tool: 1 } : {},
-          },
+          }),
         ],
-        notables: [],
-        overflow: {},
-      };
+        { events: 1, models: 0 }
+      );
       await expect(
         decodeRange(
           {

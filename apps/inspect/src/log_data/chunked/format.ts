@@ -73,6 +73,7 @@ export const classifySampleShape = (
  * Chunk start indexes for a sequence, recovered from central-directory
  * entry names. Ascending; empty sequences have no chunk entries at all.
  * Non-numeric stems are skipped (`events/` also holds `stats.json`).
+ * Throws on an unsafe or duplicate start, or a first start other than 0.
  */
 export const sequenceChunkStarts = (
   entryNames: ReadonlySet<string>,

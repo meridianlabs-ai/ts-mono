@@ -1,7 +1,6 @@
 import type { EventStats, SampleSkeleton } from "./types";
 
-// The legacy overview expands each model into a full event, unlike the lazy
-// transcript. Budget that eager representation separately from stored events.
+// The outline builds one full event per model call, unlike the lazy transcript.
 export const MAX_SYNTHETIC_MODELS = 100_000;
 
 const invalid = (detail: string): never => {
