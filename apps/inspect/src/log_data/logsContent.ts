@@ -14,10 +14,13 @@ import {
 import { queryClient } from "../state/queryClient";
 
 import { currentDatabase } from "./databaseInstance";
-import { logRowsChanged, logRowsReadable } from "./databaseListings";
+import {
+  logRowsChanged,
+  logRowsReadable,
+  sampleRowsChanged,
+} from "./databaseListings";
 import type { LogsContentSink } from "./fetchEngine";
 import {
-  invalidateSamplesListings,
   pushFileSamples,
   removeSamplesListings,
   toSamplesListingRows,
@@ -338,11 +341,9 @@ const prepareBatch = (details: Record<string, LogDetails>): PreparedBatch => {
  * own store. Cache updates land synchronously; samples rows land BEFORE the
  * row merge (the status flip is what drops a running log's pending-buffer
  * rows, so a render between the two updates must already have the settled
- * rows). Persistence is one transaction per call. The samples sweep is
- * persistence-gated: samples listings read from the database, and in db-less
- * sessions invalidating would clobber the pushes — the only landing spot —
- * with an empty read. Resolves to the payloads that could not be
- * ingested (those logs stay at their current depth).
+ * rows). Persistence is one transaction per call; its commit is what
+ * refreshes the other samples listings. Resolves to the payloads that could
+ * not be ingested (those logs stay at their current depth).
  */
 export const writeDetails = async (
   db: OpenDatabase | null | undefined,
@@ -365,7 +366,6 @@ export const writeDetails = async (
   );
   if (db) {
     await db.writeLogDetails(Object.fromEntries(prepared));
-    invalidateSamplesListings(logDir);
   }
   return failures;
 };
@@ -401,7 +401,9 @@ export const resetDepth = async (
   if (db) {
     await db.resetDepth(names);
   }
-  invalidateSamplesListings(logDir);
+  // A reset that deletes no stored summaries commits no change to them,
+  // yet a file's list can hold rows a failed details write never stored.
+  sampleRowsChanged();
 };
 
 export const clearFile = async (
@@ -413,9 +415,6 @@ export const clearFile = async (
   if (db) {
     await db.clearCacheForFile(name);
   }
-  // After the rows are gone (db) — or cache-only (db-less), where a refetch
-  // correctly reads empty — refresh any samples listing that carried them.
-  invalidateSamplesListings(logDir);
 };
 
 export const clearAll = async (
@@ -437,9 +436,9 @@ export const clearAll = async (
 // no-change boot performs none of the writes that would otherwise refresh
 // it. Both row-seeding sink methods (full replace and single-row merge)
 // need this.
-const invalidateOnRowSeed = (logDir: string): void => {
+const invalidateOnRowSeed = (): void => {
   logRowsChanged();
-  invalidateSamplesListings(logDir);
+  sampleRowsChanged();
 };
 
 /**
@@ -453,11 +452,11 @@ export const createLogsContentSink = (
 ): LogsContentSink => ({
   replaceRows: (rows) => {
     setRows(logDir, rows);
-    invalidateOnRowSeed(logDir);
+    invalidateOnRowSeed();
   },
   mergeRows: (patches) => {
     mergeRows(logDir, patches);
-    invalidateOnRowSeed(logDir);
+    invalidateOnRowSeed();
   },
   setListing: (handles) => setListing(logDir, handles),
   mergePreviews: (previews) => mergePreviews(logDir, previews),

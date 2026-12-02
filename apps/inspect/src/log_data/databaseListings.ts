@@ -1,3 +1,5 @@
+import type { QueryKey } from "@tanstack/react-query";
+
 import type {
   Condition,
   OrderByModel,
@@ -27,6 +29,9 @@ export const databaseLogsListingKey = (
     orderBy ?? null,
     pagination ?? null,
   ] as const;
+
+/** Every samples listing, for any log dir. */
+export const samplesListingKeyRoot = ["log_data", "samples"] as const;
 
 /** The universe slot of a {@link databaseLogsListingKey} — for same-universe
  *  checks (placeholders) without hard-coding the key shape at call sites. */
@@ -85,21 +90,25 @@ export const serialRefetcher = (
   };
 };
 
-/** Refetch the mounted log-list queries and wait for them. */
-export const refetchLogListings = async (): Promise<void> => {
+/** Refetch the mounted queries under `keyRoot` and wait for them. */
+export const refetchListings = async (keyRoot: QueryKey): Promise<void> => {
   // A list's first read may have started before the change, and an
   // invalidation joins a first read instead of replacing it.
-  await queryClient.cancelQueries({ queryKey: databaseLogsListingKeyRoot });
-  await queryClient.invalidateQueries({ queryKey: databaseLogsListingKeyRoot });
+  await queryClient.cancelQueries({ queryKey: keyRoot });
+  await queryClient.invalidateQueries({ queryKey: keyRoot });
 };
 
 // Uncancelled and spaced, so a backfill's commits can't starve the list.
 // The lead keeps a read out of the gap between a sync's delete and insert
 // commits. See "Refetching during replication" in the listing plan.
-const logListings = serialRefetcher(refetchLogListings, {
-  leadMs: 100,
-  floorMs: 500,
-});
+const listingRefetcher = (keyRoot: QueryKey): SerialRefetcher =>
+  serialRefetcher(() => refetchListings(keyRoot), {
+    leadMs: 100,
+    floorMs: 500,
+  });
+
+const logListings = listingRefetcher(databaseLogsListingKeyRoot);
+const sampleListings = listingRefetcher(samplesListingKeyRoot);
 
 /** The rows the log list reads have changed. */
 export const logRowsChanged = (): void => {
@@ -107,6 +116,14 @@ export const logRowsChanged = (): void => {
 };
 
 export const logListingsSettled = (): Promise<void> => logListings.settled();
+
+/** The rows the sample lists read have changed. */
+export const sampleRowsChanged = (): void => {
+  sampleListings.changed();
+};
+
+export const sampleListingsSettled = (): Promise<void> =>
+  sampleListings.settled();
 
 /** The database is readable: retry the mounted log lists whose read failed. */
 export const logRowsReadable = (): void => {
