@@ -41,6 +41,13 @@ describe("evaluateCondition", () => {
     expect(evaluateCondition(one, tc.score.notIn(["1"]))).toBe(false);
     expect(evaluateCondition(one, tc.score.lt("10"))).toBe(true);
     expect(evaluateCondition(one, tc.score.between("0.5", "2"))).toBe(true);
+    // A boolean score matches the "true"/"false" a string filter sends.
+    expect(evaluateCondition(row({ score: true }), tc.score.eq("true"))).toBe(
+      true
+    );
+    expect(
+      evaluateCondition(row({ score: false }), tc.score.in(["true"]))
+    ).toBe(false);
     // LIKE patterns stay text.
     expect(evaluateCondition(row({ score: 5 }), tc.score.like("5"))).toBe(true);
     expect(evaluateCondition(row({ score: 5 }), tc.score.notLike("5"))).toBe(

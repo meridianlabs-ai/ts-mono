@@ -315,6 +315,11 @@ describe("StaticCatalog distinct", () => {
     expect(shardFetches).toEqual([0, 0, 0]);
   });
 
+  it("falls back to shard rows for a column named like an Object method", async () => {
+    const catalog = new StaticCatalog(baseUrl, manifest);
+    expect(await catalog.distinct("constructor", undefined)).toEqual([]);
+  });
+
   it("computes filtered distincts from shard rows", async () => {
     const catalog = new StaticCatalog(baseUrl, manifest);
     const values = await catalog.distinct("model", tc.date.gte("2026-01-05"));

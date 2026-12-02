@@ -87,7 +87,9 @@ export class StaticCatalog<T extends Row> {
   ): Promise<ScalarValue[]> {
     if (!filter && this.manifest.column_values) {
       const values = await this.loadColumnValues(this.manifest.column_values);
-      const precomputed = values[column];
+      const precomputed = Object.hasOwn(values, column)
+        ? values[column]
+        : undefined;
       if (precomputed) return precomputed;
     }
     const rows = await this.loadAll();
