@@ -41,6 +41,11 @@ describe("evaluateCondition", () => {
     expect(evaluateCondition(one, tc.score.notIn(["1"]))).toBe(false);
     expect(evaluateCondition(one, tc.score.lt("10"))).toBe(true);
     expect(evaluateCondition(one, tc.score.between("0.5", "2"))).toBe(true);
+    // LIKE patterns stay text.
+    expect(evaluateCondition(row({ score: 5 }), tc.score.like("5"))).toBe(true);
+    expect(evaluateCondition(row({ score: 5 }), tc.score.notLike("5"))).toBe(
+      false
+    );
     // A text score stays a string comparison.
     expect(evaluateCondition(row({ score: "C" }), tc.score.eq("C"))).toBe(true);
     expect(evaluateCondition(one, tc.score.eq("C"))).toBe(false);
@@ -220,6 +225,12 @@ describe("evaluateCondition", () => {
     );
   });
 
+  it("resolves a metadata field named like an Object method", () => {
+    const r = row({ metadata: { constructor: "x" } });
+    expect(evaluateCondition(r, tc.field("constructor").eq("x"))).toBe(true);
+    expect(evaluateCondition(row({}), tc.field("valueOf").isNull())).toBe(true);
+  });
+
   it("resolves custom columns through the metadata object", () => {
     const r = row({ metadata: { difficulty: "hard" } });
     expect(evaluateCondition(r, tc.field("difficulty").eq("hard"))).toBe(true);
@@ -339,6 +350,27 @@ describe("applyPagination", () => {
       expect([...seen].sort()).toEqual(["a", "b", "c", "d", "e"]);
     }
   );
+
+  it("pages through mixed numeric and text scores without repeating", () => {
+    const rows = [2, 10, "11", "C", 3, "A"].map((score, i) => ({
+      transcript_id: `t${i}`,
+      score,
+    }));
+    const seen: unknown[] = [];
+    let cursor: Record<string, unknown> | null | undefined;
+    for (let i = 0; i < 6; i++) {
+      const page = applyPagination(
+        rows,
+        { column: "score", direction: "ASC" },
+        { limit: 2, direction: "forward", cursor },
+        "transcript_id"
+      );
+      seen.push(...page.items.map((r) => r.score));
+      cursor = page.nextCursor;
+      if (!cursor) break;
+    }
+    expect(seen).toEqual([2, 3, 10, "11", "A", "C"]);
+  });
 
   it("returns backward pages in forward order", () => {
     const back: Pagination = {

@@ -116,7 +116,7 @@ const ProjectPanelRoute = () => {
   const config = useAppConfig();
   return staticBundle ? (
     <LoggingNavigate
-      to="/scans"
+      to="/"
       replace
       reason="Project settings unavailable in static bundle"
     />
@@ -129,7 +129,7 @@ const RunScanPanelRoute = () => {
   const staticBundle = useStaticBundle();
   return staticBundle ? (
     <LoggingNavigate
-      to="/scans"
+      to="/"
       replace
       reason="Run Scan unavailable in static bundle"
     />
@@ -142,7 +142,7 @@ const ValidationPanelRoute = () => {
   const staticBundle = useStaticBundle();
   return staticBundle ? (
     <LoggingNavigate
-      to="/scans"
+      to="/"
       replace
       reason="Validation unavailable in static bundle"
     />

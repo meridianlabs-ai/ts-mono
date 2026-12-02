@@ -66,9 +66,10 @@ export class StaticCatalog<T extends Row> {
     const filtered = filter
       ? rows.filter((row) => evaluateCondition(row, filter))
       : rows;
-    const ordered = applyOrderBy(filtered, orderColumns);
+    // applyPagination sorts what's past the cursor itself; sorting the whole
+    // catalog first made each late page cost a full sort.
     const { items, nextCursor } = applyPagination(
-      ordered,
+      pagination ? filtered : applyOrderBy(filtered, orderColumns),
       orderColumns,
       pagination,
       this.manifest.id_column

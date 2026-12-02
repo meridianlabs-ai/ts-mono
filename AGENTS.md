@@ -15,6 +15,7 @@ checklist behind. Git history keeps the original.
 - [VirtualList: scaled scrolling, live-follow, restoration](design/virtual-list.md) (packages/react)
 - [ZIP reader resource bounds](apps/inspect/design/zip-reader.md) (inspect)
 - [Scanner view glob matching](docs/scanner-view-globs.md) (scout)
+- [Static bundle format](docs/static-bundle-format.md) (scout static bundles; contract with the bundler)
 - [DB-backed listing queries](design/db-backed-listing-plan.md) (inspect; in-progress plan)
 - [Remaining effect debt](apps/inspect/design/useeffect-audit.md) (inspect)
 - [Frontend testing: integration tests + MSW](apps/scout/design/front-end-testing.md) (scout)

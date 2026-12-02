@@ -1,6 +1,6 @@
 import { decompress as decompressZstd } from "fzstd";
 
-import { asyncJsonParse, asyncJsonParseBytes } from "@tsmono/util";
+import { ApiError, asyncJsonParse, asyncJsonParseBytes } from "@tsmono/util";
 
 export const joinUrl = (base: string, ...parts: string[]): string => {
   const trimmedBase = base.endsWith("/") ? base.slice(0, -1) : base;
@@ -13,7 +13,11 @@ export const joinUrl = (base: string, ...parts: string[]): string => {
 const fetchOk = async (url: string): Promise<Response> => {
   const res = await fetch(url);
   if (!res.ok) {
-    throw new Error(`Failed to fetch ${url}: ${res.status} ${res.statusText}`);
+    // ApiError so React Query's retry policy skips a 404 like the live client.
+    throw new ApiError(
+      res.status,
+      `Failed to fetch ${url}: ${res.status} ${res.statusText}`
+    );
   }
   return res;
 };

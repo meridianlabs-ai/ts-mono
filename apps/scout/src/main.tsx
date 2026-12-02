@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { defaultRetry } from "@tsmono/react";
-import { getVscodeApi } from "@tsmono/util";
+import { getVscodeApi, isRecord } from "@tsmono/util";
 
 import "./api/jsonParseWorker";
 
@@ -35,11 +35,10 @@ const readBundleContext = (): StaticBundleContext | undefined => {
   const scriptEl = document.getElementById("scout_context");
   if (scriptEl?.textContent) {
     try {
-      const data: StaticBundleContext & { bundle?: boolean } = JSON5.parse(
-        scriptEl.textContent
-      );
-      if (data.bundle) {
-        return data;
+      const data: unknown = JSON5.parse(scriptEl.textContent);
+      if (isRecord(data) && data["bundle"] === true) {
+        const base = data["bundleBaseUrl"];
+        return { bundleBaseUrl: typeof base === "string" ? base : undefined };
       }
     } catch (err) {
       console.warn("Failed to parse scout_context script tag", err);

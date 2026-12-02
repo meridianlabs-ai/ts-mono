@@ -2,7 +2,7 @@
 import { http, HttpResponse } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { encodeBase64Url } from "@tsmono/util";
+import { ApiError, encodeBase64Url } from "@tsmono/util";
 
 import { createStatus } from "../../test/objectFactories";
 import { server } from "../../test/setup-msw";
@@ -198,6 +198,21 @@ describe("apiScoutStatic", () => {
     await expect(api.getTranscript("/transcripts", "t1")).rejects.toThrow(
       /Unsupported bundle manifest/
     );
+  });
+
+  it("fails a missing item with a non-retryable ApiError", async () => {
+    server.use(
+      http.get(
+        `${baseUrl}/transcripts/items/missing.json.zst`,
+        () => new HttpResponse(null, { status: 404 })
+      )
+    );
+    const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
+    const error: unknown = await api
+      .getTranscript("/transcripts", "missing")
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 404 });
   });
 
   it("sanitizes path separators in transcript item ids", async () => {

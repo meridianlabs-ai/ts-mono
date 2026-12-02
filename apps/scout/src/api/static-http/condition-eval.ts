@@ -14,19 +14,22 @@ export const resolveCell = (
   row: Record<string, unknown>,
   column: string
 ): unknown => {
-  if (column in row) return row[column];
+  // Own keys only: `in` would find Object.prototype's `constructor`.
+  if (Object.hasOwn(row, column)) return row[column];
 
   if (column.includes(".")) {
     let value: unknown = row;
     for (const part of column.split(".")) {
-      if (!isRecord(value)) return undefined;
+      if (!isRecord(value) || !Object.hasOwn(value, part)) return undefined;
       value = value[part];
     }
     return value;
   }
 
   const metadata = row["metadata"];
-  return isRecord(metadata) ? metadata[column] : undefined;
+  return isRecord(metadata) && Object.hasOwn(metadata, column)
+    ? metadata[column]
+    : undefined;
 };
 
 // The server stores JSON-backed columns as Python `json.dumps` text, which
@@ -80,7 +83,9 @@ const evaluateTruth = (
   const raw = resolveCell(row, condition.left);
   const cell = isRecord(raw) || Array.isArray(raw) ? jsonText(raw) : raw;
   const target =
-    typeof cell === "number" ? numericTarget(condition.right) : condition.right;
+    typeof cell === "number" && !condition.operator.includes("LIKE")
+      ? numericTarget(condition.right)
+      : condition.right;
 
   switch (condition.operator) {
     case "IS NULL":
@@ -185,6 +190,9 @@ export const scalarCompare = (a: unknown, b: unknown): number => {
   if (isNullish(a)) return isNullish(b) ? 0 : -1;
   if (isNullish(b)) return 1;
   if (typeof a === "number" && typeof b === "number") return a - b;
+  // Numbers before text, so a mixed column (scores) has one total order.
+  if (typeof a === "number") return -1;
+  if (typeof b === "number") return 1;
   // Equal JSON text compares equal so the id tiebreaker decides, even for
   // two distinct objects with the same content.
   const sa = comparableString(a);
