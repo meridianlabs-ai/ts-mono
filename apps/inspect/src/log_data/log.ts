@@ -9,6 +9,7 @@ import { Log, LogHeader } from "../client/api/types";
 import { currentDatabase } from "./databaseInstance";
 import { logKey, useLogs } from "./logsContent";
 import { fetchLog } from "./replicationControl";
+import { useDetailsFetchError } from "./useFetchEngineStatus";
 
 /**
  * One log's entity row as a per-entity, db-backed cache entry. The `queryFn`
@@ -32,14 +33,16 @@ const useLogRow = (
             return (db ? await db.readLogRow(key) : null) ?? null;
           },
     staleTime: Infinity,
+    // A local read: react-query must not pause it while offline.
+    networkMode: "always",
     // default gcTime: eviction is desired — IndexedDB re-seeds on remount.
   });
 
 /**
  * One log at detailed depth: its header. `data(undefined)` when no file is
  * given (idle); `error` is a RETRIEVAL failure — the db re-seed read failing
- * or the row's retrieval facts recording a fetch error (eval errors are
- * inside `data`). Mounting is demand: each (dir, file) requests detailed
+ * or this session's fetch of the details failing (eval errors are inside
+ * `data`). Mounting is demand: each (dir, file) requests detailed
  * depth from the engine, whose read-through resolves instantly on a cached
  * row and refreshes in the background.
  *
@@ -59,15 +62,17 @@ export const useLogHeader = (
   const logs = useLogs(logDir);
   // The queryKey must use the resolved row name so it matches sink pushes;
   // while the listing collection settles, the file itself is the fallback.
-  const key =
+  const listed =
     logFile === undefined
       ? undefined
-      : (logs.data?.find((row) => row.name.endsWith(logFile))?.name ?? logFile);
+      : logs.data?.find((row) => row.name.endsWith(logFile));
+  const key = logFile === undefined ? undefined : (listed?.name ?? logFile);
   const row = useLogRow(logDir, key);
+  const fetchError = useDetailsFetchError(key);
   // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     if (logFile !== undefined) {
-      // Failures land in the row's retrieval facts (surfaced below).
+      // Failures land in the engine's fetch state (surfaced below).
       void fetchLog(logDir, logFile, { passive: demand !== "active" }).catch(
         () => {}
       );
@@ -83,13 +88,15 @@ export const useLogHeader = (
     if (row.error) {
       return row;
     }
-    const header = row.data?.header;
+    // The listing row covers sessions with no database to re-read the
+    // log's own entry from once it has been evicted.
+    const header = row.data?.header ?? listed?.header;
     if (header !== undefined) {
       return asyncData<LogHeader | undefined>(header);
     }
-    const message = row.data?.details_fetch_error;
-    return message !== undefined
-      ? { loading: false, error: new Error(message) }
+    // While the row is still being read, a header may yet turn up.
+    return fetchError !== undefined && !row.loading
+      ? { loading: false, error: new Error(fetchError) }
       : loading;
-  }, [logs.error, row, logFile]);
+  }, [logs.error, row, listed, logFile, fetchError]);
 };

@@ -21,7 +21,7 @@
 // public vocabulary.)
 // - Log           The entity row: identity + attribute columns (status,
 //                 task, model, timestamps, primary metric…) + `header`,
-//                 filled in as depth increases, plus retrieval facts.
+//                 filled in as depth increases.
 // - depth         How much of a Log's content has been acquired: listed
 //                 (dir stat: name + mtime) → previewed (cheap projection:
 //                 status, task, model, primary metric — acquired first for

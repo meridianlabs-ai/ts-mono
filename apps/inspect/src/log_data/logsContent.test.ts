@@ -22,12 +22,9 @@ import {
   clearFile,
   getLogRows,
   logKey,
-  mergeFetchStates,
   mergeRows,
-  setListing,
   setRows,
   writeDetails,
-  writeFetchStates,
   writeListing,
   writePreviews,
 } from "./logsContent";
@@ -35,8 +32,6 @@ import {
 const row = (name: string): Log => ({
   name,
   depth: "listed",
-  preview_attempts: 0,
-  details_attempts: 0,
 });
 
 describe("writeListing", () => {
@@ -136,26 +131,6 @@ describe("writeListing", () => {
     expect(await db.readLogRow(name)).toMatchObject({
       depth: "detailed",
       mtime: 2,
-    });
-  });
-
-  test("keeps an open log's retrieval facts, which the cached listing row lags", async () => {
-    const logDir = "file:///logs";
-    const name = "file:///logs/a.eval";
-    await writeListing(db, logDir, [{ name, mtime: 1 }]);
-    queryClient.setQueryData(logKey(logDir, name), null);
-    await writeFetchStates(db, logDir, {
-      [name]: {
-        preview_attempts: 0,
-        details_attempts: 3,
-      },
-    });
-
-    await writeListing(db, logDir, [{ name, mtime: 2 }]);
-
-    expect(queryClient.getQueryData(logKey(logDir, name))).toMatchObject({
-      mtime: 2,
-      details_attempts: 3,
     });
   });
 });
@@ -261,54 +236,5 @@ describe("db-less write invalidation", () => {
     expect(listingInvalidated()).toBe(false);
     await clearFile(null, "/plain/logs", "/plain/logs/a.eval");
     await vi.waitFor(() => expect(listingInvalidated()).toBe(true));
-  });
-});
-
-describe("mergeFetchStates", () => {
-  const fetchState = {
-    preview_attempts: 2,
-    details_attempts: 0,
-  };
-
-  afterEach(() => {
-    queryClient.clear();
-  });
-
-  test("fills an observed entry with null data from the listing row", () => {
-    const key = logKey("/logs", "/logs/a.eval");
-    setListing("/logs", [{ name: "/logs/a.eval", mtime: 1 }]);
-    // Observed, but the entity has no data of its own yet.
-    queryClient.setQueryData(key, null);
-
-    mergeFetchStates("/logs", { "/logs/a.eval": fetchState });
-
-    expect(queryClient.getQueryData(key)).toMatchObject({
-      name: "/logs/a.eval",
-      mtime: 1,
-      preview_attempts: 2,
-    });
-  });
-
-  test("merges into an observed entry that already has data", () => {
-    const key = logKey("/logs", "/logs/a.eval");
-    queryClient.setQueryData(key, null);
-    setListing("/logs", [{ name: "/logs/a.eval", mtime: 1 }]);
-
-    mergeFetchStates("/logs", { "/logs/a.eval": fetchState });
-
-    expect(queryClient.getQueryData(key)).toMatchObject({
-      name: "/logs/a.eval",
-      mtime: 1,
-      preview_attempts: 2,
-    });
-  });
-
-  test("never materializes an entry for an unobserved log", () => {
-    const key = logKey("/logs", "/logs/a.eval");
-    setListing("/logs", [{ name: "/logs/a.eval", mtime: 1 }]);
-
-    mergeFetchStates("/logs", { "/logs/a.eval": fetchState });
-
-    expect(queryClient.getQueryState(key)).toBeUndefined();
   });
 });

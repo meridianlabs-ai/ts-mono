@@ -2,12 +2,7 @@ import { LogHandle } from "@tsmono/inspect-common/types";
 import { useAsyncDataFromQuery } from "@tsmono/react/hooks";
 import { AsyncData, createLogger } from "@tsmono/util";
 
-import {
-  Log,
-  LogDetails,
-  LogFetchState,
-  LogPreview,
-} from "../client/api/types";
+import { Log, LogDetails, LogPreview } from "../client/api/types";
 import { OpenDatabase, scopePrefix } from "../client/database";
 import {
   maxDepth,
@@ -57,8 +52,6 @@ const currentLogs = (logDir: string): Log[] =>
 const newRow = (handle: LogHandle): Log => ({
   ...handle,
   depth: "listed",
-  preview_attempts: 0,
-  details_attempts: 0,
 });
 
 /**
@@ -161,35 +154,6 @@ export const mergePreviews = (
   );
 };
 
-/**
- * Push retrieval facts into observed per-entity entries only — the listing
- * collection is deliberately NOT rewritten (fetch outcomes stream during
- * backfill and would churn every listing subscriber; rows omit retrieval
- * facts from the UI anyway). The collection's copy of these columns catches
- * up on the next row write.
- */
-export const mergeFetchStates = (
-  logDir: string,
-  states: Record<string, LogFetchState>
-): void => {
-  let byName: Map<string, Log> | undefined;
-  for (const [name, state] of Object.entries(states)) {
-    const key = logKey(logDir, name);
-    const entry = queryClient.getQueryState<Log | null>(key);
-    if (!entry) {
-      continue;
-    }
-    const current =
-      entry.data ??
-      (byName ??= new Map(
-        currentLogs(logDir).map((row) => [row.name, row])
-      )).get(name);
-    if (current) {
-      queryClient.setQueryData<Log>(key, { ...current, ...state });
-    }
-  }
-};
-
 const evictFile = (logDir: string, name: string): void => {
   queryClient.setQueryData<Log[]>(logsKey(logDir), (prev) =>
     (prev ?? EMPTY_LOGS).filter((row) => row.name !== name)
@@ -220,7 +184,7 @@ const clearCache = (logDir: string): void => {
  * just-synced listing. Degrade to cache-only instead.
  *
  * Only listing persistence is gated: the keyed writes below (previews,
- * details, fetch states) still persist out-of-namespace rows, which serve
+ * details) still persist out-of-namespace rows, which serve
  * exact-path reads but which no listing sync governs and no scoped clear can
  * remove. "Clear Local Database" (`clearAll`) wipes them along with
  * everything else.
@@ -251,13 +215,6 @@ const namesInScope = (logDir: string, handles: LogHandle[]): boolean => {
   return true;
 };
 
-const retrievalFacts = (row: Log): LogFetchState => ({
-  preview_fetch_error: row.preview_fetch_error,
-  preview_attempts: row.preview_attempts,
-  details_fetch_error: row.details_fetch_error,
-  details_attempts: row.details_attempts,
-});
-
 /**
  * Persist the listing identity tier and cache the resulting full row list.
  * The db write is a merge-upsert (rows keep depth/content), so the full list
@@ -266,10 +223,7 @@ const retrievalFacts = (row: Log): LogFetchState => ({
  * A row the cache already holds keeps its cached content and only takes the
  * listing's identity: keyed writes land in the cache before their
  * transaction commits, so the read-back can predate a details or preview
- * write the cache already has. Retrieval facts still come from the
- * read-back: the collection's copy of them lags further (see
- * `mergeFetchStates`), though the read-back can also predate an in-flight
- * `writeFetchStates`.
+ * write the cache already has.
  */
 export const writeListing = async (
   db: OpenDatabase | null | undefined,
@@ -286,12 +240,10 @@ export const writeListing = async (
       const rows = all.map((row) => {
         const cached = held.get(row.name);
         const handle = listed.get(row.name);
-        return cached
-          ? {
-              ...(handle ? withListingIdentity(cached, handle) : cached),
-              ...retrievalFacts(row),
-            }
-          : row;
+        if (!cached) {
+          return row;
+        }
+        return handle ? withListingIdentity(cached, handle) : cached;
       });
       setRows(logDir, rows);
       // Invalidate only after the re-read rows land in the cache: a listing
@@ -394,20 +346,9 @@ export const writeDetails = async (
   return failures;
 };
 
-export const writeFetchStates = async (
-  db: OpenDatabase | null | undefined,
-  logDir: string,
-  states: Record<string, LogFetchState>
-): Promise<void> => {
-  mergeFetchStates(logDir, states);
-  if (db) {
-    await db.writeFetchStates(states);
-  }
-};
-
 /**
- * mtime invalidation: each row keeps its identity but drops content and
- * retrieval facts back to listed depth; its sample summaries go with it.
+ * mtime invalidation: each row keeps its identity but drops content back
+ * to listed depth; its sample summaries go with it.
  * A row REPLACEMENT, not a patch — `mergePatches`' depth ratchet must not
  * apply to explicit resets.
  */
@@ -505,7 +446,6 @@ export const createLogsContentSink = (
   writeListing: (handles) => writeListing(db, logDir, handles),
   writePreviews: (previews) => writePreviews(db, logDir, previews),
   writeDetails: (details) => writeDetails(db, logDir, details),
-  writeFetchStates: (states) => writeFetchStates(db, logDir, states),
   resetDepth: (names) => resetDepth(db, logDir, names),
   clearFile: (name) => clearFile(db, logDir, name),
   clearAll: () => clearAll(db, logDir),

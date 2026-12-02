@@ -4,7 +4,7 @@ import { Log, SampleDerived, SampleSummary } from "../api/types";
 import { DERIVE_VERSION } from "../utils/derive";
 
 // Logs Table — THE Log entity row: identity + attribute columns at
-// progressive depth + retrieval facts. `id` preserves
+// progressive depth. `id` preserves
 // insertion order for listings without mtimes.
 export interface LogRecord extends Omit<Log, "name"> {
   // Auto-incrementing primary key for insertion order

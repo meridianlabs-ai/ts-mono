@@ -157,4 +157,77 @@ describe("FetchEngine against the real sink", () => {
       headerTask
     );
   });
+
+  test("an older details read that settles last does not replace a newer one", async () => {
+    const logDir = "/logs";
+    const file = "/logs/a.eval";
+    const reads: ((task: string) => void)[] = [];
+    // Held, so the log stays at listed depth and every sync backfills its
+    // details again.
+    let releasePreviews = () => {};
+    const previews = new Promise<void>((resolve) => {
+      releasePreviews = resolve;
+    });
+    const api = testClientAPI({
+      get_logs: (_mtime, count) =>
+        Promise.resolve(
+          count === 1
+            ? { response_type: "incremental", files: [] }
+            : { response_type: "full", files: [{ name: file, mtime: 10 }] }
+        ),
+      get_log_summaries_settled: (files) =>
+        previews.then(() =>
+          files.map(() => ({ ok: true, value: testLogPreview() }))
+        ),
+      get_log_details: () =>
+        new Promise((resolve) =>
+          reads.push((task) =>
+            resolve(
+              testLogDetails({
+                status: "success",
+                eval: testEvalSpec({ task }),
+              })
+            )
+          )
+        ),
+    });
+    const sink = createLogsContentSink(db, logDir);
+    const written: string[] = [];
+    const writes: Promise<unknown>[] = [];
+    await engine.start({
+      api,
+      database: db,
+      sink: {
+        ...sink,
+        writeDetails: (payloads) => {
+          written.push(...Object.values(payloads).map((d) => d.eval.task));
+          const write = sink.writeDetails(payloads);
+          writes.push(write);
+          return write;
+        },
+      },
+      logDir,
+    });
+
+    await syncListing(api, engine);
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+    await syncListing(api, engine);
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+
+    reads[1]?.("newer");
+    await vi.waitFor(() => expect(written).toEqual(["newer"]));
+    reads[0]?.("older");
+    releasePreviews();
+    // Idle means every read's completion has been handled; then drain the
+    // writes those completions started, including any that queued behind one.
+    await vi.waitFor(() => expect(engine.getStatus().syncing).toBe(false));
+    for (let drained = -1; drained < writes.length;) {
+      drained = writes.length;
+      await Promise.all(writes);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    expect(written).toEqual(["newer"]);
+    expect((await db.readLogRow(file))?.header?.eval.task).toBe("newer");
+  });
 });
