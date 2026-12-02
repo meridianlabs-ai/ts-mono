@@ -50,3 +50,19 @@ export const anchorScrollTop = (
     row.start + Math.min(anchor.offset, Math.max(row.size - 1, 0)),
     maxScrollTop
   );
+
+/** Within a pixel: the element rounds the offset it is given. */
+export const isAt = (scrollTop: number, target: number | undefined): boolean =>
+  target !== undefined && Math.abs(scrollTop - target) <= 1;
+
+/**
+ * Whether the hold has to scroll to `target`. Only a position that moved
+ * since the view was last held at `heldAt` needs it. A view that is off an
+ * unmoved position was scrolled by someone whose scroll event is still on its
+ * way, and scrolling back would undo them.
+ */
+export const holdScrolls = (
+  target: number,
+  heldAt: number | undefined,
+  scrollTop: number
+): boolean => !isAt(target, heldAt) && !isAt(scrollTop, target);

@@ -39,6 +39,24 @@ const textOfLastOnScreen = (elements: Element[]) =>
     return top >= 0 && top < window.innerHeight;
   })?.textContent ?? "";
 
+// Scrolls a button's scroller by 100px and clicks the button in one task, so
+// the click's render lands before the scroll event. Returns how far it moved.
+const scrollThenClick = async (button: HTMLElement) => {
+  const scrolls = (element: Element) =>
+    /auto|scroll/.test(getComputedStyle(element).overflowY) &&
+    element.scrollHeight > element.clientHeight;
+  const ancestors: Element[] = [];
+  for (let el = button.parentElement; el; el = el.parentElement) {
+    ancestors.push(el);
+  }
+  const scroller = ancestors.find(scrolls) ?? document.documentElement;
+  const before = button.getBoundingClientRect().top;
+  scroller.scrollTop += 100;
+  button.click();
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  return before - button.getBoundingClientRect().top;
+};
+
 const onScreen = (elements: Element[]) =>
   elements.filter((element) => {
     const { top, bottom } = element.getBoundingClientRect();
@@ -61,7 +79,10 @@ test("wheel scrolling reaches the end of a chunked transcript", async ({
     await page.waitForTimeout(WHEEL_NOTCH_MS);
   }
 
-  await expect(page.getByText("ID: 118").first()).toBeInViewport();
+  // The sample's last row.
+  await expect(
+    page.getByText("Sample completed: exceeded message limit")
+  ).toBeInViewport();
 });
 
 test("one long scroll through a chunked transcript ends in its last third, not back at the start", async ({
@@ -137,6 +158,30 @@ test("a chunked transcript keeps a slow scroll of one pixel at a time", async ({
   const moved = before - (await modelCall.evaluate(topEdge));
   expect(moved).toBeGreaterThan(23);
   expect(moved).toBeLessThan(27);
+});
+
+test("a chunked transcript keeps a scroll that a render overtakes", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [agentFixture]);
+  await page.goto(agentTranscript);
+  const firstToolCall = page.getByText("visit_machine").first();
+  await expect(firstToolCall).toBeVisible();
+  await firstToolCall.hover();
+  for (let notch = 0; notch < 5; notch++) {
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(WHEEL_NOTCH_MS);
+  }
+  await page.waitForTimeout(ROWS_SETTLE_MS);
+
+  const moved = await page
+    .getByRole("button", { name: /^Collapse Model Call/ })
+    .last()
+    .evaluate(scrollThenClick);
+
+  expect(moved).toBeGreaterThan(98);
+  expect(moved).toBeLessThan(102);
 });
 
 test("a chunked transcript keeps its place when the event filter changes", async ({

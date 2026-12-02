@@ -36,6 +36,8 @@ import { outlineViewTree } from "./mainViewOutline";
 import {
   anchorAfterScroll,
   anchorScrollTop,
+  holdScrolls,
+  isAt,
   type ScrollAnchor,
 } from "./scrollAnchor";
 import { useChunkedRows } from "./useChunkedRows";
@@ -225,10 +227,6 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
           scroller.scrollHeight - scroller.clientHeight
         );
   };
-  // Within a pixel: the element rounds the offset it was given.
-  const scrolledTo = (target: number | undefined): boolean =>
-    target !== undefined &&
-    Math.abs((scrollRef.current?.scrollTop ?? NaN) - target) <= 1;
   // Capture: the virtualizer's own scroll handler renders synchronously, and
   // the effect below would scroll back before this listener saw the user move.
   useEventListener(
@@ -245,8 +243,8 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
         const anchor = anchorRef.current;
         const held =
           anchor !== undefined &&
-          (scrolledTo(heldAtRef.current) ||
-            scrolledTo(anchoredScrollTop(anchor.index)));
+          (isAt(scrollTop, heldAtRef.current) ||
+            isAt(scrollTop, anchoredScrollTop(anchor.index)));
         anchorRef.current = anchorAfterScroll(
           anchor,
           held,
@@ -265,14 +263,16 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
   // and any of them can move the anchor's row.
   useAfterEveryRender(() => {
     const anchor = anchorRef.current;
-    if (anchor === undefined) {
+    const scrollTop = scrollRef.current?.scrollTop;
+    if (anchor === undefined || scrollTop === undefined) {
       return;
     }
     const index = rows.rowIndexForOrdinal(anchor.ordinal);
     anchorRef.current = { ...anchor, index };
     const target = anchoredScrollTop(index);
+    const heldAt = heldAtRef.current;
     heldAtRef.current = target;
-    if (target !== undefined && !scrolledTo(target)) {
+    if (target !== undefined && holdScrolls(target, heldAt, scrollTop)) {
       virtualizer.scrollToOffset(target);
     }
   });

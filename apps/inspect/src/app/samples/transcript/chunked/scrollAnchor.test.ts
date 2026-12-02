@@ -4,7 +4,11 @@ import { testStateEvent } from "@tsmono/inspect-common/testing";
 
 import type { RowSlot } from "../../../../log_data";
 
-import { anchorAfterScroll, anchorScrollTop } from "./scrollAnchor";
+import {
+  anchorAfterScroll,
+  anchorScrollTop,
+  holdScrolls,
+} from "./scrollAnchor";
 
 const loadedRow = (globalIndex: number, ordinal: number): RowSlot => ({
   kind: "row",
@@ -93,5 +97,23 @@ describe("anchorScrollTop", () => {
 
   it("stops at the end of the list", () => {
     expect(anchorScrollTop(jump, { start: 3100, size: 64 }, 2800)).toBe(2800);
+  });
+});
+
+describe("holdScrolls", () => {
+  it("scrolls when the anchor's position moved under a view that stayed", () => {
+    expect(holdScrolls(3200, 3100, 3100)).toBe(true);
+  });
+
+  it("leaves a view that someone scrolled off an anchor that has not moved", () => {
+    expect(holdScrolls(3100, 3100.4, 3200)).toBe(false);
+  });
+
+  it("leaves a view that is already on the moved position", () => {
+    expect(holdScrolls(3200, 3100, 3199.6)).toBe(false);
+  });
+
+  it("scrolls to an anchor that has not been held yet", () => {
+    expect(holdScrolls(3200, undefined, 0)).toBe(true);
   });
 });
