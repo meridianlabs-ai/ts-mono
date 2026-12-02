@@ -4,7 +4,7 @@
  *
  * Schema v12 structure:
  * - logs: THE unified Log entity row — identity + attribute columns at
- *   progressive depth (listed/previewed/detailed) + retrieval facts
+ *   progressive depth (listed/previewed/detailed)
  * - sample_summaries: sample summaries split out of details payloads
  */
 
@@ -19,12 +19,7 @@ import {
   testLogPreview,
   testSampleSummary,
 } from "../api/testClientApi";
-import {
-  LogDetails,
-  LogFetchState,
-  LogPreview,
-  SampleSummary,
-} from "../api/types";
+import { LogDetails, LogPreview, SampleSummary } from "../api/types";
 import { prepareLogDetails } from "../utils/type-utils";
 
 import { DB_NAME, type LogRecord } from "./schema";
@@ -159,9 +154,8 @@ describe("Database Service", () => {
       expect(files).toHaveLength(2);
       expect(files?.[0]?.name).toBe("/test/logs/eval1.json");
       expect(files?.[0]?.task).toBe("test-task-1");
-      // A fresh listing row starts at listed depth with zeroed facts.
+      // A fresh listing row starts at listed depth.
       expect(files?.[0]?.depth).toBe("listed");
-      expect(files?.[0]?.preview_attempts).toBe(0);
     });
 
     test("should update existing cached log files", async () => {
@@ -536,93 +530,6 @@ describe("Database Service", () => {
     });
   });
 
-  describe("Retrieval Facts (fetch state)", () => {
-    function createTestFetchState(
-      overrides: Partial<LogFetchState> = {}
-    ): LogFetchState {
-      return {
-        preview_attempts: 0,
-        details_attempts: 0,
-        ...overrides,
-      };
-    }
-
-    test("round-trips retrieval facts onto the log row", async () => {
-      const state = createTestFetchState({
-        preview_fetch_error: "boom",
-        preview_attempts: 2,
-        details_fetch_error: "kaboom",
-        details_attempts: 1,
-      });
-
-      await databaseService.writeFetchStates({
-        "/test/logs/eval1.json": state,
-      });
-
-      const row = await databaseService.readLogRow("/test/logs/eval1.json");
-      expect(row).toMatchObject(state);
-      // Retrieval facts alone never raise a row's content depth.
-      expect(row?.depth).toBe("listed");
-    });
-
-    test("writes multiple files' retrieval facts in one call", async () => {
-      await databaseService.writeFetchStates({
-        "/test/logs/a.json": createTestFetchState(),
-        "/test/logs/b.json": createTestFetchState({ details_attempts: 5 }),
-      });
-
-      const rows = await databaseService.readLogRows([
-        "/test/logs/a.json",
-        "/test/logs/b.json",
-      ]);
-      expect(Object.keys(rows).sort()).toEqual([
-        "/test/logs/a.json",
-        "/test/logs/b.json",
-      ]);
-      expect(rows["/test/logs/b.json"]?.details_attempts).toBe(5);
-    });
-
-    test("merging facts preserves the row's content", async () => {
-      await databaseService.writeLogPreviews({
-        "/test/logs/eval1.json": createTestLogSummary(),
-      });
-
-      await databaseService.writeFetchStates({
-        "/test/logs/eval1.json": createTestFetchState({
-          details_attempts: 2,
-        }),
-      });
-
-      const row = await databaseService.readLogRow("/test/logs/eval1.json");
-      expect(row?.details_attempts).toBe(2);
-      expect(row?.depth).toBe("previewed");
-      expect(row?.status).toBe("success");
-    });
-
-    test("clearCacheForFile deletes the row (and its facts)", async () => {
-      await databaseService.writeFetchStates({
-        "/test/logs/eval1.json": createTestFetchState(),
-      });
-
-      await databaseService.clearCacheForFile("/test/logs/eval1.json");
-
-      const row = await databaseService.readLogRow("/test/logs/eval1.json");
-      expect(row).toBeNull();
-    });
-
-    test("clearAllCaches deletes all rows", async () => {
-      await databaseService.writeFetchStates({
-        "/test/logs/a.json": createTestFetchState(),
-        "/test/logs/b.json": createTestFetchState(),
-      });
-
-      await databaseService.clearScope({ prefix: "/test/logs" });
-
-      const files = await databaseService.readLogs({ prefix: "/test/logs" });
-      expect(files).toHaveLength(0);
-    });
-  });
-
   describe("Concurrent writes", () => {
     const file = "/test/logs/eval1.json";
 
@@ -633,16 +540,6 @@ describe("Database Service", () => {
         "writeLogPreviews",
         () =>
           databaseService.writeLogPreviews({ [file]: createTestLogSummary() }),
-      ],
-      [
-        "writeFetchStates",
-        () =>
-          databaseService.writeFetchStates({
-            [file]: {
-              preview_attempts: 1,
-              details_attempts: 0,
-            },
-          }),
       ],
       [
         "writeLogs",
@@ -754,7 +651,7 @@ describe("Database Service", () => {
   });
 
   describe("Depth Reset (invalidation)", () => {
-    test("resetDepth keeps identity but drops content, facts, and summaries", async () => {
+    test("resetDepth keeps identity but drops content and summaries", async () => {
       await databaseService.writeLogs([
         { name: "/test/logs/eval1.json", task: "task-1", mtime: 42 },
       ]);
@@ -763,13 +660,6 @@ describe("Database Service", () => {
           sampleSummaries: [createTestSampleSummary()],
         }),
       });
-      await databaseService.writeFetchStates({
-        "/test/logs/eval1.json": {
-          preview_attempts: 3,
-          details_attempts: 2,
-        },
-      });
-
       await databaseService.resetDepth(["/test/logs/eval1.json"]);
 
       const row = await databaseService.readLogRow("/test/logs/eval1.json");
@@ -779,8 +669,6 @@ describe("Database Service", () => {
       expect(row?.mtime).toBe(42);
       expect(row?.depth).toBe("listed");
       expect(row?.header).toBeUndefined();
-      expect(row?.preview_attempts).toBe(0);
-      expect(row?.details_attempts).toBe(0);
 
       const summaries = await databaseService.readSampleSummaries({
         file: "/test/logs/eval1.json",

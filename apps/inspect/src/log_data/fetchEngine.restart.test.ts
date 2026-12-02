@@ -25,7 +25,6 @@ const createSink = () => {
       detailWrites.push(...Object.keys(details));
       return Promise.resolve({});
     },
-    writeFetchStates: () => Promise.resolve(),
     resetDepth: () => Promise.resolve(),
     clearFile: () => Promise.resolve(),
     clearAll: () => Promise.resolve(),

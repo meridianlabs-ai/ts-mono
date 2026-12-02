@@ -3,7 +3,7 @@ import Dexie from "dexie";
 import { LogHandle } from "@tsmono/inspect-common";
 import { createLogger } from "@tsmono/util";
 
-import { Log, LogFetchState, LogPreview } from "../api/types";
+import { Log, LogPreview } from "../api/types";
 import {
   maxDepth,
   PreparedLogDetails,
@@ -38,8 +38,6 @@ export type LogScope = { prefix: string };
 const newRow = (handle: LogHandle): Log => ({
   ...handle,
   depth: "listed",
-  preview_attempts: 0,
-  details_attempts: 0,
 });
 
 /** IndexedDB distinguishes numeric and string keys, while sample identity
@@ -103,8 +101,8 @@ export class OpenDatabase {
 
   /**
    * Upsert the listing identity tier: new files get fresh listed-depth rows;
-   * known files update identity fields only (depth, content, and retrieval
-   * facts are preserved; see `withListingIdentity`).
+   * known files update identity fields only (depth and content are
+   * preserved; see `withListingIdentity`).
    */
   async writeLogs(handles: LogHandle[]): Promise<void> {
     const db = this.db;
@@ -308,21 +306,11 @@ export class OpenDatabase {
     );
   }
 
-  // === RETRIEVAL FACTS ===
-
-  async writeFetchStates(states: Record<string, LogFetchState>): Promise<void> {
-    log.debug(
-      `Merging retrieval facts into ${Object.keys(states).length} log rows`
-    );
-    await this.mergeRows(states);
-  }
-
   // === LIFECYCLE ===
 
   /**
-   * mtime invalidation: the row keeps its identity but drops content and
-   * retrieval facts back to listed depth; the file's sample summary rows go
-   * with it.
+   * mtime invalidation: the row keeps its identity but drops content back
+   * to listed depth; the file's sample summary rows go with it.
    */
   async resetDepth(filePaths: string[]): Promise<void> {
     const db = this.db;
