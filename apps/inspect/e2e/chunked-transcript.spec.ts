@@ -83,6 +83,28 @@ test("a chunked transcript stays where a long scroll lands while its rows load",
   await expect(page.getByText("visit_machine")).toHaveCount(0);
 });
 
+test("a chunked transcript scrolled back to the top shows its first row where it started", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [agentFixture]);
+  await page.goto(agentTranscript);
+  const firstToolCall = page.getByText("visit_machine").first();
+  await expect(firstToolCall).toBeVisible();
+  const start = await firstToolCall.evaluate(topEdge);
+
+  // Far enough down to collapse the sample header, which expands again at the top.
+  await firstToolCall.hover();
+  for (let notch = 0; notch < 6; notch++) {
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(WHEEL_NOTCH_MS);
+  }
+  await page.mouse.wheel(0, -100_000);
+  await page.waitForTimeout(ROWS_SETTLE_MS);
+
+  await expect.poll(() => firstToolCall.evaluate(topEdge)).toBe(start);
+});
+
 test("a chunked transcript keeps its place when the event filter changes", async ({
   page,
   network,

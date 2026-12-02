@@ -49,6 +49,18 @@ describe("anchorAfterScroll", () => {
     expect(anchorAfterScroll(jump, true, loadedRow(33, 66), 250)).toBe(jump);
   });
 
+  it("drops the anchor above the first row, where nothing can shift the view", () => {
+    expect(
+      anchorAfterScroll(jump, false, loadedRow(0, 0), -40)
+    ).toBeUndefined();
+  });
+
+  it("anchors on a later row the view is a fraction of a pixel short of", () => {
+    expect(anchorAfterScroll(undefined, false, loadedRow(5, 10), -0.5)).toEqual(
+      { ordinal: 10, index: 5, offset: -0.5 }
+    );
+  });
+
   it("follows the viewport once the user scrolls away", () => {
     expect(anchorAfterScroll(jump, false, loadedRow(43, 86), 7)).toEqual({
       ordinal: 86,
@@ -61,11 +73,25 @@ describe("anchorAfterScroll", () => {
 describe("anchorScrollTop", () => {
   it("returns to the same point within the anchor's row", () => {
     expect(
-      anchorScrollTop({ ordinal: 80, index: 47, offset: 12 }, 3100, 9000)
+      anchorScrollTop(
+        { ordinal: 80, index: 47, offset: 12 },
+        { start: 3100, size: 400 },
+        9000
+      )
     ).toBe(3112);
   });
 
+  it("stays inside a row shorter than the offset, as a placeholder is", () => {
+    expect(
+      anchorScrollTop(
+        { ordinal: 80, index: 47, offset: 3000 },
+        { start: 3100, size: 64 },
+        9000
+      )
+    ).toBe(3163);
+  });
+
   it("stops at the end of the list", () => {
-    expect(anchorScrollTop(jump, 3100, 2800)).toBe(2800);
+    expect(anchorScrollTop(jump, { start: 3100, size: 64 }, 2800)).toBe(2800);
   });
 });

@@ -16,24 +16,37 @@ export interface ScrollAnchor {
  * viewport and `offset` pixels of it scrolled past. While the view is still
  * `held` at the anchor the scroll was not the user's, and the anchor keeps
  * its ordinal: a jump's is exact, where a placeholder's is an estimate.
+ * No anchor above the first row: that padding resizes with the sample header.
  */
 export const anchorAfterScroll = (
   anchor: ScrollAnchor | undefined,
   held: boolean,
   top: RowSlot,
   offset: number
-): ScrollAnchor =>
-  anchor !== undefined && held
-    ? anchor
+): ScrollAnchor | undefined => {
+  if (anchor !== undefined && held) {
+    return anchor;
+  }
+  return top.globalIndex === 0 && offset < 0
+    ? undefined
     : {
         ordinal: top.kind === "row" ? top.row.ordinal : top.estOrdinal,
         index: top.globalIndex,
         offset,
       };
+};
 
-/** The scroll offset that puts the view back on `anchor`, given where its row starts. */
+/**
+ * The scroll offset that puts the view back on `anchor`, given its row's
+ * current extent. The offset stops inside the row: a rebuilt row is a short
+ * placeholder until it loads, and a view scrolled past it never loads it.
+ */
 export const anchorScrollTop = (
   anchor: ScrollAnchor,
-  rowStart: number,
+  row: { start: number; size: number },
   maxScrollTop: number
-): number => Math.min(rowStart + anchor.offset, maxScrollTop);
+): number =>
+  Math.min(
+    row.start + Math.min(anchor.offset, Math.max(row.size - 1, 0)),
+    maxScrollTop
+  );
