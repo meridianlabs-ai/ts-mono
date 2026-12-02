@@ -111,8 +111,11 @@ the version; layout-breaking changes do.
 **Shard invariants the bundler MUST uphold:**
 
 1. Rows are **globally sorted ascending** by `default_order.column` across
-   the shard sequence (nulls first). Equal values may span shard boundaries;
-   the viewer handles boundary ties via the `id_column` tiebreak.
+   the shard sequence, using the [value order](#value-order) below. Equal
+   values may span shard boundaries; the viewer handles boundary ties via
+   the `id_column` tiebreak. The viewer skips shards and stops early using
+   this order, so a bundler that sorts any other way (for example, dates as
+   timestamps) makes default-order pages drop rows.
 2. `min`/`max` are the shard's first and last values for that column, nulls
    included: `min` is `null` whenever the shard holds any null. The viewer
    relies on this to page nulls, so don't compute `min` with a null-skipping
@@ -129,6 +132,43 @@ columns (`messages`, `events`, `events_data`, `timelines`, `attachments`).
 Custom metadata stays nested under the row's `metadata` key; the viewer's
 filter evaluator resolves unknown filter columns through `metadata`
 automatically.
+
+### Value order
+
+The bundler sorts shards with this order and the viewer sorts, pages and
+compares with it (`scalarCompare` in `condition-eval.ts`, `_sort_key` in
+the bundler):
+
+1. `null` and missing values first.
+2. Then numbers, numerically.
+3. Then everything else by its text, compared as strings: strings as they
+   are, booleans as `true`/`false`, objects and arrays as Python
+   `json.dumps` text (`{"k": 1}`).
+
+Dates are strings here and are never parsed. That matches the server,
+which stores `date` and `timestamp` as text, and it means a catalog that
+mixes UTC offsets sorts by the text, not the instant.
+
+### Filter semantics
+
+The viewer evaluates a filter `Condition` the way Scout's server turns it
+into SQL:
+
+- A NULL operand makes a comparison unknown, and unknown propagates
+  through `AND`/`OR`/`NOT`. `IN (a, NULL)` also matches NULL cells and
+  `NOT IN (a, NULL)` excludes them. Empty lists are constants.
+- `LIKE`/`ILIKE` treat `\` as an escape (the filter UI escapes `%`, `_`
+  and `\` with it), and `%`/`_` match newlines.
+- A string operand against a number or boolean cell converts to the
+  cell's type (`"1"` matches `1`, `"true"` matches `true`). LIKE patterns
+  stay text.
+- Object and array cells compare, match and are suggested as their
+  `json.dumps` text.
+
+Live Scout runs on two engines, which don't agree with each other, so a
+bundle can't match both. SQLite serves scans and transcripts read from
+eval logs, and like this order puts nulls first and numbers before text.
+DuckDB serves transcript databases and puts nulls last in ascending order.
 
 ### columns.json
 

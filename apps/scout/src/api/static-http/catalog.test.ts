@@ -190,6 +190,57 @@ describe("StaticCatalog shard-skip fast path", () => {
   });
 });
 
+// Inspect writes dates with local offsets. The bundler sorts them as text,
+// as the server stores them, so paging must visit every row in text order.
+describe("StaticCatalog dates with mixed UTC offsets", () => {
+  const dates = [
+    "2026-01-01T09:00:00+01:00",
+    "2026-01-01T10:00:00-04:00",
+    "2026-01-01T11:00:00+00:00",
+    "2026-01-01T11:30:00+05:30",
+    "2026-01-02T00:00:00-08:00",
+  ];
+  const rows = dates.map((date, i) => ({ transcript_id: `o${i}`, date }));
+  const offsetShards = [rows.slice(0, 2), rows.slice(2, 4), rows.slice(4)];
+  const offsetManifest: CatalogManifest = {
+    ...manifest,
+    row_count: rows.length,
+    shards: offsetShards.map((shard, i) => ({
+      path: `offsets/shard-${i}.json.zst`,
+      row_count: shard.length,
+      min: shard[0]?.date ?? null,
+      max: shard.at(-1)?.date ?? null,
+    })),
+  };
+
+  it.each(["ASC", "DESC"] as const)(
+    "pages %s through every row in text order",
+    async (direction) => {
+      server.use(
+        ...offsetShards.map((shard, i) =>
+          http.get(`${baseUrl}/offsets/shard-${i}.json.zst`, () =>
+            HttpResponse.arrayBuffer(compress(shard))
+          )
+        )
+      );
+      const catalog = new StaticCatalog(baseUrl, offsetManifest);
+      const seen: unknown[] = [];
+      let cursor: Record<string, unknown> | null | undefined;
+      for (let i = 0; i < 5; i++) {
+        const page = await catalog.query(
+          undefined,
+          { column: "date", direction },
+          { limit: 2, direction: "forward", cursor }
+        );
+        seen.push(...page.items.map((r) => r["date"]));
+        cursor = page.next_cursor;
+        if (!cursor) break;
+      }
+      expect(seen).toEqual(direction === "ASC" ? dates : [...dates].reverse());
+    }
+  );
+});
+
 describe("StaticCatalog full-load path", () => {
   it("filters across all shards with correct total_count", async () => {
     const catalog = new StaticCatalog(baseUrl, manifest);
