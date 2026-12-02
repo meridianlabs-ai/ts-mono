@@ -139,12 +139,11 @@ The bundler sorts shards with this order and the viewer sorts, pages and
 compares with it (`scalarCompare` in `condition-eval.ts`, `_sort_key` in
 the bundler):
 
-1. `null` and missing values first.
+1. `null`, missing values and `NaN` first.
 2. Then numbers, numerically.
 3. Then everything else by its text, compared as strings: strings as they
-   are, booleans as `true`/`false`, objects and arrays as Python
-   `json.dumps` text with its defaults (`{"k": "\u00e9"}`). A float such
-   as `1.0` reaches the viewer through JSON as `1`, so it prints as `1`.
+   are, booleans as `true`/`false`, objects and arrays as compact JSON
+   (`JSON.stringify`, `{"k":"é"}`).
 
 Dates are strings here and are never parsed. That matches the server,
 which stores `date` and `timestamp` as text, and it means a catalog that
@@ -152,8 +151,8 @@ mixes UTC offsets sorts by the text, not the instant.
 
 ### Filter semantics
 
-The viewer evaluates a filter `Condition` the way Scout's server turns it
-into SQL:
+The viewer evaluates a filter `Condition` with these rules. They follow
+Scout's server where its two engines agree:
 
 - A NULL operand makes a comparison unknown, and unknown propagates
   through `AND`/`OR`/`NOT`. `IN (a, NULL)` also matches NULL cells and
@@ -163,8 +162,11 @@ into SQL:
 - A string operand against a number or boolean cell converts to the
   cell's type (`"1"` matches `1`, `"true"` matches `true`). LIKE patterns
   stay text.
-- Object and array cells compare, match and are suggested as their
-  `json.dumps` text.
+- Object and array cells compare, match and are suggested as compact
+  JSON text. Transcript databases store them the same way. The scan store
+  writes `json.dumps` text (`{"k": "\u00e9"}`), so a value copied from live
+  Scout's scan filters may not match; the bundle's own suggestions always
+  do.
 
 Live Scout runs on two engines, which don't agree with each other, so a
 bundle can't match both. SQLite serves scans and transcripts read from

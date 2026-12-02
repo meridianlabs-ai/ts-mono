@@ -32,27 +32,6 @@ export const resolveCell = (
     : undefined;
 };
 
-// The server stores JSON-backed columns as Python `json.dumps` text, which
-// spaces its separators; filters and suggestions must use the same spelling.
-export const jsonText = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(jsonText).join(", ")}]`;
-  if (isRecord(value)) {
-    const entries = Object.entries(value).map(
-      ([k, v]) => `${asciiJson(k)}: ${jsonText(v)}`
-    );
-    return `{${entries.join(", ")}}`;
-  }
-  return asciiJson(value);
-};
-
-// json.dumps defaults to ensure_ascii: DEL and everything past it become
-// \uXXXX, astral characters as their two surrogate halves.
-const asciiJson = (value: unknown): string =>
-  JSON.stringify(value).replace(
-    /[\u007f-\uffff]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`
-  );
-
 /**
  * SQL three-valued truth: `null` is "unknown". Comparisons with a NULL
  * operand are unknown (so the row is excluded), and unknown propagates
@@ -87,9 +66,9 @@ const evaluateTruth = (
     return left === null || right === null ? null : false;
   }
 
-  // Object cells compare as the server's JSON text (metadata, packages, ...).
+  // Object cells compare as compact JSON text; see "Value order" in the doc.
   const raw = resolveCell(row, condition.left);
-  const cell = isRecord(raw) || Array.isArray(raw) ? jsonText(raw) : raw;
+  const cell = isRecord(raw) || Array.isArray(raw) ? JSON.stringify(raw) : raw;
   const target = condition.operator.includes("LIKE")
     ? condition.right
     : typedTarget(cell, condition.right);
@@ -161,6 +140,8 @@ const notTruth = (t: Truth): Truth => (t === null ? null : !t);
 
 const isNullish = (v: unknown): boolean => v === null || v === undefined;
 
+const isMissing = (v: unknown): boolean => isNullish(v) || Number.isNaN(v);
+
 // Scout's server rewrites NULLs in an IN list rather than leaving them to
 // SQL: `IN (a, NULL)` is `col IN (a) OR col IS NULL`, `NOT IN (a, NULL)` is
 // `col NOT IN (a) AND col IS NOT NULL`, and an empty list is a constant.
@@ -194,14 +175,16 @@ const comparableString = (v: unknown): string => {
   if (typeof v === "string") return v;
   if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint")
     return v.toString();
-  return jsonText(v);
+  return JSON.stringify(v);
 };
 
 /** SQL-ish ordering: nulls sort first, numbers numerically, rest as strings. */
 export const scalarCompare = (a: unknown, b: unknown): number => {
   if (a === b) return 0;
-  if (isNullish(a)) return isNullish(b) ? 0 : -1;
-  if (isNullish(b)) return 1;
+  // NaN sorts with null (SQLite stores it as NULL); as a plain number it
+  // would make every comparison false and drop rows at page edges.
+  if (isMissing(a)) return isMissing(b) ? 0 : -1;
+  if (isMissing(b)) return 1;
   if (typeof a === "number" && typeof b === "number") return a - b;
   // Numbers before text, so a mixed column (scores) has one total order.
   if (typeof a === "number") return -1;
@@ -230,7 +213,7 @@ const likeRegex = (pattern: string, caseInsensitive: boolean): RegExp => {
 
 // The server casts a non-text cell to its JSON text before LIKE.
 const likeText = (cell: unknown): string =>
-  typeof cell === "string" ? cell : jsonText(cell);
+  typeof cell === "string" ? cell : JSON.stringify(cell);
 
 const likeMatch = (
   cell: unknown,
@@ -295,14 +278,14 @@ export const applyPagination = <T extends Record<string, unknown>>(
     sorted.reverse();
   }
 
-  // Backward pages are returned in forward order, like the server's.
+  // A backward page is the rows nearest the cursor, in forward order. With
+  // a cursor the server takes the farthest ones; the viewer never asks.
   const items = sorted.slice(0, pagination.limit);
   if (backward) {
     items.reverse();
   }
 
-  // The cursor continues from the page's far edge: its last row going
-  // forward, its first row going backward (the server's `results[0]`).
+  // The next cursor is the page's far edge: last row forward, first back.
   const edge = backward ? items[0] : items.at(-1);
   const nextCursor =
     items.length === pagination.limit && edge

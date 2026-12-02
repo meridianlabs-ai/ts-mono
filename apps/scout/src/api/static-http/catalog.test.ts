@@ -383,7 +383,7 @@ describe("StaticCatalog distinct", () => {
     expect(await catalog.distinct("difficulty", undefined)).toEqual([
       "easy",
       "hard",
-      '{"level": 3}',
+      '{"level":3}',
     ]);
   });
 
@@ -394,6 +394,6 @@ describe("StaticCatalog distinct", () => {
     ).toEqual(["hard"]);
     expect(
       await catalog.distinct("metadata.difficulty", tc.model.eq("claude-3"))
-    ).toEqual(["hard", '{"level": 3}']);
+    ).toEqual(["hard", '{"level":3}']);
   });
 });

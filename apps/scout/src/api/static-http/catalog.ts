@@ -13,7 +13,6 @@ import {
   applyPagination,
   cursorIncludes,
   evaluateCondition,
-  jsonText,
   resolveCell,
   scalarCompare,
 } from "./condition-eval";
@@ -66,8 +65,7 @@ export class StaticCatalog<T extends Row> {
     const filtered = filter
       ? rows.filter((row) => evaluateCondition(row, filter))
       : rows;
-    // applyPagination sorts what's past the cursor itself; sorting the whole
-    // catalog first made each late page cost a full sort.
+    // applyPagination sorts only the rows past the cursor.
     const { items, nextCursor } = applyPagination(
       pagination ? filtered : applyOrderBy(filtered, orderColumns),
       orderColumns,
@@ -246,7 +244,8 @@ const collectDistinct = (
   const out: ScalarValue[] = [];
   for (const row of rows) {
     const raw = resolveCell(row, column);
-    const value = isRecord(raw) || Array.isArray(raw) ? jsonText(raw) : raw;
+    const value =
+      isRecord(raw) || Array.isArray(raw) ? JSON.stringify(raw) : raw;
     if (!isScalar(value)) continue;
     const key =
       value === null ? "__null__" : `${typeof value}:${String(value)}`;

@@ -7,7 +7,6 @@ import {
   applyOrderBy,
   applyPagination,
   evaluateCondition,
-  jsonText,
   resolveCell,
 } from "./condition-eval";
 
@@ -208,26 +207,17 @@ describe("evaluateCondition", () => {
     expect(evaluateCondition(r, tc.error.like("Traceback:_Value%"))).toBe(true);
   });
 
-  it("spells JSON text exactly as Python's json.dumps does", () => {
-    // Expected value is Python's own output for the same object.
-    expect(
-      jsonText({
-        label: "\u00e9",
-        emoji: "\u{1F600}",
-        q: 'a"b/c',
-        n: 1.5,
-        b: true,
-        z: null,
-      })
-    ).toBe(
-      '{"label": "\\u00e9", "emoji": "\\ud83d\\ude00", "q": "a\\"b/c", "n": 1.5, "b": true, "z": null}'
+  it("matches non-ASCII text inside an object-valued cell", () => {
+    const r = row({ metadata: { label: "caf\u00e9" } });
+    expect(evaluateCondition(r, tc.field("metadata").like("%caf\u00e9%"))).toBe(
+      true
     );
   });
 
   it("compares an object-valued cell by its JSON text", () => {
     const r = row({ metadata: { team: "alpha", tags: ["a", "b"] } });
-    // Python's json.dumps spacing, as the server stores these columns.
-    const text = '{"team": "alpha", "tags": ["a", "b"]}';
+    // Compact JSON, as transcript databases store these columns.
+    const text = '{"team":"alpha","tags":["a","b"]}';
     expect(evaluateCondition(r, tc.field("metadata").eq(text))).toBe(true);
     expect(evaluateCondition(r, tc.field("metadata").ne(text))).toBe(false);
     expect(evaluateCondition(r, tc.field("metadata").in([text]))).toBe(true);
@@ -239,7 +229,7 @@ describe("evaluateCondition", () => {
   it("matches LIKE against an object-valued cell's JSON text", () => {
     const r = row({ metadata: { tags: ["alpha", "beta"] } });
     expect(
-      evaluateCondition(r, tc.field("tags").like('%"alpha", "beta"%'))
+      evaluateCondition(r, tc.field("tags").like('%"alpha","beta"%'))
     ).toBe(true);
     expect(evaluateCondition(r, tc.field("tags").notLike("%beta%"))).toBe(
       false
@@ -394,6 +384,27 @@ describe("applyPagination", () => {
       if (!cursor) break;
     }
     expect(seen).toEqual([2, 3, 10, "11", "A", "C"]);
+  });
+
+  it("pages through NaN values without losing rows", () => {
+    const rows = [3, Number.NaN, 1, Number.NaN, 2, null].map((score, i) => ({
+      transcript_id: `t${i}`,
+      score,
+    }));
+    const seen: unknown[] = [];
+    let cursor: Record<string, unknown> | null | undefined;
+    for (let i = 0; i < 6; i++) {
+      const page = applyPagination(
+        rows,
+        { column: "score", direction: "ASC" },
+        { limit: 2, direction: "forward", cursor },
+        "transcript_id"
+      );
+      seen.push(...page.items.map((r) => r.transcript_id));
+      cursor = page.nextCursor;
+      if (!cursor) break;
+    }
+    expect([...seen].sort()).toEqual(["t0", "t1", "t2", "t3", "t4", "t5"]);
   });
 
   it("returns backward pages in forward order", () => {
