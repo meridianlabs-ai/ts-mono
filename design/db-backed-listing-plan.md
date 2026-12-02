@@ -6,8 +6,8 @@
 > row-universe membership), and runs the plan; the grid no longer queries a
 > memory-resident row list, and the synchronous in-memory fallback is gone.
 > Where rows come from is an explicit scope-level dispatch
-> (`logsListingSource`: `"database"` | `"cache"`), the `last_synced` gate is
-> removed (reads serve warm/partial data; a change listener streams updates
+> (`logsListingDatabase`: a database, or null for the row list), the
+> `last_synced` gate is removed (reads serve warm/partial data; a change listener streams updates
 > in, see "Refetching during replication" below), and pending tasks merge
 > into the page as a sorted overlay
 > (`mergeSortedRows`).
@@ -116,7 +116,7 @@ Caveat to inherit: **out-of-namespace scopes degrade to cache-only** —
 `namesInScope()` in `log_data/logsContent.ts` skips listing persistence when
 listing names don't live under the scope prefix. The degrade is now an
 explicit, session-sticky scope property (`isCacheOnlyListingScope`) driving
-`logsListingSource`, which reads listings from the react-query cache for
+`logsListingDatabase`, which reads listings from the react-query cache for
 such scopes (and db-less sessions) instead of the database. Single-file
 mode never mounts the log list, so it needs no listing path at all.
 
@@ -223,7 +223,7 @@ cold sync. Writers do not invalidate listing queries. One listener does
 (`logRowsChanged` in `log_data/databaseListings.ts`). Where the list reads
 IndexedDB, it runs after every commit that changed log rows
 (`OpenDatabase.onLogRowsChanged`, which also hears other tabs, for any log
-dir). Where the list is served from the in-memory row list, it runs when
+dir, so a tab showing another dir rescans while this one backfills). Where the list is served from the in-memory row list, it runs when
 that list changes. It refetches one at a time, at most one start per
 500 ms, and a change that lands during a refetch starts another when it
 finishes. Each refetch starts 100 ms after the change that asked for it:
@@ -233,9 +233,9 @@ guarantee, until the reconcile is one transaction. A sync whose read-back
 succeeds also retries any list whose read had failed, since a sync that
 changes nothing commits nothing. Invalidating on each write instead
 cancels the in-flight read, and once a scan outlasts the gap between
-writes the list stands still for the whole backfill. With paging, an invalidation refetches **every loaded
-page**, so consider `maxPages`; the snapshot scan itself reruns per
-refetch.
+writes the list stands still for the whole backfill. With paging, an
+invalidation refetches **every loaded page**, so consider `maxPages`; the
+snapshot scan itself reruns per refetch.
 
 **Stable tiebreakers.** Every orderBy gets a forced final tiebreaker so
 order is total: `file_path` for logs, `[file_path, id, epoch]` for samples

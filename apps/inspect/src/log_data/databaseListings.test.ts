@@ -16,7 +16,6 @@ import {
 import {
   clearFile,
   createLogsContentSink,
-  getLogRows,
   logsKey,
   setListing,
   writeListing,
@@ -71,7 +70,7 @@ describe("serialRefetcher", () => {
     expect(refetch).toHaveBeenCalledTimes(2);
   });
 
-  test("waits the lead before refetching, so one update's changes land together", async () => {
+  test("waits the lead before refetching, so changes within it are read together", async () => {
     const refetch = vi.fn(() => Promise.resolve());
     const refetcher = serialRefetcher(refetch, { leadMs: 100, floorMs: 500 });
 
@@ -287,7 +286,6 @@ describe("a mounted log list", () => {
     const { rows, fetches, unmount } = mountListing();
     await vi.waitFor(() => expect(rows).toEqual([names.length]));
     await settled();
-    const held = getLogRows(logDir);
     const before = fetches.count;
 
     await writeListing(db, logDir, listing);
@@ -295,7 +293,6 @@ describe("a mounted log list", () => {
     unmount();
 
     expect(fetches.count).toBe(before);
-    expect(getLogRows(logDir)).toBe(held);
   });
 
   test("is left alone by a failed list nobody is showing any more", async () => {

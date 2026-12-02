@@ -113,9 +113,10 @@ interface UseDatabaseLogsListingParams<TRow> {
  * queryFn, so the full row list never has to live in memory for the grid's
  * sake. Results are asynchronous by design: the first read shows whatever
  * has replicated so far, and the listing's change listener
- * (`logRowsChanged`) streams further rows in as they land. `loading` covers hydration and the
- * universe's first read; within one universe a re-filter/sort reports the
- * previous result as `data` (no loading flash) until the new read lands.
+ * (`logRowsChanged`) streams further rows in as they land. `loading`
+ * covers hydration and the universe's first read; within one universe a
+ * re-filter/sort reports the previous result as `data` (no loading flash)
+ * until the new read lands.
  */
 export function useDatabaseLogsListingQuery<TRow>({
   filter,

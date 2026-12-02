@@ -46,7 +46,7 @@ export interface SerialRefetcher {
  * refetch starts another when it finishes, and starts are at least
  * `floorMs` apart. A refetch is never interrupted by the changes it is
  * trying to show, and starts `leadMs` after the change that asked for it,
- * so the several commits of one update are read together.
+ * so commits that follow within the lead are read with it.
  */
 export const serialRefetcher = (
   refetch: () => Promise<unknown>,
@@ -93,12 +93,9 @@ export const refetchLogListings = async (): Promise<void> => {
   await queryClient.invalidateQueries({ queryKey: databaseLogsListingKeyRoot });
 };
 
-// Each refetch scans every row, and a backfill commits several times a
-// second. Invalidating on every write instead cancels the read in flight,
-// and the list stands still for the whole backfill. The lead is for a sync
-// that replaces a file: it deletes, then inserts, in separate commits, and
-// a read between them counts one log too few (the index route opens a
-// directory's only log).
+// Uncancelled and spaced, so a backfill's commits can't starve the list.
+// The lead keeps a read out of the gap between a sync's delete and insert
+// commits. See "Refetching during replication" in the listing plan.
 const logListings = serialRefetcher(refetchLogListings, {
   leadMs: 100,
   floorMs: 500,
