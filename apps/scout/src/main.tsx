@@ -30,7 +30,7 @@ declare global {
 const bundleContext = readBundleContext(
   document,
   window.location.search,
-  import.meta.env.DEV
+  __SCOUT_DEV_SERVER__
 );
 
 // Find the root element and render into it

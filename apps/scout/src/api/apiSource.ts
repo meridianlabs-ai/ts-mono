@@ -11,7 +11,7 @@ export type ApiSource =
   | { kind: "server" };
 
 // The scout_context tag is the contract with the inspect_scout bundler.
-// `?bundle=true&bundle_base=` is honored only on the dev server: in a
+// `?bundle=true&bundle_base=` is honored only on the Vite dev server: in a
 // served build it would let any link point a trusted Scout origin at
 // another host's data.
 export const readBundleContext = (
