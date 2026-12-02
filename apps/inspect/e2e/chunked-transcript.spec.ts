@@ -64,7 +64,7 @@ test("wheel scrolling reaches the end of a chunked transcript", async ({
   await expect(page.getByText("ID: 118").first()).toBeInViewport();
 });
 
-test("a chunked transcript stays where a long scroll lands while its rows load", async ({
+test("one long scroll through a chunked transcript ends in its last third, not back at the start", async ({
   page,
   network,
 }) => {

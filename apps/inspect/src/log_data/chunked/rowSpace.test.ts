@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { testModelEvent } from "@tsmono/inspect-common/testing";
 
-import { sequenceReaderOver } from "../testFixtures";
+import { sequenceReaderOver, testSkeleton } from "../testFixtures";
 
 import { RowSpace } from "./rowSpace";
 import { SkeletonIndex } from "./skeletonIndex";
@@ -22,13 +22,7 @@ const unloadedChunk = (events: number, rows: number): RowSpace =>
         last: { type: "model" },
       },
     ],
-    new SkeletonIndex({
-      version: 1,
-      counts: { events, models: rows },
-      spans: [],
-      notables: [],
-      overflow: {},
-    }),
+    new SkeletonIndex(testSkeleton()),
     new Set(),
     (type) => type !== "logger"
   );

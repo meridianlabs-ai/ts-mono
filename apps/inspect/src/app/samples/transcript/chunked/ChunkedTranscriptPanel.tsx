@@ -21,7 +21,7 @@ import {
   useTimelinesArray,
   useTranscriptTimeline,
 } from "@tsmono/inspect-components/transcript";
-import { useEventListener } from "@tsmono/react/hooks";
+import { useAfterEveryRender, useEventListener } from "@tsmono/react/hooks";
 
 import {
   defaultCollapsedSpanIds,
@@ -261,10 +261,9 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     },
     { capture: true, passive: true }
   );
-  // Every render: recounted rows, rebuilt rows and measured heights all
-  // arrive as renders, and any of them can move the anchor's row.
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
+  // Recounted rows, rebuilt rows and measured heights all arrive as renders,
+  // and any of them can move the anchor's row.
+  useAfterEveryRender(() => {
     const anchor = anchorRef.current;
     if (anchor === undefined) {
       return;
