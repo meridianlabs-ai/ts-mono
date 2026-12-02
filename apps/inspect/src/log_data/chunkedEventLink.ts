@@ -25,6 +25,7 @@ export const useChunkedEventOrdinal = (
   const linked =
     handle !== undefined && chunked !== undefined && eventId !== null;
   const ordinal = useAsyncDataFromQuery({
+    // Keyed as useMessageRows is: the reader is a pure function of the handle.
     queryKey: [
       "log_data",
       "chunked-event-ordinal",
