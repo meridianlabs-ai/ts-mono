@@ -204,6 +204,9 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
   // Ordinal anchoring (spec amendment 3): hold the view on the event at the
   // viewport's top while rows above it load, are recounted or are rebuilt.
   const anchorRef = useRef<ScrollAnchor | undefined>(undefined);
+  // Where the anchor last put or found the view. A row can resize between a
+  // scroll and its event, so measuring again does not say whose scroll it was.
+  const heldAtRef = useRef<number | undefined>(undefined);
   // Where the view sits while it is on the anchor, or undefined with no list.
   const anchoredScrollTop = (index: number): number | undefined => {
     const scroller = scrollRef.current;
@@ -242,10 +245,13 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
         const anchor = anchorRef.current;
         anchorRef.current = anchorAfterScroll(
           anchor,
-          anchor !== undefined && scrolledTo(anchoredScrollTop(anchor.index)),
+          anchor !== undefined &&
+            (scrolledTo(heldAtRef.current) ||
+              scrolledTo(anchoredScrollTop(anchor.index))),
           rows.slotAt(top.index),
           scrollTop - top.start
         );
+        heldAtRef.current = scrollTop;
       }
     },
     { capture: true, passive: true }
@@ -261,6 +267,7 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     const index = rows.rowIndexForOrdinal(anchor.ordinal);
     anchorRef.current = { ...anchor, index };
     const target = anchoredScrollTop(index);
+    heldAtRef.current = target;
     if (target !== undefined && !scrolledTo(target)) {
       virtualizer.scrollToOffset(target);
     }
@@ -286,6 +293,7 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     (ordinal: number) => {
       const index = rows.rowIndexForOrdinal(ordinal);
       anchorRef.current = { ordinal, index, offset: 0 };
+      heldAtRef.current = virtualizer.getOffsetForIndex(index, "start")?.[0];
       virtualizer.scrollToIndex(index, { align: "start" });
     },
     [virtualizer, rows]
