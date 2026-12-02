@@ -45,7 +45,7 @@ interface TimelineEventsViewProps {
   id: string;
   /** Names the transcript whose collapse choices this view keeps. */
   collapseKey: string;
-  /** Bulk collapse/expand of all collapsible events. Omit for no-op. */
+  /** Collapse-all / expand-all, a default under the user's choices. */
   bulkCollapse?: "collapse" | "expand";
   /** Called when a marker (error, compaction) is clicked on the swimlane.
    *  Optional `selectedKey` requests the bar be selected atomically with navigation. */
@@ -166,11 +166,6 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
       setCollapsedEventsStore(scopes.transcript, ids),
     [setCollapsedEventsStore, scopes.transcript]
   );
-  const onSetOutlineCollapsed = useCallback(
-    (ids: Record<string, boolean>) =>
-      setCollapsedEventsStore(scopes.outline, ids),
-    [setCollapsedEventsStore, scopes.outline]
-  );
 
   const collapseState = useMemo<TranscriptCollapseState>(
     () => ({
@@ -179,7 +174,6 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
       onCollapseTranscript,
       onCollapseOutline,
       onSetTranscriptCollapsed,
-      onSetOutlineCollapsed,
     }),
     [
       collapsedEvents,
@@ -188,7 +182,6 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
       onCollapseTranscript,
       onCollapseOutline,
       onSetTranscriptCollapsed,
-      onSetOutlineCollapsed,
     ]
   );
 

@@ -137,7 +137,8 @@ const RetryEventsView: FC<{
   listId: string;
   scrollRef: RefObject<HTMLDivElement | null>;
 }> = ({ retry, listId, scrollRef }) => {
-  // State/store bodies stay collapsed through the opening expand-all.
+  // Everything opens expanded except state and store bodies, which start
+  // out as collapsed choices.
   const initialCollapsed = useMemo(() => {
     const ids: Record<string, boolean> = {};
     for (const event of retry.events || []) {
@@ -151,11 +152,6 @@ const RetryEventsView: FC<{
   const [transcriptCollapsed, setTranscriptCollapsed] = useState<
     Record<string, boolean> | undefined
   >(undefined);
-  // Opens everything else, including generated groups that have no uuid.
-  const [bulkCollapse, setBulkCollapse] = useState<
-    "collapse" | "expand" | undefined
-  >("expand");
-
   const collapseState = useMemo<TranscriptCollapseState>(
     () => ({
       transcript: transcriptCollapsed ?? initialCollapsed,
@@ -164,15 +160,9 @@ const RetryEventsView: FC<{
           ...(prev ?? initialCollapsed),
           [nodeId]: collapsed,
         })),
-      onSetTranscriptCollapsed: (ids: Record<string, boolean>) => {
-        // StrictMode can run the opening expand-all twice; merge on each.
-        setTranscriptCollapsed(
-          bulkCollapse === "expand" ? { ...ids, ...initialCollapsed } : ids
-        );
-        setBulkCollapse(undefined);
-      },
+      onSetTranscriptCollapsed: setTranscriptCollapsed,
     }),
-    [transcriptCollapsed, initialCollapsed, bulkCollapse]
+    [transcriptCollapsed, initialCollapsed]
   );
 
   return (
@@ -184,7 +174,7 @@ const RetryEventsView: FC<{
         embedded
         timeline={{ showSwimlanes: false }}
         collapseState={collapseState}
-        bulkCollapse={bulkCollapse}
+        bulkCollapse="expand"
         eventNodeContext={{ inlineExpansionUX: true }}
         keyboardNavDisabled={true}
       />

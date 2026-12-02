@@ -64,6 +64,7 @@ export interface TranscriptSlice {
     scope: string,
     events: Record<string, boolean>
   ) => void;
+  clearTranscriptCollapsedEvents: (scopePrefix: string) => void;
 
   setTranscriptState: (
     updater: TranscriptState | ((prev: TranscriptState) => TranscriptState)
@@ -117,6 +118,15 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
   ) => {
     set((state) => {
       writeCollapseScope(state.transcriptCollapsedEvents, scope, events);
+    });
+  },
+  clearTranscriptCollapsedEvents: (scopePrefix: string) => {
+    set((state) => {
+      for (const scope of Object.keys(state.transcriptCollapsedEvents)) {
+        if (scope.startsWith(scopePrefix)) {
+          delete state.transcriptCollapsedEvents[scope];
+        }
+      }
     });
   },
   setTranscriptState(updater) {

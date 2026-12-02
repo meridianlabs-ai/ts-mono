@@ -650,16 +650,21 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
         onClick={toggleFilter}
         ref={setFilterButtonEl}
         subtle
-      />,
-      <ToolButton
-        key="sample-collapse-transcript"
-        label={isCollapsed(collapsedMode) ? "Expand" : "Collapse"}
-        icon={isCollapsed(collapsedMode) ? "expandAll" : "collapseAll"}
-        onClick={toggleCollapsedMode}
-        subtle
-        collapseLabel
       />
     );
+    // The chunked transcript has no collapse-all mode.
+    if (!isChunked) {
+      tools.push(
+        <ToolButton
+          key="sample-collapse-transcript"
+          label={isCollapsed(collapsedMode) ? "Expand" : "Collapse"}
+          icon={isCollapsed(collapsedMode) ? "expandAll" : "collapseAll"}
+          onClick={toggleCollapsedMode}
+          subtle
+          collapseLabel
+        />
+      );
+    }
   }
 
   tools.push(

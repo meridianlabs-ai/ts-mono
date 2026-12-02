@@ -26,7 +26,10 @@ import { GoToTurnBar, type GoToTurnBarHandle } from "./GoToTurnBar";
 import { useTranscriptKeyboardNavigation } from "./hooks/useTranscriptKeyboardNavigation";
 import { isSelectableEvent } from "./selection/transcriptSelection";
 import { TranscriptVirtualList } from "./TranscriptVirtualList";
-import { effectiveCollapsedIds } from "./transform/collapse";
+import {
+  bulkCollapseDefaults,
+  effectiveCollapsedIds,
+} from "./transform/collapse";
 import { findCollapsedAncestors, flatTree } from "./transform/flatten";
 import { pairToolApprovals } from "./transform/toolApprovals";
 import {
@@ -48,6 +51,8 @@ export interface TranscriptViewNodesProps {
   id: string;
   eventNodes: EventNode[];
   defaultCollapsedIds: Record<string, boolean>;
+  /** Collapse-all / expand-all, applied under the user's choices. */
+  bulkCollapse?: "collapse" | "expand";
   /** Whether events are still being streamed (enables auto-follow scroll). */
   running?: boolean;
   /** Whether the sample's event backlog is still loading (live sample). */
@@ -186,6 +191,7 @@ export const TranscriptViewNodes = forwardRef<
     id,
     eventNodes,
     defaultCollapsedIds,
+    bulkCollapse,
     running,
     backfilling,
     scrollToTopOnFinish,
@@ -237,8 +243,12 @@ export const TranscriptViewNodes = forwardRef<
 
   // Kept: flattenedNodes and the scroll effects depend on this map's identity.
   const collapsedIds = useMemo(
-    () => effectiveCollapsedIds(defaultCollapsedIds, collapsedTranscript),
-    [defaultCollapsedIds, collapsedTranscript]
+    () =>
+      effectiveCollapsedIds(
+        bulkCollapseDefaults(eventNodes, defaultCollapsedIds, bulkCollapse),
+        collapsedTranscript
+      ),
+    [eventNodes, defaultCollapsedIds, bulkCollapse, collapsedTranscript]
   );
   const getCollapsed = (nodeId: string) => collapsedIds[nodeId] === true;
 
