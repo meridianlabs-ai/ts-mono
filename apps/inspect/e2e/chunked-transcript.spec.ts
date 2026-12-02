@@ -31,8 +31,10 @@ const ROWS_SETTLE_MS = 1000;
 
 const topEdge = (element: Element) => element.getBoundingClientRect().top;
 
-const textOfFirstOnScreen = (elements: Element[]) =>
-  elements.find((element) => {
+// A title sticks to the top edge while its row is scrolled through, so a
+// title that has to move is one further down.
+const textOfLastOnScreen = (elements: Element[]) =>
+  elements.findLast((element) => {
     const { top } = element.getBoundingClientRect();
     return top >= 0 && top < window.innerHeight;
   })?.textContent ?? "";
@@ -99,10 +101,42 @@ test("a chunked transcript scrolled back to the top shows its first row where it
     await page.mouse.wheel(0, 300);
     await page.waitForTimeout(WHEEL_NOTCH_MS);
   }
+  await expect(firstToolCall).not.toBeInViewport();
   await page.mouse.wheel(0, -100_000);
   await page.waitForTimeout(ROWS_SETTLE_MS);
 
   await expect.poll(() => firstToolCall.evaluate(topEdge)).toBe(start);
+});
+
+test("a chunked transcript keeps a slow scroll of one pixel at a time", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [agentFixture]);
+  await page.goto(agentTranscript);
+  const firstToolCall = page.getByText("visit_machine").first();
+  await expect(firstToolCall).toBeVisible();
+  await firstToolCall.hover();
+  for (let notch = 0; notch < 4; notch++) {
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(WHEEL_NOTCH_MS);
+  }
+  await page.waitForTimeout(ROWS_SETTLE_MS);
+  const title = await page
+    .getByText(/[\d,]+ tokens/)
+    .evaluateAll(textOfLastOnScreen);
+  expect(title).toContain("tokens");
+  const modelCall = page.getByText(title, { exact: true });
+  const before = await modelCall.evaluate(topEdge);
+
+  for (let step = 0; step < 25; step++) {
+    await page.mouse.wheel(0, 1);
+  }
+  await page.waitForTimeout(ROWS_SETTLE_MS);
+
+  const moved = before - (await modelCall.evaluate(topEdge));
+  expect(moved).toBeGreaterThan(23);
+  expect(moved).toBeLessThan(27);
 });
 
 test("a chunked transcript keeps its place when the event filter changes", async ({
@@ -118,10 +152,9 @@ test("a chunked transcript keeps its place when the event filter changes", async
     await page.mouse.wheel(0, 300);
     await page.waitForTimeout(WHEEL_NOTCH_MS);
   }
-  // The model call being read: its title is the one in the window.
   const title = await page
     .getByText(/[\d,]+ tokens/)
-    .evaluateAll(textOfFirstOnScreen);
+    .evaluateAll(textOfLastOnScreen);
   expect(title).toContain("tokens");
   const modelCall = page.getByText(title, { exact: true });
   const before = await modelCall.evaluate(topEdge);

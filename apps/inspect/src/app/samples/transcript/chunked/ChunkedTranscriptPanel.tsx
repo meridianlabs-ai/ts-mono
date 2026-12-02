@@ -243,15 +243,20 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
           : virtualizer.getVirtualItemForOffset(scrollTop + 1);
       if (scrollTop !== undefined && top !== undefined) {
         const anchor = anchorRef.current;
+        const held =
+          anchor !== undefined &&
+          (scrolledTo(heldAtRef.current) ||
+            scrolledTo(anchoredScrollTop(anchor.index)));
         anchorRef.current = anchorAfterScroll(
           anchor,
-          anchor !== undefined &&
-            (scrolledTo(heldAtRef.current) ||
-              scrolledTo(anchoredScrollTop(anchor.index))),
+          held,
           rows.slotAt(top.index),
           scrollTop - top.start
         );
-        heldAtRef.current = scrollTop;
+        // Only with a new anchor: following every event would let small scrolls drift from a held one.
+        if (!held) {
+          heldAtRef.current = scrollTop;
+        }
       }
     },
     { capture: true, passive: true }
