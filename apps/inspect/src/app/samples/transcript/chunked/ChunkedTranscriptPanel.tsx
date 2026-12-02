@@ -267,7 +267,9 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     if (anchor === undefined || scrollTop === undefined) {
       return;
     }
-    const index = rows.rowIndexForOrdinal(anchor.ordinal);
+    const index = anchor.exact
+      ? rows.rowIndexShowing(anchor.ordinal)
+      : rows.rowIndexForOrdinal(anchor.ordinal);
     anchorRef.current = { ...anchor, index };
     const target = anchoredScrollTop(index);
     const heldAt = heldAtRef.current;
@@ -295,8 +297,8 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
 
   const jumpToOrdinal = useCallback(
     (ordinal: number) => {
-      const index = rows.rowIndexForOrdinal(ordinal);
-      anchorRef.current = { ordinal, index, offset: 0 };
+      const index = rows.rowIndexShowing(ordinal);
+      anchorRef.current = { ordinal, index, offset: 0, exact: true };
       heldAtRef.current = virtualizer.getOffsetForIndex(index, "start")?.[0];
       virtualizer.scrollToIndex(index, { align: "start" });
     },

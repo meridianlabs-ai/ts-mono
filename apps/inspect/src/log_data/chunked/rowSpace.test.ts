@@ -40,6 +40,22 @@ const unloadedChunk = (events: number, rows: number): RowSpace =>
 
 const noSpans = new SkeletonIndex(testSkeleton());
 
+// Three events per chunk, each chunk its own read.
+const chunkedReader = (chunks: ChunkedEvent[][]) =>
+  new SequenceReader<ChunkedEvent>(
+    new ChunkByteStore({
+      readFile: (name) =>
+        Promise.resolve(
+          new TextEncoder().encode(JSON.stringify(chunks[Number(name) / 3]))
+        ),
+    }),
+    (start) => String(start),
+    chunks.map((_, i) => i * 3),
+    chunks.reduce((count, chunk) => count + chunk.length, 0)
+  );
+const sandbox = { type: "sandbox" };
+const model = { type: "model" };
+
 describe("RowSpace", () => {
   it("resolves an ordinal inside a run to the run's row", async () => {
     const events = sequenceReaderOver<ChunkedEvent>([
@@ -70,25 +86,12 @@ describe("RowSpace", () => {
     ]);
   });
 
-  it("resolves an ordinal to the run that carried on from an earlier chunk", async () => {
-    const chunks: ChunkedEvent[][] = [
+  it("shows a known event on the run that carried on from an earlier chunk", async () => {
+    const events = chunkedReader([
       [testModelEvent(), testSandboxEvent(), testSandboxEvent()],
       [testSandboxEvent(), testSandboxEvent(), testSandboxEvent()],
       [testSandboxEvent(), testModelEvent()],
-    ];
-    const events = new SequenceReader<ChunkedEvent>(
-      new ChunkByteStore({
-        readFile: (name) =>
-          Promise.resolve(
-            new TextEncoder().encode(JSON.stringify(chunks[Number(name) / 3]))
-          ),
-      }),
-      (start) => String(start),
-      [0, 3, 6],
-      8
-    );
-    const sandbox = { type: "sandbox" };
-    const model = { type: "model" };
+    ]);
     const stats: EventChunkStats[] = [
       {
         start: 0,
@@ -116,8 +119,95 @@ describe("RowSpace", () => {
       await space.materialize(chunk, ctx);
     }
     expect(
-      [0, 1, 2, 3, 4, 5, 6, 7].map((o) => space.rowIndexForOrdinal(o))
+      [0, 1, 2, 3, 4, 5, 6, 7].map((o) => space.rowIndexShowing(o))
     ).toEqual([0, 1, 1, 1, 1, 1, 1, 2]);
+  });
+
+  it("keeps a placeholder's estimate on its own row where a known event is on the run before it", async () => {
+    const events = chunkedReader([
+      [testModelEvent(), testSandboxEvent(), testSandboxEvent()],
+      [testSandboxEvent(), testModelEvent(), testModelEvent()],
+    ]);
+    const stats: EventChunkStats[] = [
+      {
+        start: 0,
+        type_counts: { model: 1, sandbox: 2 },
+        first: model,
+        last: sandbox,
+      },
+      {
+        start: 3,
+        type_counts: { sandbox: 1, model: 2 },
+        first: sandbox,
+        last: model,
+      },
+    ];
+    const space = new RowSpace(events, stats, noSpans, new Set(), () => true);
+    const ctx = {
+      events,
+      stats,
+      skel: noSpans,
+      isCollapsed: () => false,
+      visible: () => true,
+    };
+    await space.materialize(0, ctx);
+    const firstUnloaded = space.slotAt(2);
+    expect(firstUnloaded).toMatchObject({ kind: "placeholder", estOrdinal: 3 });
+    expect(space.rowIndexForOrdinal(3)).toBe(2);
+    expect(space.rowIndexShowing(3)).toBe(1);
+
+    // The same once the placeholder's chunk loads.
+    await space.materialize(1, ctx);
+    expect(space.rowIndexForOrdinal(3)).toBe(2);
+    expect(space.rowIndexShowing(3)).toBe(1);
+  });
+
+  it("shows a known event on the collapsed span that holds its whole chunk", async () => {
+    const events = chunkedReader([
+      [testSpanBeginEvent({ id: "s" }), testModelEvent(), testModelEvent()],
+      [testModelEvent(), testModelEvent(), testModelEvent()],
+      [testSpanEndEvent({ id: "s" }), testModelEvent(), testModelEvent()],
+    ]);
+    const stats: EventChunkStats[] = [
+      {
+        start: 0,
+        type_counts: { span_begin: 1, model: 2 },
+        first: { type: "span_begin" },
+        last: model,
+      },
+      { start: 3, type_counts: { model: 3 }, first: model, last: model },
+      {
+        start: 6,
+        type_counts: { span_end: 1, model: 2 },
+        first: { type: "span_end" },
+        last: model,
+      },
+    ];
+    const skel = new SkeletonIndex(
+      testSkeleton([
+        testSkeletonSpan({
+          extent: [0, 6],
+          events: 7,
+          models: 5,
+          gap_models: [5],
+          children: { model: 5 },
+        }),
+      ])
+    );
+    const collapsed = new Set(["s"]);
+    const space = new RowSpace(events, stats, skel, collapsed, () => true);
+    const ctx = {
+      events,
+      stats,
+      skel,
+      isCollapsed: (id: string) => collapsed.has(id),
+      visible: () => true,
+    };
+    await space.materialize(0, ctx);
+    await space.materialize(2, ctx);
+    expect(space.isMaterialized(1)).toBe(false);
+    expect(space.rowIndexShowing(4)).toBe(0);
+    expect(space.rowIndexShowing(7)).toBe(1);
   });
 
   it("resolves an ordinal inside a collapsed span to the span's row", async () => {

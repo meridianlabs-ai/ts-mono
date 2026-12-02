@@ -22,7 +22,8 @@ export const useChunkedEventOrdinal = (
   chunked: ChunkedSample | undefined,
   eventId: string | null
 ): AsyncData<number | null | undefined> => {
-  const linked = chunked !== undefined && eventId !== null;
+  const linked =
+    handle !== undefined && chunked !== undefined && eventId !== null;
   const ordinal = useAsyncDataFromQuery({
     queryKey: [
       "log_data",

@@ -195,9 +195,9 @@ export class RowSpace {
   }
 
   /**
-   * The ordinal anchor: map an event ordinal to its global row index. An
-   * ordinal inside a run or a collapsed span resolves to that row, which
-   * lives in the chunk the run or span starts in.
+   * The ordinal anchor: map an event ordinal to its global row index, the
+   * first row at or after it. In a materialized chunk an ordinal inside a run
+   * or a collapsed span resolves to that row.
    *
    * One accepted inaccuracy on materialized chunks: an ordinal past the
    * chunk's last row (e.g. a trailing span_end) clamps backward to it.
@@ -209,18 +209,27 @@ export class RowSpace {
     const rows = this.materializedRows.get(c);
     if (rows) {
       const i = rows.findIndex((row) => lastOrdinal(row) >= ordinal);
-      const index =
-        at(this.prefix, c) + (i === -1 ? Math.max(rows.length - 1, 0) : i);
-      const before = index > 0 ? this.slotAt(index - 1) : undefined;
-      return before?.kind === "row" && lastOrdinal(before.row) >= ordinal
-        ? index - 1
-        : index;
+      return at(this.prefix, c) + (i === -1 ? Math.max(rows.length - 1, 0) : i);
     }
     const [lo, hi] = this.chunkBounds(c);
     return (
       at(this.prefix, c) +
       Math.floor(((ordinal - lo) * at(this.chunkRows, c)) / (hi - lo))
     );
+  }
+
+  /**
+   * The row that shows a known event: `rowIndexForOrdinal`, or the loaded row
+   * before it when that is a run or collapsed span from an earlier chunk that
+   * holds the event. Not for a placeholder's estimate, which can fall inside
+   * such a row's extent without belonging to it.
+   */
+  rowIndexShowing(ordinal: number): number {
+    const index = this.rowIndexForOrdinal(ordinal);
+    const before = index > 0 ? this.slotAt(index - 1) : undefined;
+    return before?.kind === "row" && lastOrdinal(before.row) >= ordinal
+      ? index - 1
+      : index;
   }
 
   isMaterialized(chunkIdx: number): boolean {

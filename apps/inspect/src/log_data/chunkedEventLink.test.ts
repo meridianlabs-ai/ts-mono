@@ -65,14 +65,14 @@ describe("useChunkedEventOrdinal", () => {
     );
   });
 
-  it("has nothing to resolve without a link or a chunked sample", () => {
-    expect(renderLink(chunked, null).result.current).toEqual({
-      data: undefined,
-      loading: false,
-    });
-    expect(renderLink(undefined, "event-7").result.current).toEqual({
-      data: undefined,
-      loading: false,
-    });
+  it("has nothing to resolve without a link, a chunked sample or a handle", () => {
+    const nothing = { data: undefined, loading: false };
+    expect(renderLink(chunked, null).result.current).toEqual(nothing);
+    expect(renderLink(undefined, "event-7").result.current).toEqual(nothing);
+    expect(
+      renderHook(() => useChunkedEventOrdinal(undefined, chunked, "event-7"), {
+        wrapper: makeWrapper(),
+      }).result.current
+    ).toEqual(nothing);
   });
 });
