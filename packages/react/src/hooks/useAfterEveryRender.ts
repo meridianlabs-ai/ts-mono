@@ -7,5 +7,7 @@ import { useEffect } from "react";
  * it depends on should; this is for the one that cannot.
  */
 export function useAfterEveryRender(callback: () => void): void {
-  useEffect(callback);
+  useEffect(() => {
+    callback();
+  });
 }

@@ -15,6 +15,17 @@ describe("useAfterEveryRender", () => {
     expect(callback).toHaveBeenCalledTimes(3);
   });
 
+  it("ignores what the callback returns", () => {
+    const seen = new Set<number>();
+    const { rerender, unmount } = renderHook(() =>
+      useAfterEveryRender(() => seen.add(seen.size))
+    );
+
+    rerender();
+    unmount();
+    expect(seen.size).toBe(2);
+  });
+
   it("calls the callback of the render that just committed", () => {
     const first = vi.fn();
     const second = vi.fn();
