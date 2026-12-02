@@ -3,6 +3,7 @@ import { FC, Fragment, useState } from "react";
 import { useScores, useSelectedScores } from "../../state/hooks";
 import { useStore } from "../../state/store";
 import { NavbarButton } from "../navbar/NavbarButton";
+import { useCurrentLogFile } from "../routing/currentSelection";
 
 import { SamplesViewOptionsPopover } from "./list/SamplesViewOptionsPopover";
 import { SampleFilter } from "./sample-tools/sample-filter/SampleFilter";
@@ -42,17 +43,18 @@ export const SampleTools: FC = () => {
 export const ScoreFilterTools: FC = () => {
   const scores = useScores();
   const selectedScores = useSelectedScores();
+  const logFile = useCurrentLogFile();
   const setSelectedScores = useStore(
     (state) => state.logActions.setSelectedScores
   );
-  if (scores.length <= 1) {
+  if (scores.length <= 1 || logFile === undefined) {
     return undefined;
   }
   return (
     <SelectScorer
       scores={scores}
       selectedScores={selectedScores}
-      setSelectedScores={setSelectedScores}
+      setSelectedScores={(selected) => setSelectedScores(logFile, selected)}
     />
   );
 };

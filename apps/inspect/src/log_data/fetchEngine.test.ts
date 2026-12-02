@@ -76,7 +76,6 @@ const handle = (name: string, mtime?: number): LogHandle =>
 const fetchFacts = {
   preview_attempts: 0,
   details_attempts: 0,
-  details_settled_seq: 0,
 };
 
 const listedRow = (h: LogHandle): Log => ({
@@ -283,8 +282,8 @@ const createFakeDb = (initialRows: Log[] = []): FakeDb => {
 
 // `db`, when provided, is a realism relay — mirrors how the real sink
 // (logsContent.ts) persists through to IndexedDB, so tests can exercise
-// persistence round-trips (start()-time reset, settle-seq bumps, invalidation
-// resets) without a real database.
+// persistence round-trips (start()-time reset, invalidation resets) without
+// a real database.
 const createFakeSink = (db?: FakeDb) => {
   const calls = {
     replaceRows: [] as Log[][],
@@ -294,10 +293,9 @@ const createFakeSink = (db?: FakeDb) => {
     writeListing: [] as LogHandle[][],
     writePreviews: [] as Record<string, LogPreview>[],
     writeDetails: [] as Record<string, LogDetails>[],
-    mergeFetchStates: [] as Record<string, LogFetchState>[],
     writeFetchStates: [] as Record<string, LogFetchState>[],
     // Accumulated view of the latest fetch-state per file, as observed
-    // through either merge or write calls — stands in for the cache mirror.
+    // through write calls — stands in for the cache mirror.
     fetchStates: {} satisfies Record<string, LogFetchState> as Record<
       string,
       LogFetchState
@@ -333,10 +331,6 @@ const createFakeSink = (db?: FakeDb) => {
     writeDetails: (details) => {
       calls.writeDetails.push(details);
       return Promise.resolve({});
-    },
-    mergeFetchStates: (states) => {
-      calls.mergeFetchStates.push(states);
-      Object.assign(calls.fetchStates, states);
     },
     writeFetchStates: async (states) => {
       calls.writeFetchStates.push(states);
@@ -1469,75 +1463,11 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
   });
 });
 
-// The settle seq is the controller's "a waitered fetch landed" signal: it must
-// bump on EVERY waitered success settle — including the read-through cache-hit
-// path, where the waiter resolves before any network completion — and never on
-// unwaitered (background) completions, which are poll/backfill noise.
-describe("FetchEngine details settle seq", () => {
-  it("bumps on a waitered network settle", async () => {
-    const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
-
-    await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
-
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq).toBe(1);
-  });
-
-  it("bumps on a read-through cache hit (the waiter resolves without a network settle)", async () => {
-    const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
-      api: fake.api,
-      database: createFakeDb([detailedRow(handle("a.eval"))]),
-    });
-
-    await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
-
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq).toBe(1);
-  });
-
-  it("does not bump on an unwaitered background backfill completion", async () => {
-    const added = handle("added.eval", 1);
-    const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
-      api: fake.api,
-      database: createFakeDb([listedRow(added)]),
-    });
-
-    await engine.applyListing({
-      listing: [added],
-      invalidated: [],
-      deleted: [],
-      persistListing: true,
-    });
-
-    await vi.waitFor(() => {
-      expect(sinkCalls.writeDetails).toContainEqual({
-        "added.eval": makeDetails("added.eval"),
-      });
-    });
-    expect(sinkCalls.fetchStates["added.eval"]?.details_settled_seq ?? 0).toBe(
-      0
-    );
-  });
-
-  it("does not bump on a waitered failure", async () => {
-    const fake = createFakeApi({ failFor: ["a.eval"] });
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
-
-    await expect(
-      engine.ensure("a.eval", { depth: "detailed", priority: "user" })
-    ).rejects.toThrow();
-
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq ?? 0).toBe(0);
-  });
-});
-
 // F2: passive demand (ensure-presence, e.g. a sample-adjacent mount) must
-// not bump the seq or force a background refresh; active demand (the
-// selection binding) must, including when it joins a passive fetch already
-// in flight.
+// not force a background refresh of a cached log; active demand (the
+// selection binding) must.
 describe("FetchEngine passive vs active demand (F2)", () => {
-  it("a passive fetch on a cache hit does not bump the seq and enqueues no refresh", async () => {
+  it("a passive fetch on a cache hit enqueues no refresh", async () => {
     const cached = detailedRow(handle("a.eval"));
     const fake = createFakeApi();
     const { engine, sinkCalls } = await createEngine({
@@ -1554,48 +1484,25 @@ describe("FetchEngine passive vs active demand (F2)", () => {
 
     expect(sinkCalls.mergeRows.length).toBe(mergesAtStart + 1);
     expect(sinkCalls.mergeRows[mergesAtStart]).toEqual({ "a.eval": cached });
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq ?? 0).toBe(0);
     await tick();
     expect(fake.detailCalls).toEqual([]);
   });
 
-  it("an active fetch on a cache hit bumps and refreshes in the background (default demand)", async () => {
+  it("an active fetch on a cache hit refreshes in the background (default demand)", async () => {
     const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
+    const { engine } = await createEngine({
       api: fake.api,
       database: createFakeDb([detailedRow(handle("a.eval"))]),
     });
 
     await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
 
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq).toBe(1);
     await vi.waitFor(() => expect(fake.detailCalls.length).toBe(1));
   });
 
-  it("an active fetch joining an in-flight passive fetch still bumps on settle", async () => {
-    const fake = createFakeApi({ gated: true });
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
-
-    const passive = engine.ensure("a.eval", {
-      depth: "detailed",
-      priority: "background",
-      demand: "passive",
-    });
-    await vi.waitFor(() => expect(fake.detailCalls.length).toBe(1));
-    // Joins, upgrades to active.
-    const active = engine.ensure("a.eval", {
-      depth: "detailed",
-      priority: "user",
-    });
-    fake.releaseAll();
-
-    await Promise.all([passive, active]);
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq).toBe(1);
-  });
-
-  it("a passive fetch that misses the cache still fetches (it needs the data) but its own settle does not bump", async () => {
+  it("a passive fetch that misses the cache still fetches (it needs the data)", async () => {
     const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
+    const { engine } = await createEngine({ api: fake.api });
 
     await engine.ensure("a.eval", {
       depth: "detailed",
@@ -1604,34 +1511,6 @@ describe("FetchEngine passive vs active demand (F2)", () => {
     });
 
     expect(fake.detailCalls.length).toBe(1);
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq ?? 0).toBe(0);
-  });
-});
-
-// F3: the settle-seq bump must persist, not just live in the cache mirror —
-// otherwise an in-flight full row scan (a recreated/late per-handle entry's
-// queryFn) can settle after the bump and overwrite it back to null, and that
-// never self-corrects (staleTime: Infinity).
-describe("FetchEngine details settle seq persistence (F3)", () => {
-  it("persists the bump to the database (a fresh row read sees it)", async () => {
-    const fake = createFakeApi();
-    const db = createFakeDb([listedRow(handle("a.eval"))]);
-    const { sink, calls } = createFakeSink(db);
-    const engine = new FetchEngine({ flushDelayMs: 0, statsDelayMs: 0 });
-    await engine.start({
-      api: fake.api,
-      database: db,
-      sink,
-      logDir: "dir/logs",
-    });
-
-    await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
-
-    expect(calls.fetchStates["a.eval"]?.details_settled_seq).toBe(1);
-    // A fresh per-handle entry's queryFn reads the row — it must see the
-    // persisted bump, not race back to null.
-    const persisted = await db.readLogRow("a.eval");
-    expect(persisted?.details_settled_seq).toBe(1);
   });
 });
 

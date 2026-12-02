@@ -9,7 +9,6 @@ const row = (name: string, retried?: boolean): LogListingRow => ({
   depth: "previewed",
   preview_attempts: 0,
   details_attempts: 0,
-  details_settled_seq: 0,
   retried,
 });
 

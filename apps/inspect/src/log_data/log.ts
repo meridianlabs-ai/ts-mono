@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useAsyncDataFromQuery } from "@tsmono/react/hooks";
 import { AsyncData, data as asyncData, loading } from "@tsmono/util";
 
-import { Log, LogFetchState, LogHeader } from "../client/api/types";
+import { Log, LogHeader } from "../client/api/types";
 
 import { currentDatabase } from "./databaseInstance";
 import { logKey, useLogs } from "./logsContent";
@@ -45,13 +45,10 @@ const useLogRow = (
  *
  * `opts.demand` distinguishes WHO is asking (required — every mount states
  * its role): `"active"` declares "someone is looking at this log" — only the
- * selection binding (`useSelectedLogDetail`) and `LogLoadController` use it.
- * Every other mount (sample-adjacent hooks: summaries, pending-samples,
- * running-sample) just needs the data to exist, so it is passive —
- * ensure-presence only, never bumping `details_settled_seq` or forcing a
- * server-cache-bypassing refresh. Without this split, switching tabs
- * (mounting a passive consumer for the ALREADY-selected log) would refire
- * `LogLoadController` as if a new log had loaded.
+ * selection binding (`useSelectedLogDetail`) uses it. Every other mount
+ * (sample-adjacent hooks: summaries, pending-samples, running-sample) just
+ * needs the data to exist, so it is passive — ensure-presence only, never
+ * forcing a server-cache-bypassing refresh of a cached log.
  */
 export const useLogHeader = (
   logDir: string,
@@ -95,24 +92,4 @@ export const useLogHeader = (
       ? { loading: false, error: new Error(message) }
       : loading;
   }, [logs.error, row, logFile]);
-};
-
-/**
- * A single log's retrieval facts (fetch errors/attempts/settled-seq — a
- * domain separate from eval status/error), for detail-path consumers (e.g.
- * a badge on the currently-open log, the load controller's settle guard).
- * Reads the same per-entity row `useLogHeader` does; mounting it is what makes the
- * row's engine pushes observed instead of guarded no-ops. `name` must be the
- * resolved row name; idles (reads as loading) without one. `data` is
- * undefined when the row isn't resident yet.
- */
-export const useLogFetchState = (
-  logDir: string,
-  name: string | undefined
-): AsyncData<LogFetchState | undefined> => {
-  const row = useLogRow(logDir, name);
-  return useMemo<AsyncData<LogFetchState | undefined>>(
-    () => (row.loading || row.error ? row : asyncData(row.data ?? undefined)),
-    [row]
-  );
 };

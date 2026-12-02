@@ -121,7 +121,7 @@ invariant holds.
   a cached log settles instantly with a background refresh). `error` is the
   row's recorded _retrieval_ failure — eval errors are data inside `data`.
   Refreshing is `imperativeLogData.invalidateLogDetail`, never an imperative
-  fetch. `useLogFetchState` reads the same row's retrieval facts.
+  fetch.
 - `useDatabaseStats`.
 
 plus **`imperativeLogData`** (`log_data/imperativeLogData.ts`) — the single
@@ -173,9 +173,10 @@ writes; a binding that grows a queryFn has sunk too low.
 - **Sample-data binding** — `useSelectedEvalSampleData()` delegates to
   `useEvalSampleData(logDir, currentSampleHandle)`; likewise
   `useSelectedSampleInvalidation()`. (`state/hooks.ts`)
-- **Reaction controller** — the residual non-derivable side effects of the
-  details query settling: per-log score resets. No fetching.
-  (`LogLoadController`)
+- **Score selection** — the user's score-column choice is stored with the
+  log file it was made on and read back only for that file, so a new log
+  starts from its defaults with no reset step. (`selectedScoresFor` in
+  `state/logSlice.ts`)
 - **Sample reaction controller** — resets per-sample UI state that isn't
   derivable from the new sample (scroll/list positions, collapsed events,
   timeline selection), keyed on sample identity. No fetching.
@@ -237,7 +238,7 @@ Components / handlers ──→ hooks only (useAppConfig/useLogDir/useEvalSet/
        │                  useCurrentLogFile/useDatabaseStats/useStore)
        │                  zustand (UI-state leaf) lives here; knows nothing below
        ▼
-Lifecycle controllers     AppConfigGate, FetchEngineController, LogLoadController,
+Lifecycle controllers     AppConfigGate, FetchEngineController,
        │                  SampleLoadController,
        │                  ThemePreferenceSyncController (reactions / irreducible
        │                  effects; no fetching)
@@ -251,7 +252,7 @@ Log-data acquisition      surface: data hooks (useLogsSync / useLogListing /
        │                  useLog / useSamplesListing / useSampleSummaries /
        │                  useScoreSchema / useRunningMetrics /
        │                  useEvalSampleData / usePassiveEvalSampleData /
-       │                  useLogFetchState / useDatabaseStats) ·
+       │                  useDatabaseStats) ·
        │                  imperativeLogData (invalidateLogDetail /
        │                  invalidateLogListing / clearData)
        │                  interior: activation · fetchEngine · database · discovery

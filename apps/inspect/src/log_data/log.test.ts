@@ -15,7 +15,7 @@ import { startTestApp } from "../test/testApp";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
-import { useLogFetchState, useLogHeader } from "./log";
+import { useLogHeader } from "./log";
 import {
   clearFile,
   logKey,
@@ -49,7 +49,6 @@ const detailedRow = (name: string): Log => ({
   header: toLogHeader(makeDetails(name)),
   preview_attempts: 0,
   details_attempts: 0,
-  details_settled_seq: 0,
 });
 
 const wrapper = ({ children }: { children: ReactNode }) =>
@@ -141,7 +140,6 @@ describe("useLogHeader", () => {
         preview_attempts: 0,
         details_attempts: 1,
         details_fetch_error: "stale",
-        details_settled_seq: 0,
       },
     });
 
@@ -186,29 +184,23 @@ describe("useLogHeader", () => {
     expect(getLogDetails).toHaveBeenCalledTimes(1);
   });
 
-  it("passive demand on a cached log neither refreshes it nor signals a load", async () => {
+  it("passive demand on a cached log does not refresh it", async () => {
     await seedDetailedRow();
     const getLogDetails = vi.fn(() => Promise.resolve(makeDetails(LOG_FILE)));
     await activate(testClientAPI({ get_log_details: getLogDetails }));
     const ensure = vi.spyOn(fetchEngine, "ensure");
 
     const { result } = renderHook(
-      () => ({
-        header: useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
-        fetchState: useLogFetchState(LOG_DIR, LOG_FILE),
-      }),
-      {
-        wrapper,
-      }
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
+      { wrapper }
     );
 
-    await waitFor(() => expect(result.current.header.data).toBeDefined());
+    await waitFor(() => expect(result.current.data).toBeDefined());
     // A cache hit settles the demand and issues any refresh in the same
     // step, so once the demand has settled a refresh would have been made.
     await waitFor(() => expect(ensure).toHaveBeenCalledTimes(1));
     await ensure.mock.results[0]?.value;
     expect(getLogDetails).not.toHaveBeenCalled();
-    expect(result.current.fetchState.data?.details_settled_seq).toBe(0);
   });
 
   it("active demand on a cached log refreshes it in the background (the selection binding)", async () => {
