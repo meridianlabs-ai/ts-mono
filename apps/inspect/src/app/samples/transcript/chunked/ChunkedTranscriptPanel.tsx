@@ -307,16 +307,11 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
       return;
     }
     // A collapsed span has no row for the events inside it.
-    const enclosing = new Set(chunked.skel.spanStackAt(initialOrdinal));
-    chunked.skeleton.spans.forEach((span, i) => {
-      if (
-        enclosing.has(i) &&
-        span.begin < initialOrdinal &&
-        rows.isCollapsed(span.id)
-      ) {
+    for (const span of chunked.skel.spansEnclosing(initialOrdinal)) {
+      if (rows.isCollapsed(span.id)) {
         collapseEvent(kTranscriptCollapseScope, span.id, false);
       }
-    });
+    }
     jumpToOrdinal(initialOrdinal);
   });
 

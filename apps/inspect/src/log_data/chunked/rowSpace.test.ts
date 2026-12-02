@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { testModelEvent } from "@tsmono/inspect-common/testing";
+import {
+  testLoggerEvent,
+  testModelEvent,
+  testSandboxEvent,
+  testSpanBeginEvent,
+  testSpanEndEvent,
+} from "@tsmono/inspect-common/testing";
 
-import { sequenceReaderOver, testSkeleton } from "../testFixtures";
+import {
+  sequenceReaderOver,
+  testSkeleton,
+  testSkeletonSpan,
+} from "../testFixtures";
 
 import { RowSpace } from "./rowSpace";
 import { SkeletonIndex } from "./skeletonIndex";
@@ -27,7 +37,62 @@ const unloadedChunk = (events: number, rows: number): RowSpace =>
     (type) => type !== "logger"
   );
 
+const noSpans = new SkeletonIndex(testSkeleton());
+
 describe("RowSpace", () => {
+  it("resolves an ordinal inside a run to the run's row", async () => {
+    const events = sequenceReaderOver<ChunkedEvent>([
+      testModelEvent(),
+      testSandboxEvent(),
+      testSandboxEvent(),
+      testSandboxEvent(),
+      testModelEvent(),
+    ]);
+    const stats = [
+      {
+        start: 0,
+        type_counts: { model: 2, sandbox: 3 },
+        first: { type: "model" },
+        last: { type: "model" },
+      },
+    ];
+    const space = new RowSpace(events, stats, noSpans, new Set(), () => true);
+    await space.materialize(0, {
+      events,
+      stats,
+      skel: noSpans,
+      isCollapsed: () => false,
+      visible: () => true,
+    });
+    expect([0, 1, 2, 3, 4].map((o) => space.rowIndexForOrdinal(o))).toEqual([
+      0, 1, 1, 1, 2,
+    ]);
+  });
+
+  it("gives a chunk a row to load by when its estimate rounds to none", () => {
+    // The childless span is hidden, which leaves a third of the chunk: one logger event.
+    const space = new RowSpace(
+      sequenceReaderOver<ChunkedEvent>([
+        testSpanBeginEvent({ id: "s" }),
+        testSpanEndEvent({ id: "s" }),
+        testLoggerEvent(),
+      ]),
+      [
+        {
+          start: 0,
+          type_counts: { span_begin: 1, span_end: 1, logger: 1 },
+          first: { type: "span_begin" },
+          last: { type: "logger" },
+        },
+      ],
+      new SkeletonIndex(testSkeleton([testSkeletonSpan()])),
+      new Set(),
+      () => true
+    );
+    expect(space.total).toBe(1);
+    expect(space.slotAt(0).kind).toBe("placeholder");
+  });
+
   it("resolves a placeholder's estimated ordinal back to its own row", () => {
     for (let events = 1; events <= 12; events++) {
       for (let rows = 1; rows <= events; rows++) {

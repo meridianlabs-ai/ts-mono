@@ -11,6 +11,8 @@ import {
   makeWrapper,
   sequenceReaderOver,
   testChunkedSample,
+  testSkeleton,
+  testSkeletonSpan,
 } from "./testFixtures";
 
 const sampleWithEvents = (
@@ -36,6 +38,15 @@ describe("useChunkedEventOrdinal", () => {
     const { result } = renderLink(chunked, "event-7");
     expect(result.current.loading).toBe(true);
     await waitFor(() => expect(result.current.data).toBe(7));
+  });
+
+  it("resolves a linked span id to the span's begin ordinal", async () => {
+    const withSpan: ChunkedSample = {
+      ...chunked,
+      skeleton: testSkeleton([testSkeletonSpan({ id: "span-3", begin: 3 })]),
+    };
+    const { result } = renderLink(withSpan, "span-3");
+    await waitFor(() => expect(result.current.data).toBe(3));
   });
 
   it("reports an event the sample lacks as null", async () => {

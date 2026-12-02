@@ -78,6 +78,16 @@ export class SkeletonIndex {
     }
   }
 
+  /**
+   * Every span whose interior holds `ordinal`: the spans that hide it when
+   * collapsed. Unlike `spanStackAt`, overlapping siblings all count.
+   */
+  spansEnclosing(ordinal: number): SkeletonSpan[] {
+    return this.spans.filter(
+      (span) => span.begin < ordinal && ordinal <= span.extent[1]
+    );
+  }
+
   depthAt(ordinal: number): number {
     return this.spanStackAt(ordinal).length;
   }

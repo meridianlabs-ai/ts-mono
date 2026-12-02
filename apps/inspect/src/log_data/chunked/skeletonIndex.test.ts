@@ -53,6 +53,22 @@ describe("SkeletonIndex", () => {
     expect(skel.spanStackAt(1)).toEqual([0, 1]);
   });
 
+  it("finds every span whose interior holds an ordinal, overlapping siblings included", () => {
+    const skel = new SkeletonIndex(
+      skeletonOf([
+        { ...span("root", 0), extent: [0, 9] },
+        { ...span("a", 1, 0), extent: [1, 7] },
+        { ...span("b", 2, 0), extent: [2, 8] },
+      ])
+    );
+    const ids = (ordinal: number) =>
+      skel.spansEnclosing(ordinal).map((s) => s.id);
+    expect(ids(5)).toEqual(["root", "a", "b"]);
+    expect(ids(2)).toEqual(["root", "a"]);
+    expect(ids(8)).toEqual(["root", "b"]);
+    expect(ids(0)).toEqual([]);
+  });
+
   it.each([
     ["__proto__", "__proto__"],
     ["constructor", "constructor"],

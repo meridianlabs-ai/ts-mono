@@ -36,8 +36,8 @@ const scoredFixture = {
   logFile: "ais-decoder.eval",
   preview: { task: "ais-decoder", model: "openai/gpt-5.4", status: "success" },
 };
-const eventUrl = (uuid: string) =>
-  `/#/logs/ais-decoder.eval/samples/sample/1/1/transcript?event=${uuid}`;
+const eventUrl = (id: string, logFile = scoredFixture.logFile) =>
+  `/#/logs/${logFile}/samples/sample/1/1/transcript?event=${id}`;
 
 // Real time: nothing in the DOM says a newly revealed chunk has loaded.
 const WHEEL_NOTCH_MS = 100;
@@ -255,6 +255,33 @@ test("an event link opens a chunked transcript at that event", async ({
   await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
   await expect(page.getByText("10,976 tokens")).toBeInViewport();
   await page.goto(scoreEvent);
+  await expect(score).toBeInViewport();
+
+  // A link can name a span, as agent-card results do: here the scorer's.
+  await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
+  await expect(score).not.toBeInViewport();
+  await page.goto(eventUrl("3WdKiUsdRYdyZDQyzBzwa8"));
+  await expect(score).toBeInViewport();
+});
+
+test("an event link lands in another open log that has the same sample and event", async ({
+  page,
+  network,
+}) => {
+  const copy = { ...scoredFixture, logFile: "ais-decoder-copy.eval" };
+  serveEvalFiles(network, [scoredFixture, copy]);
+  const scoreEvent = "2wynLrmrqu2Au35zaCNVZL";
+  const score = page.getByRole("tab", { name: "Explanation" });
+  // Open both first: a log still loading remounts the transcript by itself.
+  await page.goto(eventUrl(scoreEvent, copy.logFile));
+  await expect(score).toBeInViewport();
+  await page.goto(eventUrl(scoreEvent));
+  await expect(score).toBeInViewport();
+  await score.hover();
+  await page.mouse.wheel(0, -100_000);
+  await expect(score).not.toBeInViewport();
+
+  await page.goto(eventUrl(scoreEvent, copy.logFile));
   await expect(score).toBeInViewport();
 });
 

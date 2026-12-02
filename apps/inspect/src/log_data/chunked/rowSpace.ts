@@ -142,7 +142,12 @@ export class RowSpace {
         this.elidedOverlap(span.begin, span.begin + 1) === 0 &&
         this.skel.hasVisibleContents(i, this.visible)
     ).length;
-    return Math.round((typeRows + runRows) * visibleFrac) + spanRows;
+    // At least one: a chunk with no placeholder never loads to be corrected.
+    const eventRows =
+      typeRows + runRows === 0
+        ? 0
+        : Math.max(1, Math.round((typeRows + runRows) * visibleFrac));
+    return eventRows + spanRows;
   }
 
   private recompute(): void {
@@ -195,7 +200,9 @@ export class RowSpace {
     );
     const rows = this.materializedRows.get(c);
     if (rows) {
-      const i = rows.findIndex((row) => row.ordinal >= ordinal);
+      const i = rows.findIndex(
+        (row) => (row.kind === "run" ? row.extent[1] : row.ordinal) >= ordinal
+      );
       return at(this.prefix, c) + (i === -1 ? Math.max(rows.length - 1, 0) : i);
     }
     const [lo, hi] = this.chunkBounds(c);
