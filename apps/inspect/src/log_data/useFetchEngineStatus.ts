@@ -14,6 +14,17 @@ import { DbStats, fetchEngine, FetchEngineStatus } from "./fetchEngine";
 export const useFetchEngineStatus = (): FetchEngineStatus =>
   useSyncExternalStore(fetchEngine.subscribeStatus, fetchEngine.getStatus);
 
+/** Why this session's fetch of a log's details failed, if it did. `name`
+ *  is the log's listed name. */
+export const useDetailsFetchError = (
+  name: string | undefined
+): string | undefined =>
+  useSyncExternalStore(fetchEngine.subscribeStatus, () =>
+    name === undefined
+      ? undefined
+      : fetchEngine.fetchState(name)?.details_fetch_error
+  );
+
 /** The local log database's row counts (viewer options popover). */
 export const useDatabaseStats = (): DbStats => useFetchEngineStatus().dbStats;
 

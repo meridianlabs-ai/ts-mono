@@ -547,7 +547,7 @@ export interface SampleDerived {
 
 /**
  * The Log entity row — identity plus header attributes at progressive
- * depth, plus retrieval facts. The one shape the store, the cache, and the
+ * depth. The one shape the store, the cache, and the
  * listing share. Flat attribute columns arrive at `previewed` depth and are refreshed
  * at `detailed`; `header` is the deep form.
  */
@@ -568,23 +568,7 @@ export interface Log extends LogHandle {
 
   header?: LogHeader;
   derived?: LogDerived;
-
-  // Retrieval (fetch) facts about the row — a domain separate from eval
-  // status/error. Attempts gate backfill retries.
-  preview_fetch_error?: string;
-  preview_attempts: number;
-  details_fetch_error?: string;
-  details_attempts: number;
 }
-
-/** The retrieval-facts slice of a Log row (what fetch outcomes update). */
-export type LogFetchState = Pick<
-  Log,
-  | "preview_fetch_error"
-  | "preview_attempts"
-  | "details_fetch_error"
-  | "details_attempts"
->;
 
 export interface LogRoot {
   logs: LogHandle[];

@@ -15,28 +15,17 @@ import { normalizeEvalHeader } from "../client/utils/normalize";
 import { queryClient } from "../state/queryClient";
 
 import {
-  databaseLogsListingKey,
-  invalidateDatabaseLogsListings,
-} from "./databaseListings";
-import {
-  clearFile,
   getLogRows,
   logKey,
-  mergeFetchStates,
   mergeRows,
-  setListing,
   setRows,
   writeDetails,
-  writeFetchStates,
   writeListing,
-  writePreviews,
 } from "./logsContent";
 
 const row = (name: string): Log => ({
   name,
   depth: "listed",
-  preview_attempts: 0,
-  details_attempts: 0,
 });
 
 describe("writeListing", () => {
@@ -138,26 +127,6 @@ describe("writeListing", () => {
       mtime: 2,
     });
   });
-
-  test("keeps an open log's retrieval facts, which the cached listing row lags", async () => {
-    const logDir = "file:///logs";
-    const name = "file:///logs/a.eval";
-    await writeListing(db, logDir, [{ name, mtime: 1 }]);
-    queryClient.setQueryData(logKey(logDir, name), null);
-    await writeFetchStates(db, logDir, {
-      [name]: {
-        preview_attempts: 0,
-        details_attempts: 3,
-      },
-    });
-
-    await writeListing(db, logDir, [{ name, mtime: 2 }]);
-
-    expect(queryClient.getQueryData(logKey(logDir, name))).toMatchObject({
-      mtime: 2,
-      details_attempts: 3,
-    });
-  });
 });
 
 describe("writeDetails", () => {
@@ -229,86 +198,5 @@ describe("mergeRows", () => {
       "/logs/a.eval",
       "/logs/b.eval",
     ]);
-  });
-});
-
-describe("db-less write invalidation", () => {
-  // Listing queries in db-less sessions read from the react-query cache and
-  // only refetch on invalidation — so every cache-updating write must fire
-  // it, not just the persisted ones.
-  const listingKey = databaseLogsListingKey("/plain/logs", "accessors");
-  const listingInvalidated = () =>
-    queryClient.getQueryState(listingKey)?.isInvalidated;
-
-  beforeEach(() => {
-    // Fire a trailing invalidation armed by an earlier test's write now, so
-    // it can't stand in for the one under test.
-    invalidateDatabaseLogsListings.flush();
-    queryClient.setQueryData(listingKey, { items: [] });
-  });
-
-  afterEach(() => {
-    queryClient.clear();
-  });
-
-  test("a db-less preview merge refreshes the listings", async () => {
-    expect(listingInvalidated()).toBe(false);
-    await writePreviews(null, "/plain/logs", {});
-    await vi.waitFor(() => expect(listingInvalidated()).toBe(true));
-  });
-
-  test("a db-less file clear refreshes the listings", async () => {
-    expect(listingInvalidated()).toBe(false);
-    await clearFile(null, "/plain/logs", "/plain/logs/a.eval");
-    await vi.waitFor(() => expect(listingInvalidated()).toBe(true));
-  });
-});
-
-describe("mergeFetchStates", () => {
-  const fetchState = {
-    preview_attempts: 2,
-    details_attempts: 0,
-  };
-
-  afterEach(() => {
-    queryClient.clear();
-  });
-
-  test("fills an observed entry with null data from the listing row", () => {
-    const key = logKey("/logs", "/logs/a.eval");
-    setListing("/logs", [{ name: "/logs/a.eval", mtime: 1 }]);
-    // Observed, but the entity has no data of its own yet.
-    queryClient.setQueryData(key, null);
-
-    mergeFetchStates("/logs", { "/logs/a.eval": fetchState });
-
-    expect(queryClient.getQueryData(key)).toMatchObject({
-      name: "/logs/a.eval",
-      mtime: 1,
-      preview_attempts: 2,
-    });
-  });
-
-  test("merges into an observed entry that already has data", () => {
-    const key = logKey("/logs", "/logs/a.eval");
-    queryClient.setQueryData(key, null);
-    setListing("/logs", [{ name: "/logs/a.eval", mtime: 1 }]);
-
-    mergeFetchStates("/logs", { "/logs/a.eval": fetchState });
-
-    expect(queryClient.getQueryData(key)).toMatchObject({
-      name: "/logs/a.eval",
-      mtime: 1,
-      preview_attempts: 2,
-    });
-  });
-
-  test("never materializes an entry for an unobserved log", () => {
-    const key = logKey("/logs", "/logs/a.eval");
-    setListing("/logs", [{ name: "/logs/a.eval", mtime: 1 }]);
-
-    mergeFetchStates("/logs", { "/logs/a.eval": fetchState });
-
-    expect(queryClient.getQueryState(key)).toBeUndefined();
   });
 });

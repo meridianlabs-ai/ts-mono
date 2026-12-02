@@ -32,20 +32,25 @@ export const maxDepth = (a: LogDepth, b: LogDepth): LogDepth =>
 /**
  * A known row takes a listing's mtime, and its task and task_id only while
  * the row has no content: the server names those from the file name, and a
- * header's own replace them.
+ * header's own replace them. Returns `row` itself when the listing changes
+ * nothing, so callers can tell.
  */
 export const withListingIdentity = <
   T extends Pick<Log, "depth" | "task" | "task_id" | "mtime">,
 >(
   row: T,
   handle: LogHandle
-): T => ({
-  ...row,
-  mtime: handle.mtime,
-  ...(row.depth === "listed"
-    ? { task: handle.task, task_id: handle.task_id }
-    : {}),
-});
+): T => {
+  const named =
+    row.depth === "listed"
+      ? { task: handle.task, task_id: handle.task_id }
+      : { task: row.task, task_id: row.task_id };
+  return row.mtime === handle.mtime &&
+    row.task === named.task &&
+    row.task_id === named.task_id
+    ? row
+    : { ...row, ...named, mtime: handle.mtime };
+};
 
 /** The previewed-tier attribute columns a preview payload contributes. */
 export const previewTier = (
