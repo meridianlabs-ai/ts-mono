@@ -14,9 +14,10 @@ import {
   testSkeletonSpan,
 } from "../testFixtures";
 
+import { ChunkByteStore, SequenceReader } from "./chunkStore";
 import { RowSpace } from "./rowSpace";
 import { SkeletonIndex } from "./skeletonIndex";
-import type { ChunkedEvent } from "./types";
+import type { ChunkedEvent, EventChunkStats } from "./types";
 
 // One unloaded chunk: `rows` model events, the rest logger events the filter hides.
 const unloadedChunk = (events: number, rows: number): RowSpace =>
@@ -67,6 +68,56 @@ describe("RowSpace", () => {
     expect([0, 1, 2, 3, 4].map((o) => space.rowIndexForOrdinal(o))).toEqual([
       0, 1, 1, 1, 2,
     ]);
+  });
+
+  it("resolves an ordinal to the run that carried on from an earlier chunk", async () => {
+    const chunks: ChunkedEvent[][] = [
+      [testModelEvent(), testSandboxEvent(), testSandboxEvent()],
+      [testSandboxEvent(), testSandboxEvent(), testSandboxEvent()],
+      [testSandboxEvent(), testModelEvent()],
+    ];
+    const events = new SequenceReader<ChunkedEvent>(
+      new ChunkByteStore({
+        readFile: (name) =>
+          Promise.resolve(
+            new TextEncoder().encode(JSON.stringify(chunks[Number(name) / 3]))
+          ),
+      }),
+      (start) => String(start),
+      [0, 3, 6],
+      8
+    );
+    const sandbox = { type: "sandbox" };
+    const model = { type: "model" };
+    const stats: EventChunkStats[] = [
+      {
+        start: 0,
+        type_counts: { model: 1, sandbox: 2 },
+        first: model,
+        last: sandbox,
+      },
+      { start: 3, type_counts: { sandbox: 3 }, first: sandbox, last: sandbox },
+      {
+        start: 6,
+        type_counts: { sandbox: 1, model: 1 },
+        first: sandbox,
+        last: model,
+      },
+    ];
+    const space = new RowSpace(events, stats, noSpans, new Set(), () => true);
+    const ctx = {
+      events,
+      stats,
+      skel: noSpans,
+      isCollapsed: () => false,
+      visible: () => true,
+    };
+    for (const chunk of [0, 1, 2]) {
+      await space.materialize(chunk, ctx);
+    }
+    expect(
+      [0, 1, 2, 3, 4, 5, 6, 7].map((o) => space.rowIndexForOrdinal(o))
+    ).toEqual([0, 1, 1, 1, 1, 1, 1, 2]);
   });
 
   it("gives a chunk a row to load by when its estimate rounds to none", () => {

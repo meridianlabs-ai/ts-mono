@@ -33,6 +33,9 @@ export type RowSlot =
       globalIndex: number;
     };
 
+const lastOrdinal = (row: ViewRow): number =>
+  row.kind === "run" ? row.extent[1] : row.ordinal;
+
 export class RowSpace {
   readonly chunkRows: number[];
   readonly exact: boolean[];
@@ -187,12 +190,12 @@ export class RowSpace {
   }
 
   /**
-   * The ordinal anchor: map an event ordinal to its global row index.
+   * The ordinal anchor: map an event ordinal to its global row index. An
+   * ordinal inside a run resolves to the run's row, which lives in the chunk
+   * the run starts in.
    *
-   * Two accepted one-row inaccuracies on materialized chunks: an ordinal
-   * covered by a run row that STARTS in the previous chunk anchors one row
-   * late (the containing run row lives in that chunk), and an ordinal past
-   * the chunk's last row (e.g. a trailing span_end) clamps backward to it.
+   * One accepted inaccuracy on materialized chunks: an ordinal past the
+   * chunk's last row (e.g. a trailing span_end) clamps backward to it.
    */
   rowIndexForOrdinal(ordinal: number): number {
     const c = this.events.chunkIndexOf(
@@ -200,10 +203,13 @@ export class RowSpace {
     );
     const rows = this.materializedRows.get(c);
     if (rows) {
-      const i = rows.findIndex(
-        (row) => (row.kind === "run" ? row.extent[1] : row.ordinal) >= ordinal
-      );
-      return at(this.prefix, c) + (i === -1 ? Math.max(rows.length - 1, 0) : i);
+      const i = rows.findIndex((row) => lastOrdinal(row) >= ordinal);
+      const index =
+        at(this.prefix, c) + (i === -1 ? Math.max(rows.length - 1, 0) : i);
+      const before = index > 0 ? this.slotAt(index - 1) : undefined;
+      return before?.kind === "row" && lastOrdinal(before.row) >= ordinal
+        ? index - 1
+        : index;
     }
     const [lo, hi] = this.chunkBounds(c);
     return (
