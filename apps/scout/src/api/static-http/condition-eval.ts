@@ -79,7 +79,8 @@ const evaluateTruth = (
   // Object cells compare as the server's JSON text (metadata, packages, ...).
   const raw = resolveCell(row, condition.left);
   const cell = isRecord(raw) || Array.isArray(raw) ? jsonText(raw) : raw;
-  const target = condition.right;
+  const target =
+    typeof cell === "number" ? numericTarget(condition.right) : condition.right;
 
   switch (condition.operator) {
     case "IS NULL":
@@ -126,6 +127,17 @@ const evaluateTruth = (
       return false;
   }
 };
+
+// SQL engines compare a numeric column with a numeric string as numbers, and
+// string-typed filters (the grid's score filter) send "1" for 1.
+const numericString = (v: unknown): unknown => {
+  if (typeof v !== "string" || v.trim() === "") return v;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : v;
+};
+
+const numericTarget = (target: unknown): unknown =>
+  Array.isArray(target) ? target.map(numericString) : numericString(target);
 
 const notTruth = (t: Truth): Truth => (t === null ? null : !t);
 

@@ -30,6 +30,22 @@ describe("evaluateCondition", () => {
     expect(evaluateCondition(row({}), tc.score.lte(0.5))).toBe(true);
   });
 
+  // The grid's score filter is a string filter, so it sends "1" for a
+  // numeric score. DuckDB and SQLite both compare that as the number 1.
+  it("compares a numeric string with a numeric cell as a number", () => {
+    const one = row({ score: 1 });
+    expect(evaluateCondition(one, tc.score.eq("1"))).toBe(true);
+    expect(evaluateCondition(one, tc.score.eq("1.0"))).toBe(true);
+    expect(evaluateCondition(one, tc.score.ne("1"))).toBe(false);
+    expect(evaluateCondition(one, tc.score.in(["0.5", "1"]))).toBe(true);
+    expect(evaluateCondition(one, tc.score.notIn(["1"]))).toBe(false);
+    expect(evaluateCondition(one, tc.score.lt("10"))).toBe(true);
+    expect(evaluateCondition(one, tc.score.between("0.5", "2"))).toBe(true);
+    // A text score stays a string comparison.
+    expect(evaluateCondition(row({ score: "C" }), tc.score.eq("C"))).toBe(true);
+    expect(evaluateCondition(one, tc.score.eq("C"))).toBe(false);
+  });
+
   it("handles IN / NOT IN", () => {
     expect(evaluateCondition(row({}), tc.model.in(["gpt-4", "claude-3"]))).toBe(
       true
@@ -227,7 +243,9 @@ describe("resolveCell", () => {
 });
 
 describe("applyOrderBy", () => {
-  it("sorts multi-column with direction and nulls first", () => {
+  // SQLite's order, which serves scans and eval-log transcripts. DuckDB
+  // transcript databases put ASC nulls last instead (see the PR's gaps).
+  it("sorts multi-column with nulls first ascending and last descending", () => {
     const rows = [
       { a: 2, b: "x" },
       { a: 1, b: "y" },
@@ -244,6 +262,9 @@ describe("applyOrderBy", () => {
       { a: 1, b: "x" },
       { a: 2, b: "x" },
     ]);
+    expect(
+      applyOrderBy(rows, { column: "a", direction: "DESC" }).map((r) => r.a)
+    ).toEqual([2, 1, 1, null]);
   });
 });
 
