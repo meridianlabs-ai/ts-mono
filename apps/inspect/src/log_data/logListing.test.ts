@@ -11,7 +11,6 @@ const log = (overrides: Partial<Log> & Pick<Log, "name">): Log => ({
   depth: "listed",
   preview_attempts: 0,
   details_attempts: 0,
-  details_settled_seq: 0,
   ...overrides,
 });
 

@@ -32,6 +32,7 @@ import { useSelectedScanResultData } from "../hooks/useSelectedScanResultData";
 import { useSelectedScanResultDetail } from "../hooks/useSelectedScanResultDetail";
 import { useAppConfig } from "../server/useAppConfig";
 import { useHasTranscript } from "../server/useHasTranscript";
+import { resultCollapseKey } from "../transcript/collapseScopes";
 import { isTranscriptInput, ScanResultData } from "../types";
 import { getScanDisplayName } from "../utils/scan";
 import { getTranscriptDisplayName } from "../utils/transcript";
@@ -117,7 +118,8 @@ export const ScannerResultPanel: FC = () => {
   }, []);
 
   // Url data
-  const { scanResultUuid } = useScanRoute();
+  const { location, scanPath, scanResultUuid } = useScanRoute();
+  const scanLocation = location ?? scanPath;
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Seed the prev/next navigator list when this page is opened directly
@@ -350,7 +352,15 @@ export const ScannerResultPanel: FC = () => {
           className={styles.fullHeight}
         >
           {inputData && (
-            <ResultPanel resultData={resultData} inputData={inputData} />
+            <ResultPanel
+              inputCollapseKey={resultCollapseKey(
+                scanLocation,
+                resultData.identifier,
+                "input"
+              )}
+              resultData={resultData}
+              inputData={inputData}
+            />
           )}
         </TabPanel>
       ) : undefined}
@@ -365,6 +375,11 @@ export const ScannerResultPanel: FC = () => {
         >
           <TranscriptPanel
             id="scan-transcript"
+            collapseKey={resultCollapseKey(
+              scanLocation,
+              resultData.identifier,
+              "scan"
+            )}
             events={detailScanEvents ?? []}
           />
         </TabPanel>

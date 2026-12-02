@@ -570,13 +570,11 @@ export interface Log extends LogHandle {
   derived?: LogDerived;
 
   // Retrieval (fetch) facts about the row — a domain separate from eval
-  // status/error. Attempts gate backfill retries; the settled seq is the
-  // session-local "landed" counter waitered fetches bump.
+  // status/error. Attempts gate backfill retries.
   preview_fetch_error?: string;
   preview_attempts: number;
   details_fetch_error?: string;
   details_attempts: number;
-  details_settled_seq: number;
 }
 
 /** The retrieval-facts slice of a Log row (what fetch outcomes update). */
@@ -586,7 +584,6 @@ export type LogFetchState = Pick<
   | "preview_attempts"
   | "details_fetch_error"
   | "details_attempts"
-  | "details_settled_seq"
 >;
 
 export interface LogRoot {

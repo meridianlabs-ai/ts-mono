@@ -41,10 +41,6 @@ history for this file.
 - `log_data/log.ts` `useLogHeader`: fires the engine's `fetchLog` per mount
   alongside React Query, with no un-demand on unmount. Fix: fold demand into
   the query layer so React Query owns dedupe and lifecycle.
-- `app/routing/loaders/LogLoadController.tsx`: "log settled" logic is driven
-  by a `details_settled_seq` counter and a `demand` split. Fix: a completion
-  callback or promise from the active `fetchLog` path that invokes a store
-  action; delete the seq/demand plumbing.
 
 ## Open decision
 

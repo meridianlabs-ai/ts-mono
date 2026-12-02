@@ -537,6 +537,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
         initialMessageId={messageParam}
         defaultOutlineExpanded={true}
         id={`transcript-events-list-${visitId}`}
+        collapseKey={`transcript:${resolvedTranscriptsDir}:${transcript.transcript_id}`}
         bulkCollapse={
           eventsCollapsed === undefined
             ? undefined

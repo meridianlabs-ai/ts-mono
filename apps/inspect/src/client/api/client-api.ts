@@ -55,6 +55,8 @@ export class SampleSizeLimitedExceededError extends Error {
 interface LoadedLogFile {
   file?: string;
   remoteLog?: RemoteLogFile;
+  /** When this reader's open began, in open order. */
+  opened: number;
 }
 
 /**
@@ -71,22 +73,33 @@ export const clientApi = (api: LogViewAPI, debug = false): ClientAPI => {
   const loadedEvalFile: LoadedLogFile = {
     file: undefined,
     remoteLog: undefined,
+    opened: 0,
   };
+  let opens = 0;
 
   const remoteEvalFile = async (log_file: string, cached: boolean = false) => {
     if (cached && loadedEvalFile.file === log_file) {
       return loadedEvalFile.remoteLog;
     }
 
+    const opened = ++opens;
     const remoteLog = await openRemoteLogFile(
       api,
       encodePathParts(log_file),
       5
     );
 
-    if (cached) {
+    // An uncached open means the file may have changed, so a reader
+    // memoized for it holds a stale central directory: replace it. Opens
+    // overlap, and one that began earlier saw an older file, so it never
+    // replaces a reader whose open began later.
+    if (
+      (cached || loadedEvalFile.file === log_file) &&
+      opened > loadedEvalFile.opened
+    ) {
       loadedEvalFile.file = log_file;
       loadedEvalFile.remoteLog = remoteLog;
+      loadedEvalFile.opened = opened;
     }
 
     return remoteLog;

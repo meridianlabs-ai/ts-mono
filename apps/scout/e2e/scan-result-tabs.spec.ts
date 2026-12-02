@@ -1,3 +1,5 @@
+import { testModelEvent } from "@tsmono/inspect-common/testing";
+
 import { expect, test } from "./fixtures/app";
 import {
   createScanResultRow,
@@ -34,4 +36,42 @@ test("a result with an error opens on Error after another result's Result tab wa
   await expect(
     page.getByRole("tab", { name: "Error", exact: true })
   ).toHaveAttribute("aria-selected", "true");
+});
+
+test("collapsing an event in one result leaves the same event expanded in another", async ({
+  page,
+  network,
+}) => {
+  // Events without a uuid get positional ids, which repeat across results.
+  mockScanResults(
+    network,
+    "collapse",
+    [createScanResultRow("first"), createScanResultRow("second")],
+    {
+      input_type: "events",
+      input: [
+        testModelEvent({ model: "model-one" }),
+        testModelEvent({ model: "model-two" }),
+      ],
+    }
+  );
+  const collapseToggles = () =>
+    page.getByRole("button", { name: /^(Collapse|Expand) / });
+
+  await page.goto(scanResultsRoute("collapse"));
+  await page.getByText("first explanation").first().click();
+  await expect(page).toHaveURL(/\/first\?/);
+  await collapseToggles().first().click();
+  await expect(collapseToggles().first()).toHaveAttribute(
+    "aria-expanded",
+    "false"
+  );
+
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await page.getByText("second explanation").first().click();
+  await expect(page).toHaveURL(/\/second\?/);
+  await expect(collapseToggles().first()).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
 });

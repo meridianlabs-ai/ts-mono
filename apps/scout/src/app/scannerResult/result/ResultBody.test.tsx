@@ -40,7 +40,11 @@ const mountBody = (showFind: boolean) => {
   const view = render(
     <StoreProvider value={store}>
       <MemoryRouter>
-        <ResultBody resultData={resultData} inputData={eventsInput} />
+        <ResultBody
+          inputCollapseKey="result:scan_id=a:r1:input"
+          resultData={resultData}
+          inputData={eventsInput}
+        />
       </MemoryRouter>
     </StoreProvider>
   );

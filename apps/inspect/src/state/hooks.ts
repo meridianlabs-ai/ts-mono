@@ -32,6 +32,7 @@ import {
 } from "../log_data";
 
 import { refreshLog } from "./actions";
+import { selectedScoresFor } from "./logSlice";
 import { getAvailableScorers } from "./scoring";
 import { useStore } from "./store";
 
@@ -284,7 +285,8 @@ export const useTotalSampleCount = () => {
 export const useSelectedScores = () => {
   const selectedLogDetails = useSelectedLogDetails();
   const sampleSummaries = useSelectedSampleSummariesData();
-  const selected = useStore((state) => state.log.selectedScores);
+  const logFile = useCurrentLogFile();
+  const selected = useStore((state) => selectedScoresFor(state, logFile));
   return useMemo(() => {
     if (selected !== undefined) {
       return selected;

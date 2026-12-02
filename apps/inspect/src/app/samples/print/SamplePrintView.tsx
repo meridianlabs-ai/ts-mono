@@ -31,10 +31,8 @@ import {
   kSampleTranscriptTabId,
   sampleTabAlias,
 } from "../../../constants";
-import {
-  useSelectedEvalSampleData,
-  useSelectedLogDetails,
-} from "../../../state/hooks";
+import { useSelectedEvalSampleData } from "../../../state/hooks";
+import { useSelectedLogDetail } from "../../../state/selectedLogDetails";
 import { formatDateTime, formatTime } from "../../../utils/format";
 import { useLogRouteParams } from "../../routing/url";
 import { SampleJSONView } from "../SampleJSONView";
@@ -66,7 +64,9 @@ export const SamplePrintView: FC = () => {
   // Get sample data
   const sample = useSelectedEvalSampleData().sample;
 
-  const evalSpec = useSelectedLogDetails()?.eval;
+  // The print route renders none of the log chrome, so this is its one
+  // active demand for the log: what refreshes a cached copy on open.
+  const evalSpec = useSelectedLogDetail().data?.eval;
 
   // Transcript: process events through the same pipeline, all expanded
   const sampleEvents = sample?.events || [];

@@ -54,7 +54,7 @@ describe("embedding hooks outside RouterProvider", () => {
     act(() => {
       storeImplementation
         ?.getState()
-        .logActions.setSelectedScores([
+        .logActions.setSelectedScores("file:///logs/run.eval", [
           { name: "accuracy", scorer: "correct" },
         ]);
     });
