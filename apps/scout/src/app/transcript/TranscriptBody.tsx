@@ -65,6 +65,10 @@ import { TimelineEventsView } from "../timeline/components/TimelineEventsView";
 import { useTranscriptsDir } from "../utils/useTranscriptsDir";
 import { ValidationCaseEditor } from "../validation/components/ValidationCaseEditor";
 
+import {
+  kStandaloneTranscriptScopePrefix,
+  transcriptCollapseKey,
+} from "./collapseScopes";
 import { useSearchReferenceLabels } from "./hooks/useSearchReferenceLabels";
 import { useTranscriptColumnFilter } from "./hooks/useTranscriptColumnFilter";
 import { useTranscriptNavigation } from "./hooks/useTranscriptNavigation";
@@ -252,16 +256,26 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
   const onEventsTab = resolvedSelectedTranscriptTab === kTranscriptEventsTabId;
 
   // Transcript collapse (toolbar button state)
+  const collapseKey = transcriptCollapseKey(
+    resolvedTranscriptsDir,
+    transcript.transcript_id
+  );
   const eventsCollapsed = useStore((state) => state.transcriptState.collapsed);
   const setTranscriptState = useStore((state) => state.setTranscriptState);
+  const clearTranscriptCollapsedEvents = useStore(
+    (state) => state.clearTranscriptCollapsedEvents
+  );
+  // The mode applies to every standalone transcript, so it starts them all
+  // over: earlier per-event choices would otherwise win over it.
   const collapseEvents = useCallback(
     (collapsed: boolean) => {
       setTranscriptState((prev) => ({
         ...prev,
         collapsed,
       }));
+      clearTranscriptCollapsedEvents(kStandaloneTranscriptScopePrefix);
     },
-    [setTranscriptState]
+    [setTranscriptState, clearTranscriptCollapsedEvents]
   );
 
   // The rail (Search / Validation) is mutually exclusive; the URL is the
@@ -519,7 +533,7 @@ export const TranscriptBody: FC<TranscriptBodyProps> = ({
         initialMessageId={messageParam}
         defaultOutlineExpanded={true}
         id={`transcript-events-list-${visitId}`}
-        collapseKey={`transcript:${resolvedTranscriptsDir}:${transcript.transcript_id}`}
+        collapseKey={collapseKey}
         bulkCollapse={
           eventsCollapsed === undefined
             ? undefined

@@ -78,6 +78,22 @@ export const effectiveCollapsedIds = (
 ): Record<string, boolean> =>
   recorded ? { ...defaults, ...recorded } : defaults;
 
+// Collapse-all / expand-all replaces the default of every collapsible node;
+// the user's own choices still apply on top.
+export const bulkCollapseDefaults = (
+  eventNodes: EventNode[],
+  defaults: Record<string, boolean>,
+  bulkCollapse: "collapse" | "expand" | undefined
+): Record<string, boolean> => {
+  if (!bulkCollapse) return defaults;
+  const collapsed = bulkCollapse === "collapse";
+  const result = { ...defaults };
+  for (const id of Object.keys(collectAllCollapsibleIds(eventNodes))) {
+    result[id] = collapsed;
+  }
+  return result;
+};
+
 /**
  * Collect every collapsible node ID in the tree (tree-collapsible and
  * content-collapsible), for bulk collapse-all.

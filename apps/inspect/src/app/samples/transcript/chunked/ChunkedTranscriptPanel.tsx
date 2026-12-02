@@ -143,18 +143,13 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
   const outlineCollapsed = useStore(
     (state) => state.sample.collapsedEvents?.[kTranscriptOutlineCollapseScope]
   );
-  const setCollapsedEventsStore = useStore(
-    (state) => state.sampleActions.setCollapsedEvents
-  );
   const outlineCollapse = useMemo(
     () => ({
       collapsed: outlineCollapsed,
       onCollapse: (nodeId: string, collapsed: boolean) =>
         collapseEvent(kTranscriptOutlineCollapseScope, nodeId, collapsed),
-      onSetCollapsed: (ids: Record<string, boolean>) =>
-        setCollapsedEventsStore(kTranscriptOutlineCollapseScope, ids),
     }),
-    [outlineCollapsed, collapseEvent, setCollapsedEventsStore]
+    [outlineCollapsed, collapseEvent]
   );
 
   // TranscriptLayout's auto default: collapse when there's no agent

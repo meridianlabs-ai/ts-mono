@@ -451,11 +451,6 @@
       "count": 1
     }
   },
-  "packages/inspect-components/src/transcript/hooks/useTranscriptCollapse.ts": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "packages/inspect-components/src/transcript/outline/TranscriptOutline.tsx": {
     "tsmono/no-raw-use-effect": {
       "count": 2

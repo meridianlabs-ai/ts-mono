@@ -252,16 +252,15 @@ export interface TranscriptCollapseState {
   /** The user's collapse choices for the transcript event list; nodes
    *  without one get their default (see `effectiveCollapsedIds`). */
   transcript?: Record<string, boolean>;
-  /** Current collapsed node IDs for the outline. */
+  /** The user's collapse choices for the outline; rows without one get
+   *  their default. */
   outline?: Record<string, boolean>;
   /** Collapse/expand a single transcript event node. */
   onCollapseTranscript?: (nodeId: string, collapsed: boolean) => void;
   /** Collapse/expand a single outline node. */
   onCollapseOutline?: (nodeId: string, collapsed: boolean) => void;
-  /** Bulk-set transcript collapsed state (for collapse-all / expand-all). */
+  /** Set several transcript choices at once (deep-link expansion). */
   onSetTranscriptCollapsed?: (ids: Record<string, boolean>) => void;
-  /** Bulk-set outline collapsed state (for initialization). */
-  onSetOutlineCollapsed?: (ids: Record<string, boolean>) => void;
 }
 
 export interface TranscriptEventState {

@@ -233,6 +233,23 @@ describe("transcript collapse scopes", () => {
   });
 });
 
+describe("clearing transcript collapse choices", () => {
+  it("drops the scopes under the prefix and keeps the rest", () => {
+    const store = createStore(apiScoutServer());
+    const { setTranscriptCollapsedEvents, clearTranscriptCollapsedEvents } =
+      store.getState();
+    setTranscriptCollapsedEvents("prefix:one", { e1: false });
+    setTranscriptCollapsedEvents("prefix:two", { e1: true });
+    setTranscriptCollapsedEvents("other:three", { e1: true });
+
+    clearTranscriptCollapsedEvents("prefix:");
+
+    expect(Object.keys(store.getState().transcriptCollapsedEvents)).toEqual([
+      "other:three",
+    ]);
+  });
+});
+
 describe("dataframe state lifetime", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
