@@ -9,7 +9,6 @@ import {
 import { createRestorableHashRouter } from "@tsmono/react/routing";
 import { createWebviewStorage, getVscodeApi } from "@tsmono/util";
 
-import { useStaticBundle } from "./api/useStaticBundle";
 import { ActivityBarLayout } from "./app/components/ActivityBarLayout";
 import {
   embeddedRoute,
@@ -30,6 +29,7 @@ import {
   LoggingNavigate,
   useLoggingNavigate,
 } from "./debugging/navigationDebugging";
+import { StaticBundleGate } from "./router/StaticBundleGate";
 import {
   isValidScanPath,
   kProjectRouteUrlPattern,
@@ -112,43 +112,8 @@ const ScanOrScanResultsRoute = () => {
 };
 
 const ProjectPanelRoute = () => {
-  const staticBundle = useStaticBundle();
   const config = useAppConfig();
-  return staticBundle ? (
-    <LoggingNavigate
-      to="/"
-      replace
-      reason="Project settings unavailable in static bundle"
-    />
-  ) : (
-    <ProjectPanel config={config} />
-  );
-};
-
-const RunScanPanelRoute = () => {
-  const staticBundle = useStaticBundle();
-  return staticBundle ? (
-    <LoggingNavigate
-      to="/"
-      replace
-      reason="Run Scan unavailable in static bundle"
-    />
-  ) : (
-    <RunScanPanel />
-  );
-};
-
-const ValidationPanelRoute = () => {
-  const staticBundle = useStaticBundle();
-  return staticBundle ? (
-    <LoggingNavigate
-      to="/"
-      replace
-      reason="Validation unavailable in static bundle"
-    />
-  ) : (
-    <ValidationPanel />
-  );
+  return <ProjectPanel config={config} />;
 };
 
 export const createAppRouter = (config: AppRouterConfig) => {
@@ -199,11 +164,19 @@ export const createAppRouter = (config: AppRouterConfig) => {
           },
           {
             path: kProjectRouteUrlPattern,
-            element: <ProjectPanelRoute />,
+            element: (
+              <StaticBundleGate>
+                <ProjectPanelRoute />
+              </StaticBundleGate>
+            ),
           },
           {
             path: kValidationRouteUrlPattern,
-            element: <ValidationPanelRoute />,
+            element: (
+              <StaticBundleGate>
+                <ValidationPanel />
+              </StaticBundleGate>
+            ),
           },
           {
             path: kTranscriptEventDetailRoute,
@@ -215,7 +188,11 @@ export const createAppRouter = (config: AppRouterConfig) => {
           },
           {
             path: "/run",
-            element: <RunScanPanelRoute />,
+            element: (
+              <StaticBundleGate>
+                <RunScanPanel />
+              </StaticBundleGate>
+            ),
           },
         ],
       },

@@ -1,21 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import JSON5 from "json5";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { defaultRetry } from "@tsmono/react";
-import { getVscodeApi, isRecord } from "@tsmono/util";
+import { getVscodeApi } from "@tsmono/util";
 
 import "./api/jsonParseWorker";
 
 import { ScoutApiV2 } from "./api/api";
 import { apiScoutServer } from "./api/api-scout-server";
 import { apiVscode } from "./api/api-vscode";
-import {
-  apiScoutStatic,
-  StaticBundleContext,
-} from "./api/static-http/api-scout-static";
+import { readBundleContext, resolveApiSource } from "./api/apiSource";
+import { apiScoutStatic } from "./api/static-http/api-scout-static";
 import { App } from "./App";
 import {
   applyHostDisplayState,
@@ -30,35 +27,11 @@ declare global {
   }
 }
 
-const readBundleContext = (): StaticBundleContext | undefined => {
-  // Prefer an inline <script id="scout_context"> JSON blob (set by the bundler).
-  const scriptEl = document.getElementById("scout_context");
-  if (scriptEl?.textContent) {
-    try {
-      const data: unknown = JSON5.parse(scriptEl.textContent);
-      if (isRecord(data) && data["bundle"] === true) {
-        const base = data["bundleBaseUrl"];
-        return { bundleBaseUrl: typeof base === "string" ? base : undefined };
-      }
-    } catch (err) {
-      console.warn("Failed to parse scout_context script tag", err);
-    }
-  }
-
-  // URL params for ad-hoc testing on the dev server only: in a served
-  // build they would let any link point a trusted Scout origin at another
-  // host's data.
-  const urlParams = new URLSearchParams(window.location.search);
-  if (import.meta.env.DEV && urlParams.get("bundle") === "true") {
-    return {
-      bundleBaseUrl: urlParams.get("bundle_base") ?? undefined,
-    };
-  }
-
-  return undefined;
-};
-
-const bundleContext = readBundleContext();
+const bundleContext = readBundleContext(
+  document,
+  window.location.search,
+  import.meta.env.DEV
+);
 
 // Find the root element and render into it
 const containerId = "app";
@@ -74,28 +47,29 @@ if (!container) {
 const root = createRoot(container);
 
 const selectApi = (): ScoutApiV2 => {
-  const vscodeApi = getVscodeApi();
-  if (vscodeApi) {
-    const protocolVersion =
-      getEmbeddedAppMessage()?.extensionProtocolVersion ?? 1;
-    if (protocolVersion < 2) {
-      throw new Error(
-        `VSCode extension protocol version ${protocolVersion} is no longer supported. ` +
-          "Please update your Inspect Scout VSCode extension to the latest version."
-      );
+  const source = resolveApiSource(getVscodeApi(), bundleContext);
+  switch (source.kind) {
+    case "vscode": {
+      const protocolVersion =
+        getEmbeddedAppMessage()?.extensionProtocolVersion ?? 1;
+      if (protocolVersion < 2) {
+        throw new Error(
+          `VSCode extension protocol version ${protocolVersion} is no longer supported. ` +
+            "Please update your Inspect Scout VSCode extension to the latest version."
+        );
+      }
+      return apiVscode(source.vscodeApi);
     }
-    return apiVscode(vscodeApi);
+    case "static":
+      return apiScoutStatic(source.context);
+    case "server": {
+      const basePath = window.__SCOUT_BASE_PATH__ ?? "";
+      return apiScoutServer({
+        apiBaseUrl: `${basePath}/api/v2`,
+        disableSSE: window.__SCOUT_DISABLE_SSE__,
+      });
+    }
   }
-
-  if (bundleContext) {
-    return apiScoutStatic(bundleContext);
-  }
-
-  const basePath = window.__SCOUT_BASE_PATH__ ?? "";
-  return apiScoutServer({
-    apiBaseUrl: `${basePath}/api/v2`,
-    disableSSE: window.__SCOUT_DISABLE_SSE__,
-  });
 };
 
 // Create the API, store, and query client
