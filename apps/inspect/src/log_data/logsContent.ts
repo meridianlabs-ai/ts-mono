@@ -13,7 +13,8 @@ import {
 } from "../client/utils/type-utils";
 import { queryClient } from "../state/queryClient";
 
-import { invalidateDatabaseLogsListings } from "./databaseListings";
+import { currentDatabase } from "./databaseInstance";
+import { logRowsChanged, logRowsReadable } from "./databaseListings";
 import type { LogsContentSink } from "./fetchEngine";
 import {
   invalidateSamplesListings,
@@ -49,6 +50,23 @@ export const logKey = (logDir: string, name: string) =>
 const currentLogs = (logDir: string): Log[] =>
   queryClient.getQueryData<Log[]>(logsKey(logDir)) ?? EMPTY_LOGS;
 
+// Every write of the row list goes through here. Where the log list is
+// served from it, this is the list's change signal; where the list reads
+// the database, the commit is (the row list is written before it).
+const putLogs = (logDir: string, rows: Log[]): void => {
+  const current = currentLogs(logDir);
+  if (
+    rows.length === current.length &&
+    rows.every((row, i) => row === current[i])
+  ) {
+    return;
+  }
+  queryClient.setQueryData<Log[]>(logsKey(logDir), rows);
+  if (logsListingDatabase(logDir) === null) {
+    logRowsChanged();
+  }
+};
+
 const newRow = (handle: LogHandle): Log => ({
   ...handle,
   depth: "listed",
@@ -77,7 +95,7 @@ const pushLog = (logDir: string, row: Log): void => {
 /** Replace the collection with `rows` (already-complete Log rows, e.g. read
  *  back from the store) and refresh their observed per-entity entries. */
 export const setRows = (logDir: string, rows: Log[]): void => {
-  queryClient.setQueryData<Log[]>(logsKey(logDir), rows);
+  putLogs(logDir, rows);
   for (const row of rows) {
     pushLog(logDir, row);
   }
@@ -124,7 +142,7 @@ const mergePatches = (
       next.push({ ...newRow({ name }), ...patch });
     }
   }
-  queryClient.setQueryData<Log[]>(logsKey(logDir), next);
+  putLogs(logDir, next);
   for (const row of next) {
     if (row.name in patches) {
       pushLog(logDir, row);
@@ -155,14 +173,15 @@ export const mergePreviews = (
 };
 
 const evictFile = (logDir: string, name: string): void => {
-  queryClient.setQueryData<Log[]>(logsKey(logDir), (prev) =>
-    (prev ?? EMPTY_LOGS).filter((row) => row.name !== name)
+  putLogs(
+    logDir,
+    currentLogs(logDir).filter((row) => row.name !== name)
   );
   queryClient.removeQueries({ queryKey: logKey(logDir, name) });
 };
 
 const clearCache = (logDir: string): void => {
-  queryClient.setQueryData<Log[]>(logsKey(logDir), EMPTY_LOGS);
+  putLogs(logDir, EMPTY_LOGS);
   // Per-entity keys are a prefix match, not a single collection.
   queryClient.removeQueries({ queryKey: ["log_data", "log", logDir] });
   removeSamplesListings(logDir);
@@ -200,12 +219,28 @@ const cacheOnlyScopes = new Set<string>();
 export const isCacheOnlyListingScope = (logDir: string): boolean =>
   cacheOnlyScopes.has(scopePrefix(logDir));
 
+/**
+ * Where listing queries for `logDir` read their rows — an explicit,
+ * scope-level decision rather than a per-query fallback:
+ *
+ * - a database handle: the normal dir-mode path; IndexedDB holds the
+ *   replicated rows and is the row source.
+ * - null: the row list above is the row source. This serves the
+ *   out-of-namespace degrade (listing persistence skipped — see
+ *   `namesInScope`) and db-less sessions (the database failed to open;
+ *   single-file mode renders no log list at all).
+ */
+export const logsListingDatabase = (logDir: string): OpenDatabase | null =>
+  isCacheOnlyListingScope(logDir) ? null : currentDatabase();
+
 const namesInScope = (logDir: string, handles: LogHandle[]): boolean => {
   const prefix = scopePrefix(logDir);
   const misnamed = handles.find((handle) => !handle.name.startsWith(prefix));
   if (misnamed !== undefined) {
     if (!cacheOnlyScopes.has(prefix)) {
       cacheOnlyScopes.add(prefix);
+      // The list now reads the row list, which may already hold its rows.
+      logRowsChanged();
       log.warn(
         `Listing names (e.g. ${misnamed.name}) are outside the log dir's namespace (${prefix}); skipping persistence for this scope.`
       );
@@ -246,19 +281,14 @@ export const writeListing = async (
         return handle ? withListingIdentity(cached, handle) : cached;
       });
       setRows(logDir, rows);
-      // Invalidate only after the re-read rows land in the cache: a listing
-      // refetch scheduled between the write and setRows would run against
-      // the pre-write rows and drop the newly written files from its result.
-      invalidateDatabaseLogsListings();
+      // A poll that changes nothing commits nothing, and is the only
+      // thing left to retry a list whose read failed.
+      logRowsReadable();
       return rows;
     }
     // A failed read-back degrades to the cache-only listing write below.
   }
   setListing(logDir, handles);
-  // Cache-backed scopes (the out-of-namespace degrade, db-less sessions)
-  // have no db write to fire the listing invalidation, so fire it once the
-  // cache write lands — listing queries reading from the cache refetch here.
-  invalidateDatabaseLogsListings();
   return currentLogs(logDir);
 };
 
@@ -275,10 +305,6 @@ export const writePreviews = async (
   if (db) {
     await db.writeLogPreviews(previews);
   }
-  // Unconditional (after the db write, so a refetch reads committed rows):
-  // cache-backed listings serve the merge above and refetch on the same
-  // nudge — a db-less session's preview columns must not stay blank.
-  invalidateDatabaseLogsListings();
 };
 
 interface PreparedBatch {
@@ -315,8 +341,7 @@ const prepareBatch = (details: Record<string, LogDetails>): PreparedBatch => {
  * rows). Persistence is one transaction per call. The samples sweep is
  * persistence-gated: samples listings read from the database, and in db-less
  * sessions invalidating would clobber the pushes — the only landing spot —
- * with an empty read. Log listings have a cache-backed read path, so their
- * invalidation is unconditional. Resolves to the payloads that could not be
+ * with an empty read. Resolves to the payloads that could not be
  * ingested (those logs stay at their current depth).
  */
 export const writeDetails = async (
@@ -342,7 +367,6 @@ export const writeDetails = async (
     await db.writeLogDetails(Object.fromEntries(prepared));
     invalidateSamplesListings(logDir);
   }
-  invalidateDatabaseLogsListings();
   return failures;
 };
 
@@ -368,7 +392,7 @@ export const resetDepth = async (
         })
       : row
   );
-  queryClient.setQueryData<Log[]>(logsKey(logDir), next);
+  putLogs(logDir, next);
   for (const row of next) {
     if (nameSet.has(row.name)) {
       pushLog(logDir, row);
@@ -377,7 +401,6 @@ export const resetDepth = async (
   if (db) {
     await db.resetDepth(names);
   }
-  invalidateDatabaseLogsListings();
   invalidateSamplesListings(logDir);
 };
 
@@ -390,7 +413,6 @@ export const clearFile = async (
   if (db) {
     await db.clearCacheForFile(name);
   }
-  invalidateDatabaseLogsListings();
   // After the rows are gone (db) — or cache-only (db-less), where a refetch
   // correctly reads empty — refresh any samples listing that carried them.
   invalidateSamplesListings(logDir);
@@ -408,19 +430,15 @@ export const clearAll = async (
     // other scopes re-sync on their next listing.
     await db.clearAllData();
   }
-  invalidateDatabaseLogsListings();
 };
 
-// A warm session coming online must refresh samples listings: a listing
-// query mounted before the db opened settled empty (staleTime: Infinity)
-// and a no-change boot performs none of the writes that would otherwise
-// invalidate it — so /#/samples as the entry route stayed blank. Log
-// listings need the same nudge: one mounted before the db opened read
-// nothing, and a no-change boot never writes. Both row-seeding sink methods
-// (full replace and single-row merge) need this, so it's shared to keep
-// them from drifting apart.
+// A warm session coming online must refresh its listings: one mounted
+// before the db opened, or whose first read failed, settled empty, and a
+// no-change boot performs none of the writes that would otherwise refresh
+// it. Both row-seeding sink methods (full replace and single-row merge)
+// need this.
 const invalidateOnRowSeed = (logDir: string): void => {
-  invalidateDatabaseLogsListings();
+  logRowsChanged();
   invalidateSamplesListings(logDir);
 };
 
