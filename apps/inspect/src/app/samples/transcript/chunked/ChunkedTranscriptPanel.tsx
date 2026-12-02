@@ -179,6 +179,15 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
       return slot.kind === "row" ? rowNodeId(slot.row) : `ph-${index}`;
     },
   });
+  // As the shared VirtualList does: only a row entirely above the viewport
+  // moves the scroll when it resizes. The default also moves it for the row
+  // the viewport is scrolled into, so a placeholder loading under the top
+  // edge pushed the view past the event it became.
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (
+    item,
+    _delta,
+    instance
+  ) => item.end <= (instance.scrollOffset ?? 0);
 
   // materialize the chunks under visible placeholders (idempotent)
   const items = virtualizer.getVirtualItems();
