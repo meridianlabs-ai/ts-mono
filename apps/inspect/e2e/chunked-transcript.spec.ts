@@ -248,18 +248,19 @@ test("an event link opens a chunked transcript at that event", async ({
   await expect(score).toBeInViewport();
 
   // A link into a collapsed span lands on the span and leaves it collapsed.
-  await page
-    .getByRole("button", { name: "Collapse scorer: model_graded_qa" })
-    .click();
-  await expect(score).toHaveCount(0);
+  // The agent span holds whole chunks of events, and rows follow it.
+  await page.goto(eventUrl(""));
+  await page.getByRole("button", { name: "Collapse agent: codex_cli" }).click();
   await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
-  await expect(page.getByText("10,976 tokens")).toBeInViewport();
-  await page.goto(scoreEvent);
-  const collapsedScorer = page.getByRole("button", {
-    name: "Expand scorer: model_graded_qa",
+  const collapsedAgent = page.getByRole("button", {
+    name: "Expand agent: codex_cli",
   });
-  await expect(collapsedScorer).toBeInViewport();
-  await collapsedScorer.click();
+  // A row lower and it is under the sticky chrome, with the next span on top.
+  await expect
+    .poll(() => collapsedAgent.evaluate(topEdge))
+    .toBeGreaterThan(120);
+  await expect(secondCall).toHaveCount(0);
+  await collapsedAgent.click();
 
   // A link can name a span, as agent-card results do: here the scorer's.
   await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));

@@ -33,7 +33,7 @@ export type RowSlot =
       globalIndex: number;
     };
 
-/** The last ordinal a row stands for: a run's, or a collapsed span's, end. */
+// The last ordinal a row stands for: a run's, or a collapsed span's, end.
 const lastOrdinal = (row: ViewRow): number =>
   row.kind === "run"
     ? row.extent[1]
