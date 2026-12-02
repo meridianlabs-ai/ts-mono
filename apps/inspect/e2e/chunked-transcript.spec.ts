@@ -29,6 +29,14 @@ const lateToolCall = /read_email|browse_products_online|send_email/;
 const WHEEL_NOTCH_MS = 100;
 const ROWS_SETTLE_MS = 1000;
 
+const topEdge = (element: Element) => element.getBoundingClientRect().top;
+
+const textOfFirstOnScreen = (elements: Element[]) =>
+  elements.find((element) => {
+    const { top } = element.getBoundingClientRect();
+    return top >= 0 && top < window.innerHeight;
+  })?.textContent ?? "";
+
 const onScreen = (elements: Element[]) =>
   elements.filter((element) => {
     const { top, bottom } = element.getBoundingClientRect();
@@ -73,4 +81,36 @@ test("a chunked transcript stays where a long scroll lands while its rows load",
     .poll(() => page.getByText(lateToolCall).evaluateAll(onScreen))
     .toBeGreaterThan(0);
   await expect(page.getByText("visit_machine")).toHaveCount(0);
+});
+
+test("a chunked transcript keeps its place when the event filter changes", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [agentFixture]);
+  await page.goto(agentTranscript);
+  const firstToolCall = page.getByText("visit_machine").first();
+  await expect(firstToolCall).toBeVisible();
+  await firstToolCall.hover();
+  for (let notch = 0; notch < 8; notch++) {
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(WHEEL_NOTCH_MS);
+  }
+  // The model call being read: its title is the one in the window.
+  const title = await page
+    .getByText(/[\d,]+ tokens/)
+    .evaluateAll(textOfFirstOnScreen);
+  expect(title).toContain("tokens");
+  const modelCall = page.getByText(title, { exact: true });
+  const before = await modelCall.evaluate(topEdge);
+
+  // The sample has no error events, so the rows are the same, but any filter
+  // change rebuilds them as placeholders.
+  await page.getByRole("button", { name: /Events:/ }).click();
+  await page.getByRole("checkbox", { name: "Error", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(ROWS_SETTLE_MS);
+
+  const moved = (await modelCall.evaluate(topEdge)) - before;
+  expect(Math.abs(moved)).toBeLessThan(5);
 });
