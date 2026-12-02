@@ -143,7 +143,8 @@ the bundler):
 2. Then numbers, numerically.
 3. Then everything else by its text, compared as strings: strings as they
    are, booleans as `true`/`false`, objects and arrays as Python
-   `json.dumps` text (`{"k": 1}`).
+   `json.dumps` text with its defaults (`{"k": "\u00e9"}`). A float such
+   as `1.0` reaches the viewer through JSON as `1`, so it prints as `1`.
 
 Dates are strings here and are never parsed. That matches the server,
 which stores `date` and `timestamp` as text, and it means a catalog that

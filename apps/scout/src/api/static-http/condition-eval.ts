@@ -38,12 +38,20 @@ export const jsonText = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(jsonText).join(", ")}]`;
   if (isRecord(value)) {
     const entries = Object.entries(value).map(
-      ([k, v]) => `${JSON.stringify(k)}: ${jsonText(v)}`
+      ([k, v]) => `${asciiJson(k)}: ${jsonText(v)}`
     );
     return `{${entries.join(", ")}}`;
   }
-  return JSON.stringify(value);
+  return asciiJson(value);
 };
+
+// json.dumps defaults to ensure_ascii: DEL and everything past it become
+// \uXXXX, astral characters as their two surrogate halves.
+const asciiJson = (value: unknown): string =>
+  JSON.stringify(value).replace(
+    /[\u007f-\uffff]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`
+  );
 
 /**
  * SQL three-valued truth: `null` is "unknown". Comparisons with a NULL

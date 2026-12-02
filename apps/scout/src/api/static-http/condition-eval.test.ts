@@ -7,6 +7,7 @@ import {
   applyOrderBy,
   applyPagination,
   evaluateCondition,
+  jsonText,
   resolveCell,
 } from "./condition-eval";
 
@@ -205,6 +206,22 @@ describe("evaluateCondition", () => {
     expect(evaluateCondition(r, tc.error.like("%boom%"))).toBe(true);
     expect(evaluateCondition(r, tc.error.notLike("%boom%"))).toBe(false);
     expect(evaluateCondition(r, tc.error.like("Traceback:_Value%"))).toBe(true);
+  });
+
+  it("spells JSON text exactly as Python's json.dumps does", () => {
+    // Expected value is Python's own output for the same object.
+    expect(
+      jsonText({
+        label: "\u00e9",
+        emoji: "\u{1F600}",
+        q: 'a"b/c',
+        n: 1.5,
+        b: true,
+        z: null,
+      })
+    ).toBe(
+      '{"label": "\\u00e9", "emoji": "\\ud83d\\ude00", "q": "a\\"b/c", "n": 1.5, "b": true, "z": null}'
+    );
   });
 
   it("compares an object-valued cell by its JSON text", () => {
