@@ -5,13 +5,8 @@ import type { Condition, OrderByModel } from "../../query";
 import { isCompoundCondition, isTuple } from "../../query";
 import type { Pagination } from "../../types/api-types";
 
-/**
- * Resolve a condition column against a row. Falls back to dotted-path
- * traversal (`metadata.foo`) and then to the row's `metadata` object, since
- * the server exposes custom metadata fields as top-level filter columns.
- */
-// NaN (Python writes bare NaN) reads as null, as SQLite stores it, so
-// filters, sorting and cursors all treat it as missing.
+/** A row's value for a filter or sort column. NaN reads as null, as SQLite
+ *  stores it, so filters, sorting and cursors all treat it as missing. */
 export const resolveCell = (
   row: Record<string, unknown>,
   column: string
@@ -20,6 +15,8 @@ export const resolveCell = (
   return Number.isNaN(value) ? null : value;
 };
 
+// Custom metadata fields are top-level filter columns on the server, so an
+// unknown column falls back to dotted paths, then to `metadata`.
 const lookupCell = (row: Record<string, unknown>, column: string): unknown => {
   // Own keys only: `in` would find Object.prototype's `constructor`.
   if (Object.hasOwn(row, column)) return row[column];

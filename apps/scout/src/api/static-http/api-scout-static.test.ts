@@ -150,6 +150,20 @@ describe("apiScoutStatic", () => {
     expect(transcript.timelines).toEqual([]);
   });
 
+  it("lists nothing for a catalog the bundle doesn't include", async () => {
+    const { scans: _scans, ...transcriptsOnly } = manifest;
+    useManifest(transcriptsOnly);
+    const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
+    expect(await api.getScans("/scans")).toEqual({
+      items: [],
+      total_count: 0,
+      next_cursor: null,
+    });
+    expect(
+      await api.getScansColumnValues("/scans", "model", undefined)
+    ).toEqual([]);
+  });
+
   it("percent-encodes the transcript item name", async () => {
     server.use(
       http.head(`${baseUrl}/transcripts/items/:file`, ({ params }) =>

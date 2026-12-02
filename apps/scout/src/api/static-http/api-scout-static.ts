@@ -79,6 +79,23 @@ const kStaticTopicVersions: TopicVersions = {
   transcripts: "static",
 };
 
+const kEmptyCatalogs: Record<"transcripts" | "scans", CatalogManifest> = {
+  transcripts: {
+    dir: "",
+    id_column: "transcript_id",
+    row_count: 0,
+    default_order: { column: "date", direction: "DESC" },
+    shards: [],
+  },
+  scans: {
+    dir: "",
+    id_column: "scan_id",
+    row_count: 0,
+    default_order: { column: "timestamp", direction: "DESC" },
+    shards: [],
+  },
+};
+
 export const apiScoutStatic = (
   context: StaticBundleContext = {}
 ): ScoutApiV2 => {
@@ -113,15 +130,12 @@ export const apiScoutStatic = (
     return manifestPromise;
   };
 
+  // Both sections are optional; a missing one lists nothing, as the live
+  // server does for a missing directory.
   const catalogSection = async (
     kind: "transcripts" | "scans"
-  ): Promise<CatalogManifest> => {
-    const section = (await getManifest())[kind];
-    if (!section) {
-      throw new Error(`Bundle contains no ${kind} catalog`);
-    }
-    return section;
-  };
+  ): Promise<CatalogManifest> =>
+    (await getManifest())[kind] ?? kEmptyCatalogs[kind];
   let transcriptsCatalog: Promise<StaticCatalog<TranscriptInfo>> | undefined;
   const getTranscriptsCatalog = (): Promise<StaticCatalog<TranscriptInfo>> =>
     (transcriptsCatalog ??= catalogSection("transcripts").then(

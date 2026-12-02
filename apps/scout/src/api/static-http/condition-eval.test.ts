@@ -278,7 +278,8 @@ describe("resolveCell", () => {
 
 describe("applyOrderBy", () => {
   // SQLite's order, which serves scans and eval-log transcripts. DuckDB
-  // transcript databases put ASC nulls last instead (see the PR's gaps).
+  // transcript databases put ASC nulls last instead (see "Filter semantics"
+  // in docs/static-bundle-format.md).
   it("sorts multi-column with nulls first ascending and last descending", () => {
     const rows = [
       { a: 2, b: "x" },

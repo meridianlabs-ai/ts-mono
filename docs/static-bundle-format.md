@@ -158,7 +158,9 @@ Scout's server where its two engines agree:
   through `AND`/`OR`/`NOT`. `IN (a, NULL)` also matches NULL cells and
   `NOT IN (a, NULL)` excludes them. Empty lists are constants.
 - `LIKE`/`ILIKE` treat `\` as an escape (the filter UI escapes `%`, `_`
-  and `\` with it), and `%`/`_` match newlines.
+  and `\` with it), and `%`/`_` match newlines. This is a deliberate
+  difference: the server's SQL has no `ESCAPE` clause, so live Scout reads
+  a `%` or `_` typed into a "contains" filter as a wildcard.
 - A string operand against a number or boolean cell converts to the
   cell's type (`"1"` matches `1`, `"true"` matches `true`). LIKE patterns
   stay text.
@@ -238,6 +240,9 @@ URLs (`encodeBase64Url`).
 
 - `config.json` — the `AppConfig` the live server would return from
   `/app-config`, with `transcripts`/`scans` pointing at the bundled dirs.
+  The viewer doesn't apply the project `filter` in it (it is SQL), so the
+  bundler must write only the transcripts that pass it, in the catalog and
+  as item files. The inspect_scout bundler doesn't do this yet.
 - `scanners.json` — `ScannersResponse`; optional (viewer falls back to
   `{ "items": [] }`).
 - `project-config.json` — `ProjectConfig`; optional. Editing is disabled in
