@@ -173,8 +173,7 @@ export class RowSpace {
     }
     const [clo, chi] = this.chunkBounds(lo);
     const est = Math.max(at(this.chunkRows, lo), 1);
-    // The first ordinal rowIndexForOrdinal maps to this slot, so an anchor
-    // taken from a placeholder resolves back to it.
+    // The first ordinal rowIndexForOrdinal maps back to this slot.
     const estOrdinal = Math.min(
       chi - 1,
       clo + Math.ceil((offset * (chi - clo)) / est)

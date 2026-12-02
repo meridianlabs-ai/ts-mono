@@ -7,9 +7,8 @@
 import { expect, test } from "./fixtures/app";
 import { serveEvalFiles } from "./fixtures/serve-eval-file";
 
-// src/log_data/chunked/fixtures/README.md: three events per chunk, so this
-// 41-event agent sample loads in 14 chunks and opens mostly as placeholders.
-// Its tool calls run visit_machine first and read_email_inbox last.
+// 41 events at three per chunk (src/log_data/chunked/fixtures/README.md), so
+// most rows open as placeholders. visit_machine is its first tool call.
 const agentFixture = {
   path: new URL(
     "../src/log_data/chunked/fixtures/logs/chunked/2024-11-21T07-19-57-08-00_solo-agent_KLVSy7Dn9tHf7WCHbFmbPY.eval",
@@ -45,7 +44,7 @@ test("wheel scrolling reaches the end of a chunked transcript", async ({
   const firstToolCall = page.getByText("visit_machine").first();
   await expect(firstToolCall).toBeVisible();
 
-  // Twice the transcript's height: loading a chunk must not cost distance.
+  // More travel than the transcript is tall: loading a chunk must not cost distance.
   await firstToolCall.hover();
   for (let notch = 0; notch < 40; notch++) {
     await page.mouse.wheel(0, 300);

@@ -1,68 +1,39 @@
 import type { RowSlot } from "../../../../log_data";
 
 /**
- * The event held in place at the top of the transcript while row counts are
- * corrected: its ordinal, the row index that ordinal resolved to when the
- * anchor was taken or last scrolled to, and how many pixels of that row are
- * above the viewport's top edge. `jump` marks an anchor set by navigation
- * rather than taken from where the user scrolled.
+ * The point in the transcript the view is held at while rows load: an event
+ * ordinal, the row index that ordinal resolves to, and how many pixels of
+ * that row are above the viewport's top edge.
  */
 export interface ScrollAnchor {
   ordinal: number;
   index: number;
   offset: number;
-  jump: boolean;
 }
 
-/** A row to align to the viewport's top, or a scroll offset to move to. */
-export type AnchorScroll = { index: number } | { offset: number };
-
 /**
- * The anchor after the view scrolled, with `top` now the row at the top of
- * the viewport, `offset` pixels of it scrolled past. A jump keeps its exact
- * ordinal while the view is still where the jump scrolled it (`atJumpOffset`):
- * its row may be a placeholder, which only estimates its ordinal, or sit
- * below the top at the end of the list. Any other scroll is the user's, and
- * the anchor follows the viewport.
+ * The anchor after a scroll event, with `top` the row now at the top of the
+ * viewport and `offset` pixels of it scrolled past. While the view is still
+ * `held` at the anchor the scroll was not the user's, and the anchor keeps
+ * its ordinal: a jump's is exact, where a placeholder's is an estimate.
  */
 export const anchorAfterScroll = (
   anchor: ScrollAnchor | undefined,
-  atJumpOffset: boolean,
+  held: boolean,
   top: RowSlot,
   offset: number
 ): ScrollAnchor =>
-  anchor?.jump && atJumpOffset
+  anchor !== undefined && held
     ? anchor
     : {
         ordinal: top.kind === "row" ? top.row.ordinal : top.estOrdinal,
         index: top.globalIndex,
         offset,
-        jump: false,
       };
 
-/**
- * The anchor after row counts changed, and where the view has to scroll to
- * stay on it. `index` is the row its ordinal resolves to now and `rowStart`
- * that row's scroll offset. A viewport anchor whose row moved scrolls back to
- * the same point within the row. A jump scrolls to its row when the row
- * moved, or when it has yet to get there because the list was shorter when
- * it scrolled (`atRowStart` false). Chunks loading below a settled view move
- * nothing.
- */
-export const anchorAfterCorrection = (
+/** The scroll offset that puts the view back on `anchor`, given where its row starts. */
+export const anchorScrollTop = (
   anchor: ScrollAnchor,
-  index: number,
   rowStart: number,
-  atRowStart: boolean
-): { anchor: ScrollAnchor; scroll?: AnchorScroll } => {
-  const moved = index !== anchor.index;
-  const corrected = moved ? { ...anchor, index } : anchor;
-  if (anchor.jump) {
-    return moved || !atRowStart
-      ? { anchor: corrected, scroll: { index } }
-      : { anchor: corrected };
-  }
-  return moved
-    ? { anchor: corrected, scroll: { offset: rowStart + anchor.offset } }
-    : { anchor: corrected };
-};
+  maxScrollTop: number
+): number => Math.min(rowStart + anchor.offset, maxScrollTop);

@@ -8,10 +8,7 @@ import { RowSpace } from "./rowSpace";
 import { SkeletonIndex } from "./skeletonIndex";
 import type { ChunkedEvent } from "./types";
 
-/**
- * A row space over one unloaded chunk of `events` events, `rows` of them
- * visible: the hidden ones are logger events the filter excludes.
- */
+// One unloaded chunk: `rows` model events, the rest logger events the filter hides.
 const unloadedChunk = (events: number, rows: number): RowSpace =>
   new RowSpace(
     sequenceReaderOver<ChunkedEvent>(
