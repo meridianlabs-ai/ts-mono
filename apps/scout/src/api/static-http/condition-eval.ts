@@ -10,10 +10,17 @@ import type { Pagination } from "../../types/api-types";
  * traversal (`metadata.foo`) and then to the row's `metadata` object, since
  * the server exposes custom metadata fields as top-level filter columns.
  */
+// NaN (Python writes bare NaN) reads as null, as SQLite stores it, so
+// filters, sorting and cursors all treat it as missing.
 export const resolveCell = (
   row: Record<string, unknown>,
   column: string
 ): unknown => {
+  const value = lookupCell(row, column);
+  return Number.isNaN(value) ? null : value;
+};
+
+const lookupCell = (row: Record<string, unknown>, column: string): unknown => {
   // Own keys only: `in` would find Object.prototype's `constructor`.
   if (Object.hasOwn(row, column)) return row[column];
 
@@ -140,13 +147,8 @@ const notTruth = (t: Truth): Truth => (t === null ? null : !t);
 
 const isNullish = (v: unknown): boolean => v === null || v === undefined;
 
-const isMissing = (v: unknown): boolean => isNullish(v) || Number.isNaN(v);
-
-// Scout's server rewrites NULLs in an IN list rather than leaving them to
-// SQL: `IN (a, NULL)` is `col IN (a) OR col IS NULL`, `NOT IN (a, NULL)` is
-// `col NOT IN (a) AND col IS NOT NULL`, and an empty list is a constant.
-// Branch on the operator, not isScalarArray: isTuple claims any 2-element
-// array, which would misclassify a 2-value IN list.
+// Mirrors condition_sql.py: `IN (a, NULL)` adds `OR col IS NULL`, and
+// `NOT IN (a, NULL)` adds `AND col IS NOT NULL`.
 const inList = (cell: unknown, target: unknown): Truth => {
   if (!Array.isArray(target)) return false;
   const values = target.filter((v) => v !== null);
@@ -181,10 +183,8 @@ const comparableString = (v: unknown): string => {
 /** SQL-ish ordering: nulls sort first, numbers numerically, rest as strings. */
 export const scalarCompare = (a: unknown, b: unknown): number => {
   if (a === b) return 0;
-  // NaN sorts with null (SQLite stores it as NULL); as a plain number it
-  // would make every comparison false and drop rows at page edges.
-  if (isMissing(a)) return isMissing(b) ? 0 : -1;
-  if (isMissing(b)) return 1;
+  if (isNullish(a)) return isNullish(b) ? 0 : -1;
+  if (isNullish(b)) return 1;
   if (typeof a === "number" && typeof b === "number") return a - b;
   // Numbers before text, so a mixed column (scores) has one total order.
   if (typeof a === "number") return -1;

@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { ApiError, encodeBase64Url } from "@tsmono/util";
 
-import { createStatus } from "../../test/objectFactories";
+import { createStatus, createTranscriptInfo } from "../../test/objectFactories";
 import { server } from "../../test/setup-msw";
 import { setupZstdCompress } from "../../test/zstd";
 import type { TranscriptInfo } from "../../types/api-types";
@@ -46,12 +46,11 @@ const manifest: BundleManifest = {
   },
 };
 
-const info: TranscriptInfo = {
+const info = createTranscriptInfo({
   transcript_id: "t1",
-  metadata: {},
   model: "gpt-4",
   date: "2026-01-01",
-};
+});
 
 const useManifest = (m: BundleManifest) =>
   server.use(http.get(`${baseUrl}/manifest.json`, () => HttpResponse.json(m)));

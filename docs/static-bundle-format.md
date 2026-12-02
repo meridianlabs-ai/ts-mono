@@ -20,7 +20,8 @@ change them in lockstep.
   filter/sort triggers a one-time parallel load of all shards, cached in
   memory thereafter. Target scale: ~100k transcripts.
 - **Detail reads are O(1).** Each transcript (and scan detail) lives in its
-  own file addressed purely by id, so deep links never read a catalog.
+  own file addressed purely by id. A transcript deep link still reads the
+  newest shard for its prev/next arrows.
 - **Scanner dataframes stay Arrow IPC** — the viewer already decodes Arrow
   with pure-JS flechette/arquero, and columnar beats JSON for wide scan
   results.
@@ -135,9 +136,8 @@ automatically.
 
 ### Value order
 
-The bundler sorts shards with this order and the viewer sorts, pages and
-compares with it (`scalarCompare` in `condition-eval.ts`, `_sort_key` in
-the bundler):
+The bundler must sort shards with this order, and the viewer sorts, pages
+and compares with it (`scalarCompare` in `condition-eval.ts`):
 
 1. `null`, missing values and `NaN` first.
 2. Then numbers, numerically.
@@ -209,8 +209,9 @@ The viewer also issues `HEAD` requests against item files to answer
 
 ## Scan items
 
-Directory name is the **base64url (unpadded) encoding of the scan path**
-string the catalog rows reference — the same encoding the live server uses in
+Directory name is the **base64url (unpadded) encoding of the scan's path
+relative to the scans directory** (`group/scan_id=…`, not the absolute
+`location` in the catalog row), the same encoding the live server uses in
 URLs (`encodeBase64Url`).
 
 - `status.json` — the scan `Status` object.

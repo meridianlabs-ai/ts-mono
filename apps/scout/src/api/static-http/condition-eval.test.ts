@@ -97,6 +97,15 @@ describe("evaluateCondition", () => {
     );
   });
 
+  it("treats NaN as missing in filters, as it sorts", () => {
+    const r = row({ score: Number.NaN });
+    expect(evaluateCondition(r, tc.score.isNull())).toBe(true);
+    expect(evaluateCondition(r, tc.score.isNotNull())).toBe(false);
+    expect(evaluateCondition(r, tc.score.lt(1))).toBe(false);
+    expect(evaluateCondition(r, tc.score.ne(1))).toBe(false);
+    expect(evaluateCondition(r, tc.score.in([null]))).toBe(true);
+  });
+
   it("handles NULL checks", () => {
     expect(evaluateCondition(row({}), tc.error.isNull())).toBe(true);
     expect(evaluateCondition(row({}), tc.error.isNotNull())).toBe(false);
