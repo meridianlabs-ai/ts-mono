@@ -3,12 +3,15 @@ import type { RowSlot } from "../../../../log_data";
 /**
  * The point in the transcript the view is held at while rows load: an event
  * ordinal, the row index that ordinal resolves to, and how many pixels of
- * that row are above the viewport's top edge.
+ * that row are above the viewport's top edge. An `exact` ordinal is a jump's:
+ * the event someone named, shown by whichever row holds it. One read off the
+ * view names the row it came from, or is a placeholder's estimate.
  */
 export interface ScrollAnchor {
   ordinal: number;
   index: number;
   offset: number;
+  exact: boolean;
 }
 
 /**
@@ -33,6 +36,7 @@ export const anchorAfterScroll = (
         ordinal: top.kind === "row" ? top.row.ordinal : top.estOrdinal,
         index: top.globalIndex,
         offset,
+        exact: false,
       };
 };
 
