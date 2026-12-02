@@ -264,6 +264,37 @@ test("an event link opens a chunked transcript at that event", async ({
   await expect(score).toBeInViewport();
 });
 
+test("an event link lands on a row that had no placeholder, with every event type shown", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [scoredFixture]);
+  await page.goto(eventUrl(""));
+  await expect(page.getByText("solver: inspect_swe/codex_cli")).toBeVisible();
+  await page.getByRole("button", { name: /Events:/ }).click();
+  for (const hiddenByDefault of [
+    "Anchor",
+    "Branch",
+    "Checkpoint",
+    "Sample Init",
+    "Sandbox",
+    "State",
+    "Store",
+  ]) {
+    await page
+      .getByRole("checkbox", { name: hiddenByDefault, exact: true })
+      .click();
+  }
+  await page.keyboard.press("Escape");
+
+  // The last logger event shares its chunk with a hidden span, so the chunk's
+  // estimate rounds to no rows. Rows above it resize as they load.
+  await page.goto(eventUrl("FSQLSzTAygNhTah2RZzWUd"));
+  const lastWarning = page.getByText(/Exiting span created/).last();
+  await expect.poll(() => lastWarning.evaluate(topEdge)).toBeGreaterThan(100);
+  await expect.poll(() => lastWarning.evaluate(topEdge)).toBeLessThan(350);
+});
+
 test("an event link lands in another open log that has the same sample and event", async ({
   page,
   network,
