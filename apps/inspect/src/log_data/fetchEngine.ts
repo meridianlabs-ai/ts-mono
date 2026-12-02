@@ -766,6 +766,12 @@ export class FetchEngine {
     return this._epoch;
   }
 
+  /** Whether a listing sync has landed for the active dir in this session
+   *  (a listing hydrated from the database doesn't count). */
+  public synced(): boolean {
+    return this._status.lastSyncedAt !== undefined;
+  }
+
   /** The current listing (what the sink last activated). */
   public listing(): LogHandle[] {
     return this._handles;
