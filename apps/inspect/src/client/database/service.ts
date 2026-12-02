@@ -4,7 +4,12 @@ import { LogHandle } from "@tsmono/inspect-common";
 import { createLogger } from "@tsmono/util";
 
 import { Log, LogFetchState, LogPreview } from "../api/types";
-import { maxDepth, PreparedLogDetails, previewTier } from "../utils/type-utils";
+import {
+  maxDepth,
+  PreparedLogDetails,
+  previewTier,
+  withListingIdentity,
+} from "../utils/type-utils";
 
 import {
   AppDatabase,
@@ -99,7 +104,7 @@ export class OpenDatabase {
   /**
    * Upsert the listing identity tier: new files get fresh listed-depth rows;
    * known files update identity fields only (depth, content, and retrieval
-   * facts are preserved).
+   * facts are preserved; see `withListingIdentity`).
    */
   async writeLogs(handles: LogHandle[]): Promise<void> {
     const db = this.db;
@@ -115,17 +120,19 @@ export class OpenDatabase {
         existingRecords.map((record) => [record.file_path, record])
       );
 
-      const records = handles.map<LogRecord>((handle) => {
+      // A complete listing names every file, most of them unchanged; only
+      // rows whose identity moved are rewritten (each carries its header).
+      const records = handles.flatMap<LogRecord>((handle) => {
         const existing = existingByPath.get(handle.name);
-        return existing
-          ? {
-              ...existing,
-              task: handle.task,
-              task_id: handle.task_id,
-              mtime: handle.mtime,
-              cached_at: now,
-            }
-          : toLogRecord(newRow(handle), undefined, now);
+        if (!existing) {
+          return [toLogRecord(newRow(handle), undefined, now)];
+        }
+        const next = withListingIdentity(existing, handle);
+        return next.mtime === existing.mtime &&
+          next.task === existing.task &&
+          next.task_id === existing.task_id
+          ? []
+          : [{ ...next, cached_at: now }];
       });
       await db.logs.bulkPut(records);
     });

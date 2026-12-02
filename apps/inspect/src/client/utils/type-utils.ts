@@ -1,3 +1,4 @@
+import { LogHandle } from "@tsmono/inspect-common";
 import { modelRoleNames } from "@tsmono/inspect-common/utils";
 
 import { headlineMetric } from "../../scoring/headline";
@@ -27,6 +28,24 @@ const kDepthOrder: Record<LogDepth, number> = {
 /** Depth only ratchets up within a row's lifetime (resets are explicit). */
 export const maxDepth = (a: LogDepth, b: LogDepth): LogDepth =>
   kDepthOrder[a] >= kDepthOrder[b] ? a : b;
+
+/**
+ * A known row takes a listing's mtime, and its task and task_id only while
+ * the row has no content: the server names those from the file name, and a
+ * header's own replace them.
+ */
+export const withListingIdentity = <
+  T extends Pick<Log, "depth" | "task" | "task_id" | "mtime">,
+>(
+  row: T,
+  handle: LogHandle
+): T => ({
+  ...row,
+  mtime: handle.mtime,
+  ...(row.depth === "listed"
+    ? { task: handle.task, task_id: handle.task_id }
+    : {}),
+});
 
 /** The previewed-tier attribute columns a preview payload contributes. */
 export const previewTier = (
