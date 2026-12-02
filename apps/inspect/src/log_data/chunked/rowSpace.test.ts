@@ -120,6 +120,48 @@ describe("RowSpace", () => {
     ).toEqual([0, 1, 1, 1, 1, 1, 1, 2]);
   });
 
+  it("resolves an ordinal inside a collapsed span to the span's row", async () => {
+    const events = sequenceReaderOver<ChunkedEvent>([
+      testSpanBeginEvent({ id: "s" }),
+      testModelEvent(),
+      testModelEvent(),
+      testSpanEndEvent({ id: "s" }),
+      testModelEvent(),
+    ]);
+    const stats: EventChunkStats[] = [
+      {
+        start: 0,
+        type_counts: { span_begin: 1, model: 3, span_end: 1 },
+        first: { type: "span_begin" },
+        last: { type: "model" },
+      },
+    ];
+    const skel = new SkeletonIndex(
+      testSkeleton([
+        testSkeletonSpan({
+          extent: [0, 3],
+          events: 4,
+          models: 2,
+          gap_models: [2],
+          children: { model: 2 },
+        }),
+      ])
+    );
+    const collapsed = new Set(["s"]);
+    const space = new RowSpace(events, stats, skel, collapsed, () => true);
+    await space.materialize(0, {
+      events,
+      stats,
+      skel,
+      isCollapsed: (id) => collapsed.has(id),
+      visible: () => true,
+    });
+    expect(space.total).toBe(2);
+    expect([0, 1, 2, 3, 4].map((o) => space.rowIndexForOrdinal(o))).toEqual([
+      0, 0, 0, 0, 1,
+    ]);
+  });
+
   it("gives a chunk a row to load by when its estimate rounds to none", () => {
     // The childless span is hidden, which leaves a third of the chunk: one logger event.
     const space = new RowSpace(

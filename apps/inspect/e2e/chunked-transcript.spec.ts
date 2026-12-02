@@ -247,7 +247,7 @@ test("an event link opens a chunked transcript at that event", async ({
   await page.goto(scoreEvent);
   await expect(score).toBeInViewport();
 
-  // A link expands a span collapsed over its event.
+  // A link into a collapsed span lands on the span and leaves it collapsed.
   await page
     .getByRole("button", { name: "Collapse scorer: model_graded_qa" })
     .click();
@@ -255,7 +255,11 @@ test("an event link opens a chunked transcript at that event", async ({
   await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
   await expect(page.getByText("10,976 tokens")).toBeInViewport();
   await page.goto(scoreEvent);
-  await expect(score).toBeInViewport();
+  const collapsedScorer = page.getByRole("button", {
+    name: "Expand scorer: model_graded_qa",
+  });
+  await expect(collapsedScorer).toBeInViewport();
+  await collapsedScorer.click();
 
   // A link can name a span, as agent-card results do: here the scorer's.
   await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));

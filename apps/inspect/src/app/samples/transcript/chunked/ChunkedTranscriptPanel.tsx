@@ -303,16 +303,9 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     [virtualizer, rows]
   );
   useMountEffect(() => {
-    if (initialOrdinal === undefined) {
-      return;
+    if (initialOrdinal !== undefined) {
+      jumpToOrdinal(initialOrdinal);
     }
-    // A collapsed span has no row for the events inside it.
-    for (const span of chunked.skel.spansEnclosing(initialOrdinal)) {
-      if (rows.isCollapsed(span.id)) {
-        collapseEvent(kTranscriptCollapseScope, span.id, false);
-      }
-    }
-    jumpToOrdinal(initialOrdinal);
   });
 
   // Swimlane selection: scroll the body to the selected span's begin

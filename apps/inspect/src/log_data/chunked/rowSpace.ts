@@ -33,8 +33,13 @@ export type RowSlot =
       globalIndex: number;
     };
 
+/** The last ordinal a row stands for: a run's, or a collapsed span's, end. */
 const lastOrdinal = (row: ViewRow): number =>
-  row.kind === "run" ? row.extent[1] : row.ordinal;
+  row.kind === "run"
+    ? row.extent[1]
+    : row.kind === "span" && row.collapsed
+      ? row.span.extent[1]
+      : row.ordinal;
 
 export class RowSpace {
   readonly chunkRows: number[];
@@ -191,8 +196,8 @@ export class RowSpace {
 
   /**
    * The ordinal anchor: map an event ordinal to its global row index. An
-   * ordinal inside a run resolves to the run's row, which lives in the chunk
-   * the run starts in.
+   * ordinal inside a run or a collapsed span resolves to that row, which
+   * lives in the chunk the run or span starts in.
    *
    * One accepted inaccuracy on materialized chunks: an ordinal past the
    * chunk's last row (e.g. a trailing span_end) clamps backward to it.
