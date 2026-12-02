@@ -31,7 +31,7 @@ describe("anchorAfterScroll", () => {
       ordinal: 10,
       index: 5,
       offset: 30,
-      exact: true,
+      exact: false,
     });
   });
 
@@ -62,7 +62,7 @@ describe("anchorAfterScroll", () => {
 
   it("anchors on a later row the view is a fraction of a pixel short of", () => {
     expect(anchorAfterScroll(undefined, false, loadedRow(5, 10), -0.5)).toEqual(
-      { ordinal: 10, index: 5, offset: -0.5, exact: true }
+      { ordinal: 10, index: 5, offset: -0.5, exact: false }
     );
   });
 
@@ -71,7 +71,7 @@ describe("anchorAfterScroll", () => {
       ordinal: 86,
       index: 43,
       offset: 7,
-      exact: true,
+      exact: false,
     });
   });
 });

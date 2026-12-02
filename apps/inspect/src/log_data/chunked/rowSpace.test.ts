@@ -6,6 +6,7 @@ import {
   testSandboxEvent,
   testSpanBeginEvent,
   testSpanEndEvent,
+  testStateEvent,
 } from "@tsmono/inspect-common/testing";
 
 import {
@@ -57,7 +58,7 @@ const sandbox = { type: "sandbox" };
 const model = { type: "model" };
 
 describe("RowSpace", () => {
-  it("resolves an ordinal inside a run to the run's row", async () => {
+  it("shows a known event on the run that holds it", async () => {
     const events = sequenceReaderOver<ChunkedEvent>([
       testModelEvent(),
       testSandboxEvent(),
@@ -81,7 +82,7 @@ describe("RowSpace", () => {
       isCollapsed: () => false,
       visible: () => true,
     });
-    expect([0, 1, 2, 3, 4].map((o) => space.rowIndexForOrdinal(o))).toEqual([
+    expect([0, 1, 2, 3, 4].map((o) => space.rowIndexShowing(o))).toEqual([
       0, 1, 1, 1, 2,
     ]);
   });
@@ -162,6 +163,49 @@ describe("RowSpace", () => {
     expect(space.rowIndexShowing(3)).toBe(1);
   });
 
+  it("resolves a loaded row's own ordinal to that row when an earlier run overlaps it", async () => {
+    // The hidden state event at the chunk edge splits one run into two rows that overlap.
+    const events = chunkedReader([
+      [testModelEvent(), testSandboxEvent(), testSandboxEvent()],
+      [testStateEvent(), testSandboxEvent(), testModelEvent()],
+    ]);
+    const stats: EventChunkStats[] = [
+      {
+        start: 0,
+        type_counts: { model: 1, sandbox: 2 },
+        first: model,
+        last: sandbox,
+      },
+      {
+        start: 3,
+        type_counts: { state: 1, sandbox: 1, model: 1 },
+        first: { type: "state" },
+        last: model,
+      },
+    ];
+    const visible = (type: string) => type !== "state";
+    const space = new RowSpace(events, stats, noSpans, new Set(), visible);
+    const ctx = {
+      events,
+      stats,
+      skel: noSpans,
+      isCollapsed: () => false,
+      visible,
+    };
+    await space.materialize(0, ctx);
+    await space.materialize(1, ctx);
+    const second = space.slotAt(2);
+    expect(second).toMatchObject({
+      kind: "row",
+      row: { kind: "run", ordinal: 4 },
+    });
+    expect(space.slotAt(1)).toMatchObject({
+      row: { kind: "run", extent: [1, 4] },
+    });
+    expect(space.rowIndexForOrdinal(4)).toBe(2);
+    expect(space.rowIndexShowing(4)).toBe(1);
+  });
+
   it("shows a known event on the collapsed span that holds its whole chunk", async () => {
     const events = chunkedReader([
       [testSpanBeginEvent({ id: "s" }), testModelEvent(), testModelEvent()],
@@ -210,7 +254,7 @@ describe("RowSpace", () => {
     expect(space.rowIndexShowing(7)).toBe(1);
   });
 
-  it("resolves an ordinal inside a collapsed span to the span's row", async () => {
+  it("shows a known event on the collapsed span that holds it", async () => {
     const events = sequenceReaderOver<ChunkedEvent>([
       testSpanBeginEvent({ id: "s" }),
       testModelEvent(),
@@ -247,7 +291,7 @@ describe("RowSpace", () => {
       visible: () => true,
     });
     expect(space.total).toBe(2);
-    expect([0, 1, 2, 3, 4].map((o) => space.rowIndexForOrdinal(o))).toEqual([
+    expect([0, 1, 2, 3, 4].map((o) => space.rowIndexShowing(o))).toEqual([
       0, 0, 0, 0, 1,
     ]);
   });

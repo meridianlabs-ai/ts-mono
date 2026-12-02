@@ -26,8 +26,7 @@ const agentTranscript = "/#/logs/solo-agent.eval/samples/sample/1/1/transcript";
 // The tool calls of the sample's last third.
 const lateToolCall = /read_email|browse_products_online|send_email/;
 
-// Its events carry uuids, and the score event that ends it has not loaded
-// when the sample opens.
+// Its events carry uuids, and its last event, the score, is unloaded when the sample opens.
 const scoredFixture = {
   path: new URL(
     "../src/log_data/chunked/fixtures/logs/chunked/ais-decoder.eval",
@@ -42,6 +41,7 @@ const eventUrl = (id: string, logFile = scoredFixture.logFile) =>
 // Real time: nothing in the DOM says a newly revealed chunk has loaded.
 const WHEEL_NOTCH_MS = 100;
 const ROWS_SETTLE_MS = 1000;
+const SLOW_STEP_MS = 40;
 
 const topEdge = (element: Element) => element.getBoundingClientRect().top;
 
@@ -234,12 +234,14 @@ test("an event link opens a chunked transcript at that event", async ({
   network,
 }) => {
   serveEvalFiles(network, [scoredFixture]);
-  // The second model call. Its text starts just under the sticky chrome:
-  // a row earlier puts it past 500px, a row later above the viewport.
+  // The second model call's text starts just under the sticky chrome: a row either way leaves this window.
   await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
   const secondCall = page.getByText("map the workspace structure");
-  await expect.poll(() => secondCall.evaluate(topEdge)).toBeGreaterThan(100);
-  await expect.poll(() => secondCall.evaluate(topEdge)).toBeLessThan(350);
+  await expect(secondCall).toBeVisible();
+  await page.waitForTimeout(ROWS_SETTLE_MS);
+  const secondCallTop = await secondCall.evaluate(topEdge);
+  expect(secondCallTop).toBeGreaterThan(100);
+  expect(secondCallTop).toBeLessThan(350);
 
   // The score event, in a chunk the first link never loaded.
   const scoreEvent = eventUrl("2wynLrmrqu2Au35zaCNVZL");
@@ -247,8 +249,7 @@ test("an event link opens a chunked transcript at that event", async ({
   await page.goto(scoreEvent);
   await expect(score).toBeInViewport();
 
-  // A link into a collapsed span lands on the span and leaves it collapsed.
-  // The agent span holds whole chunks of events, and rows follow it.
+  // A link into a collapsed span lands on the span: this one holds whole chunks, and rows follow it.
   await page.goto(eventUrl(""));
   await page.getByRole("button", { name: "Collapse agent: codex_cli" }).click();
   await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
@@ -292,12 +293,38 @@ test("an event link lands on a row that had no placeholder, with every event typ
   }
   await page.keyboard.press("Escape");
 
-  // The last logger event shares its chunk with a hidden span, so the chunk's
-  // estimate rounds to no rows. Rows above it resize as they load.
+  // The last logger event's chunk is estimated at no rows, and rows above it resize as they load.
   await page.goto(eventUrl("FSQLSzTAygNhTah2RZzWUd"));
   const lastWarning = page.getByText(/Exiting span created/).last();
-  await expect.poll(() => lastWarning.evaluate(topEdge)).toBeGreaterThan(100);
-  await expect.poll(() => lastWarning.evaluate(topEdge)).toBeLessThan(350);
+  await expect(lastWarning).toBeVisible();
+  await page.waitForTimeout(ROWS_SETTLE_MS);
+  const lastWarningTop = await lastWarning.evaluate(topEdge);
+  expect(lastWarningTop).toBeGreaterThan(100);
+  expect(lastWarningTop).toBeLessThan(350);
+});
+
+test("slow wheel scrolling passes sandbox runs that overlap", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [scoredFixture]);
+  await page.goto(eventUrl(""));
+  await expect(page.getByText("solver: inspect_swe/codex_cli")).toBeVisible();
+  await page.getByRole("button", { name: /Events:/ }).click();
+  await page.getByRole("checkbox", { name: "Sandbox", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Model", exact: true }).click();
+  await page.keyboard.press("Escape");
+
+  // With model events hidden, this run gets a second row inside its own extent.
+  const longRun = page.getByText("26 sandbox events");
+  await expect(longRun).toBeVisible();
+  await longRun.hover();
+  for (let step = 0; step < 90; step++) {
+    await page.mouse.wheel(0, 10);
+    await page.waitForTimeout(SLOW_STEP_MS);
+  }
+
+  await expect(longRun).not.toBeInViewport();
 });
 
 test("an event link lands in another open log that has the same sample and event", async ({

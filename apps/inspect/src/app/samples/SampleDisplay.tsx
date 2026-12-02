@@ -1054,8 +1054,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
                     ) : null}
                     <ChunkedTranscriptPanel
                       id={`${baseId}-transcript-display-${id}`}
-                      // Keyed by sample, visit and link: anchor/selection refs
-                      // must not outlive any, and a new link lands by remounting.
+                      // Keyed by sample, visit and link: no ref outlives one, and a new link lands by remounting.
                       key={`${baseId}-chunked-transcript-${id}-${sampleData.chunked.shell.id}-${sampleData.chunked.shell.epoch}-${visitId}-${linkedEventId ?? ""}`}
                       scrollRef={scrollRef}
                       offsetTop={stickyOffsetTop}
