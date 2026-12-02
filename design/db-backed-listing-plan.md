@@ -7,8 +7,9 @@
 > memory-resident row list, and the synchronous in-memory fallback is gone.
 > Where rows come from is an explicit scope-level dispatch
 > (`logsListingSource`: `"database"` | `"cache"`), the `last_synced` gate is
-> removed (reads serve warm/partial data; write-path invalidation streams
-> updates in), and pending tasks merge into the page as a sorted overlay
+> removed (reads serve warm/partial data; a change listener streams updates
+> in, see "Refetching during replication" below), and pending tasks merge
+> into the page as a sorted overlay
 > (`mergeSortedRows`).
 >
 > The page around the grid is also pagination-fenced. All full-list
@@ -217,13 +218,24 @@ live beside React column defs; the queryFn can't depend on those. Extract
 the mapping (and each column's `FilterType` for coercion) into plain data
 the service layer can own; column defs consume it rather than restating it.
 
-**Invalidation churn during replication.** The sink writes continuously
-during a cold sync, and invalidating an infinite query refetches **every
-loaded page**. Debounce/coalesce invalidation per scope (adopt scout's
-`-inv` key-sentinel convention with a prefix-match predicate: invalidate
-listing queries whose scope contains the written file_path), and consider
-`maxPages`. Snapshots make refetch cheap-ish (pages are bulkGets) but the
-snapshot scan itself reruns per invalidation — coalescing matters.
+**Refetching during replication.** The sink writes continuously during a
+cold sync. Writers do not invalidate listing queries. One listener does
+(`logRowsChanged` in `log_data/databaseListings.ts`). Where the list reads
+IndexedDB, it runs after every commit that changed log rows
+(`OpenDatabase.onLogRowsChanged`, which also hears other tabs, for any log
+dir). Where the list is served from the in-memory row list, it runs when
+that list changes. It refetches one at a time, at most one start per
+500 ms, and a change that lands during a refetch starts another when it
+finishes. Each refetch starts 100 ms after the change that asked for it:
+a sync that replaces a file deletes and inserts in separate commits, and
+a read between the two counts one log too few. The lead is a guard, not a
+guarantee, until the reconcile is one transaction. A sync whose read-back
+succeeds also retries any list whose read had failed, since a sync that
+changes nothing commits nothing. Invalidating on each write instead
+cancels the in-flight read, and once a scan outlasts the gap between
+writes the list stands still for the whole backfill. With paging, an invalidation refetches **every loaded
+page**, so consider `maxPages`; the snapshot scan itself reruns per
+refetch.
 
 **Stable tiebreakers.** Every orderBy gets a forced final tiebreaker so
 order is total: `file_path` for logs, `[file_path, id, epoch]` for samples
@@ -276,8 +288,7 @@ which arrives with step 2's snapshots). Parity tests live in
    `useSamplesListing`'s one-big-page mode (its paged param scaffolding
    already exists). Db-less / out-of-namespace scopes fall back to the
    in-memory `applyListingQuery` inside the same queryFn — the hook
-   contract doesn't change. Wire debounced scope-prefix invalidation from
-   the sink.
+   contract doesn't change.
 4. **Grid + pages**: port scout's `checkScrollNearEnd` into inspect's
    `DataGrid`, `pages.flatMap(p => p.items)` in `useLogListData` /
    `SamplesGrid`, footer counts from `total_count` + scoped `count()`,

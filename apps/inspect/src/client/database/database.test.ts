@@ -8,8 +8,8 @@
  * - sample_summaries: sample summaries split out of details payloads
  */
 
-import Dexie from "dexie";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import Dexie, { RangeSet } from "dexie";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { LogHandle } from "@tsmono/inspect-common";
 import { testEvalSpec, testScore } from "@tsmono/inspect-common/testing";
@@ -527,6 +527,89 @@ describe("Database Service", () => {
         prefix: "/test/logs",
       });
       expect(stats.sampleSummaries).toBe(5); // Total samples across both files
+    });
+  });
+
+  describe("onLogRowsChanged", () => {
+    const file = "/test/logs/eval1.json";
+
+    test("reports a commit that wrote log rows", async () => {
+      const changed = vi.fn();
+      const stop = databaseService.onLogRowsChanged(changed);
+
+      await databaseService.writeLogs([{ name: file, mtime: 1 }]);
+
+      await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+      stop();
+    });
+
+    test("does not report writes that leave log rows as they were", async () => {
+      await databaseService.writeLogs([{ name: file, mtime: 1 }]);
+      const changed = vi.fn();
+      const stop = databaseService.onLogRowsChanged(changed);
+
+      await databaseService.writeLogs([{ name: file, mtime: 1 }]);
+      await databaseService.touchSyncScope("/test/logs");
+
+      // Events arrive in commit order, so any for the writes above come first.
+      await databaseService.writeLogs([{ name: file, mtime: 2 }]);
+      await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+      expect(changed).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    test("does not report keyed writes that name no stored rows", async () => {
+      await databaseService.writeLogs([{ name: file, mtime: 1 }]);
+      const changed = vi.fn();
+      const stop = databaseService.onLogRowsChanged(changed);
+
+      await databaseService.resetDepth(["/test/logs/new.json"]);
+      await databaseService.writeLogPreviews({});
+
+      await databaseService.writeLogs([{ name: file, mtime: 2 }]);
+      await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+      expect(changed).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    test("reports Dexie's catch-all after a page comes back from the back/forward cache", () => {
+      const changed = vi.fn();
+      const stop = databaseService.onLogRowsChanged(changed);
+
+      Dexie.on("storagemutated").fire({ all: new RangeSet(-Infinity, [[]]) });
+
+      expect(changed).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    test("a file clear commits its row and its samples together", async () => {
+      await writeLogDetails({ [file]: createTestLogInfo() });
+      const commits: string[][] = [];
+      const record = (parts: object) => {
+        commits.push(
+          Object.keys(parts).map((part) => part.split("/")[3] ?? "")
+        );
+      };
+      Dexie.on("storagemutated", record);
+
+      await databaseService.clearCacheForFile(file);
+      await databaseService.readLogRow(file);
+      Dexie.on("storagemutated").unsubscribe(record);
+
+      expect(commits).toHaveLength(1);
+      expect(new Set(commits[0])).toEqual(
+        new Set(["logs", "sample_summaries"])
+      );
+    });
+
+    test("stops reporting once unsubscribed", async () => {
+      const changed = vi.fn();
+      databaseService.onLogRowsChanged(changed)();
+
+      await databaseService.writeLogs([{ name: file, mtime: 1 }]);
+      await databaseService.readLogRow(file);
+
+      expect(changed).not.toHaveBeenCalled();
     });
   });
 

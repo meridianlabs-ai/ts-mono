@@ -95,7 +95,6 @@ export { imperativeLogData } from "./imperativeLogData";
 export {
   databaseLogsListingKey,
   databaseLogsListingKeyRoot,
-  invalidateDatabaseLogsListings,
   listingKeyUniverse,
 } from "./databaseListings";
 export {

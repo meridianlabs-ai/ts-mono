@@ -112,8 +112,8 @@ interface UseDatabaseLogsListingParams<TRow> {
  * in dir mode — see `readLogsListing`) and shaped per view inside the
  * queryFn, so the full row list never has to live in memory for the grid's
  * sake. Results are asynchronous by design: the first read shows whatever
- * has replicated so far, and the write path's throttled invalidation
- * streams further rows in as they land. `loading` covers hydration and the
+ * has replicated so far, and the listing's change listener
+ * (`logRowsChanged`) streams further rows in as they land. `loading` covers hydration and the
  * universe's first read; within one universe a re-filter/sort reports the
  * previous result as `data` (no loading flash) until the new read lands.
  */

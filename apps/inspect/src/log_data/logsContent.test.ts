@@ -15,18 +15,12 @@ import { normalizeEvalHeader } from "../client/utils/normalize";
 import { queryClient } from "../state/queryClient";
 
 import {
-  databaseLogsListingKey,
-  invalidateDatabaseLogsListings,
-} from "./databaseListings";
-import {
-  clearFile,
   getLogRows,
   logKey,
   mergeRows,
   setRows,
   writeDetails,
   writeListing,
-  writePreviews,
 } from "./logsContent";
 
 const row = (name: string): Log => ({
@@ -204,37 +198,5 @@ describe("mergeRows", () => {
       "/logs/a.eval",
       "/logs/b.eval",
     ]);
-  });
-});
-
-describe("db-less write invalidation", () => {
-  // Listing queries in db-less sessions read from the react-query cache and
-  // only refetch on invalidation — so every cache-updating write must fire
-  // it, not just the persisted ones.
-  const listingKey = databaseLogsListingKey("/plain/logs", "accessors");
-  const listingInvalidated = () =>
-    queryClient.getQueryState(listingKey)?.isInvalidated;
-
-  beforeEach(() => {
-    // Fire a trailing invalidation armed by an earlier test's write now, so
-    // it can't stand in for the one under test.
-    invalidateDatabaseLogsListings.flush();
-    queryClient.setQueryData(listingKey, { items: [] });
-  });
-
-  afterEach(() => {
-    queryClient.clear();
-  });
-
-  test("a db-less preview merge refreshes the listings", async () => {
-    expect(listingInvalidated()).toBe(false);
-    await writePreviews(null, "/plain/logs", {});
-    await vi.waitFor(() => expect(listingInvalidated()).toBe(true));
-  });
-
-  test("a db-less file clear refreshes the listings", async () => {
-    expect(listingInvalidated()).toBe(false);
-    await clearFile(null, "/plain/logs", "/plain/logs/a.eval");
-    await vi.waitFor(() => expect(listingInvalidated()).toBe(true));
   });
 });
