@@ -208,13 +208,17 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
   const anchoredScrollTop = (index: number): number | undefined => {
     const scroller = scrollRef.current;
     const anchor = anchorRef.current;
-    // Current at both callers: a render or getVirtualItemForOffset just measured.
-    const row = virtualizer.measurementsCache[index];
-    return anchor === undefined || scroller === null || row === undefined
+    // getOffsetForIndex re-measures, which a passive effect needs before it reads the size.
+    const start = virtualizer.getOffsetForIndex(index, "start")?.[0];
+    const size = virtualizer.measurementsCache[index]?.size;
+    return anchor === undefined ||
+      scroller === null ||
+      start === undefined ||
+      size === undefined
       ? undefined
       : anchorScrollTop(
           anchor,
-          row,
+          { start, size },
           scroller.scrollHeight - scroller.clientHeight
         );
   };
