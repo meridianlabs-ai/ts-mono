@@ -3364,6 +3364,7 @@ export interface components {
          * @description Scan specification (scanners, transcripts, config).
          */
         ScanSpec: {
+            generate_config?: components["schemas"]["GenerateConfig-Output"] | null;
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
