@@ -182,7 +182,8 @@ caught locally. If you changed code, also run `pnpm test`, and run
     app-owned state so links reproduce it" → `useSearchParamSync`; element
     size → `useResizeObserver` / `useElementHeight`; document title → `useDocumentTitle`; debounce →
     `useDebouncedCallback`; scroll tracking → `useScrollDirection` /
-    `useScrollTrack` / `useStatefulScrollPosition`.
+    `useScrollTrack` / `useStatefulScrollPosition`; "re-check the DOM
+    against state any render can change" → `useAfterEveryRender`.
   - **Most effects shouldn't become a hook at all.** Setting state in
     response to a prop/state change is the anti-pattern from
     [react.dev/learn/you-might-not-need-an-effect](https://react.dev/learn/you-might-not-need-an-effect):

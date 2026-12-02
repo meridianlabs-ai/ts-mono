@@ -181,10 +181,7 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
       return slot.kind === "row" ? rowNodeId(slot.row) : `ph-${index}`;
     },
   });
-  // As the shared VirtualList does: only a row entirely above the viewport
-  // moves the scroll when it resizes. The default also moves it for the row
-  // the viewport is scrolled into, so a placeholder loading under the top
-  // edge pushed the view past the event it became.
+  // As the shared VirtualList does: only a row entirely above the viewport moves the scroll when it resizes.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (
     item,
     _delta,
@@ -203,11 +200,9 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     }
   }, [items, rows]);
 
-  // Ordinal anchoring (spec amendment 3): hold the view on the event at the
-  // viewport's top while rows above it load, are recounted or are rebuilt.
+  // Ordinal anchoring (spec amendment 3): hold the view on the event at its top while rows change above it.
   const anchorRef = useRef<ScrollAnchor | undefined>(undefined);
-  // Where the anchor last put or found the view. A row can resize between a
-  // scroll and its event, so measuring again does not say whose scroll it was.
+  // Where the anchor last put or found the view: a row can resize between a scroll and its event.
   const heldAtRef = useRef<number | undefined>(undefined);
   // Where the view sits while it is on the anchor, or undefined with no list.
   const anchoredScrollTop = (index: number): number | undefined => {
@@ -227,8 +222,7 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
           scroller.scrollHeight - scroller.clientHeight
         );
   };
-  // Capture: the virtualizer's own scroll handler renders synchronously, and
-  // the effect below would scroll back before this listener saw the user move.
+  // Capture: the virtualizer's scroll handler renders synchronously, before a bubbling listener would run.
   useEventListener(
     scrollRef,
     "scroll",
@@ -259,8 +253,7 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     },
     { capture: true, passive: true }
   );
-  // Recounted rows, rebuilt rows and measured heights all arrive as renders,
-  // and any of them can move the anchor's row.
+  // Loads, recounts, rebuilds and measured heights all arrive as renders, and any can move the anchor's row.
   useAfterEveryRender(() => {
     const anchor = anchorRef.current;
     const scrollTop = scrollRef.current?.scrollTop;
