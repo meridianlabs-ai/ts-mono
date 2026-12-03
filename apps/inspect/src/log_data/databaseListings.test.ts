@@ -9,8 +9,9 @@ import { queryClient } from "../state/queryClient";
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import {
   databaseLogsListingKey,
+  databaseLogsListingKeyRoot,
   logListingsSettled,
-  refetchLogListings,
+  refetchListings,
   serialRefetcher,
 } from "./databaseListings";
 import {
@@ -22,7 +23,7 @@ import {
   writePreviews,
 } from "./logsContent";
 import { readLogsListing } from "./logsListingRead";
-import { testLogPreview } from "./testFixtures";
+import { settleOnFakeTime, testLogPreview } from "./testFixtures";
 
 describe("serialRefetcher", () => {
   beforeEach(() => {
@@ -114,7 +115,7 @@ describe("serialRefetcher", () => {
   });
 });
 
-describe("refetchLogListings", () => {
+describe("refetchListings", () => {
   afterEach(() => {
     queryClient.clear();
   });
@@ -131,7 +132,7 @@ describe("refetchLogListings", () => {
     });
     await vi.waitFor(() => expect(answer).toHaveLength(1));
 
-    const refetched = refetchLogListings();
+    const refetched = refetchListings(databaseLogsListingKeyRoot);
     await vi.waitFor(() => expect(answer).toHaveLength(2));
     answer[0]?.(0);
     answer[1]?.(1);
@@ -180,22 +181,7 @@ describe("a mounted log list", () => {
     return { rows, previewed, fetches, unmount };
   };
 
-  // The pause between refetches runs on fake time, so a test doesn't sit
-  // through it. IndexedDB (fake-indexeddb) runs on real `setImmediate`.
-  const settled = async () => {
-    const done = logListingsSettled().then(
-      () => true,
-      () => true
-    );
-    const advance = async () => {
-      await vi.advanceTimersByTimeAsync(100);
-      await new Promise((resolve) => setImmediate(resolve));
-      return false;
-    };
-    while (!(await Promise.race([done, advance()]))) {
-      // Not settled yet: `advance` moved fake time on and let IndexedDB run.
-    }
-  };
+  const settled = () => settleOnFakeTime(logListingsSettled);
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });

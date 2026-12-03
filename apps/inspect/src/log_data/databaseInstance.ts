@@ -1,6 +1,6 @@
 import { OpenDatabase } from "../client/database";
 
-import { logRowsChanged } from "./databaseListings";
+import { logRowsChanged, sampleRowsChanged } from "./databaseListings";
 
 let current: OpenDatabase | null = null;
 let stopListening: (() => void) | undefined;
@@ -19,7 +19,11 @@ export async function acquireDatabase(): Promise<OpenDatabase> {
     (db) => {
       current = db;
       opening = null;
-      stopListening = db.onLogRowsChanged(logRowsChanged);
+      const stops = [
+        db.onLogRowsChanged(logRowsChanged),
+        db.onSampleSummariesChanged(sampleRowsChanged),
+      ];
+      stopListening = () => stops.forEach((stop) => stop());
       return db;
     },
     (error: unknown) => {

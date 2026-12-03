@@ -93,8 +93,8 @@ invariant holds.
   `useDeferredValue` damping are subsystem-private.
 - `useSamplesListing({logDir, scope, …})` (`log_data/samplesListing.ts`) —
   sample summaries under a scope (one file, or a path prefix), each row
-  carrying its log's display context. Db-backed queryFns, ingestion-driven
-  invalidation, paged-shape params from day one.
+  carrying its log's display context. Db-backed queryFns, refetched after
+  each commit that wrote sample summaries, paged-shape params from day one.
 - `useSampleSummaries(logDir, logFile)` (`log_data/sampleSummaries.ts`) — the
   live sample-summary list for a log. That the list is assembled from two
   sources (the settled summaries store + the pending buffer) with dedup

@@ -223,8 +223,9 @@ cold sync. Writers do not invalidate listing queries. One listener does
 (`logRowsChanged` in `log_data/databaseListings.ts`). Where the list reads
 IndexedDB, it runs after every commit that changed log rows
 (`OpenDatabase.onLogRowsChanged`, which also hears other tabs, for any log
-dir, so a tab showing another dir rescans while this one backfills). Where the list is served from the in-memory row list, it runs when
-that list changes. It refetches one at a time, at most one start per
+dir, so a tab showing another dir rescans while this one backfills). Where
+the list is served from the in-memory row list, it runs when that list
+changes. It refetches one at a time, at most one start per
 500 ms, and a change that lands during a refetch starts another when it
 finishes. Each refetch starts 100 ms after the change that asked for it:
 a sync that replaces a file deletes and inserts in separate commits, and
@@ -236,6 +237,14 @@ cancels the in-flight read, and once a scan outlasts the gap between
 writes the list stands still for the whole backfill. With paging, an
 invalidation refetches **every loaded page**, so consider `maxPages`; the
 snapshot scan itself reruns per refetch.
+
+Sample lists (`useSamplesListing`) refresh the same way, from a second
+listener (`sampleRowsChanged`) that runs after every commit that wrote
+sample summaries, in any dir or tab. That read is not paged, so a tab on
+the samples page of a large dir rereads it while another tab backfills. The details sink still pushes an open log's rows into
+its file-scope entry before the header flips, so the running-to-complete
+handoff does not wait for a refetch. Sessions with no database have only
+those pushes.
 
 **Stable tiebreakers.** Every orderBy gets a forced final tiebreaker so
 order is total: `file_path` for logs, `[file_path, id, epoch]` for samples

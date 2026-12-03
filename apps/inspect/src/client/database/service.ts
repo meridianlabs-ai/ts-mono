@@ -102,13 +102,22 @@ export class OpenDatabase {
    * another one on the same origin. Returns the unsubscribe.
    */
   onLogRowsChanged(listener: () => void): () => void {
-    const logsParts = `idb://${DB_NAME}/${this.db.logs.name}/`;
+    return this.onTableChanged(this.db.logs.name, listener);
+  }
+
+  /** As `onLogRowsChanged`, for commits that wrote sample summaries. */
+  onSampleSummariesChanged(listener: () => void): () => void {
+    return this.onTableChanged(this.db.sample_summaries.name, listener);
+  }
+
+  private onTableChanged(table: string, listener: () => void): () => void {
+    const tableParts = `idb://${DB_NAME}/${table}/`;
     // `all` is Dexie saying it may have missed commits, as after the page
     // returns from the back/forward cache.
     const onMutated = (parts: Record<string, unknown>) => {
       if (
         "all" in parts ||
-        Object.keys(parts).some((part) => part.startsWith(logsParts))
+        Object.keys(parts).some((part) => part.startsWith(tableParts))
       ) {
         listener();
       }
@@ -285,18 +294,20 @@ export class OpenDatabase {
       );
       const files = entries.map(([filePath]) => filePath);
       await db.sample_summaries.where("file_path").anyOf(files).delete();
-      await db.sample_summaries.bulkPut(
-        entries.flatMap(([filePath, { summaries }]) =>
-          summaries.map<SampleSummaryRecord>(({ summary, derived }) => ({
-            file_path: filePath,
-            id: summary.id,
-            epoch: summary.epoch,
-            summary,
-            derived,
-            cached_at: now,
-          }))
-        )
+      const records = entries.flatMap(([filePath, { summaries }]) =>
+        summaries.map<SampleSummaryRecord>(({ summary, derived }) => ({
+          file_path: filePath,
+          id: summary.id,
+          epoch: summary.epoch,
+          summary,
+          derived,
+          cached_at: now,
+        }))
       );
+      // As `putLogRecords`: an empty put would still report a change.
+      if (records.length > 0) {
+        await db.sample_summaries.bulkPut(records);
+      }
     });
   }
 
