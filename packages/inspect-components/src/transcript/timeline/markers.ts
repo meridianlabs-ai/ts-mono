@@ -94,7 +94,7 @@ function errorTooltip(event: Event): string {
     return `Error (${event.model}): ${msg}`;
   }
   if (event.event === "compaction") {
-    return `Compaction failed: ${compactionError(event) ?? "Unknown error"}`;
+    return `Compaction failed: ${compactionError(event) || "Unknown error"}`;
   }
   return "Error";
 }
