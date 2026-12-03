@@ -190,6 +190,47 @@ describe("StaticCatalog shard-skip fast path", () => {
   });
 });
 
+// One eval's transcripts share a date, so every shard can tie the page edge.
+describe("StaticCatalog shards that all tie", () => {
+  it("fetches the tied run in parallel and pages through it", async () => {
+    const tiedShards = [0, 1, 2, 3].map((s) =>
+      [0, 1].map((r) => ({
+        transcript_id: `s${s}r${r}`,
+        date: "2026-01-01",
+      }))
+    );
+    let inFlight = 0;
+    let maxInFlight = 0;
+    server.use(
+      ...tiedShards.map((rows, i) =>
+        http.get(`${baseUrl}/alltied/shard-${i}.json.zst`, async () => {
+          maxInFlight = Math.max(maxInFlight, ++inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          inFlight--;
+          return HttpResponse.arrayBuffer(compress(rows));
+        })
+      )
+    );
+    const catalog = new StaticCatalog(baseUrl, {
+      ...manifest,
+      row_count: 8,
+      shards: tiedShards.map((rows, i) => ({
+        path: `alltied/shard-${i}.json.zst`,
+        row_count: rows.length,
+        min: "2026-01-01",
+        max: "2026-01-01",
+      })),
+    });
+    const page = await catalog.query(
+      undefined,
+      { column: "date", direction: "DESC" },
+      { limit: 2, direction: "forward" }
+    );
+    expect(page.items.map((r) => r["transcript_id"])).toEqual(["s0r0", "s0r1"]);
+    expect(maxInFlight).toBeGreaterThan(1);
+  });
+});
+
 // Inspect writes dates with local offsets. The bundler sorts them as text,
 // as the server stores them, so paging must visit every row in text order.
 describe("StaticCatalog dates with mixed UTC offsets", () => {

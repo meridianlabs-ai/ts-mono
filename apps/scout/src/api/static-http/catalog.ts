@@ -195,22 +195,27 @@ export class StaticCatalog<T extends Row> {
         : collected;
       if (qualifying.length < pagination.limit) continue;
 
-      const next = ordered[i + 1];
-      if (!next) break;
-
       // Window edge value under the requested ordering: the limit-th
       // qualifying row (mirroring applyPagination's backward flip). Later
-      // shards matter only if their leading edge ties with it.
+      // shards matter only if their leading edge ties with it, and those
+      // form one run, since shards are sorted.
       const sorted = applyOrderBy(qualifying, sortColumns);
       if (pagination.direction === "backward") sorted.reverse();
       const windowEdge = sorted.slice(0, pagination.limit).at(-1);
-      const nextLeading = reverse ? next.max : next.min;
-      if (
-        !windowEdge ||
-        scalarCompare(nextLeading, resolveCell(windowEdge, column)) !== 0
-      ) {
-        break;
+      if (windowEdge) {
+        const edgeValue = resolveCell(windowEdge, column);
+        const tied: ShardEntry[] = [];
+        for (const next of ordered.slice(i + 1)) {
+          const leading = reverse ? next.max : next.min;
+          if (scalarCompare(leading, edgeValue) !== 0) break;
+          tied.push(next);
+        }
+        // In parallel: one eval's transcripts share a date, so the run can
+        // be every shard in the catalog.
+        const tiedRows = await Promise.all(tied.map((s) => this.loadShard(s)));
+        collected = collected.concat(...tiedRows);
       }
+      break;
     }
 
     const { items, nextCursor } = applyPagination(
