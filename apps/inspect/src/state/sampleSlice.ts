@@ -1,3 +1,5 @@
+import { kTranscriptCollapseScope } from "@tsmono/inspect-components/transcript";
+
 import {
   EvidenceSelectionState,
   SampleHandle,
@@ -144,9 +146,14 @@ export const createSampleSlice = (
           delete state.sample.collapsedIdBuckets[key];
         });
       },
+      // Collapse-all / expand-all starts over: earlier per-event choices
+      // would otherwise win over the new mode.
       setCollapsedMode: (mode: "collapsed" | "expanded" | null) => {
         set((state) => {
           state.sample.collapsedMode = mode;
+          if (state.sample.collapsedEvents !== null) {
+            delete state.sample.collapsedEvents[kTranscriptCollapseScope];
+          }
         });
       },
       setFilteredEventTypes: (types: string[] | null) => {

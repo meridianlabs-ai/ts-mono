@@ -9,8 +9,6 @@ const log = (overrides: Partial<Log> & Pick<Log, "name">): Log => ({
   task_id: null,
   mtime: null,
   depth: "listed",
-  preview_attempts: 0,
-  details_attempts: 0,
   ...overrides,
 });
 

@@ -3,7 +3,7 @@ import Dexie from "dexie";
 import { LogHandle } from "@tsmono/inspect-common";
 import { createLogger } from "@tsmono/util";
 
-import { Log, LogFetchState, LogPreview } from "../api/types";
+import { Log, LogPreview } from "../api/types";
 import {
   maxDepth,
   PreparedLogDetails,
@@ -38,8 +38,6 @@ export type LogScope = { prefix: string };
 const newRow = (handle: LogHandle): Log => ({
   ...handle,
   depth: "listed",
-  preview_attempts: 0,
-  details_attempts: 0,
 });
 
 /** IndexedDB distinguishes numeric and string keys, while sample identity
@@ -99,12 +97,32 @@ export class OpenDatabase {
     this.db.close();
   }
 
+  /**
+   * Call `listener` after each commit that wrote log rows, from this tab or
+   * another one on the same origin. Returns the unsubscribe.
+   */
+  onLogRowsChanged(listener: () => void): () => void {
+    const logsParts = `idb://${DB_NAME}/${this.db.logs.name}/`;
+    // `all` is Dexie saying it may have missed commits, as after the page
+    // returns from the back/forward cache.
+    const onMutated = (parts: Record<string, unknown>) => {
+      if (
+        "all" in parts ||
+        Object.keys(parts).some((part) => part.startsWith(logsParts))
+      ) {
+        listener();
+      }
+    };
+    Dexie.on("storagemutated", onMutated);
+    return () => Dexie.on("storagemutated").unsubscribe(onMutated);
+  }
+
   // === LOG ROWS ===
 
   /**
    * Upsert the listing identity tier: new files get fresh listed-depth rows;
-   * known files update identity fields only (depth, content, and retrieval
-   * facts are preserved; see `withListingIdentity`).
+   * known files update identity fields only (depth and content are
+   * preserved; see `withListingIdentity`).
    */
   async writeLogs(handles: LogHandle[]): Promise<void> {
     const db = this.db;
@@ -128,14 +146,18 @@ export class OpenDatabase {
           return [toLogRecord(newRow(handle), undefined, now)];
         }
         const next = withListingIdentity(existing, handle);
-        return next.mtime === existing.mtime &&
-          next.task === existing.task &&
-          next.task_id === existing.task_id
-          ? []
-          : [{ ...next, cached_at: now }];
+        return next === existing ? [] : [{ ...next, cached_at: now }];
       });
-      await db.logs.bulkPut(records);
+      await this.putLogRecords(records);
     });
+  }
+
+  // Even an empty put commits as a change to the table, which
+  // `onLogRowsChanged` listeners would then refetch for.
+  private async putLogRecords(records: LogRecord[]): Promise<void> {
+    if (records.length > 0) {
+      await this.db.logs.bulkPut(records);
+    }
   }
 
   async readLogs(scope: LogScope): Promise<Log[] | null> {
@@ -220,7 +242,7 @@ export class OpenDatabase {
           cached_at: now,
         };
       });
-      await db.logs.bulkPut(records);
+      await this.putLogRecords(records);
     });
   }
 
@@ -308,21 +330,11 @@ export class OpenDatabase {
     );
   }
 
-  // === RETRIEVAL FACTS ===
-
-  async writeFetchStates(states: Record<string, LogFetchState>): Promise<void> {
-    log.debug(
-      `Merging retrieval facts into ${Object.keys(states).length} log rows`
-    );
-    await this.mergeRows(states);
-  }
-
   // === LIFECYCLE ===
 
   /**
-   * mtime invalidation: the row keeps its identity but drops content and
-   * retrieval facts back to listed depth; the file's sample summary rows go
-   * with it.
+   * mtime invalidation: the row keeps its identity but drops content back
+   * to listed depth; the file's sample summary rows go with it.
    */
   async resetDepth(filePaths: string[]): Promise<void> {
     const db = this.db;
@@ -332,7 +344,7 @@ export class OpenDatabase {
         .where("file_path")
         .anyOf(filePaths)
         .toArray();
-      await db.logs.bulkPut(
+      await this.putLogRecords(
         records.map((record) =>
           toLogRecord(
             newRow({
@@ -355,10 +367,14 @@ export class OpenDatabase {
     const db = this.db;
     log.debug(`Clearing cache for file: ${filePath}`);
 
-    await Promise.all([
-      db.logs.where("file_path").equals(filePath).delete(),
-      db.sample_summaries.where("file_path").equals(filePath).delete(),
-    ]);
+    // One commit: the row's change event must not run ahead of a slow
+    // samples delete, or a list rereads before the caller's next write.
+    await db.transaction("rw", [db.logs, db.sample_summaries], () =>
+      Promise.all([
+        db.logs.where("file_path").equals(filePath).delete(),
+        db.sample_summaries.where("file_path").equals(filePath).delete(),
+      ])
+    );
   }
 
   /**

@@ -2,25 +2,21 @@
  * View-model hook for outline collapse state (the outline twin of
  * useTranscriptCollapse).
  *
- * Bridges the app store's outline collapse scope to the outline component:
- * resolves the collapsed-id map (store state falling back to defaults),
- * derives the per-row accessors, and seeds the store with the defaults on
- * first mount so individual toggles preserve the other rows' default state.
+ * Bridges the app store's outline collapse scope to the outline component.
+ * The store holds only the user's choices; each row without one gets its
+ * default on read.
  */
 
 import { useMemo } from "react";
 
-import { useMirrorToStore } from "@tsmono/react/hooks";
-
+import { effectiveCollapsedIds } from "../transform/collapse";
 import { type TranscriptCollapseState } from "../types";
 
 export interface OutlineCollapseState {
-  /** Current collapsed node IDs for the outline scope. */
+  /** The user's choices for the outline; other rows get their default. */
   collapsed?: Record<string, boolean>;
   /** Collapse/expand a single outline node. */
   onCollapse?: (nodeId: string, collapsed: boolean) => void;
-  /** Bulk-set outline collapsed state (for initialization). */
-  onSetCollapsed?: (ids: Record<string, boolean>) => void;
 }
 
 /** Project the transcript-level collapse store down to the outline scope. */
@@ -31,16 +27,15 @@ export function outlineCollapseState(
     ? {
         collapsed: collapseState.outline,
         onCollapse: collapseState.onCollapseOutline,
-        onSetCollapsed: collapseState.onSetOutlineCollapsed,
       }
     : undefined;
 }
 
 export interface OutlineCollapse {
-  /** Collapsed-id map for outline row derivation (store state or defaults). */
+  /** Collapsed-id map for outline row derivation: choices over defaults. */
   collapsedIds: Record<string, boolean>;
-  /** Per-row collapsed accessor; undefined while the store is unseeded. */
-  getCollapsed: ((id: string) => boolean) | undefined;
+  /** Per-row collapsed accessor. */
+  getCollapsed: (id: string) => boolean;
   /** Collapse/expand a single outline row. */
   setCollapsed: ((id: string, collapsed: boolean) => void) | undefined;
 }
@@ -49,29 +44,15 @@ export function useOutlineCollapse(
   defaultCollapsedIds: Record<string, boolean>,
   collapse?: OutlineCollapseState
 ): OutlineCollapse {
-  const collapsedEvents = collapse?.collapsed;
-  const onSetCollapsed = collapse?.onSetCollapsed;
-
-  useMirrorToStore(
-    onSetCollapsed &&
-      !collapsedEvents &&
-      Object.keys(defaultCollapsedIds).length > 0
-      ? defaultCollapsedIds
-      : undefined,
-    (ids) => onSetCollapsed?.(ids)
-  );
-
-  const getCollapsed = useMemo(
-    () =>
-      collapsedEvents
-        ? (id: string) => collapsedEvents[id] === true
-        : undefined,
-    [collapsedEvents]
-  );
-
-  return {
-    collapsedIds: collapsedEvents ?? defaultCollapsedIds,
-    getCollapsed,
-    setCollapsed: collapse?.onCollapse,
-  };
+  const choices = collapse?.collapsed;
+  // The compiler skips a hook that calls no hooks, and the outline rebuilds
+  // and re-measures its rows whenever this map's identity changes.
+  const { collapsedIds, getCollapsed } = useMemo(() => {
+    const ids = effectiveCollapsedIds(defaultCollapsedIds, choices);
+    return {
+      collapsedIds: ids,
+      getCollapsed: (id: string) => ids[id] === true,
+    };
+  }, [defaultCollapsedIds, choices]);
+  return { collapsedIds, getCollapsed, setCollapsed: collapse?.onCollapse };
 }

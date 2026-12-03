@@ -201,7 +201,9 @@ export interface TranscriptLayoutProps {
   selection?: RowSelection;
 
   // --- Collapse state (from app store) ---
-  /** Bulk collapse/expand of all collapsible events. Omit for no-op. */
+  /** Collapse-all / expand-all: the default for every collapsible event,
+   *  under the user's own choices. Omit for the per-event defaults. Apps
+   *  clear the user's choices when they change it. */
   bulkCollapse?: "collapse" | "expand";
   collapseState?: TranscriptCollapseState;
 
@@ -606,10 +608,7 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
   // ---------------------------------------------------------------------------
 
   const { onCollapseTranscript, onExpandNodes } = useTranscriptCollapse({
-    eventNodes,
     collapseState,
-    bulkCollapse,
-    eventCount: events.length,
   });
 
   const { isOutlineCollapsed, outlineHasNodes, onOutlineHasNodesChange } =
@@ -751,6 +750,7 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
                   getEventFocusUrl={getEventFocusUrl}
                   onOpenEventFocus={onOpenEventFocus}
                   collapsedTranscript={collapseState?.transcript}
+                  bulkCollapse={bulkCollapse}
                   onCollapseTranscript={onCollapseTranscript}
                   onExpandNodes={onExpandNodes}
                   eventNodeContext={mergedEventNodeContext}

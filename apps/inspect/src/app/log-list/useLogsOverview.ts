@@ -19,8 +19,8 @@ interface UseLogsOverviewParams {
 
 /**
  * The page-level aggregates beside the row query (see `readLogsOverview`).
- * Keyed under the listing root so the write path's throttled invalidation
- * refreshes it alongside the row queries.
+ * Keyed under the listing root so the listing's change listener refreshes
+ * it alongside the row queries.
  */
 export const useLogsOverview = ({
   logDir,

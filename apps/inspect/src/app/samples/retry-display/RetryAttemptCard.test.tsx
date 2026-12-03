@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ComponentProps, createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,7 +26,6 @@ interface LayoutProps {
   bulkCollapse?: "collapse" | "expand";
   collapseState?: {
     transcript?: Record<string, boolean>;
-    onSetTranscriptCollapsed?: (ids: Record<string, boolean>) => void;
   };
 }
 const layoutProps = vi.hoisted(() => {
@@ -117,7 +110,7 @@ describe("RetryAttemptCard", () => {
     expect(screen.queryByText("RuntimeError: Simulated failure")).toBeNull();
   });
 
-  it("keeps state and store bodies collapsed through the opening expand-all", () => {
+  it("opens every event expanded except state and store bodies", () => {
     renderCard({
       retry: {
         ...baseRetry,
@@ -128,25 +121,9 @@ describe("RetryAttemptCard", () => {
       },
     });
     fireEvent.click(screen.getByRole("button", { name: "Events" }));
+
     expect(layoutProps.current?.bulkCollapse).toBe("expand");
-
-    // TranscriptLayout's expand-all payload, written twice as StrictMode does.
-    const expandAll =
-      layoutProps.current?.collapseState?.onSetTranscriptCollapsed;
-    const allExpanded = {
-      "tool-1": false,
-      "sandbox-group": false,
-      "state-1": false,
-    };
-    act(() => {
-      expandAll?.(allExpanded);
-      expandAll?.(allExpanded);
-    });
-
-    expect(layoutProps.current?.bulkCollapse).toBeUndefined();
     expect(layoutProps.current?.collapseState?.transcript).toEqual({
-      "tool-1": false,
-      "sandbox-group": false,
       "state-1": true,
     });
   });

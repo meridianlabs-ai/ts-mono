@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { from } from "arquero";
+import { from, type ColumnTable } from "arquero";
 import { http, HttpResponse } from "msw";
 import { type PropsWithChildren } from "react";
 import { MemoryRouter } from "react-router";
@@ -26,6 +26,7 @@ import {
 import { server } from "../../../../test/setup-msw";
 import { createTestWrapperWithStore } from "../../../../test/test-utils";
 import type { AppConfig, Status } from "../../../../types/api-types";
+import { useVisibleScannerResults } from "../../../hooks/useVisibleScannerResults";
 import { useAppConfigAsync } from "../../../server/useAppConfig";
 import { kFilterAllResults } from "../results/ScannerResultsFilter";
 
@@ -72,6 +73,25 @@ const result = (
   ...fields,
 });
 
+// ScanPanelBody derives the visible results and hands them to the list.
+const ListWithVisibleResults = ({
+  selectedScan,
+  columnTable,
+}: {
+  selectedScan: Status;
+  columnTable: ColumnTable;
+}) => (
+  <ScannerResultsList
+    id="results"
+    selectedScan={selectedScan}
+    columnTable={columnTable}
+    visibleResults={useVisibleScannerResults(
+      columnTable,
+      selectedScan.complete
+    )}
+  />
+);
+
 const renderResults = async (
   rows: ReturnType<typeof result>[],
   firstText: string,
@@ -92,8 +112,7 @@ const renderResults = async (
             <ExtendedFindProvider>
               <FindSourcesProbe onSources={(get) => (sources = get)} />
               <MemoryRouter>
-                <ScannerResultsList
-                  id="results"
+                <ListWithVisibleResults
                   selectedScan={selectedScan}
                   columnTable={from(rows)}
                 />

@@ -1,14 +1,10 @@
-import { ResultGroup, ScanResultSummary, SortColumn } from "../app/types";
+import { ResultGroup, SortColumn } from "../app/types";
 
 import type { StoreSlice, StoreState } from "./store";
 
-// One open scan: its scanner results, the selected result dataframe, and the
-// view settings that are cleared when switching scans.
+// One open scan: the selected result and the results view settings, some of
+// which clear when switching scans.
 export interface ScanSlice {
-  // Scanner
-  visibleScannerResults: ScanResultSummary[];
-  visibleScannerResultsCount: number;
-
   // Dataframes
   selectedScanResult?: string;
 
@@ -27,8 +23,6 @@ export interface ScanSlice {
 
   setSelectedScanner: (scanner: string) => void;
   setSelectedScanResult: (result: string) => void;
-  setVisibleScannerResults: (results: ScanResultSummary[]) => void;
-  setVisibleScannerResultsCount: (count: number) => void;
   clearScanState: () => void;
 
   setSelectedResultsView: (view: string) => void;
@@ -51,8 +45,6 @@ export const clearResultsListState = (state: StoreState) => {
 };
 
 export const createScanSlice: StoreSlice<ScanSlice> = (set) => ({
-  visibleScannerResults: [],
-  visibleScannerResultsCount: 0,
   highlightLabeled: false,
 
   setSelectedScanner: (scanner: string) => {
@@ -64,16 +56,6 @@ export const createScanSlice: StoreSlice<ScanSlice> = (set) => ({
     set((state) => {
       state.selectedScanResult = result;
     }),
-  setVisibleScannerResults: (results: ScanResultSummary[]) => {
-    set((state) => {
-      state.visibleScannerResults = results;
-    });
-  },
-  setVisibleScannerResultsCount(count: number) {
-    set((state) => {
-      state.visibleScannerResultsCount = count;
-    });
-  },
   // Run when the scans list opens; also drops transcript view state.
   clearScanState: () => {
     set((state) => {

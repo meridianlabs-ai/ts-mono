@@ -233,6 +233,23 @@ describe("transcript collapse scopes", () => {
   });
 });
 
+describe("clearing transcript collapse choices", () => {
+  it("drops the scopes under the prefix and keeps the rest", () => {
+    const store = createStore(apiScoutServer());
+    const { setTranscriptCollapsedEvents, clearTranscriptCollapsedEvents } =
+      store.getState();
+    setTranscriptCollapsedEvents("prefix:one", { e1: false });
+    setTranscriptCollapsedEvents("prefix:two", { e1: true });
+    setTranscriptCollapsedEvents("other:three", { e1: true });
+
+    clearTranscriptCollapsedEvents("prefix:");
+
+    expect(Object.keys(store.getState().transcriptCollapsedEvents)).toEqual([
+      "other:three",
+    ]);
+  });
+});
+
 describe("dataframe state lifetime", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -312,7 +329,6 @@ describe("persisted state", () => {
     "transcriptState",
     "transcriptsTableState",
     "validationCaseSelection",
-    "visibleScannerResultsCount",
   ];
 
   it("persists exactly the contracted keys, one action per slice", () => {
@@ -327,7 +343,6 @@ describe("persisted state", () => {
       columnOrder: ["location"],
     }));
     state.setSelectedScanner("scanner-a");
-    state.setVisibleScannerResults([]);
     state.setPropertyValue("panel", "open", true);
     state.setTranscriptsDir("transcripts/dir");
     state.setTranscriptOutlineId("outline-node");

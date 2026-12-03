@@ -16,8 +16,8 @@ describe("acquireDatabase", () => {
   });
 
   afterEach(async () => {
-    const { currentDatabase } = await import("./databaseInstance");
-    currentDatabase()?.close();
+    const { releaseDatabase } = await import("./databaseInstance");
+    await releaseDatabase();
     await Dexie.delete(DB_NAME);
     vi.restoreAllMocks();
   });

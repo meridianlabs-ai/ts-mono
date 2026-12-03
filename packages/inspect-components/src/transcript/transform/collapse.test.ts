@@ -14,6 +14,7 @@ import {
 import { eventNode } from "../testHelpers";
 
 import {
+  bulkCollapseDefaults,
   collectAllCollapsibleIds,
   computeDefaultCollapsedIds,
   effectiveCollapsedIds,
@@ -200,5 +201,42 @@ describe("effectiveCollapsedIds", () => {
     expect(
       effectiveCollapsedIds({ tool: true, state: true }, { tool: false })
     ).toEqual({ tool: false, state: true });
+  });
+});
+
+// =============================================================================
+// bulkCollapseDefaults
+// =============================================================================
+
+describe("bulkCollapseDefaults", () => {
+  const tool = eventNode(testToolEvent());
+  const model = eventNode(testModelEvent());
+  const info = eventNode(testInfoEvent());
+  const defaults = { [info.id]: true };
+
+  it("is the per-event defaults without a bulk mode", () => {
+    expect(bulkCollapseDefaults([tool, model, info], defaults, undefined)).toBe(
+      defaults
+    );
+  });
+
+  it.each([
+    ["collapse", true],
+    ["expand", false],
+  ] as const)(
+    "sets every collapsible node on %s and keeps the rest's defaults",
+    (bulk, collapsed) => {
+      expect(bulkCollapseDefaults([tool, model, info], defaults, bulk)).toEqual(
+        { [tool.id]: collapsed, [model.id]: collapsed, [info.id]: true }
+      );
+    }
+  );
+
+  it("still yields to a recorded choice", () => {
+    const base = bulkCollapseDefaults([tool, model], {}, "collapse");
+    expect(effectiveCollapsedIds(base, { [tool.id]: false })).toEqual({
+      [tool.id]: false,
+      [model.id]: true,
+    });
   });
 });

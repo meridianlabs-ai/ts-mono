@@ -2,13 +2,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  testInfoEvent,
-  testModelEvent,
-  testToolEvent,
-} from "@tsmono/inspect-common/testing";
-
-import { eventNode } from "../testHelpers";
 import type { TranscriptCollapseState } from "../types";
 
 import { useTranscriptCollapse } from "./useTranscriptCollapse";
@@ -32,11 +25,7 @@ function render(
     (p: Parameters<typeof useTranscriptCollapse>[0]) =>
       useTranscriptCollapse(p),
     {
-      initialProps: {
-        eventNodes: [],
-        eventCount: 1,
-        ...options,
-      },
+      initialProps: options,
     }
   );
 }
@@ -93,49 +82,5 @@ describe("useTranscriptCollapse → onExpandNodes", () => {
       collapseState: { onCollapseTranscript: vi.fn() },
     });
     expect(result.current.onExpandNodes).toBeUndefined();
-  });
-});
-
-// =============================================================================
-// Bulk collapse/expand
-// =============================================================================
-
-describe("useTranscriptCollapse → bulkCollapse", () => {
-  it("bulk-expands by recording every collapsible node as expanded", () => {
-    const tool = eventNode(testToolEvent());
-    const model = eventNode(testModelEvent());
-    const info = eventNode(testInfoEvent());
-    const collapseState = makeCollapseState();
-    render({
-      collapseState,
-      bulkCollapse: "expand",
-      eventNodes: [tool, model, info],
-    });
-    expect(collapseState.onSetTranscriptCollapsed).toHaveBeenCalledWith({
-      [tool.id]: false,
-      [model.id]: false,
-    });
-  });
-
-  it("bulk-collapses every collapsible node", () => {
-    const tool = eventNode(testToolEvent());
-    const model = eventNode(testModelEvent());
-    const info = eventNode(testInfoEvent());
-    const collapseState = makeCollapseState();
-    render({
-      collapseState,
-      bulkCollapse: "collapse",
-      eventNodes: [tool, model, info],
-    });
-    expect(collapseState.onSetTranscriptCollapsed).toHaveBeenCalledWith({
-      [tool.id]: true,
-      [model.id]: true,
-    });
-  });
-
-  it("does nothing without events", () => {
-    const collapseState = makeCollapseState();
-    render({ collapseState, bulkCollapse: "collapse", eventCount: 0 });
-    expect(collapseState.onSetTranscriptCollapsed).not.toHaveBeenCalled();
   });
 });

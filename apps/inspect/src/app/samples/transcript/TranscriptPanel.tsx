@@ -215,11 +215,6 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
       setCollapsedEventsStore(kTranscriptCollapseScope, ids),
     [setCollapsedEventsStore]
   );
-  const onSetOutlineCollapsed = useCallback(
-    (ids: Record<string, boolean>) =>
-      setCollapsedEventsStore(kTranscriptOutlineCollapseScope, ids),
-    [setCollapsedEventsStore]
-  );
 
   const collapseState = useMemo<TranscriptCollapseState>(() => {
     const events = collapsedEvents ?? undefined;
@@ -229,14 +224,12 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
       onCollapseTranscript,
       onCollapseOutline,
       onSetTranscriptCollapsed,
-      onSetOutlineCollapsed,
     };
   }, [
     collapsedEvents,
     onCollapseTranscript,
     onCollapseOutline,
     onSetTranscriptCollapsed,
-    onSetOutlineCollapsed,
   ]);
 
   // Bulk collapse mode: "collapsed" | "expanded" | null

@@ -245,11 +245,6 @@
       "count": 1
     }
   },
-  "apps/scout/src/app/hooks/useEnsureVisibleScannerResults.ts": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "apps/scout/src/app/project/hooks/useNestedConfig.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -257,7 +252,7 @@
   },
   "apps/scout/src/app/scan/scanners/list/ScannerResultsList.tsx": {
     "tsmono/no-raw-use-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/scout/src/app/server/useAdjacentTranscriptIds.ts": {
@@ -447,11 +442,6 @@
     }
   },
   "packages/inspect-components/src/transcript/hooks/useStickySwimLaneHeight.ts": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
-  "packages/inspect-components/src/transcript/hooks/useTranscriptCollapse.ts": {
     "tsmono/no-raw-use-effect": {
       "count": 1
     }

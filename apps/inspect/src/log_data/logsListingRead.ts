@@ -6,37 +6,28 @@ import {
 } from "@tsmono/util";
 
 import type { Log } from "../client/api/types";
-import { scopePrefix, type OpenDatabase } from "../client/database";
+import { scopePrefix } from "../client/database";
 import {
   pageRows,
   type DatabaseListingPlan,
   type DatabaseListingResult,
 } from "../client/database/listing";
 
-import { currentDatabase } from "./databaseInstance";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
-import { getLogRows, isCacheOnlyListingScope } from "./logsContent";
-
-/**
- * Where listing queries for `logDir` read their rows — an explicit,
- * scope-level decision rather than a per-query fallback:
- *
- * - a database handle: the normal dir-mode path; IndexedDB holds the
- *   replicated rows and is the row source.
- * - null: the react-query logs cache is the row source. This serves the
- *   out-of-namespace degrade (listing persistence skipped — see
- *   `namesInScope` in logsContent) and db-less sessions (the database
- *   failed to open; single-file mode renders no log list at all).
- */
-const logsListingDatabase = (logDir: string): OpenDatabase | null =>
-  isCacheOnlyListingScope(logDir) ? null : currentDatabase();
+import {
+  getLogRows,
+  isCacheOnlyListingScope,
+  logsListingDatabase,
+} from "./logsContent";
 
 const scanRows = async (logDir: string, prefix: string): Promise<Log[]> => {
   const db = logsListingDatabase(logDir);
   if (db) {
     const logs = await db.readLogs({ prefix });
-    if (logs !== null) return logs;
-    // A failed db read degrades to the cache for this query only.
+    // Fails the query, which retries. Serving the row list here instead
+    // would show rows that no change signal for this dir refreshes.
+    if (logs === null) throw new Error(`Could not read the logs in ${prefix}`);
+    return logs;
   }
   // An out-of-namespace scope's names never start with the scope prefix —
   // that mismatch is what degraded it (see `namesInScope`) — so filtering
@@ -54,8 +45,8 @@ const scanRows = async (logDir: string, prefix: string): Promise<Log[]> => {
  *
  * Deliberately NOT gated on the scope's sync state: results reflect
  * whatever has replicated so far — a warm cache from a prior session, or a
- * partially-landed sync — and the write path's invalidation refreshes
- * observers as further writes land. Callers surface sync progress
+ * partially-landed sync — and `logRowsChanged` refreshes observers as
+ * further writes land. Callers surface sync progress
  * separately rather than hiding rows behind it.
  *
  * `prefix` narrows the scan (folder mode lists a subdirectory). Retried
