@@ -167,22 +167,36 @@ Scout's server where its two engines agree:
   and `\` with it), and `%`/`_` match newlines. This is a deliberate
   difference: the server's SQL has no `ESCAPE` clause, so live Scout reads
   a `%` or `_` typed into a "contains" filter as a wildcard.
-- A string operand against a number or boolean cell converts to the
-  cell's type (`"1"` matches `1`, `"true"` matches `true`) when it is
-  decimal text, as SQLite reads it (`" 1 "`, `"1e2"`, but not `"0x10"`).
-  LIKE patterns stay text.
+- `_` matches one code point, so it matches `😀`.
+- An operand converts to the cell's type, as SQLite's column affinity
+  does. A boolean cell is `0` or `1` (`true` matches `1` and
+  `LIKE '1'`). A string operand against a number or boolean cell converts
+  when it is decimal text (`" 1 "`, `"1e2"`, but not `"0x10"`), and
+  `"true"`/`"false"` match a boolean. A number or boolean operand against a
+  text cell compares as its text (`"10" < 9`, `"1" = true`). LIKE patterns
+  stay text.
 - Object and array cells compare, match and are suggested as `json.dumps`
   text, as the eval-log index, transcript databases and the scan store all
   hold them. So `contains "é"` doesn't match `{"k": "é"}`, whose text is
   `{"k": "\u00e9"}`. The bundler's sort and `columns.json` use the same
   text.
 
+`apps/scout/src/api/static-http/conformance.test.ts` runs a matrix of
+requests against a bundle and against live `scout view` on both engines,
+and lists each case that differs with one of the causes below.
+
 Live Scout runs on two engines, which don't agree with each other, so a
 bundle can't match both. SQLite serves scans and transcripts read from
 eval logs; DuckDB serves transcript databases. Where they disagree:
 
 - **Null order.** SQLite, like this order, puts nulls first and numbers
-  before text. DuckDB puts nulls last in ascending order.
+  before text. DuckDB puts nulls last in ascending order, and last in
+  distinct value lists.
+- **Booleans.** SQLite stores them as `0` and `1`: its distinct values
+  for a boolean column are `0`/`1`, and the text `"true"` doesn't equal
+  a true cell. DuckDB and the viewer keep `true`/`false`.
+- **Hex text.** DuckDB converts `"0x10"` to 16 against a number column;
+  SQLite and the viewer leave it as text.
 - **LIKE case.** SQLite's `LIKE` ignores ASCII case (Scout doesn't set
   `case_sensitive_like`), so `LIKE '%GPT%'` matches `gpt-4` there. DuckDB
   and the viewer keep `LIKE` case-sensitive.
