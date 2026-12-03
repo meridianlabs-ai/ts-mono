@@ -22,9 +22,6 @@ import type { ScalarValue, ScoutApiV2 } from "../api";
 
 import { apiScoutStatic } from "./api-scout-static";
 import type { BundleManifest } from "./bundle-format";
-import { resolveCell, scalarCompare } from "./condition-eval";
-
-type Row = Record<string, unknown>;
 
 // Differential test against live `scout view`: each engine directory holds a
 // bundle built by inspect_scout's bundler and the server's answers to a
@@ -88,10 +85,8 @@ const isLike = (operator: string | undefined): boolean =>
 const kDisagreements: Disagreement[] = [
   {
     engine: "parquet",
-    reason: "DuckDB sorts nulls last ascending",
-    matches: (c) =>
-      "distinct" in c ||
-      (!c.request.pagination && sortOf(c)?.direction === "ASC"),
+    reason: "DuckDB sorts nulls last in distinct values",
+    matches: (c) => "distinct" in c,
     orderOnly: true,
   },
   {
@@ -327,53 +322,6 @@ describe.each(engines)("static API matches live scout view (%s)", (engine) => {
       ? { values: await distinctValues(api, c) }
       : listingPages(api, manifest[c.kind]?.id_column ?? "", c);
 
-  const rowsById = new Map<Kind, Promise<Map<unknown, Row>>>();
-  const loadRows = (kind: Kind): Promise<Map<unknown, Row>> => {
-    let rows = rowsById.get(kind);
-    if (!rows) {
-      const idColumn = manifest[kind]?.id_column ?? "";
-      rows = (
-        kind === "transcripts" ? api.getTranscripts("") : api.getScans("")
-      ).then(
-        (r) => new Map(r.items.map((row: Row) => [row[idColumn], row] as const))
-      );
-      rowsById.set(kind, rows);
-    }
-    return rows;
-  };
-
-  // Without a page there is no id tiebreak, so SQL leaves the order of rows
-  // that tie on every ORDER BY column (all rows, with no ORDER BY) to the
-  // engine. Such runs compare as sets.
-  const comparable = async (
-    c: ConformanceCase,
-    result: Expected | undefined
-  ): Promise<unknown> => {
-    if (!result || !("pages" in result) || "distinct" in c) return result;
-    if (c.request.pagination) return result;
-    const rows = await loadRows(c.kind);
-    const orderBy = c.request.order_by ?? [];
-    const columns = Array.isArray(orderBy) ? orderBy : [orderBy];
-    const ties = (a: unknown, b: unknown): boolean =>
-      columns.every(
-        ({ column }) =>
-          scalarCompare(
-            resolveCell(rows.get(a) ?? {}, column),
-            resolveCell(rows.get(b) ?? {}, column)
-          ) === 0
-      );
-    const pages = result.pages.map((page) => {
-      const runs: unknown[][] = [];
-      for (const id of page) {
-        const last = runs.at(-1);
-        if (last && ties(last[0], id)) last.push(id);
-        else runs.push([id]);
-      }
-      return runs.map((run) => run.map(String).sort());
-    });
-    return { ...result, pages };
-  };
-
   const disagreement = (c: ConformanceCase): Disagreement | undefined =>
     kDisagreements.find((d) => d.engine === engine && d.matches(c));
   const matching = cases.filter((c) => disagreement(c) === undefined);
@@ -385,9 +333,7 @@ describe.each(engines)("static API matches live scout view (%s)", (engine) => {
   });
 
   it.each(matching)("$id", async (c) => {
-    expect(await comparable(c, await run(c)), JSON.stringify(c)).toEqual(
-      await comparable(c, expected[c.id])
-    );
+    expect(await run(c), JSON.stringify(c)).toEqual(expected[c.id]);
   });
 
   // Known disagreements still run, so one that stops differing shows up and
@@ -395,9 +341,7 @@ describe.each(engines)("static API matches live scout view (%s)", (engine) => {
   it.each(differing)("$id differs: $reason", async (c) => {
     const got = await run(c);
     const want = expected[c.id];
-    expect(await comparable(c, got), JSON.stringify(c)).not.toEqual(
-      await comparable(c, want)
-    );
+    expect(got, JSON.stringify(c)).not.toEqual(want);
     expect(c.orderOnly ? rowSet(got) : null).toEqual(
       c.orderOnly ? rowSet(want) : null
     );
