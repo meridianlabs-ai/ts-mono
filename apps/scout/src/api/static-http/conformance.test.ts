@@ -57,6 +57,8 @@ interface Disagreement {
   engine: string;
   reason: string;
   matches: (c: ConformanceCase) => boolean;
+  // Only the order differs, so both sides must still hold the same rows.
+  orderOnly?: boolean;
 }
 
 const filterOf = (c: ConformanceCase): ConditionModel | null | undefined =>
@@ -87,15 +89,15 @@ const kDisagreements: Disagreement[] = [
   {
     engine: "parquet",
     reason: "DuckDB sorts nulls last ascending",
-    matches: (c) => "distinct" in c || sortOf(c)?.direction === "ASC",
+    matches: (c) =>
+      "distinct" in c ||
+      (!c.request.pagination && sortOf(c)?.direction === "ASC"),
+    orderOnly: true,
   },
   {
     engine: "parquet",
     reason: "live paging drops rows whose sort value is null",
-    matches: (c) =>
-      !("distinct" in c) &&
-      !!c.request.pagination &&
-      sortOf(c)?.direction === "DESC",
+    matches: (c) => !("distinct" in c) && !!c.request.pagination && !!sortOf(c),
   },
   {
     engine: "eval-logs",
@@ -222,6 +224,11 @@ beforeEach(() => {
     })
   );
 });
+
+const rowSet = (result: Expected | undefined): string[] =>
+  (result ? ("pages" in result ? result.pages.flat() : result.values) : [])
+    .map((v) => JSON.stringify(v))
+    .sort();
 
 const isLogical = (op: unknown): op is LogicalOperatorModel =>
   op === "AND" || op === "OR" || op === "NOT";
@@ -367,12 +374,15 @@ describe.each(engines)("static API matches live scout view (%s)", (engine) => {
     return { ...result, pages };
   };
 
-  const disagreement = (c: ConformanceCase): string | undefined =>
-    kDisagreements.find((d) => d.engine === engine && d.matches(c))?.reason;
+  const disagreement = (c: ConformanceCase): Disagreement | undefined =>
+    kDisagreements.find((d) => d.engine === engine && d.matches(c));
   const matching = cases.filter((c) => disagreement(c) === undefined);
-  const differing = cases
-    .map((c) => ({ ...c, reason: disagreement(c) }))
-    .filter((c) => c.reason !== undefined);
+  const differing = cases.flatMap((c) => {
+    const d = disagreement(c);
+    return d
+      ? [{ ...c, reason: d.reason, orderOnly: d.orderOnly ?? false }]
+      : [];
+  });
 
   it.each(matching)("$id", async (c) => {
     expect(await comparable(c, await run(c)), JSON.stringify(c)).toEqual(
@@ -383,8 +393,13 @@ describe.each(engines)("static API matches live scout view (%s)", (engine) => {
   // Known disagreements still run, so one that stops differing shows up and
   // its rule can go.
   it.each(differing)("$id differs: $reason", async (c) => {
-    expect(await comparable(c, await run(c)), JSON.stringify(c)).not.toEqual(
-      await comparable(c, expected[c.id])
+    const got = await run(c);
+    const want = expected[c.id];
+    expect(await comparable(c, got), JSON.stringify(c)).not.toEqual(
+      await comparable(c, want)
+    );
+    expect(c.orderOnly ? rowSet(got) : null).toEqual(
+      c.orderOnly ? rowSet(want) : null
     );
   });
 });

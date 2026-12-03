@@ -131,8 +131,9 @@ Shard content is a JSON array of row objects — `TranscriptInfo` /
 `ScanRow` shapes from the server OpenAPI schema, **excluding** content
 columns (`messages`, `events`, `events_data`, `timelines`, `attachments`).
 Custom metadata stays nested under the row's `metadata` key; the viewer's
-filter evaluator resolves unknown filter columns through `metadata`
-automatically.
+filter evaluator resolves a column the row doesn't have through `metadata`.
+So every row must carry every schema column, `null` included: a row that
+omits a null `model` would filter on `metadata.model` instead.
 
 ### Value order
 
@@ -209,7 +210,8 @@ eval logs; DuckDB serves transcript databases. Where they disagree:
   REAL as `1.0`, `1.0e-07`, `1.0e+20`; DuckDB rejects LIKE on a numeric
   column. A contains filter on a score can therefore match differently on
   eval-log transcripts. Floats inside object cells hit the same limit:
-  `{"t": 1.0}` is `{"t": 1}` in the viewer.
+  `{"t": 1.0}` is `{"t": 1}` in the viewer. JavaScript also moves
+  integer-like keys first, so `{"b": 1, "2": 0}` is `{"2": 0, "b": 1}`.
 
 ### columns.json
 
@@ -278,7 +280,7 @@ URLs (`encodeBase64Url`).
   `/app-config`, with `transcripts`/`scans` pointing at the bundled dirs.
   The viewer doesn't apply the project `filter` in it (it is SQL), so the
   bundler must write only the transcripts that pass it, in the catalog and
-  as item files. The inspect_scout bundler doesn't do this yet.
+  as item files.
 - `scanners.json` — `ScannersResponse`; optional (viewer falls back to
   `{ "items": [] }`).
 - `project-config.json` — `ProjectConfig`; optional. Editing is disabled in
