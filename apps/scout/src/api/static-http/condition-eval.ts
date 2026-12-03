@@ -95,10 +95,13 @@ const evaluateTruth = (
     return left === null || right === null ? null : false;
   }
 
-  const cell = cellText(resolveCell(row, condition.left));
+  const raw = cellText(resolveCell(row, condition.left));
+  // SQLite stores booleans as 0 and 1, and DuckDB compares them with
+  // numbers the same way.
+  const cell = typeof raw === "boolean" ? Number(raw) : raw;
   const target = condition.operator.includes("LIKE")
     ? condition.right
-    : typedTarget(cell, condition.right);
+    : typedTarget(raw, condition.right);
 
   switch (condition.operator) {
     case "IS NULL":
@@ -146,15 +149,21 @@ const evaluateTruth = (
   }
 };
 
-// String-typed filters (the grid's score filter) send "1" or "true" for a
-// number or boolean cell; SQL engines convert the string to the column's type.
+// An operand takes the cell's type, as SQLite's column affinity converts it:
+// the grid's string filters send "1" or "true" for a number or boolean cell,
+// and a number or boolean against a text cell compares as its text.
 const typedValue = (cell: unknown, v: unknown): unknown => {
-  if (typeof v !== "string") return v;
-  if (typeof cell === "boolean") {
-    return v === "true" ? true : v === "false" ? false : v;
+  if (typeof cell === "string") {
+    if (typeof v === "boolean") return v ? "1" : "0";
+    return typeof v === "number" ? String(v) : v;
   }
-  if (typeof cell !== "number" || !kDecimal.test(v)) return v;
-  return Number(v);
+  if (typeof cell !== "number" && typeof cell !== "boolean") return v;
+  if (typeof v === "boolean") return Number(v);
+  if (typeof v !== "string") return v;
+  if (typeof cell === "boolean" && (v === "true" || v === "false")) {
+    return v === "true" ? 1 : 0;
+  }
+  return kDecimal.test(v) ? Number(v) : v;
 };
 
 // What SQLite converts to a number: no hex, binary or octal prefixes.

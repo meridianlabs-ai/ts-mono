@@ -72,6 +72,22 @@ describe("evaluateCondition", () => {
     expect(evaluateCondition(one, tc.score.eq("C"))).toBe(false);
   });
 
+  // SQLite's column affinity, which DuckDB shares for booleans: a boolean
+  // is 0 or 1, and a number or boolean against text compares as text.
+  it("converts operands the way SQLite's column affinity does", () => {
+    const yes = row({ score: true });
+    expect(evaluateCondition(yes, tc.score.eq(1))).toBe(true);
+    expect(evaluateCondition(yes, tc.score.gt(0))).toBe(true);
+    expect(evaluateCondition(yes, tc.score.lt("1"))).toBe(false);
+    expect(evaluateCondition(yes, tc.score.like("1"))).toBe(true);
+    expect(evaluateCondition(row({ score: 0 }), tc.score.eq(false))).toBe(true);
+    const text = row({ model: "1" });
+    expect(evaluateCondition(text, tc.model.eq(1))).toBe(true);
+    expect(evaluateCondition(text, tc.model.eq(true))).toBe(true);
+    // "10" < "9" as text, though 10 > 9 as numbers.
+    expect(evaluateCondition(row({ model: "10" }), tc.model.lt(9))).toBe(true);
+  });
+
   it("handles IN / NOT IN", () => {
     expect(evaluateCondition(row({}), tc.model.in(["gpt-4", "claude-3"]))).toBe(
       true

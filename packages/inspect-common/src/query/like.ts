@@ -3,7 +3,7 @@ const regexEscapeChar = (ch: string): string =>
 
 /** Translate a SQL LIKE pattern (`%` = any, `_` = one char, `\` escapes the
  *  next char) to a RegExp. A trailing lone `\` matches a literal backslash.
- *  `%` and `_` match newlines too, as they do in SQL. */
+ *  `%` and `_` match newlines too, and `_` one code point, as in SQL. */
 export const likeToRegExp = (
   pattern: string,
   caseInsensitive: boolean
@@ -25,5 +25,5 @@ export const likeToRegExp = (
     }
   }
   if (escaped) out += regexEscapeChar("\\");
-  return new RegExp(`^${out}$`, caseInsensitive ? "is" : "s");
+  return new RegExp(`^${out}$`, caseInsensitive ? "isu" : "su");
 };
