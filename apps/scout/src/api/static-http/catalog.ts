@@ -1,5 +1,3 @@
-import { isRecord } from "@tsmono/util";
-
 import type { Condition, OrderByModel, ScalarValue } from "../../query";
 import type { Pagination } from "../../types/api-types";
 
@@ -11,6 +9,7 @@ import type {
 import {
   applyOrderBy,
   applyPagination,
+  cellText,
   cursorIncludes,
   evaluateCondition,
   resolveCell,
@@ -243,9 +242,7 @@ const collectDistinct = (
   const seen = new Set<string>();
   const out: ScalarValue[] = [];
   for (const row of rows) {
-    const raw = resolveCell(row, column);
-    const value =
-      isRecord(raw) || Array.isArray(raw) ? JSON.stringify(raw) : raw;
+    const value = cellText(resolveCell(row, column));
     if (!isScalar(value)) continue;
     const key =
       value === null ? "__null__" : `${typeof value}:${String(value)}`;

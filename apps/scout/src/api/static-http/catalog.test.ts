@@ -241,6 +241,63 @@ describe("StaticCatalog dates with mixed UTC offsets", () => {
   );
 });
 
+// Shard invariant 2: a shard holding a null date has a null `min`, which is
+// how the shard skip pages through nulls.
+describe("StaticCatalog null dates in the default order", () => {
+  const nullShards = [
+    [
+      { transcript_id: "n1", date: null },
+      { transcript_id: "n2", date: null },
+    ],
+    [
+      { transcript_id: "n3", date: null },
+      { transcript_id: "d1", date: "2026-01-01" },
+    ],
+    [
+      { transcript_id: "d2", date: "2026-01-02" },
+      { transcript_id: "d3", date: "2026-01-03" },
+    ],
+  ];
+  const nullManifest: CatalogManifest = {
+    ...manifest,
+    row_count: 6,
+    shards: nullShards.map((shard, i) => ({
+      path: `nulls/shard-${i}.json.zst`,
+      row_count: shard.length,
+      min: shard[0]?.date ?? null,
+      max: shard.at(-1)?.date ?? null,
+    })),
+  };
+  const ascending = ["n1", "n2", "n3", "d1", "d2", "d3"];
+
+  it.each([
+    ["ASC", ascending],
+    ["DESC", ["d3", "d2", "d1", "n1", "n2", "n3"]],
+  ] as const)("pages %s through every row once", async (direction, ids) => {
+    server.use(
+      ...nullShards.map((shard, i) =>
+        http.get(`${baseUrl}/nulls/shard-${i}.json.zst`, () =>
+          HttpResponse.arrayBuffer(compress(shard))
+        )
+      )
+    );
+    const catalog = new StaticCatalog(baseUrl, nullManifest);
+    const seen: unknown[] = [];
+    let cursor: Record<string, unknown> | null | undefined;
+    for (let i = 0; i < 5; i++) {
+      const page = await catalog.query(
+        undefined,
+        { column: "date", direction },
+        { limit: 2, direction: "forward", cursor }
+      );
+      seen.push(...page.items.map((r) => r["transcript_id"]));
+      cursor = page.next_cursor;
+      if (!cursor) break;
+    }
+    expect(seen).toEqual(ids);
+  });
+});
+
 describe("StaticCatalog full-load path", () => {
   it("filters across all shards with correct total_count", async () => {
     const catalog = new StaticCatalog(baseUrl, manifest);
@@ -383,7 +440,7 @@ describe("StaticCatalog distinct", () => {
     expect(await catalog.distinct("difficulty", undefined)).toEqual([
       "easy",
       "hard",
-      '{"level":3}',
+      '{"level": 3}',
     ]);
   });
 
@@ -394,6 +451,6 @@ describe("StaticCatalog distinct", () => {
     ).toEqual(["hard"]);
     expect(
       await catalog.distinct("metadata.difficulty", tc.model.eq("claude-3"))
-    ).toEqual(["hard", '{"level":3}']);
+    ).toEqual(["hard", '{"level": 3}']);
   });
 });

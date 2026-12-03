@@ -141,13 +141,19 @@ and compares with it (`scalarCompare` in `condition-eval.ts`):
 
 1. `null`, missing values and `NaN` first.
 2. Then numbers, numerically.
-3. Then everything else by its text, compared as strings: strings as they
-   are, booleans as `true`/`false`, objects and arrays as compact JSON
-   (`JSON.stringify`, `{"k":"é"}`).
+3. Then everything else by its text, compared by Unicode code point as
+   SQLite, DuckDB and Python do (not by UTF-16 code unit, which puts
+   `😀` before `～`): strings as they are, booleans as `true`/`false`,
+   objects and arrays as Python `json.dumps` text with its defaults
+   (`{"temperature": 0.5}`, `{"k": "\u00e9"}`).
 
 Dates are strings here and are never parsed. That matches the server,
 which stores `date` and `timestamp` as text, and it means a catalog that
-mixes UTC offsets sorts by the text, not the instant.
+mixes UTC offsets sorts by the text, not the instant. The bundler must
+write each date exactly as the server stores it: a scan's `timestamp` is
+the scan store's `datetime.isoformat()` text (`2025-01-01T00:00:00+00:00`),
+not pydantic's JSON (`…Z`), or it compares and sorts differently from
+live Scout.
 
 ### Filter semantics
 
@@ -162,18 +168,34 @@ Scout's server where its two engines agree:
   difference: the server's SQL has no `ESCAPE` clause, so live Scout reads
   a `%` or `_` typed into a "contains" filter as a wildcard.
 - A string operand against a number or boolean cell converts to the
-  cell's type (`"1"` matches `1`, `"true"` matches `true`). LIKE patterns
-  stay text.
-- Object and array cells compare, match and are suggested as compact
-  JSON text. Transcript databases store them the same way. The scan store
-  writes `json.dumps` text (`{"k": "\u00e9"}`), so a value copied from live
-  Scout's scan filters may not match; the bundle's own suggestions always
-  do.
+  cell's type (`"1"` matches `1`, `"true"` matches `true`) when it is
+  decimal text, as SQLite reads it (`" 1 "`, `"1e2"`, but not `"0x10"`).
+  LIKE patterns stay text.
+- Object and array cells compare, match and are suggested as `json.dumps`
+  text, as the eval-log index, transcript databases and the scan store all
+  hold them. So `contains "é"` doesn't match `{"k": "é"}`, whose text is
+  `{"k": "\u00e9"}`. The bundler's sort and `columns.json` use the same
+  text.
 
 Live Scout runs on two engines, which don't agree with each other, so a
 bundle can't match both. SQLite serves scans and transcripts read from
-eval logs, and like this order puts nulls first and numbers before text.
-DuckDB serves transcript databases and puts nulls last in ascending order.
+eval logs; DuckDB serves transcript databases. Where they disagree:
+
+- **Null order.** SQLite, like this order, puts nulls first and numbers
+  before text. DuckDB puts nulls last in ascending order.
+- **LIKE case.** SQLite's `LIKE` ignores ASCII case (Scout doesn't set
+  `case_sensitive_like`), so `LIKE '%GPT%'` matches `gpt-4` there. DuckDB
+  and the viewer keep `LIKE` case-sensitive.
+- **ILIKE on non-ASCII text.** SQLite's `LOWER` folds only ASCII, so
+  `ILIKE '%é%'` doesn't match `É` there. DuckDB and the viewer fold
+  Unicode case, so it does.
+- **Numbers as LIKE text.** The viewer reads numbers from JSON, so it
+  can't tell a REAL `1.0` from an INTEGER `1`, and prints a number the way
+  JavaScript does (`1`, `1e-7`, `100000000000000000000`). SQLite prints a
+  REAL as `1.0`, `1.0e-07`, `1.0e+20`; DuckDB rejects LIKE on a numeric
+  column. A contains filter on a score can therefore match differently on
+  eval-log transcripts. Floats inside object cells hit the same limit:
+  `{"t": 1.0}` is `{"t": 1}` in the viewer.
 
 ### columns.json
 

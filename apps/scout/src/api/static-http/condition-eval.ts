@@ -36,6 +36,31 @@ const lookupCell = (row: Record<string, unknown>, column: string): unknown => {
     : undefined;
 };
 
+// Live Scout stores object and array cells as Python `json.dumps` text, so
+// filters and suggestions use the same spelling.
+export const jsonText = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(jsonText).join(", ")}]`;
+  if (isRecord(value)) {
+    const entries = Object.entries(value).map(
+      ([k, v]) => `${asciiJson(k)}: ${jsonText(v)}`
+    );
+    return `{${entries.join(", ")}}`;
+  }
+  return asciiJson(value);
+};
+
+// json.dumps defaults to ensure_ascii: DEL and everything past it become
+// \uXXXX, astral characters as their two surrogate halves.
+const asciiJson = (value: unknown): string =>
+  JSON.stringify(value).replace(
+    /[\u007f-\uffff]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`
+  );
+
+/** A cell as filters see it: objects and arrays become their JSON text. */
+export const cellText = (raw: unknown): unknown =>
+  isRecord(raw) || Array.isArray(raw) ? jsonText(raw) : raw;
+
 /**
  * SQL three-valued truth: `null` is "unknown". Comparisons with a NULL
  * operand are unknown (so the row is excluded), and unknown propagates
@@ -70,9 +95,7 @@ const evaluateTruth = (
     return left === null || right === null ? null : false;
   }
 
-  // Object cells compare as compact JSON text; see "Value order" in the doc.
-  const raw = resolveCell(row, condition.left);
-  const cell = isRecord(raw) || Array.isArray(raw) ? JSON.stringify(raw) : raw;
+  const cell = cellText(resolveCell(row, condition.left));
   const target = condition.operator.includes("LIKE")
     ? condition.right
     : typedTarget(cell, condition.right);
@@ -130,10 +153,12 @@ const typedValue = (cell: unknown, v: unknown): unknown => {
   if (typeof cell === "boolean") {
     return v === "true" ? true : v === "false" ? false : v;
   }
-  if (typeof cell !== "number" || v.trim() === "") return v;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : v;
+  if (typeof cell !== "number" || !kDecimal.test(v)) return v;
+  return Number(v);
 };
+
+// What SQLite converts to a number: no hex, binary or octal prefixes.
+const kDecimal = /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/;
 
 const typedTarget = (cell: unknown, target: unknown): unknown =>
   Array.isArray(target)
@@ -174,8 +199,24 @@ const comparableString = (v: unknown): string => {
   if (typeof v === "string") return v;
   if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint")
     return v.toString();
-  return JSON.stringify(v);
+  return jsonText(v);
 };
+
+// SQLite and DuckDB compare text by code point; JS `<` compares UTF-16 code
+// units, which puts astral characters before U+E000–U+FFFF.
+const codePointCompare = (a: string, b: string): number => {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const x = a.charCodeAt(i);
+    const y = b.charCodeAt(i);
+    if (x !== y) return codePointRank(x) - codePointRank(y);
+  }
+  return a.length - b.length;
+};
+
+// Moves surrogates above U+E000–U+FFFF so code units rank as code points.
+const codePointRank = (unit: number): number =>
+  unit < 0xd800 ? unit : unit < 0xe000 ? unit + 0x2000 : unit - 0x800;
 
 /** SQL-ish ordering: nulls sort first, numbers numerically, rest as strings. */
 export const scalarCompare = (a: unknown, b: unknown): number => {
@@ -190,7 +231,7 @@ export const scalarCompare = (a: unknown, b: unknown): number => {
   // two distinct objects with the same content.
   const sa = comparableString(a);
   const sb = comparableString(b);
-  return sa === sb ? 0 : sa < sb ? -1 : 1;
+  return codePointCompare(sa, sb);
 };
 
 // Compiled LIKE patterns are cached: the full-load path evaluates the same
@@ -208,7 +249,8 @@ const likeRegex = (pattern: string, caseInsensitive: boolean): RegExp => {
   return re;
 };
 
-// The server casts a non-text cell to its JSON text before LIKE.
+// Numbers print as JS does (`1`, `1e-7`); SQLite prints a REAL as `1.0` or
+// `1.0e-07`. See "Filter semantics" in docs/static-bundle-format.md.
 const likeText = (cell: unknown): string =>
   typeof cell === "string" ? cell : JSON.stringify(cell);
 

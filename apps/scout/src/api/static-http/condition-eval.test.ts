@@ -7,6 +7,7 @@ import {
   applyOrderBy,
   applyPagination,
   evaluateCondition,
+  jsonText,
   resolveCell,
 } from "./condition-eval";
 
@@ -53,6 +54,19 @@ describe("evaluateCondition", () => {
     expect(evaluateCondition(row({ score: 5 }), tc.score.notLike("5"))).toBe(
       false
     );
+    // Only decimal text converts, as in SQLite: Number() would also read
+    // hex, binary and octal prefixes.
+    expect(evaluateCondition(row({ score: 16 }), tc.score.eq("0x10"))).toBe(
+      false
+    );
+    expect(evaluateCondition(one, tc.score.eq("0b1"))).toBe(false);
+    expect(evaluateCondition(row({ score: 7 }), tc.score.eq("0o7"))).toBe(
+      false
+    );
+    expect(evaluateCondition(row({ score: 100 }), tc.score.eq("1e2"))).toBe(
+      true
+    );
+    expect(evaluateCondition(one, tc.score.eq(" +1. "))).toBe(true);
     // A text score stays a string comparison.
     expect(evaluateCondition(row({ score: "C" }), tc.score.eq("C"))).toBe(true);
     expect(evaluateCondition(one, tc.score.eq("C"))).toBe(false);
@@ -216,17 +230,35 @@ describe("evaluateCondition", () => {
     expect(evaluateCondition(r, tc.error.like("Traceback:_Value%"))).toBe(true);
   });
 
-  it("matches non-ASCII text inside an object-valued cell", () => {
-    const r = row({ metadata: { label: "caf\u00e9" } });
-    expect(evaluateCondition(r, tc.field("metadata").like("%caf\u00e9%"))).toBe(
-      true
+  it("spells JSON text exactly as Python's json.dumps does", () => {
+    // Expected value is Python's own output for the same object.
+    expect(
+      jsonText({
+        label: "\u00e9\u007f",
+        emoji: "\u{1F600}",
+        q: 'a"b/c',
+        n: 1.5,
+        b: true,
+        z: null,
+        list: [1, "x"],
+      })
+    ).toBe(
+      '{"label": "\\u00e9\\u007f", "emoji": "\\ud83d\\ude00", "q": "a\\"b/c", "n": 1.5, "b": true, "z": null, "list": [1, "x"]}'
     );
+  });
+
+  it("matches non-ASCII text inside an object-valued cell as its escape", () => {
+    const r = row({ metadata: { label: "caf\u00e9" } });
+    const metadata = tc.field("metadata");
+    expect(evaluateCondition(r, metadata.like("%caf\u00e9%"))).toBe(false);
+    // The filter UI writes a typed backslash as `\\`.
+    expect(evaluateCondition(r, metadata.like("%caf\\\\u00e9%"))).toBe(true);
   });
 
   it("compares an object-valued cell by its JSON text", () => {
     const r = row({ metadata: { team: "alpha", tags: ["a", "b"] } });
-    // Compact JSON, as transcript databases store these columns.
-    const text = '{"team":"alpha","tags":["a","b"]}';
+    // json.dumps text, as both live engines store these columns.
+    const text = '{"team": "alpha", "tags": ["a", "b"]}';
     expect(evaluateCondition(r, tc.field("metadata").eq(text))).toBe(true);
     expect(evaluateCondition(r, tc.field("metadata").ne(text))).toBe(false);
     expect(evaluateCondition(r, tc.field("metadata").in([text]))).toBe(true);
@@ -238,7 +270,7 @@ describe("evaluateCondition", () => {
   it("matches LIKE against an object-valued cell's JSON text", () => {
     const r = row({ metadata: { tags: ["alpha", "beta"] } });
     expect(
-      evaluateCondition(r, tc.field("tags").like('%"alpha","beta"%'))
+      evaluateCondition(r, tc.field("tags").like('%"alpha", "beta"%'))
     ).toBe(true);
     expect(evaluateCondition(r, tc.field("tags").notLike("%beta%"))).toBe(
       false
@@ -277,6 +309,14 @@ describe("resolveCell", () => {
 });
 
 describe("applyOrderBy", () => {
+  // UTF-16 code units would put the astral emoji (a surrogate pair) first.
+  it("orders text by code point, as SQLite and DuckDB do", () => {
+    const rows = [{ m: "\u{1F600}x" }, { m: "\uFF5E" }, { m: "z" }];
+    expect(
+      applyOrderBy(rows, { column: "m", direction: "ASC" }).map((r) => r.m)
+    ).toEqual(["z", "\uFF5E", "\u{1F600}x"]);
+  });
+
   // SQLite's order, which serves scans and eval-log transcripts. DuckDB
   // transcript databases put ASC nulls last instead (see "Filter semantics"
   // in docs/static-bundle-format.md).
