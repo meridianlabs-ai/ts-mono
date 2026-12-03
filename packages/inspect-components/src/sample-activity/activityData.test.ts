@@ -732,6 +732,32 @@ describe("context size", () => {
     expect(row?.mono).toBe("142k → 38k");
   });
 
+  it("shows a failed compaction as an error, with no drop", () => {
+    const events: Event[] = [
+      modelCall({ start: 0, duration: 5, workingStart: 0, input: 142_000 }),
+      testCompactionEvent({
+        timestamp: iso(6),
+        working_start: 5,
+        tokens_before: 142_000,
+        metadata: { error: "provider failed", model_events: ["m1"] },
+        uuid: "comp-1",
+      }),
+    ];
+    const data = deriveActivityData({ events });
+
+    expect(data.compactions).toEqual([]);
+    expect(data.markers.filter((m) => m.key === "comp-1")).toMatchObject([
+      { category: "error", label: "Compaction failed · provider failed" },
+    ]);
+    expect(data.rows.filter((r) => r.key === "comp-1")).toMatchObject([
+      {
+        category: "error",
+        lead: "Compaction failed",
+        detail: "provider failed",
+      },
+    ]);
+  });
+
   it("falls back to the last context value when tokens_before is absent", () => {
     const events: Event[] = [
       modelCall({ start: 0, duration: 5, workingStart: 0, input: 90_000 }),

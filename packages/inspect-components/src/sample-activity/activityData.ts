@@ -7,7 +7,7 @@ import type {
   ToolCall,
   ToolEvent,
 } from "@tsmono/inspect-common/types";
-import { isoToEpoch } from "@tsmono/inspect-common/utils";
+import { compactionError, isoToEpoch } from "@tsmono/inspect-common/utils";
 import { expectDefined, nullProtoRecord } from "@tsmono/util";
 
 // Direct file imports keep this module React-free (the usage barrel pulls
@@ -2141,6 +2141,27 @@ export const deriveActivityData = (inputs: ActivityInputs): ActivityData => {
         break;
       }
       case "compaction": {
+        // a failed compaction left the context as it was: no drop
+        const error = compactionError(event);
+        if (error !== undefined) {
+          markers.push({
+            time: t,
+            category: "error",
+            key,
+            uuid,
+            label: `Compaction failed · ${truncate(error, 80)}`,
+          });
+          rows.push({
+            time: t,
+            category: "error",
+            key,
+            uuid,
+            lead: "Compaction failed",
+            detail: truncate(error),
+            by: "system",
+          });
+          break;
+        }
         const rowId = conversationForEvent(event.span_id).id;
         const lastContext = lastContextByRow.get(rowId) ?? 0;
         const before =

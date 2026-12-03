@@ -1,3 +1,4 @@
+export { compactionError } from "./compaction";
 export {
   concurrencyChanges,
   effectiveEvalConfig,
