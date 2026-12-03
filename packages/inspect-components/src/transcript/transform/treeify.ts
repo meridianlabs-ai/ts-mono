@@ -6,6 +6,7 @@ import type {
 
 import { EventNode, type EventType } from "../types";
 
+import { kSandboxSignalName } from "./fixups";
 import { transformTree } from "./transform";
 import {
   ACTION_BEGIN,
@@ -21,7 +22,8 @@ import {
 /**
  * Node ids are the event uuid. Logs that predate uuids fall back to
  * `fallbackIds` (keyed by event identity; see `eventFallbackIds`) so an id
- * survives filtering, and only then to the tree path.
+ * survives filtering, and only then to the tree path. Wrappers the pipeline
+ * generates are then named after their first child.
  */
 export function treeifyEvents(
   events: Event[],
@@ -37,8 +39,32 @@ export function treeifyEvents(
     ? treeifyWithSpans(events, depth, fallbackIds)
     : treeifyWithSteps(events, depth, fallbackIds);
 
-  return useSpans ? transformTree(nodes) : nodes;
+  return nameGeneratedNodes(useSpans ? transformTree(nodes) : nodes);
 }
+
+const kTreePositionIdPrefix = "event_node_";
+
+// A tree-position id shifts when a filter hides earlier events; a child's id doesn't.
+const nameGeneratedNodes = (nodes: EventNode[]): EventNode[] => {
+  for (const node of nodes) {
+    nameGeneratedNodes(node.children);
+    const firstChild = node.children[0];
+    if (
+      firstChild &&
+      node.id.startsWith(kTreePositionIdPrefix) &&
+      isGeneratedWrapper(node.event)
+    ) {
+      node.id = `group:${firstChild.id}`;
+    }
+  }
+  return nodes;
+};
+
+// Step wrappers fixupEventStream adds: sandbox runs and sample_init. Its span
+// wrappers never get children, since span events attach by their own span_id.
+const isGeneratedWrapper = (event: EventType): boolean =>
+  event.event === STEP &&
+  (event.name === kSandboxSignalName || event.name === "sample_init");
 
 /** Resolves an event to its position-based fallback id (see `eventFallbackIds`). */
 export interface EventIdLookup {
@@ -189,7 +215,9 @@ const createNodeFactory = (
       parentPath !== undefined ? `${parentPath}.${nextIndex}` : `${nextIndex}`;
 
     const eventId =
-      event.uuid || fallbackIds?.get(event) || `event_node_${path}`;
+      event.uuid ||
+      fallbackIds?.get(event) ||
+      `${kTreePositionIdPrefix}${path}`;
     const nodeDepth = parent ? parent.depth + 1 : depth;
 
     const node = new EventNode(eventId, event, nodeDepth);
