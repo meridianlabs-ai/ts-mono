@@ -1604,6 +1604,217 @@ describe("turns (handoff 8b)", () => {
     expect(data.turns[1]).toMatchObject({ rejected: 0 });
   });
 
+  describe("native compaction requests", () => {
+    type CallOpts = Parameters<typeof modelCall>[0];
+    /** A model call that returned a message under `origin`. */
+    const turnCall = (opts: CallOpts, origin = "agent"): ModelEvent => {
+      const event = modelCall(opts);
+      return {
+        ...event,
+        origin,
+        output: { ...event.output, choices: [testChatCompletionChoice()] },
+      };
+    };
+    /** A native compaction request: billed, but no message. Inside a final
+     *  scope it keeps the scope's origin. */
+    const compactCall = (
+      opts: CallOpts,
+      origin = "compaction",
+      error?: string
+    ): ModelEvent => ({ ...modelCall(opts), origin, error });
+
+    it("adds no turn and takes no tools, but keeps its time and tokens", () => {
+      const events: Event[] = [
+        turnCall({
+          start: 0,
+          duration: 4,
+          workingStart: 0,
+          uuid: "m1",
+          input: 100,
+        }),
+        testToolEvent({
+          timestamp: iso(4),
+          completed: iso(6),
+          working_start: 4,
+          uuid: "t1",
+        }),
+        compactCall({
+          start: 6,
+          duration: 3,
+          workingStart: 6,
+          uuid: "c1",
+          input: 900,
+          output: 50,
+        }),
+        testCompactionEvent({
+          timestamp: iso(9),
+          working_start: 9,
+          tokens_before: 900,
+          tokens_after: 100,
+          metadata: { model_events: ["c1"] },
+          uuid: "comp-1",
+        }),
+        // A tool logged after the request belongs to the agent's turn.
+        testToolEvent({
+          timestamp: iso(9),
+          completed: iso(10),
+          working_start: 9,
+          uuid: "t2",
+        }),
+        turnCall({
+          start: 10,
+          duration: 4,
+          workingStart: 10,
+          uuid: "m2",
+          input: 120,
+        }),
+      ];
+      const data = deriveActivityData({ events });
+
+      expect(data.turns.map((turn) => turn.model?.uuid)).toEqual(["m1", "m2"]);
+      expect(data.turns.map((turn) => turn.index)).toEqual([1, 2]);
+      expect(data.turns[0]?.tools.map((tool) => tool.uuid)).toEqual([
+        "t1",
+        "t2",
+      ]);
+      const [row] = data.agentRows;
+      expect(row?.modelCount).toBe(3);
+      const request = row?.spans.find((s) => s.uuid === "c1");
+      expect(request).toMatchObject({
+        kind: "model",
+        start: kRunStart + 6,
+        end: kRunStart + 9,
+      });
+      expect(request?.turn).toBeUndefined();
+      // Its usage is in the burn series, outside any turn.
+      expect(
+        data.tokenPoints.map((p) => ({
+          uuid: p.uuid,
+          burned: p.burned,
+          turn: p.turn,
+        }))
+      ).toEqual([
+        { uuid: "m1", burned: 100, turn: 1 },
+        { uuid: "c1", burned: 950, turn: undefined },
+        { uuid: "m2", burned: 120, turn: 2 },
+      ]);
+      // Its input is the conversation already plotted, not a context vertex.
+      expect(data.contextSeries.map((p) => p.uuid)).toEqual(["m1", "m2"]);
+      expect(data.compactions.map((drop) => drop.turn)).toEqual([1]);
+    });
+
+    it("adds no turn for failed and retried attempts", () => {
+      const events: Event[] = [
+        turnCall({ start: 0, duration: 4, workingStart: 0, uuid: "m1" }),
+        compactCall(
+          {
+            start: 4,
+            duration: 30,
+            working: 5,
+            workingStart: 4,
+            retries: 3,
+            uuid: "c1",
+            input: 900,
+          },
+          "compaction",
+          "provider failed"
+        ),
+        testCompactionEvent({
+          timestamp: iso(34),
+          working_start: 9,
+          tokens_before: 900,
+          metadata: { error: "provider failed", model_events: ["c1"] },
+          uuid: "comp-1",
+        }),
+        testToolEvent({
+          timestamp: iso(34),
+          completed: iso(35),
+          working_start: 9,
+          uuid: "t1",
+        }),
+        turnCall({ start: 36, duration: 4, workingStart: 10, uuid: "m2" }),
+      ];
+      const data = deriveActivityData({ events });
+
+      expect(data.turns.map((turn) => turn.model?.uuid)).toEqual(["m1", "m2"]);
+      expect(data.turns[0]?.tools.map((tool) => tool.uuid)).toEqual(["t1"]);
+      expect(data.agentRows[0]?.modelCount).toBe(3);
+      expect(data.tokenPoints.map((p) => p.uuid)).toEqual(["c1"]);
+      // The retries still explain the stall they caused.
+      expect(data.stalls.find((s) => s.retries !== undefined)).toMatchObject({
+        retries: 3,
+        uuid: "c1",
+      });
+      expect(data.markers.filter((m) => m.key === "comp-1")).toMatchObject([
+        { category: "error" },
+      ]);
+    });
+
+    it("adds no turn when it keeps an enclosing scope's origin", () => {
+      const events: Event[] = [
+        turnCall({ start: 0, duration: 4, workingStart: 0, uuid: "m1" }),
+        // A grader's turn, then a compaction request inside the scorer
+        // scope, which logs with the scorer's origin.
+        turnCall(
+          {
+            start: 5,
+            duration: 3,
+            workingStart: 4,
+            role: "grader",
+            uuid: "g1",
+          },
+          "scorer"
+        ),
+        compactCall(
+          {
+            start: 8,
+            duration: 2,
+            workingStart: 7,
+            role: "grader",
+            uuid: "c1",
+            input: 500,
+          },
+          "scorer"
+        ),
+        turnCall(
+          {
+            start: 10,
+            duration: 3,
+            workingStart: 9,
+            role: "grader",
+            uuid: "g2",
+          },
+          "scorer"
+        ),
+      ];
+      const data = deriveActivityData({ events });
+
+      expect(data.turns.map((turn) => turn.model?.uuid)).toEqual([
+        "m1",
+        "g1",
+        "g2",
+      ]);
+      expect(data.turns.map((turn) => turn.index)).toEqual([1, 2, 3]);
+      const grader = data.agentRows.find((row) => row.id === "role:grader");
+      expect(grader?.modelCount).toBe(3);
+      expect(
+        data.tokenPoints.find((p) => p.uuid === "c1")?.turn
+      ).toBeUndefined();
+    });
+
+    it("still counts an agent turn or a pre-origin call with no message", () => {
+      const events: Event[] = [
+        compactCall(
+          { start: 0, duration: 2, workingStart: 0, uuid: "a1" },
+          "agent"
+        ),
+        modelCall({ start: 3, duration: 2, workingStart: 2, uuid: "p1" }),
+      ];
+      const data = deriveActivityData({ events });
+      expect(data.turns.map((turn) => turn.model?.uuid)).toEqual(["a1", "p1"]);
+    });
+  });
+
   it("stops a hand-off tool's working share where the child starts", () => {
     const react = {
       begin: testSpanBeginEvent({

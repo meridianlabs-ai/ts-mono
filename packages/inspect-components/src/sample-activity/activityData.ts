@@ -7,7 +7,11 @@ import type {
   ToolCall,
   ToolEvent,
 } from "@tsmono/inspect-common/types";
-import { compactionError, isoToEpoch } from "@tsmono/inspect-common/utils";
+import {
+  compactionError,
+  isoToEpoch,
+  modelCallAddsNoTurn,
+} from "@tsmono/inspect-common/utils";
 import { expectDefined, nullProtoRecord } from "@tsmono/util";
 
 // Direct file imports keep this module React-free (the usage barrel pulls
@@ -1872,10 +1876,17 @@ export const deriveActivityData = (inputs: ActivityInputs): ActivityData => {
           toolCalls,
         };
         row.spans.push(span);
-        const turn = newTurn(row.id, t, end);
-        turnOfModel.set(event, turn);
-        turn.model = span;
-        turn.modelWork = span.working;
+        // A call that adds no turn (a native compaction request) keeps its
+        // span, retries and token burn, but opens no turn, takes no tools
+        // and draws no context vertex: its input is the conversation the
+        // surrounding turns already plot.
+        const noTurn = modelCallAddsNoTurn(event);
+        const turn = noTurn ? undefined : newTurn(row.id, t, end);
+        if (turn) {
+          turnOfModel.set(event, turn);
+          turn.model = span;
+          turn.modelWork = span.working;
+        }
         if ((event.retries ?? 0) > 0) {
           retryWindows.push({
             start: t,
@@ -1893,10 +1904,10 @@ export const deriveActivityData = (inputs: ActivityInputs): ActivityData => {
             uuid,
           };
           tokenPoints.push(point);
-          turnOfPoint.set(point, turn);
+          if (turn) turnOfPoint.set(point, turn);
         }
-        const context = inputSideTokens(event);
-        if (context !== undefined && context > 0) {
+        const context = turn ? inputSideTokens(event) : undefined;
+        if (turn && context !== undefined && context > 0) {
           const point: ContextPoint = {
             time: t,
             end,
