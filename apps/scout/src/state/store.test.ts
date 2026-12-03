@@ -329,7 +329,6 @@ describe("persisted state", () => {
     "transcriptState",
     "transcriptsTableState",
     "validationCaseSelection",
-    "visibleScannerResultsCount",
   ];
 
   it("persists exactly the contracted keys, one action per slice", () => {
@@ -344,7 +343,6 @@ describe("persisted state", () => {
       columnOrder: ["location"],
     }));
     state.setSelectedScanner("scanner-a");
-    state.setVisibleScannerResults([]);
     state.setPropertyValue("panel", "open", true);
     state.setTranscriptsDir("transcripts/dir");
     state.setTranscriptOutlineId("outline-node");

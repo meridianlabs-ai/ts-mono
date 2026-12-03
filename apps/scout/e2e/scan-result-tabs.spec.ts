@@ -75,3 +75,58 @@ test("collapsing an event in one result leaves the same event expanded in anothe
     "true"
   );
 });
+
+test("prev/next follows the sorted, filtered results list, including for a result opened by URL from another scanner", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(
+    network,
+    "alpha",
+    // Out of input order: the list sorts by source id, so it reads a1, a2, a3.
+    [
+      createScanResultRow("a3", { transcript_source_id: "source-3" }),
+      createScanResultRow("a1", { transcript_source_id: "source-1" }),
+      createScanResultRow("a2", {
+        transcript_source_id: "source-2",
+        value: false,
+      }),
+    ],
+    { input_type: "message", input: { id: "m-1", role: "user", content: "hi" } }
+  );
+  mockScanResults(
+    network,
+    "beta",
+    [
+      createScanResultRow("b2", { transcript_source_id: "source-2" }),
+      createScanResultRow("b1", { transcript_source_id: "source-1" }),
+    ],
+    { input_type: "message", input: { id: "m-1", role: "user", content: "hi" } }
+  );
+
+  await page.goto(scanResultsRoute("alpha"));
+  const next = page.getByRole("button", { name: "Next result", exact: true });
+  const previous = page.getByRole("button", {
+    name: "Previous result",
+    exact: true,
+  });
+  await page.getByText("a1 explanation").first().click();
+  await expect(page).toHaveURL(/\/a1\?/);
+  // The list hides negative results by default, so Next skips a2.
+  await next.click();
+  await expect(page).toHaveURL(/\/a3\?/);
+  await previous.click();
+  await expect(page).toHaveURL(/\/a1\?/);
+  await next.click();
+  await expect(page).toHaveURL(/\/a3\?/);
+
+  await page.evaluate(() => {
+    location.hash = location.hash
+      .replace("/a3?", "/b1?")
+      .replace("scanner=alpha", "scanner=beta");
+  });
+  await expect(page).toHaveURL(/\/b1\?/);
+  await expect(page.getByText("b1 explanation").first()).toBeVisible();
+  await next.click();
+  await expect(page).toHaveURL(/\/b2\?/);
+});
