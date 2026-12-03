@@ -148,9 +148,12 @@ export const makeTurns = (eventNodes: EventNode[]): EventNode[] => {
       toolNodes.push(node);
     } else if (
       modelNode !== null &&
-      kTurnPassthroughEvents.has(node.event.event)
+      (kTurnPassthroughEvents.has(node.event.event) ||
+        node.event.event === "model")
     ) {
-      // Absorb logger/info events into the current turn
+      // Absorb logger/info events, and model calls that add no turn (a
+      // native compaction request), into the current turn, so the tools
+      // after them stay in it
       toolNodes.push(node);
     } else {
       makeTurn(true);

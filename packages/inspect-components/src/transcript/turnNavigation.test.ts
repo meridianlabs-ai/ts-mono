@@ -15,7 +15,7 @@ import {
 } from "@tsmono/inspect-common/testing";
 import type { Event } from "@tsmono/inspect-common/types";
 
-import type { TurnInfo } from "./outline/tree-visitors";
+import { makeTurns, type TurnInfo } from "./outline/tree-visitors";
 import { flatTree } from "./transform/flatten";
 import {
   anchorIndexForTurn,
@@ -24,7 +24,7 @@ import {
   focusedTurnNodes,
   resolveEventTurnAnchor,
 } from "./turnNavigation";
-import { EventNode } from "./types";
+import { EventNode, eventNodeOf } from "./types";
 
 const node = (id: string): EventNode =>
   new EventNode(id, testInfoEvent({ uuid: id }), 0);
@@ -289,6 +289,26 @@ describe("computeTranscriptTurns with native compaction requests", () => {
       expect(resolveEventTurnAnchor(flat, "c1")).toBe("m1");
     }
   );
+
+  it("keeps a request and the tools after it in the outline's turn", () => {
+    // A scaffold can call Model.compact() between a tool proposal and its
+    // tools, with no CompactionEvent.
+    const turns = makeTurns([
+      turn("m1", "agent"),
+      request("c1", "compaction"),
+      treeNode("t1", "tool", 0),
+      turn("m2", "agent"),
+    ]);
+    expect(
+      turns.map((node) => ({
+        name: eventNodeOf(node, "span_begin").event.name,
+        children: node.children.map((child) => child.id),
+      }))
+    ).toEqual([
+      { name: "turn 1", children: ["m1", "c1", "t1"] },
+      { name: "turn 2", children: ["m2"] },
+    ]);
+  });
 
   it("keeps a request and its compaction in the focus page of the turn before", () => {
     const flat = flatTree(
