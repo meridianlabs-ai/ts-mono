@@ -35,6 +35,11 @@ CI also runs `pnpm build` and the Playwright e2e suites.
 organized. If you work on ts-mono through a parent repo's submodule
 checkout, the submodule guide covers that flow too.
 
+Every PR must state that you ran the tests that cover your change,
+including any opt-in suites (slow, API-key, Docker) that cover it, name
+them, and give their results. A PR without that statement is not ready
+for review.
+
 ## Using AI tools
 
 AI-assisted contributions are welcome. We use these tools ourselves. The
