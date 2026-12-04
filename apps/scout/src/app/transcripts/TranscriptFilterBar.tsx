@@ -3,6 +3,7 @@ import { FC, useCallback } from "react";
 import type { PickerColumn } from "@tsmono/inspect-components/dataGrid";
 
 import { ScalarValue } from "../../api/api";
+import { useStaticBundle } from "../../api/useStaticBundle";
 import { TranscriptsTableState, useStore } from "../../state/store";
 import type { TranscriptInfo } from "../../types/api-types";
 import { useAddFilterPopover } from "../components/columnFilter";
@@ -35,6 +36,7 @@ export const TranscriptFilterBar: FC<{
   onFilterColumnChange,
   includeColumnPicker = true,
 }) => {
+  const staticBundle = useStaticBundle();
   // Transcript Filter State
   const filters = useStore(
     (state) => state.transcriptsTableState.columnFilters
@@ -78,7 +80,7 @@ export const TranscriptFilterBar: FC<{
       filters={filters}
       onFilterChange={handleFilterChange}
       onRemoveFilter={removeFilter}
-      filterCodeValues={filterCodeValues ?? {}}
+      filterCodeValues={staticBundle ? undefined : (filterCodeValues ?? {})}
       filterSuggestions={filterSuggestions}
       onFilterColumnChange={onFilterColumnChange}
       popoverIdPrefix="transcript"

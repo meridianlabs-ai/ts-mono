@@ -29,6 +29,7 @@ import {
   LoggingNavigate,
   useLoggingNavigate,
 } from "./debugging/navigationDebugging";
+import { StaticBundleGate } from "./router/StaticBundleGate";
 import {
   isValidScanPath,
   kProjectRouteUrlPattern,
@@ -163,11 +164,19 @@ export const createAppRouter = (config: AppRouterConfig) => {
           },
           {
             path: kProjectRouteUrlPattern,
-            element: <ProjectPanelRoute />,
+            element: (
+              <StaticBundleGate>
+                <ProjectPanelRoute />
+              </StaticBundleGate>
+            ),
           },
           {
             path: kValidationRouteUrlPattern,
-            element: <ValidationPanel />,
+            element: (
+              <StaticBundleGate>
+                <ValidationPanel />
+              </StaticBundleGate>
+            ),
           },
           {
             path: kTranscriptEventDetailRoute,
@@ -179,7 +188,11 @@ export const createAppRouter = (config: AppRouterConfig) => {
           },
           {
             path: "/run",
-            element: <RunScanPanel />,
+            element: (
+              <StaticBundleGate>
+                <RunScanPanel />
+              </StaticBundleGate>
+            ),
           },
         ],
       },

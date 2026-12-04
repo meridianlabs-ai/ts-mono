@@ -11,6 +11,8 @@ import "./api/jsonParseWorker";
 import { ScoutApiV2 } from "./api/api";
 import { apiScoutServer } from "./api/api-scout-server";
 import { apiVscode } from "./api/api-vscode";
+import { readBundleContext, resolveApiSource } from "./api/apiSource";
+import { apiScoutStatic } from "./api/static-http/api-scout-static";
 import { App } from "./App";
 import {
   applyHostDisplayState,
@@ -24,6 +26,12 @@ declare global {
     __SCOUT_DISABLE_SSE__?: boolean;
   }
 }
+
+const bundleContext = readBundleContext(
+  document,
+  window.location.search,
+  __SCOUT_DEV_SERVER__
+);
 
 // Find the root element and render into it
 const containerId = "app";
@@ -39,25 +47,29 @@ if (!container) {
 const root = createRoot(container);
 
 const selectApi = (): ScoutApiV2 => {
-  const vscodeApi = getVscodeApi();
-  if (!vscodeApi) {
-    const basePath = window.__SCOUT_BASE_PATH__ ?? "";
-    return apiScoutServer({
-      apiBaseUrl: `${basePath}/api/v2`,
-      disableSSE: window.__SCOUT_DISABLE_SSE__,
-    });
+  const source = resolveApiSource(getVscodeApi(), bundleContext);
+  switch (source.kind) {
+    case "vscode": {
+      const protocolVersion =
+        getEmbeddedAppMessage()?.extensionProtocolVersion ?? 1;
+      if (protocolVersion < 2) {
+        throw new Error(
+          `VSCode extension protocol version ${protocolVersion} is no longer supported. ` +
+            "Please update your Inspect Scout VSCode extension to the latest version."
+        );
+      }
+      return apiVscode(source.vscodeApi);
+    }
+    case "static":
+      return apiScoutStatic(source.context);
+    case "server": {
+      const basePath = window.__SCOUT_BASE_PATH__ ?? "";
+      return apiScoutServer({
+        apiBaseUrl: `${basePath}/api/v2`,
+        disableSSE: window.__SCOUT_DISABLE_SSE__,
+      });
+    }
   }
-
-  const protocolVersion =
-    getEmbeddedAppMessage()?.extensionProtocolVersion ?? 1;
-  if (protocolVersion < 2) {
-    throw new Error(
-      `VSCode extension protocol version ${protocolVersion} is no longer supported. ` +
-        "Please update your Inspect Scout VSCode extension to the latest version."
-    );
-  }
-
-  return apiVscode(vscodeApi);
 };
 
 // Create the API, store, and query client
