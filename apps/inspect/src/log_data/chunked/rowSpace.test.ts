@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+
+import { testModelEvent } from "@tsmono/inspect-common/testing";
+
+import { sequenceReaderOver, testSkeleton } from "../testFixtures";
+
+import { RowSpace } from "./rowSpace";
+import { SkeletonIndex } from "./skeletonIndex";
+import type { ChunkedEvent } from "./types";
+
+// One unloaded chunk: `rows` model events, the rest logger events the filter hides.
+const unloadedChunk = (events: number, rows: number): RowSpace =>
+  new RowSpace(
+    sequenceReaderOver<ChunkedEvent>(
+      Array.from({ length: events }, () => testModelEvent())
+    ),
+    [
+      {
+        start: 0,
+        type_counts: { model: rows, logger: events - rows },
+        first: { type: "model" },
+        last: { type: "model" },
+      },
+    ],
+    new SkeletonIndex(testSkeleton()),
+    new Set(),
+    (type) => type !== "logger"
+  );
+
+describe("RowSpace", () => {
+  it("resolves a placeholder's estimated ordinal back to its own row", () => {
+    for (let events = 1; events <= 12; events++) {
+      for (let rows = 1; rows <= events; rows++) {
+        const space = unloadedChunk(events, rows);
+        const resolved = Array.from({ length: space.total }, (_, i) => {
+          const slot = space.slotAt(i);
+          return slot.kind === "placeholder"
+            ? space.rowIndexForOrdinal(slot.estOrdinal)
+            : undefined;
+        });
+        expect(resolved, `${rows} rows over ${events} events`).toEqual(
+          Array.from({ length: rows }, (_, i) => i)
+        );
+      }
+    }
+  });
+});

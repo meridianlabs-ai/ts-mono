@@ -21,6 +21,7 @@ import {
   useTimelinesArray,
   useTranscriptTimeline,
 } from "@tsmono/inspect-components/transcript";
+import { useAfterEveryRender, useEventListener } from "@tsmono/react/hooks";
 
 import {
   defaultCollapsedSpanIds,
@@ -32,6 +33,13 @@ import { useStore } from "../../../../state/store";
 import { ChunkedRowView, rowNodeId } from "./ChunkedRowView";
 import styles from "./ChunkedTranscriptPanel.module.css";
 import { outlineViewTree } from "./mainViewOutline";
+import {
+  anchorAfterScroll,
+  anchorScrollTop,
+  holdScrolls,
+  isAt,
+  type ScrollAnchor,
+} from "./scrollAnchor";
 import { useChunkedRows } from "./useChunkedRows";
 
 interface ChunkedTranscriptPanelProps {
@@ -168,6 +176,12 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
       return slot.kind === "row" ? rowNodeId(slot.row) : `ph-${index}`;
     },
   });
+  // As the shared VirtualList does: only a row entirely above the viewport moves the scroll when it resizes.
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (
+    item,
+    _delta,
+    instance
+  ) => item.end <= (instance.scrollOffset ?? 0);
 
   // materialize the chunks under visible placeholders (idempotent)
   const items = virtualizer.getVirtualItems();
@@ -181,32 +195,75 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     }
   }, [items, rows]);
 
-  // Ordinal anchoring (spec amendment 3): row-count corrections above the
-  // viewport shift content, so track the topmost visible ordinal and
-  // re-scroll to its corrected row index whenever accounting changes.
-  const anchorRef = useRef<number | undefined>(undefined);
-  const versionRef = useRef(rows.version);
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (rows.version !== versionRef.current) {
-      versionRef.current = rows.version;
-      if (anchorRef.current !== undefined) {
-        virtualizer.scrollToIndex(rows.rowIndexForOrdinal(anchorRef.current), {
-          align: "start",
-        });
+  // Ordinal anchoring (spec amendment 3): hold the view on the event at its top while rows change above it.
+  const anchorRef = useRef<ScrollAnchor | undefined>(undefined);
+  // Where the anchor last put or found the view: a row can resize between a scroll and its event.
+  const heldAtRef = useRef<number | undefined>(undefined);
+  // Where the view sits while it is on the anchor, or undefined with no list.
+  const anchoredScrollTop = (index: number): number | undefined => {
+    const scroller = scrollRef.current;
+    const anchor = anchorRef.current;
+    // getOffsetForIndex re-measures, which a passive effect needs before it reads the size.
+    const start = virtualizer.getOffsetForIndex(index, "start")?.[0];
+    const size = virtualizer.measurementsCache[index]?.size;
+    return anchor === undefined ||
+      scroller === null ||
+      start === undefined ||
+      size === undefined
+      ? undefined
+      : anchorScrollTop(
+          anchor,
+          { start, size },
+          scroller.scrollHeight - scroller.clientHeight
+        );
+  };
+  // Capture: the virtualizer's scroll handler renders synchronously, before a bubbling listener would run.
+  useEventListener(
+    scrollRef,
+    "scroll",
+    () => {
+      const scrollTop = scrollRef.current?.scrollTop;
+      // +1: scrollTop can read a fraction short of the row a jump aligned
+      const top =
+        scrollTop === undefined
+          ? undefined
+          : virtualizer.getVirtualItemForOffset(scrollTop + 1);
+      if (scrollTop !== undefined && top !== undefined) {
+        const anchor = anchorRef.current;
+        const held =
+          anchor !== undefined &&
+          (isAt(scrollTop, heldAtRef.current) ||
+            isAt(scrollTop, anchoredScrollTop(anchor.index)));
+        anchorRef.current = anchorAfterScroll(
+          anchor,
+          held,
+          rows.slotAt(top.index),
+          scrollTop - top.start
+        );
+        // Only with a new anchor: following every event would let small scrolls drift from a held one.
+        if (!held) {
+          heldAtRef.current = scrollTop;
+        }
       }
+    },
+    { capture: true, passive: true }
+  );
+  // Loads, recounts, rebuilds and measured heights all arrive as renders, and any can move the anchor's row.
+  useAfterEveryRender(() => {
+    const anchor = anchorRef.current;
+    const scrollTop = scrollRef.current?.scrollTop;
+    if (anchor === undefined || scrollTop === undefined) {
+      return;
+    }
+    const index = rows.rowIndexForOrdinal(anchor.ordinal);
+    anchorRef.current = { ...anchor, index };
+    const target = anchoredScrollTop(index);
+    const heldAt = heldAtRef.current;
+    heldAtRef.current = target;
+    if (target !== undefined && holdScrolls(target, heldAt, scrollTop)) {
+      virtualizer.scrollToOffset(target);
     }
   });
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    const first = items.find((item) => rows.slotAt(item.index).kind === "row");
-    if (first !== undefined) {
-      const slot = rows.slotAt(first.index);
-      if (slot.kind === "row") {
-        anchorRef.current = slot.row.ordinal;
-      }
-    }
-  }, [items, rows]);
 
   const eventCallbacks = useMemo(
     () => ({
@@ -226,10 +283,10 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
 
   const jumpToOrdinal = useCallback(
     (ordinal: number) => {
-      anchorRef.current = ordinal;
-      virtualizer.scrollToIndex(rows.rowIndexForOrdinal(ordinal), {
-        align: "start",
-      });
+      const index = rows.rowIndexForOrdinal(ordinal);
+      anchorRef.current = { ordinal, index, offset: 0 };
+      heldAtRef.current = virtualizer.getOffsetForIndex(index, "start")?.[0];
+      virtualizer.scrollToIndex(index, { align: "start" });
     },
     [virtualizer, rows]
   );

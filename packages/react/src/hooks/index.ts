@@ -6,6 +6,7 @@ export * from "./useScrollDirection";
 export * from "./useWhyDidYouUpdate";
 export * from "./useRequiredParams";
 export * from "./useResizeObserver";
+export * from "./useAfterEveryRender";
 export * from "./useAnchoredPopover";
 export * from "./usePointerRest";
 export * from "./usePreviousValue";
