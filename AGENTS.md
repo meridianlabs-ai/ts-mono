@@ -263,6 +263,10 @@ test only when it would catch a plausible future regression.
 
 ## Pull Requests
 
+- **Tests run.** Before opening any PR, run the tests that cover your
+  change, including any opt-in suites (slow, API-key, Docker) that cover
+  it. The PR description must state that you ran them, name them, and give
+  their results. A PR without that statement is not ready for review.
 - For changes that affect UI appearance (styles, layout, theming, CSS
   refactors), include before/after screenshots in the PR description —
   both light and dark themes when the change touches themed surfaces.
