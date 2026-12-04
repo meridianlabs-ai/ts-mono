@@ -9,6 +9,8 @@ import {
 
 import {
   effectiveResultsFilter,
+  groupScannerResults,
+  isResultGroupHeader,
   kDefaultResultsSort,
   visibleScannerResults,
 } from "./useVisibleScannerResults";
@@ -54,6 +56,55 @@ describe("visibleScannerResults", () => {
         { column: "Result", direction: "desc" },
       ])
     ).toEqual(["c", "b", "a"]);
+  });
+});
+
+describe("grouped results", () => {
+  const labelled = [
+    createScanResultSummary({
+      identifier: "3",
+      transcriptSourceId: "3",
+      label: "odd",
+    }),
+    createScanResultSummary({
+      identifier: "2",
+      transcriptSourceId: "2",
+      label: "even",
+    }),
+    createScanResultSummary({
+      identifier: "1",
+      transcriptSourceId: "1",
+      label: "odd",
+    }),
+  ];
+  const view = { filter: kFilterAllResults, sort: kDefaultResultsSort };
+
+  it("lists results group by group, in sort order within each group", () => {
+    const ordered = visibleScannerResults(labelled, {
+      ...view,
+      groupBy: "label",
+    });
+    expect(ordered.map((s) => s.identifier)).toEqual(["2", "1", "3"]);
+  });
+
+  it("keeps the plain sort order when grouping is off", () => {
+    const ordered = visibleScannerResults(labelled, {
+      ...view,
+      groupBy: "none",
+    });
+    expect(ordered.map((s) => s.identifier)).toEqual(["1", "2", "3"]);
+  });
+
+  it("puts a header before each group", () => {
+    const rows = groupScannerResults(
+      visibleScannerResults(labelled, { ...view, groupBy: "label" }),
+      "label"
+    );
+    expect(
+      rows.map((row) =>
+        isResultGroupHeader(row) ? `[${row.label}]` : row.identifier
+      )
+    ).toEqual(["[even]", "2", "[odd]", "1", "3"]);
   });
 });
 

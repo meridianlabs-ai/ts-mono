@@ -1,12 +1,15 @@
 import type { ColumnTable } from "arquero";
 
+import type { JsonValue } from "@tsmono/inspect-common/types";
+import { basename } from "@tsmono/util";
+
 import { useStore } from "../../state/store";
 import {
   kFilterAllResults,
   kFilterNegativeResults,
   kFilterPositiveResults,
 } from "../scan/scanners/results/ScannerResultsFilter";
-import { ScanResultSummary, SortColumn } from "../types";
+import { ResultGroup, ScanResultSummary, SortColumn } from "../types";
 import {
   resultIdentifierStr,
   resultLog,
@@ -24,7 +27,68 @@ interface ResultsView {
   filter: string;
   searchText?: string;
   sort: SortColumn[];
+  groupBy?: ResultGroup;
 }
+
+/** The header row a grouped results list shows above each group. */
+export interface ResultGroupHeader {
+  type: "group";
+  label: string;
+}
+
+export const isResultGroupHeader = (
+  entry: ResultGroupHeader | ScanResultSummary
+): entry is ResultGroupHeader => "type" in entry;
+
+const epochOf = (metadata: Record<string, JsonValue>): number | string => {
+  const epoch = metadata["epoch"];
+  return typeof epoch === "number" ? epoch : "Unknown";
+};
+
+const groupKeyOf = (
+  item: ScanResultSummary,
+  groupBy: ResultGroup
+): string | number =>
+  groupBy === "source"
+    ? basename(resultLog(item) || "") || "Unknown"
+    : groupBy === "label"
+      ? item.label || "Unlabeled"
+      : groupBy === "epoch"
+        ? epochOf(item.transcriptMetadata)
+        : groupBy === "model"
+          ? item.transcriptModel || "Unknown"
+          : resultIdentifierStr(item) || "Unknown";
+
+/**
+ * Results under a header per group, groups in key order (numeric keys
+ * numerically), results keeping their order within a group. Ungrouped
+ * results come back as they are.
+ */
+export const groupScannerResults = (
+  results: ScanResultSummary[],
+  groupBy: ResultGroup | undefined
+): Array<ResultGroupHeader | ScanResultSummary> => {
+  if (!groupBy || groupBy === "none") return results;
+  const groups = new Map<string | number, ScanResultSummary[]>();
+  for (const item of results) {
+    const key = groupKeyOf(item, groupBy);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  const keys = Array.from(groups.keys()).sort((a, b) =>
+    typeof a === "number" && typeof b === "number"
+      ? a - b
+      : String(a).localeCompare(String(b))
+  );
+  return keys.flatMap((key) => [
+    {
+      type: "group",
+      label: groupBy === "epoch" ? `Epoch ${key}` : String(key),
+    },
+    ...(groups.get(key) ?? []),
+  ]);
+};
 
 // An unfinished scan shows all results, since few may be positive yet.
 export const effectiveResultsFilter = (
@@ -36,7 +100,7 @@ export const effectiveResultsFilter = (
 
 export const visibleScannerResults = (
   summaries: ScanResultSummary[],
-  { filter, searchText, sort }: ResultsView
+  { filter, searchText, sort, groupBy }: ResultsView
 ): ScanResultSummary[] => {
   const search = searchText?.toLowerCase();
   const textFiltered = search
@@ -64,11 +128,19 @@ export const visibleScannerResults = (
         ? textFiltered.filter((s) => !!s.value)
         : textFiltered;
 
-  return [...valueFiltered].sort((a, b) => sortByColumns(a, b, sort));
+  const sorted = [...valueFiltered].sort((a, b) => sortByColumns(a, b, sort));
+  // With grouping on, the list shows groups in turn; keep that order so
+  // keyboard and prev/next steps match what's on screen.
+  return groupBy && groupBy !== "none"
+    ? groupScannerResults(sorted, groupBy).filter(
+        (entry): entry is ScanResultSummary => !isResultGroupHeader(entry)
+      )
+    : sorted;
 };
 
 /**
- * A scanner's results after the list's filter, search and sort, ungrouped.
+ * A scanner's results after the list's filter, search and sort, in the order
+ * the list shows them (group by group when grouping is on).
  * Pass no table to skip the work where the list isn't shown.
  */
 export const useVisibleScannerResults = (
@@ -79,10 +151,12 @@ export const useVisibleScannerResults = (
   const selectedFilter = useStore((state) => state.selectedFilter);
   const searchText = useStore((state) => state.scansSearchText);
   const sort = useStore((state) => state.sortResults);
+  const groupBy = useStore((state) => state.groupResultsBy);
 
   return visibleScannerResults(summaries, {
     filter: effectiveResultsFilter(selectedFilter, scanComplete),
     searchText,
     sort: sort ?? kDefaultResultsSort,
+    groupBy,
   });
 };

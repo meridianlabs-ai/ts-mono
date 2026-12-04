@@ -84,6 +84,9 @@ const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
         hasExplanation ? "" : styles.noExplanation
       )}
       role="presentation"
+      aria-current={
+        selectedScanResult === summary.identifier ? "true" : undefined
+      }
       onClick={selectRow}
     >
       {hasExplanation && (

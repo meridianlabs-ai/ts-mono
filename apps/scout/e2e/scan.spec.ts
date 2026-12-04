@@ -6,6 +6,11 @@ import type { ScansResponse, Status } from "../src/types/api-types";
 
 import { expect, test } from "./fixtures/app";
 import {
+  createScanResultRow,
+  mockScanResults,
+  scanResultsRoute,
+} from "./fixtures/scan-results";
+import {
   createScanRow,
   createScansResponse,
   createStatus,
@@ -75,4 +80,49 @@ test.describe("with React Query retries disabled", () => {
 
     await expect(page.getByText("Error Loading Scan")).toBeVisible();
   });
+});
+
+test("arrow keys step through a grouped results list in its shown order", async ({
+  page,
+  network,
+}) => {
+  // Thirty results labelled odd/even, so grouping by label reorders them.
+  const rows = Array.from({ length: 30 }, (_, i) => {
+    const n = String(i + 1).padStart(2, "0");
+    return createScanResultRow(`r${n}`, {
+      transcript_source_id: `s${n}`,
+      label: (i + 1) % 2 === 0 ? "even" : "odd",
+    });
+  });
+  mockScanResults(network, "parity", rows, {
+    input_type: "message",
+    input: { id: "m-1", role: "user", content: "hi" },
+  });
+
+  await page.goto(scanResultsRoute("parity"));
+  await expect(page.getByText("r01 explanation")).toBeVisible();
+  const groupBy = page.locator("select:has(option[value=label])");
+  await groupBy.selectOption("label");
+  // The list ignores arrow keys while a select has focus.
+  await groupBy.blur();
+
+  const selected = page.locator("[role=presentation][aria-current=true]");
+  // Cmd/Ctrl+ArrowUp selects the first shown result: the even group's first.
+  await page.keyboard.press("ControlOrMeta+ArrowUp");
+  await expect(selected).toContainText("r02 explanation");
+
+  const shown = [
+    ...Array.from(
+      { length: 15 },
+      (_, i) => `r${String(2 * i + 2).padStart(2, "0")}`
+    ),
+    ...Array.from(
+      { length: 15 },
+      (_, i) => `r${String(2 * i + 1).padStart(2, "0")}`
+    ),
+  ];
+  for (const id of shown.slice(1)) {
+    await page.keyboard.press("ArrowDown");
+    await expect(selected).toContainText(`${id} explanation`);
+  }
 });
