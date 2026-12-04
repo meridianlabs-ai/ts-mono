@@ -12,7 +12,7 @@ import { ApiError, decodeArrowBytes } from "@tsmono/util";
 import { ScalarValue, ScoutApiV2 } from "../../api/api";
 import { Column, Condition, OrderByModel } from "../../query";
 import { InvalidationTopic, ValidationCase } from "../../types/api-types";
-import { expandResultsetRows } from "../utils/arrow";
+import { expandResultsetRows, withTableSource } from "../utils/arrow";
 
 /**
  * Every server query key in the app is built here, so a key's shape is
@@ -163,15 +163,18 @@ export const scanDataframeQuery = (
       params === skipToken
         ? skipToken
         : async () =>
-            expandResultsetRows(
-              decodeArrowBytes(
-                await api.getScannerDataframe(
-                  params.scansDir,
-                  params.scanPath,
-                  params.scanner,
-                  params.excludeColumns
+            withTableSource(
+              await expandResultsetRows(
+                decodeArrowBytes(
+                  await api.getScannerDataframe(
+                    params.scansDir,
+                    params.scanPath,
+                    params.scanner,
+                    params.excludeColumns
+                  )
                 )
-              )
+              ),
+              JSON.stringify([params.scansDir, params.scanPath, params.scanner])
             ),
     staleTime: Infinity,
   });
