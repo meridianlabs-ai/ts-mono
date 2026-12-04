@@ -13,13 +13,17 @@
  */
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   within,
 } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { CapturingResizeObserver } from "@tsmono/react/testing";
 
 import { nextVisibleCount, TagStrip } from "./TagStrip";
 
@@ -148,6 +152,98 @@ describe("TagStrip", () => {
     } finally {
       spy.mockRestore();
       vi.unstubAllGlobals();
+    }
+  });
+
+  // Simulated flex-wrap at `width / 100` items per row; the observer reports
+  // only when a test fires it.
+  const renderCollapsing = (count: number, initialWidth: number) => {
+    const layout = { width: initialWidth };
+    vi.stubGlobal("ResizeObserver", CapturingResizeObserver);
+    const topSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetTop", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        const parent = this.parentElement;
+        if (!parent) return 0;
+        const idx = Array.prototype.indexOf.call(parent.children, this);
+        return Math.floor(idx / Math.floor(layout.width / 100)) * 20;
+      });
+    const widthSpy = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockImplementation(() => layout.width);
+    let commits = 0;
+    const strip = (n: number) => (
+      <Profiler id="strip" onRender={() => commits++}>
+        <TagStrip
+          tags={Array.from({ length: n }, (_, i) => `tag-${i}`)}
+          showEdit
+          collapseOnWrap
+          onEdit={() => {}}
+        />
+      </Profiler>
+    );
+    const { container, rerender } = render(strip(count));
+    const row = () => container.querySelector<HTMLElement>(".tagRow")!;
+    return {
+      layout,
+      setTagCount: (n: number) => rerender(strip(n)),
+      report: () => act(() => CapturingResizeObserver.last?.resize(row(), 20)),
+      chipCount: () =>
+        within(row())
+          .getAllByRole("button")
+          .filter((b) => /^tag-\d+$/.test(b.textContent)).length,
+      commits: () => commits,
+      restore: () => {
+        topSpy.mockRestore();
+        widthSpy.mockRestore();
+        vi.unstubAllGlobals();
+      },
+    };
+  };
+
+  test("collapseOnWrap shows more chips when the row gets wider, at once or a pixel at a time", () => {
+    const strip = renderCollapsing(80, 400);
+    try {
+      expect(strip.chipCount()).toBe(6);
+
+      strip.layout.width = 800;
+      strip.report();
+      expect(strip.chipCount()).toBe(14);
+
+      for (
+        strip.layout.width = 801;
+        strip.layout.width <= 1000;
+        strip.layout.width++
+      ) {
+        strip.report();
+      }
+      expect(strip.chipCount()).toBe(18);
+
+      // A report at the same width, as a height change after a trim sends,
+      // must not reset and trim again for nothing.
+      strip.layout.width = 1000;
+      const before = strip.commits();
+      strip.report();
+      expect(strip.commits()).toBe(before);
+    } finally {
+      strip.restore();
+    }
+  });
+
+  test("collapseOnWrap measures resizes from the width the current tags were trimmed at", () => {
+    const strip = renderCollapsing(80, 400);
+    try {
+      strip.report();
+      strip.layout.width = 399;
+      strip.report();
+      strip.setTagCount(81);
+      expect(strip.chipCount()).toBe(4);
+
+      strip.layout.width = 401;
+      strip.report();
+      expect(strip.chipCount()).toBe(6);
+    } finally {
+      strip.restore();
     }
   });
 });
