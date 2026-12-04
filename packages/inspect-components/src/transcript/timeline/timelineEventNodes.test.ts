@@ -332,6 +332,22 @@ describe("computeCompactionRegions", () => {
     expect(regions[1]).toEqual([]); // empty region after the compaction
   });
 
+  it("keeps a failed compaction inside its region", () => {
+    const e1 = makeTimelineEvent("info", 0);
+    const failed = new TimelineEvent(
+      testCompactionEvent({
+        timestamp: ts(1).toISOString(),
+        working_start: 1,
+        uuid: "failed-compaction",
+        metadata: { error: "provider failed" },
+      })
+    );
+    const e2 = makeTimelineEvent("info", 2);
+
+    const regions = computeCompactionRegions([e1, failed, e2]);
+    expect(regions).toEqual([[e1, failed, e2]]);
+  });
+
   it("excludes compaction events from regions", () => {
     const e1 = makeTimelineEvent("info", 0);
     const c = makeTimelineEvent("compaction", 1);

@@ -1,6 +1,7 @@
 import { FC } from "react";
 
 import type { CompactionEvent } from "@tsmono/inspect-common/types";
+import { compactionError } from "@tsmono/inspect-common/utils";
 import { MetaDataGrid } from "@tsmono/inspect-components/content";
 import { formatDateTime } from "@tsmono/util";
 
@@ -19,6 +20,7 @@ export const CompactionEventView: FC<CompactionEventViewProps> = ({
   className,
 }) => {
   const event = eventNode.event;
+  const error = compactionError(event);
   let data: Record<string, unknown> = {};
   if (event.tokens_before) {
     data["tokens_before"] = event.tokens_before;
@@ -34,7 +36,11 @@ export const CompactionEventView: FC<CompactionEventViewProps> = ({
   return (
     <EventPanel
       eventNodeId={eventNode.id}
-      title={formatTitle("Compaction" + source, undefined, event.working_start)}
+      title={formatTitle(
+        (error !== undefined ? "Compaction failed" : "Compaction") + source,
+        undefined,
+        event.working_start
+      )}
       className={className}
       subTitle={formatDateTime(new Date(event.timestamp))}
       icon="compaction"

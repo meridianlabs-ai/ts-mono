@@ -1,3 +1,4 @@
+import { compactionError } from "@tsmono/inspect-common/utils";
 import {
   formatDateTime,
   formatNumber,
@@ -77,7 +78,11 @@ export const eventTitle = (event: EventType): string => {
     case "compaction": {
       const source =
         event.source && event.source !== "inspect" ? event.source : "";
-      return "Compaction" + source;
+      const title =
+        compactionError(event) !== undefined
+          ? "Compaction failed"
+          : "Compaction";
+      return title + source;
     }
     case "step":
       if (event.name === kSandboxSignalName) return "Sandbox Events";
