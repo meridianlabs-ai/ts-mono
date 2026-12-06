@@ -8,12 +8,9 @@ import { AsyncData, data as asyncData } from "@tsmono/util";
 import { getApi } from "../app_config";
 import { SampleHandle } from "../app/types";
 import { SampleSummary } from "../client/api/types";
+import { SampleNotFoundError } from "../client/remote/remoteLogFile";
 
-import {
-  fetchSample,
-  SampleNotFoundError,
-  synthesizeErroredSampleFromSummary,
-} from "./sampleFetch";
+import { fetchSample, synthesizeErroredSampleFromSummary } from "./sampleFetch";
 
 // EvalSamples are large: keep unwatched ones only briefly so back/forward
 // navigation stays snappy without accumulating every visited sample.

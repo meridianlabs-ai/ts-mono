@@ -7,15 +7,12 @@ import { getApi } from "../app_config";
 import { sampleIdsEqual } from "../app/shared/sample";
 import { SampleHandle } from "../app/types";
 import { ClientAPI, LogDetails, SampleSummary } from "../client/api/types";
+import { SampleNotFoundError } from "../client/remote/remoteLogFile";
 import { queryClient } from "../state/queryClient";
 
 import { useLogHeader } from "./log";
 import { resolveLogKey } from "./logsContent";
-import {
-  fetchSample,
-  SampleNotFoundError,
-  synthesizeErroredSampleFromSummary,
-} from "./sampleFetch";
+import { fetchSample, synthesizeErroredSampleFromSummary } from "./sampleFetch";
 import { kSampleGcTimeMs, sampleQueryKey } from "./sampleQuery";
 import { hasCompletedSettledSummary } from "./samplesListing";
 import {

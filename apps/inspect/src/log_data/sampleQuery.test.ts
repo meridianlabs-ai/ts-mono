@@ -10,8 +10,8 @@ import { AsyncData, data, loading } from "@tsmono/util";
 
 import { SampleHandle } from "../app/types";
 import { SampleSummary } from "../client/api/types";
+import { SampleNotFoundError } from "../client/remote/remoteLogFile";
 
-import { SampleNotFoundError } from "./sampleFetch";
 import {
   sampleQueryKey,
   usePassiveEvalSample,

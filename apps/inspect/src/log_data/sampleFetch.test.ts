@@ -4,11 +4,11 @@ import { testToolEvent } from "@tsmono/inspect-common/testing";
 import type { ContentImage, EvalSample } from "@tsmono/inspect-common/types";
 
 import { ClientAPI, SampleSummary } from "../client/api/types";
+import { SampleNotFoundError } from "../client/remote/remoteLogFile";
 
 import {
   fetchSample,
   resolveSample,
-  SampleNotFoundError,
   synthesizeErroredSampleFromSummary,
 } from "./sampleFetch";
 import { testClientAPI, testSampleSummary } from "./testFixtures";
