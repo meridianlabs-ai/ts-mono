@@ -107,3 +107,53 @@ react-query client, and gate it on `useViewerReady()` — the hooks throw
 before the viewer's app config resolves.
 
 See [src/index.ts](src/index.ts) for the full public surface.
+
+### Content-Security-Policy
+
+Logs hold model output, which may be untrusted. Serve the page that embeds
+the viewer with a Content-Security-Policy, so that if log content gets past
+the viewer's sanitizing it still can't run script or load anything from
+another server. The policy is a second layer. Whatever policy the page has,
+the viewer itself requests nothing that log content names until the user
+clicks.
+
+This policy works with the library as published. Send it as one header
+line:
+
+```
+Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src-elem 'self'; style-src-attr 'unsafe-inline'; img-src data:; media-src data:; font-src data:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+```
+
+What each source is for:
+
+| Directive         | Sources              | Needed for                                                                                                   |
+| ----------------- | -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `script-src`      | `'self'`             | Your bundle, and the chunks the viewer loads on demand (markdown, syntax highlighting, the terminal player). |
+| `script-src`      | `'wasm-unsafe-eval'` | The terminal player for human agent sessions runs WebAssembly. JavaScript `eval` stays blocked.              |
+| `worker-src`      | `blob:`              | The library inlines its workers (JSON parsing, `.eval` decompression) and starts them from Blob URLs.        |
+| `style-src-elem`  | `'self'`             | The stylesheet your bundler emits for `styles/index.css`. CodeMirror's styles need no source.                |
+| `style-src-attr`  | `'unsafe-inline'`    | Inline `style` attributes, including MathJax's glyph layout. `<style>` elements stay blocked.                |
+| `img-src`         | `data:`              | Icons in the stylesheet, and images in logs.                                                                 |
+| `media-src`       | `data:`              | Audio and video in logs.                                                                                     |
+| `font-src`        | `data:`              | The stylesheet inlines its fonts.                                                                            |
+| `connect-src`     | `'self'`             | The log API. Add the origin of `apiBaseUrl`, or of the log store, if it isn't the page's.                    |
+| `frame-ancestors` | `'none'`             | Stops other sites framing the viewer. Set it to suit your app. Browsers ignore it in a `<meta>` policy.      |
+
+The policy covers the whole page, so add the sources your own UI needs. If
+you serve your bundle from another origin, list that origin in `script-src`
+and `style-src-elem` instead of `'self'`. The viewer needs no remote origin
+in `img-src`, `media-src` or `font-src`. Keep them out where you can: those
+are how log content would reach another server.
+
+Bundler dev servers usually inject scripts and styles inline, which this
+policy blocks. Apply it to production builds.
+
+`inspect view` sends a policy built from the same directives. It differs
+where the app build differs from the library:
+
+- `worker-src 'self'` and `font-src 'self'`: the app serves its workers and
+  fonts as files.
+- `img-src 'self' data:`: the app also loads its own favicon.
+- `script-src` adds a `'sha256-…'` hash for each inline script in the app's
+  `index.html` (its theme setup). The library adds no inline script.
+- It always sends `frame-ancestors 'none'` and `X-Frame-Options: DENY`.
