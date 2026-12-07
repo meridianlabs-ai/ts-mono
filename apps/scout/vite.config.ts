@@ -27,7 +27,7 @@ const unusedArqueroCodegen = [
   "arquero/src/util/unroll.js",
 ];
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const isLibrary = mode === "library";
   // The e2e build is served by `vite preview`; it gets its own outDir and
   // isn't copied into the Python repo.
@@ -56,6 +56,9 @@ export default defineConfig(({ mode }) => {
         process.env.DEV_LOGGING_NAMESPACES || "*"
       ),
       __SCOUT_RUN_SCAN__: JSON.stringify(process.env.SCOUT_RUN_SCAN === "true"),
+      // Only `vite` itself: `watch:dev` builds with NODE_ENV=development, so
+      // import.meta.env.DEV is also true in a dist someone may serve.
+      __SCOUT_DEV_SERVER__: JSON.stringify(command === "serve"),
     },
   };
   if (isLibrary) {
