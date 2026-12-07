@@ -1,6 +1,6 @@
 import { ColumnTable } from "arquero";
 import clsx from "clsx";
-import { FC, useCallback, useMemo, useRef } from "react";
+import { FC, ReactNode, useCallback, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 
 import { LoadingBar, NoContentsPanel } from "@tsmono/react/components";
@@ -66,7 +66,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     useScanResultSummaries(columnTable);
 
   // Options / State
-  const listHandle = useRef<VirtualListHandle | null>(null);
   const selectedScanResult = useStore((state) => state.selectedScanResult);
   const selectedFilter = useStore((state) => state.selectedFilter);
   const groupResultsBy = useStore((state) => state.groupResultsBy);
@@ -225,21 +224,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     setSelectedScanResult
   );
 
-  const showList = !isLoading && filteredSummaries.length > 0;
-  // No key while the list is hidden, so it reveals the selection again when
-  // it comes back (after loading, or a search that matched nothing).
-  useRevealSelection(
-    showList ? selectedScanResult : null,
-    rows,
-    (row) => (isResultGroupHeader(row) ? undefined : row.identifier),
-    (index) =>
-      listHandle.current?.scrollToIndex({
-        index,
-        align: "auto",
-        behavior: "auto",
-      })
-  );
-
   const renderRow = useCallback(
     (index: number, entry: ScanResultSummary | ResultGroupHeader) => {
       if (isResultGroupHeader(entry)) {
@@ -291,18 +275,52 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
       <ScannerResultsHeader gridDescriptor={gridDescriptor} />
       <LoadingBar loading={isLoading} />
       {noContentMessage && <NoContentsPanel text={noContentMessage} />}
-      {showList && (
-        <VirtualList<ScanResultSummary | ResultGroupHeader>
-          persistenceKey={id}
-          ref={listHandle}
-          data={rows}
-          className={styles.list}
+      {!isLoading && filteredSummaries.length > 0 && (
+        <ResultsVirtualList
+          id={id}
+          rows={rows}
+          selectedId={selectedScanResult}
           renderRow={renderRow}
           itemSearchText={itemSearchText}
-          smoothScroll={false}
         />
       )}
     </div>
+  );
+};
+
+type ResultsRow = ScanResultSummary | ResultGroupHeader;
+
+// The reveal lives with the VirtualList, so every mount of the list reveals
+// the selection, including StrictMode's simulated remount of the list alone.
+const ResultsVirtualList: FC<{
+  id: string;
+  rows: ResultsRow[];
+  selectedId: string | undefined;
+  renderRow: (index: number, row: ResultsRow) => ReactNode;
+  itemSearchText: (row: ResultsRow) => string | string[];
+}> = ({ id, rows, selectedId, renderRow, itemSearchText }) => {
+  const listHandle = useRef<VirtualListHandle | null>(null);
+  useRevealSelection(
+    selectedId,
+    rows,
+    (row) => (isResultGroupHeader(row) ? undefined : row.identifier),
+    (index) =>
+      listHandle.current?.scrollToIndex({
+        index,
+        align: "auto",
+        behavior: "auto",
+      })
+  );
+  return (
+    <VirtualList<ResultsRow>
+      persistenceKey={id}
+      ref={listHandle}
+      data={rows}
+      className={styles.list}
+      renderRow={renderRow}
+      itemSearchText={itemSearchText}
+      smoothScroll={false}
+    />
   );
 };
 

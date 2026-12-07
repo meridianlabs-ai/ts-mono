@@ -250,11 +250,6 @@
       "count": 1
     }
   },
-  "apps/scout/src/app/scan/scanners/list/ScannerResultsList.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "apps/scout/src/app/server/useAdjacentTranscriptIds.ts": {
     "tsmono/no-raw-use-effect": {
       "count": 1
