@@ -99,8 +99,8 @@ export const refetchListings = async (keyRoot: QueryKey): Promise<void> => {
 };
 
 // Uncancelled and spaced, so a backfill's commits can't starve the list.
-// The lead keeps a read out of the gap between a sync's delete and insert
-// commits. See "Refetching during replication" in the listing plan.
+// The lead reads the signals one write raises together. See "Refetching
+// during replication" in the listing plan.
 const listingRefetcher = (keyRoot: QueryKey): SerialRefetcher =>
   serialRefetcher(() => refetchListings(keyRoot), {
     leadMs: 100,

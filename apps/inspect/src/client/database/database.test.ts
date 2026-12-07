@@ -613,6 +613,89 @@ describe("Database Service", () => {
     });
   });
 
+  describe("applyListing", () => {
+    const scope = { prefix: "/test/logs" };
+    const gone = "/test/logs/gone.json";
+    const changed = "/test/logs/changed.json";
+    const added = "/test/logs/added.json";
+
+    const withSample = () =>
+      createTestLogInfo({ sampleSummaries: [createTestSampleSummary()] });
+    const storeTwoDetailedLogs = () =>
+      writeLogDetails({ [gone]: withSample(), [changed]: withSample() });
+
+    const samplesOf = (file: string) =>
+      databaseService.readSampleSummaries({ file });
+
+    test("drops deleted files, resets changed ones and lists new ones in one commit", async () => {
+      await storeTwoDetailedLogs();
+      let commits = 0;
+      const record = () => {
+        commits += 1;
+      };
+      Dexie.on("storagemutated", record);
+      const applyAndRead = async () => {
+        await databaseService.applyListing(scope, {
+          deleted: [gone],
+          invalidated: [changed, added],
+          listing: [
+            { name: changed, mtime: 2 },
+            { name: added, mtime: 3 },
+          ],
+        });
+        return databaseService.readLogs(scope);
+      };
+
+      const rows = await applyAndRead().finally(() =>
+        Dexie.on("storagemutated").unsubscribe(record)
+      );
+
+      expect(rows?.map((row) => [row.name, row.depth])).toEqual([
+        [added, "listed"],
+        [changed, "listed"],
+      ]);
+      expect(await databaseService.readLogRow(gone)).toBeNull();
+      expect(await samplesOf(gone)).toEqual([]);
+      expect(await samplesOf(changed)).toEqual([]);
+      expect(
+        (await databaseService.getSyncScope(scope.prefix))?.last_synced
+      ).toBeDefined();
+      expect(commits).toBe(1);
+    });
+
+    test("leaves the database as it was when a step fails", async () => {
+      await storeTwoDetailedLogs();
+
+      // Two new rows under one name break the table's unique path index.
+      await expect(
+        databaseService.applyListing(scope, {
+          deleted: [gone],
+          invalidated: [changed],
+          listing: [{ name: added }, { name: added }],
+        })
+      ).rejects.toThrow();
+
+      expect((await databaseService.readLogRow(gone))?.depth).toBe("detailed");
+      expect((await databaseService.readLogRow(changed))?.depth).toBe(
+        "detailed"
+      );
+      expect(await samplesOf(changed)).not.toEqual([]);
+    });
+
+    test("without a listing, only drops and resets", async () => {
+      await storeTwoDetailedLogs();
+
+      await databaseService.applyListing(scope, {
+        deleted: [gone],
+        invalidated: [changed],
+      });
+
+      expect(await databaseService.readLogRow(gone)).toBeNull();
+      expect((await databaseService.readLogRow(changed))?.depth).toBe("listed");
+      expect(await databaseService.getSyncScope(scope.prefix)).toBeUndefined();
+    });
+  });
+
   describe("Concurrent writes", () => {
     const file = "/test/logs/eval1.json";
 

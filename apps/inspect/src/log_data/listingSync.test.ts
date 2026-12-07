@@ -44,6 +44,7 @@ describe("syncListing", () => {
         listing: server,
         invalidated: ["a.eval", "b.eval"],
         deleted: [],
+        complete: true,
         persistListing: true,
         epoch: 7,
       },
@@ -75,6 +76,7 @@ describe("syncListing", () => {
       "new.eval",
     ]);
     expect(applied[0]?.deleted).toEqual([]);
+    expect(applied[0]?.complete).toBe(false);
     expect(applied[0]?.persistListing).toBe(true);
   });
 
@@ -107,6 +109,7 @@ describe("syncListing", () => {
         listing: server,
         invalidated: ["a.eval", "c.eval"],
         deleted: ["b.eval"],
+        complete: true,
         persistListing: true,
         epoch: 7,
       },

@@ -12,9 +12,13 @@ import { DB_NAME, OpenDatabase } from "../client/database";
 import { queryClient } from "../state/queryClient";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
-import { clearFile, writeDetails } from "./logsContent";
+import { applyListing, writeDetails } from "./logsContent";
 import { useSamplesListing } from "./samplesListing";
-import { testLogDetails, testSampleSummary } from "./testFixtures";
+import {
+  listingChange,
+  testLogDetails,
+  testSampleSummary,
+} from "./testFixtures";
 
 const LOG_DIR = "/logs";
 const FILE_A = "/logs/2026-01-01T00-00-00_task-a_A.eval";
@@ -105,11 +109,11 @@ describe("details ingestion (sink split)", () => {
     expect(logRow?.header?.sampleCount).toBe(2);
   });
 
-  it("clearFile removes the file's summary rows", async () => {
+  it("a deleted file's summary rows are removed", async () => {
     await writeDetails(db, LOG_DIR, {
       [FILE_A]: payload(FILE_A, "success", [summary("s1")]),
     });
-    await clearFile(db, LOG_DIR, FILE_A);
+    await applyListing(db, LOG_DIR, listingChange({ deleted: [FILE_A] }));
     const rows = await db.readSampleSummaries({ file: FILE_A });
     expect(rows).toEqual([]);
   });
