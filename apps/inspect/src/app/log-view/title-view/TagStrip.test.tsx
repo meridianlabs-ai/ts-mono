@@ -210,8 +210,12 @@ describe("TagStrip", () => {
       strip.report();
       expect(strip.chipCount()).toBe(14);
 
+      strip.layout.width = 980;
+      strip.report();
+      expect(strip.chipCount()).toBe(16);
+
       for (
-        strip.layout.width = 801;
+        strip.layout.width = 981;
         strip.layout.width <= 1000;
         strip.layout.width++
       ) {
