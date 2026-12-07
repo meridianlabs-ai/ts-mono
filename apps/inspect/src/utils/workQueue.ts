@@ -39,6 +39,8 @@ interface WorkQueueOptions<TInput, TOutput> {
 
 export class WorkQueue<TInput, TOutput> {
   private itemsById = new Map<string, WorkItem<TInput>>();
+  private inFlight = new Set<WorkItem<TInput>>();
+  private abandoned = new WeakSet<WorkItem<TInput>>();
   private activeWorkers = 0;
   private generation = 0;
   private options: Required<WorkQueueOptions<TInput, TOutput>>;
@@ -127,6 +129,7 @@ export class WorkQueue<TInput, TOutput> {
           results = inputs.map(() => ({ ok: false, error: err }));
         }
 
+        batch.forEach((item) => this.inFlight.delete(item));
         if (generation !== this.generation) {
           continue;
         }
@@ -134,6 +137,9 @@ export class WorkQueue<TInput, TOutput> {
         const settledResults: WorkResult<TOutput>[] = [];
         const settledInputs: TInput[] = [];
         for (const [i, item] of batch.entries()) {
+          if (this.abandoned.has(item)) {
+            continue;
+          }
           const result = results[i] ?? {
             ok: false,
             error: new Error("Worker returned no result for item"),
@@ -203,7 +209,10 @@ export class WorkQueue<TInput, TOutput> {
     }
 
     // Remove claimed items from the queue immediately
-    batch.forEach((item) => this.itemsById.delete(item.id));
+    batch.forEach((item) => {
+      this.itemsById.delete(item.id);
+      this.inFlight.add(item);
+    });
     return batch;
   }
 
@@ -216,9 +225,25 @@ export class WorkQueue<TInput, TOutput> {
     this.itemsById.clear();
   }
 
+  /** Drop queued work with these ids. Work already in flight still reports. */
   removeByIds(ids: string[]) {
     for (const id of ids) {
       this.itemsById.delete(id);
+    }
+  }
+
+  /**
+   * Drop queued work with these ids, and abandon any already in flight: its
+   * result is discarded without retry or onComplete. Work enqueued under
+   * the same id afterwards is new work.
+   */
+  abandonByIds(ids: string[]) {
+    this.removeByIds(ids);
+    const abandoned = new Set(ids);
+    for (const item of this.inFlight) {
+      if (abandoned.has(item.id)) {
+        this.abandoned.add(item);
+      }
     }
   }
 

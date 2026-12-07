@@ -893,8 +893,9 @@ export class FetchEngine {
 
   /**
    * Apply a replication discovery result: clear deleted/invalidated files
-   * (and drop their queued work), activate the listing, then backfill —
-   * invalidated details at High priority, missing/interrupted previews in a
+   * (and abandon their work, queued or in flight), activate the listing,
+   * then backfill — invalidated details a caller is waiting on at User
+   * priority and the rest at High, missing/interrupted previews in a
    * High first wave with a Medium tail, missing details at Medium behind the
    * tail. Returns the full activated listing.
    */
@@ -911,7 +912,10 @@ export class FetchEngine {
 
     const stale = [...update.deleted, ...update.invalidated];
     if (stale.length > 0) {
-      this._queue.removeByIds(
+      // Work under way for these files may hold what they were before the
+      // change, so it is abandoned, in flight or not: nothing it fetched is
+      // written. The same goes for what earlier work staged for writing.
+      this._queue.abandonByIds(
         stale.flatMap((name) => [
           workId("preview", name),
           workId("details", name),
@@ -922,20 +926,24 @@ export class FetchEngine {
       // No claim from before the change owns the file's fetch state now: a
       // failure still settling for the old content must not come back.
       stale.forEach((name) => {
+        delete this._pendingDetailWrites[name];
+        delete this._pendingPreviewWrites[name];
         delete this._fetchStates[name];
         this._latestDetailsClaim.delete(name);
       });
-      this.notifyStatus();
-      // A deleted file's queued work is gone for good (invalidated files get
-      // re-enqueued below), so any waiter would otherwise hang.
+      // Nothing answers for a deleted file now: its waiter is rejected here,
+      // and fetch state tells a view of it why there is no header.
       for (const name of update.deleted) {
+        const error = new Error(`Log file deleted: ${name}`);
+        this._fetchStates[name] = withFailure(undefined, "details", error);
         const waiter = this._pendingFetches.get(name);
-        if (waiter && !this._inFlightDetails.has(name)) {
+        if (waiter) {
           this._pendingFetches.delete(name);
           this._activeSettles.delete(name);
-          waiter.reject(new Error(`Log file deleted: ${name}`));
+          waiter.reject(error);
         }
       }
+      this.notifyStatus();
     }
 
     let full: Log[] | LogHandle[];
@@ -950,16 +958,7 @@ export class FetchEngine {
         });
       } catch (error) {
         if (epoch === this._epoch) {
-          // The backfill below would have read each changed file again,
-          // fresh. Callers still waiting on one get that read regardless.
-          const waiting = update.invalidated.filter((name) =>
-            this._pendingFetches.has(name)
-          );
-          waiting.forEach((name) => this._freshDetails.add(name));
-          this._queue.enqueue(
-            waiting.map((name) => detailsWork({ name })),
-            WorkPriority.High
-          );
+          this.readAgainForWaiters(update.invalidated);
         }
         throw error;
       }
@@ -979,6 +978,9 @@ export class FetchEngine {
       invalidatedSet.has(handle.name)
     );
 
+    // A caller's read goes in before anything else can claim a free worker.
+    this.readAgainForWaiters(update.invalidated);
+
     // Previews enqueue first — `claimNextBatch` breaks priority ties by
     // insertion order, so the Medium preview tail sorts ahead of the Medium
     // details backfill and a cold listing paints every preview before the
@@ -987,6 +989,17 @@ export class FetchEngine {
     this.queueDetailBackfill(full, rows, invalidated);
     this._throttledUpdateDbStats();
     return full;
+  }
+
+  // A caller waiting on a file in a listing change lost the work it was
+  // waiting on: read the file again, fresh, ahead of the backfill.
+  private readAgainForWaiters(names: string[]): void {
+    const waiting = names.filter((name) => this._pendingFetches.has(name));
+    waiting.forEach((name) => this._freshDetails.add(name));
+    this._queue.enqueue(
+      waiting.map((name) => detailsWork({ name })),
+      WorkPriority.User
+    );
   }
 
   /** Clear all cached log data (database + cache). */
@@ -1127,7 +1140,14 @@ export class FetchEngine {
       // (the client-api's memoized remote file) would re-serve the stale
       // snapshot it was invalidated to replace.
       invalidated.forEach((handle) => this._freshDetails.add(handle.name));
-      this._queue.enqueue(invalidated.map(detailsWork), WorkPriority.High);
+      // Not the files `readAgainForWaiters` already enqueued: a free worker
+      // claims work as it is enqueued, so a second enqueue is a second read.
+      this._queue.enqueue(
+        invalidated
+          .filter((handle) => !this._pendingFetches.has(handle.name))
+          .map(detailsWork),
+        WorkPriority.High
+      );
     }
     const { normal, retry } = this.gateBackfill(missing, "details");
     if (normal.length > 0) {

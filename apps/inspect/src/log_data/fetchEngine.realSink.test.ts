@@ -170,6 +170,65 @@ describe("FetchEngine against the real sink", () => {
     expect(rowCommits).not.toContain(1);
   });
 
+  test("details read before a file was rewritten reach neither the cache nor the database", async () => {
+    const logDir = "/logs";
+    const name = "/logs/a.eval";
+    const dir = { mtime: 10 };
+    const reads: { finish: () => void }[] = [];
+    const api = testClientAPI({
+      get_logs: () =>
+        Promise.resolve({
+          response_type: "full",
+          files: [{ name, mtime: dir.mtime }],
+        }),
+      get_log_summaries_settled: (files) =>
+        Promise.resolve(
+          files.map(() => ({ ok: true, value: testLogPreview() }))
+        ),
+      // Each read answers with the content that was there when it began.
+      get_log_details: () => {
+        const content = details(`${name}@${dir.mtime}`);
+        return new Promise((resolve) =>
+          reads.push({ finish: () => resolve(content) })
+        );
+      },
+    });
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+    // The first read answers after the rewrite's reset has committed, while
+    // the sync is still reading the rows back.
+    const readLogs = db.readLogs.bind(db);
+    vi.spyOn(db, "readLogs").mockImplementation(async (scope) => {
+      if (dir.mtime === 20) {
+        reads[0]?.finish();
+        await pause();
+      }
+      return readLogs(scope);
+    });
+    await engine.start({
+      api,
+      database: db,
+      sink: createLogsContentSink(db, logDir),
+      logDir,
+    });
+    await syncListing(api, engine);
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+
+    dir.mtime = 20;
+    await syncListing(api, engine);
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    await pause();
+    expect((await db.readLogRow(name))?.header).toBeUndefined();
+    expect(getLogRows(logDir)[0]?.header).toBeUndefined();
+
+    reads[1]?.finish();
+    await vi.waitFor(async () =>
+      expect((await db.readLogRow(name))?.header?.eval.eval_id).toBe(
+        `${name}@20`
+      )
+    );
+    expect(getLogRows(logDir)[0]?.header?.eval.eval_id).toBe(`${name}@20`);
+  });
+
   test("a file added mid-session leaves the other logs' header task alone", async () => {
     const logDir = "/logs";
     const kept = { name: "/logs/a.eval", mtime: 10, task: "from-file-name" };
