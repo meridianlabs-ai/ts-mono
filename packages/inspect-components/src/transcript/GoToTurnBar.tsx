@@ -1,7 +1,6 @@
 import {
   forwardRef,
   useCallback,
-  useEffect,
   useId,
   useImperativeHandle,
   useRef,
@@ -72,12 +71,18 @@ export const GoToTurnBar = forwardRef<GoToTurnBarHandle, GoToTurnBarProps>(
 
     useImperativeHandle(ref, () => ({ open: openBar }), [openBar]);
 
-    // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-    useEffect(() => {
-      if (!open) return;
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }, [open, focusEpoch]);
+    // Renewed per open() so an open bar reselects after a prefill; the epoch
+    // check always passes and only ties the callback to the epoch.
+    const focusInput = useCallback(
+      (el: HTMLInputElement | null) => {
+        inputRef.current = el;
+        if (el && focusEpoch > 0) {
+          el.focus();
+          el.select();
+        }
+      },
+      [focusEpoch]
+    );
 
     // Ctrl/Cmd+G ("go to turn") — intentionally shadows the browser's
     // find-again. Ignored while the user is typing in some other field; when
@@ -153,7 +158,7 @@ export const GoToTurnBar = forwardRef<GoToTurnBarHandle, GoToTurnBarProps>(
           >
             <span className={styles.title}>Go to turn</span>
             <input
-              ref={inputRef}
+              ref={focusInput}
               type="text"
               inputMode="numeric"
               className={styles.input}

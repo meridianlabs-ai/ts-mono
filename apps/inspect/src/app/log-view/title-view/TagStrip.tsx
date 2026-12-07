@@ -1,6 +1,8 @@
 import clsx from "clsx";
 import { FC, useLayoutEffect, useRef, useState } from "react";
 
+import { useLatestRef, useResizeObserver } from "@tsmono/react/hooks";
+
 import { EditButton } from "./EditButton";
 import editStyles from "./EditButton.module.css";
 import { TagChip } from "./TagChip";
@@ -110,6 +112,10 @@ export const TagStrip: FC<TagStripProps> = ({
     }
   }
 
+  // The width the current trim was measured at. Only a trim or a reset moves
+  // it, so slow resizes add up.
+  const lastWidthRef = useRef(0);
+
   // Convergent trim: while the row spans more than MAX_ROWS, drop to
   // the measured fit count (see nextVisibleCount). Each setState
   // triggers a re-render and the effect re-runs to remeasure, so the
@@ -119,6 +125,7 @@ export const TagStrip: FC<TagStripProps> = ({
   useLayoutEffect(() => {
     if (!enableCollapse || !rowRef.current) return;
     const el = rowRef.current;
+    lastWidthRef.current = el.clientWidth;
     const kids = Array.from(el.children).filter(
       (kid): kid is HTMLElement => kid instanceof HTMLElement
     );
@@ -142,21 +149,16 @@ export const TagStrip: FC<TagStripProps> = ({
   // On any real width change, optimistically reset to the full set —
   // a wider row may now fit more chips than the previous trim
   // allowed. The trim effect above will re-converge after the reset.
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useLayoutEffect(() => {
-    if (!enableCollapse || !rowRef.current) return;
-    const el = rowRef.current;
-    let lastWidth = el.clientWidth;
-    const ro = new ResizeObserver(() => {
-      const w = el.clientWidth;
-      if (Math.abs(w - lastWidth) > 1) {
-        lastWidth = w;
-        setVisibleCount(tags.length);
-      }
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [enableCollapse, tags.length]);
+  const tagCountRef = useLatestRef(tags.length);
+  const onRowResize = () => {
+    const w = rowRef.current?.clientWidth;
+    if (w === undefined) return;
+    if (Math.abs(w - lastWidthRef.current) > 1) {
+      lastWidthRef.current = w;
+      setVisibleCount(tagCountRef.current);
+    }
+  };
+  useResizeObserver(onRowResize, enableCollapse ? rowRef : undefined);
 
   if (tags.length === 0 && !showEdit) return null;
   const effectiveCount = Math.min(visibleCount, tags.length);
