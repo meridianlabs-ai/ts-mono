@@ -52,6 +52,17 @@ test("the selected result stays in view in a long results list", async ({
     await expect(selected).toBeInViewport();
   }
 
+  // Stepping back up, each row lands below the sticky header, not under it.
+  for (const id of ids.slice(24, 39).reverse()) {
+    await page.keyboard.press("ArrowUp");
+    await expect(selected).toContainText(`${id} explanation`);
+    const header = await headerRow.boundingBox();
+    expect((await selected.boundingBox())?.y).toBeGreaterThanOrEqual(
+      (header?.y ?? 0) + (header?.height ?? 0) - 1
+    );
+  }
+  for (let i = 0; i < 15; i++) await page.keyboard.press("ArrowDown");
+
   // Back from the result, the list shows the result again.
   await page.keyboard.press("Enter");
   await expect(selected).toHaveCount(0);
@@ -59,14 +70,17 @@ test("the selected result stays in view in a long results list", async ({
   await expect(selected).toContainText("r40 explanation");
   await expect(selected).toBeInViewport();
 
+  // A new sort moves the selection; the list follows it.
+  await page.getByRole("button", { name: "Result", exact: true }).click();
+  await expect(selected).toContainText("r40 explanation");
+  await expect(selected).toBeInViewport();
+
   // In a pane too narrow for the columns, the header scrolls sideways with them.
   await page.setViewportSize({ width: 420, height: 720 });
-  const list = selected.locator("xpath=ancestor::*[@data-index][1]/../..");
-  await list.evaluate((el) => (el.scrollLeft = 120));
+  const scroller = headerRow.locator("..");
+  await scroller.evaluate((el) => (el.scrollLeft = 120));
   await expect
-    .poll(() => headerRow.evaluate((el) => el.scrollLeft))
-    .toBeGreaterThan(0);
-  expect(await headerRow.evaluate((el) => el.scrollLeft)).toBe(
-    await list.evaluate((el) => el.scrollLeft)
-  );
+    .poll(async () => (await headerRow.boundingBox())?.x)
+    .toBe((await selected.boundingBox())?.x);
+  expect(await scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
 });

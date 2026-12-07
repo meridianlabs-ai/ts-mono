@@ -1,10 +1,11 @@
 import { ColumnTable } from "arquero";
 import clsx from "clsx";
-import { FC, ReactNode, UIEvent, useCallback, useMemo, useRef } from "react";
+import { FC, ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { LoadingBar, NoContentsPanel } from "@tsmono/react/components";
 import {
+  useElementHeight,
   useEventListener,
   useMirrorToStore,
   useRevealSelection,
@@ -270,28 +271,33 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     noContentMessage = "No scan results match the current filter.";
   }
 
-  // The header sits outside the list's scroller, so it follows sideways.
+  // The header is sticky inside the list's scroller, so it scrolls sideways
+  // with the rows; revealed rows land below it.
+  // An element, not a ref, so the list mounts knowing its scroller.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement>(null);
-  const followListScroll = (e: UIEvent<HTMLDivElement>) => {
-    if (
-      headerRef.current &&
-      e.target instanceof HTMLElement &&
-      e.target.classList.contains(styles.list)
-    ) {
-      headerRef.current.scrollLeft = e.target.scrollLeft;
-    }
-  };
+  const headerHeight = useElementHeight(headerRef);
+  // A new sort, grouping, filter or search reveals the selection again.
+  const view = JSON.stringify([
+    sortResults,
+    groupResultsBy,
+    selectedFilter,
+    scansSearchText,
+  ]);
 
   return (
-    <div className={clsx(styles.container)} onScrollCapture={followListScroll}>
+    <div ref={setScroller} className={clsx(styles.container)}>
       <ScannerResultsHeader ref={headerRef} gridDescriptor={gridDescriptor} />
       <LoadingBar loading={isLoading} />
       {noContentMessage && <NoContentsPanel text={noContentMessage} />}
-      {!isLoading && filteredSummaries.length > 0 && (
+      {scroller && !isLoading && filteredSummaries.length > 0 && (
         <ResultsVirtualList
           id={id}
           rows={rows}
           selectedId={selectedScanResult}
+          view={view}
+          scroller={scroller}
+          headerHeight={headerHeight}
           renderRow={renderRow}
           itemSearchText={itemSearchText}
         />
@@ -310,14 +316,26 @@ const ResultsVirtualList: FC<{
   id: string;
   rows: ResultsRow[];
   selectedId: string | undefined;
+  view: string;
+  scroller: HTMLDivElement;
+  headerHeight: number;
   renderRow: (index: number, row: ResultsRow) => ReactNode;
   itemSearchText: (row: ResultsRow) => string | string[];
-}> = ({ id, rows, selectedId, renderRow, itemSearchText }) => {
+}> = ({
+  id,
+  rows,
+  selectedId,
+  view,
+  scroller,
+  headerHeight,
+  renderRow,
+  itemSearchText,
+}) => {
   const listHandle = useRef<VirtualListHandle | null>(null);
   useRevealSelection(
-    selectedId,
+    selectedId && `${selectedId}\n${view}`,
     rows,
-    (row) => (isResult(row) ? row.identifier : undefined),
+    (row) => (isResult(row) ? `${row.identifier}\n${view}` : undefined),
     (index) =>
       listHandle.current?.scrollToIndex({
         // The first result scrolls to the top, so its group header shows.
@@ -330,8 +348,10 @@ const ResultsVirtualList: FC<{
     <VirtualList<ResultsRow>
       persistenceKey={id}
       ref={listHandle}
+      scrollRef={scroller}
+      embedded
+      scrollPaddingStart={headerHeight}
       data={rows}
-      className={styles.list}
       renderRow={renderRow}
       itemSearchText={itemSearchText}
       smoothScroll={false}
