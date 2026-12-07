@@ -410,6 +410,24 @@ describe("clientApi.get_log_details running-log caching", () => {
   });
 });
 
+describe("clientApi.get_log_sample for a sample missing from the zip", () => {
+  test("re-opens the zip uncached, and reads a sample still missing as undefined", async () => {
+    const log = evalLogApi();
+    log.rewrite([testEvalSample({ id: 1, epoch: 1 })]);
+    const client = clientApi({ ...baseApi(), ...log.api });
+    await client.get_log_sample("log.eval", 1, 1);
+
+    log.rewrite([
+      testEvalSample({ id: 1, epoch: 1 }),
+      testEvalSample({ id: 2, epoch: 1, input: "appended" }),
+    ]);
+    expect((await client.get_log_sample("log.eval", 2, 1))?.input).toBe(
+      "appended"
+    );
+    expect(await client.get_log_sample("log.eval", 3, 1)).toBeUndefined();
+  });
+});
+
 describe("clientApi after a log is rewritten in place", () => {
   test("a fresh details read replaces the memoized reader for the next sample read", async () => {
     const log = evalLogApi();

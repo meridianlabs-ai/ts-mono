@@ -40,12 +40,14 @@ interface SampleEntry {
   epoch: number;
 }
 
+/**
+ * The log has no EvalSample for the sample: a zip without the entry, or (from
+ * `log_data/sampleFetch`) a backend that returns none.
+ */
 export class SampleNotFoundError extends Error {
-  constructor(message?: string) {
-    super(message || "Sample not found");
+  constructor(logFile: string, id: string | number, epoch: number) {
+    super(`Sample ${id}/${epoch} not found in ${logFile}`);
     this.name = "SampleNotFoundError";
-
-    Object.setPrototypeOf(this, SampleNotFoundError.prototype);
   }
 }
 /**
@@ -296,9 +298,7 @@ export const openRemoteLogFile = async (
     const sampleFile = `samples/${sampleId}_epoch_${epoch}.json`;
 
     if (!remoteZipFile.centralDirectory.has(sampleFile)) {
-      throw new SampleNotFoundError(
-        `Unable to read sample file ${sampleFile} - it is not present in the manifest.`
-      );
+      throw new SampleNotFoundError(url, sampleId, epoch);
     }
 
     // Use a preprocessor to clear large events arrays
