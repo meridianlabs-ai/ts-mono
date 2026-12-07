@@ -42,7 +42,7 @@ export interface GridDescriptor {
 interface ScannerResultsListProps {
   id: string;
   columnTable?: ColumnTable;
-  /** The results to show, already filtered, searched and sorted. */
+  /** The results to show, from `visibleScannerResults` (so in group order). */
   visibleResults: ScanResultSummary[];
   selectedScan: Status;
 }

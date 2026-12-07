@@ -59,8 +59,7 @@ const groupKeyOf = (
           ? item.transcriptModel || "Unknown"
           : resultIdentifierStr(item) || "Unknown";
 
-// Groups in key order (numeric keys numerically), results keeping their order
-// within a group.
+// Numeric keys (epochs) sort numerically; a group keeps its results' order.
 const orderByGroup = (
   results: ScanResultSummary[],
   groupBy: ResultGroup
@@ -93,7 +92,8 @@ export const withGroupHeaders = (
   let lastKey: string | number | undefined;
   for (const item of ordered) {
     const key = groupKeyOf(item, groupBy);
-    if (rows.length === 0 || key !== lastKey) {
+    // Object.is, like the Map in orderByGroup, so NaN epochs share one header.
+    if (rows.length === 0 || !Object.is(key, lastKey)) {
       rows.push({
         type: "group",
         label: groupBy === "epoch" ? `Epoch ${key}` : String(key),

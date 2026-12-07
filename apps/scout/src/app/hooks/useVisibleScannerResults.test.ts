@@ -106,6 +106,22 @@ describe("grouped results", () => {
       )
     ).toEqual(["[even]", "2", "[odd]", "1", "3"]);
   });
+
+  it("puts one header over results whose epoch is NaN", () => {
+    const epochs = [NaN, NaN, 2].map((epoch, i) =>
+      createScanResultSummary({
+        identifier: String(i + 1),
+        transcriptSourceId: String(i + 1),
+        transcriptMetadata: { epoch },
+      })
+    );
+    const rows = withGroupHeaders(
+      visibleScannerResults(epochs, { ...view, groupBy: "epoch" }),
+      "epoch"
+    );
+    const labels = rows.filter(isResultGroupHeader).map((row) => row.label);
+    expect(labels.sort()).toEqual(["Epoch 2", "Epoch NaN"]);
+  });
 });
 
 describe("effectiveResultsFilter", () => {
