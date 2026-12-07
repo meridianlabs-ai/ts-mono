@@ -16,18 +16,12 @@ import { startTestApp } from "../test/testApp";
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
 import { useLogHeader } from "./log";
-import {
-  clearFile,
-  logKey,
-  logsKey,
-  writeDetails,
-  writeListing,
-} from "./logsContent";
+import { applyListing, logKey, logsKey, writeDetails } from "./logsContent";
 import {
   activateFetchEngine,
   deactivateFetchEngine,
 } from "./replicationControl";
-import { testClientAPI, testLogDetails } from "./testFixtures";
+import { listingChange, testClientAPI, testLogDetails } from "./testFixtures";
 
 const LOG_DIR = "/logs";
 const LOG_FILE = "/logs/log.eval";
@@ -57,7 +51,11 @@ const wrapper = ({ children }: { children: ReactNode }) =>
  * listing sync and <FetchEngineController> leave it below the gate.
  */
 const activate = async (api: ClientAPI) => {
-  await writeListing(await acquireDatabase(), LOG_DIR, [{ name: LOG_FILE }]);
+  await applyListing(
+    await acquireDatabase(),
+    LOG_DIR,
+    listingChange({ listing: [{ name: LOG_FILE }] })
+  );
   activateFetchEngine(
     startTestApp({ api, logDir: LOG_DIR, singleFileMode: false })
   );
@@ -391,11 +389,11 @@ describe("details sink per-entity pushes", () => {
     expect(rows?.[0]?.header).toEqual(toLogHeader(details));
   });
 
-  it("clearFile removes the per-entity entry", async () => {
+  it("a deleted file's per-entity entry is removed", async () => {
     const row = detailedRow(LOG_FILE);
     queryClient.setQueryData(logKey(LOG_DIR, LOG_FILE), row);
 
-    await clearFile(null, LOG_DIR, LOG_FILE);
+    await applyListing(null, LOG_DIR, listingChange({ deleted: [LOG_FILE] }));
 
     expect(
       queryClient.getQueryCache().find({ queryKey: logKey(LOG_DIR, LOG_FILE) })

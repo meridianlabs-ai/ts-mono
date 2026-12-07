@@ -373,13 +373,40 @@ export class OpenDatabase {
     });
   }
 
+  /**
+   * A listing sync's writes as one commit, so no reader sees the files it
+   * deletes gone before the ones it adds are there. With a `listing`, also
+   * marks the scope synced.
+   */
+  async applyListing(
+    scope: LogScope,
+    update: { deleted: string[]; invalidated: string[]; listing?: LogHandle[] }
+  ): Promise<void> {
+    const db = this.db;
+    const { deleted, invalidated, listing } = update;
+    await db.transaction(
+      "rw",
+      [db.logs, db.sample_summaries, db.sync_scopes],
+      async () => {
+        await Promise.all(deleted.map((name) => this.clearCacheForFile(name)));
+        if (invalidated.length > 0) {
+          await this.resetDepth(invalidated);
+        }
+        if (listing) {
+          await this.writeLogs(listing);
+          await this.markScopeSynced(scope.prefix);
+        }
+      }
+    );
+  }
+
   /** Remove a deleted file's row and its sample summaries. */
   async clearCacheForFile(filePath: string): Promise<void> {
     const db = this.db;
     log.debug(`Clearing cache for file: ${filePath}`);
 
     // One commit: the row's change event must not run ahead of a slow
-    // samples delete, or a list rereads before the caller's next write.
+    // samples delete.
     await db.transaction("rw", [db.logs, db.sample_summaries], () =>
       Promise.all([
         db.logs.where("file_path").equals(filePath).delete(),
@@ -391,7 +418,7 @@ export class OpenDatabase {
   /**
    * Wipe every table — the "Clear Local Database" escape hatch. Unlike
    * `clearScope`, this reaches rows persisted under names outside any synced
-   * scope's namespace (see `namesInScope` in logsContent).
+   * scope's namespace (see `serveFromRowList` in logsContent).
    */
   async clearAllData(): Promise<void> {
     const db = this.db;

@@ -84,7 +84,7 @@ interface ClaimStamp {
 /**
  * The cache write surface the engine writes results through — the
  * `logsContent` seam bound to a log dir (and its database) at the composition
- * root. `write*`/`clear*`/`reset*` persist to the database and mirror into
+ * root. `write*`/`apply*`/`clear*` persist to the database and mirror into
  * the cache; `replace*`/`set*`/`merge*` are cache-only (for data that is
  * transient or already persisted). `writeDetails` takes transport payloads —
  * the sink normalizes them into the entity stores; the engine never learns
@@ -99,13 +99,13 @@ export interface LogsContentSink {
   mergeRows(patches: Record<string, Partial<Log>>): void;
   setListing(handles: LogHandle[]): void;
   mergePreviews(previews: Record<string, LogPreview>): void;
-  writeListing(handles: LogHandle[]): Promise<Log[]>;
+  /** Applies a listing sync (deletes, resets and the listing) as one
+   *  commit, and resolves to the full row list. */
+  applyListing(change: ListingChange): Promise<Log[]>;
   writePreviews(previews: Record<string, LogPreview>): Promise<void>;
   writeDetails(
     details: Record<string, LogDetails>
   ): Promise<Record<string, Error>>;
-  resetDepth(names: string[]): Promise<void>;
-  clearFile(name: string): Promise<void>;
   clearAll(): Promise<void>;
 }
 
@@ -143,18 +143,26 @@ export interface FetchEngineStatus {
   lastSyncedAt: number | undefined;
 }
 
-/**
- * A replication discovery result. `listing` is the server's listing (a delta
- * or the full list). `persistListing` upserts it into the database and re-reads
- * the full list; otherwise it is activated cache-only. Static listings use the
- * cache-only path when unchanged and persist when manifest membership changes.
- * `invalidated` names files whose cached content is stale (new/changed);
- * `deleted` names files that no longer exist.
- */
-export interface ListingUpdate {
+/** What a listing sync found. `listing` is the server's listing (a delta or
+ *  the full list); `invalidated` names files whose cached content is stale
+ *  (new/changed); `deleted` names files that no longer exist. */
+export interface ListingChange {
   listing: LogHandle[];
   invalidated: string[];
   deleted: string[];
+  /** The listing names every file in the dir, not only what is new. */
+  complete?: boolean;
+}
+
+/**
+ * A replication discovery result. `persistListing` applies the change to the
+ * database in one commit and re-reads the full list; otherwise the listing
+ * is activated cache-only, and the sink is not told of its `deleted` or
+ * `invalidated` (the one caller passes none). Static listings use the
+ * cache-only path when unchanged and persist when manifest membership
+ * changes.
+ */
+export interface ListingUpdate extends ListingChange {
   persistListing: boolean;
   /** Engine generation (`engine.epoch()`) captured when the sync snapshotted
    *  the local listing. A `stop()`/`start()` (dir switch) between snapshot
@@ -894,9 +902,8 @@ export class FetchEngine {
     const deps = this.requireDeps();
 
     // Fence against a dir switch: discard an update whose sync began under an
-    // earlier generation, and re-check after every await below (a switch can
-    // land mid-apply, after which `deps.sink` writes into the new session's
-    // database).
+    // earlier generation, and re-check after the await below (a switch can
+    // land mid-apply, after which this session's state is the new dir's).
     const epoch = update.epoch ?? this._epoch;
     if (epoch !== this._epoch) {
       return this._handles;
@@ -929,23 +936,33 @@ export class FetchEngine {
           waiter.reject(new Error(`Log file deleted: ${name}`));
         }
       }
-      await Promise.all(
-        update.deleted.map((name) => deps.sink.clearFile(name).catch(() => {}))
-      );
-      // An invalidated (changed) file keeps its row identity but drops
-      // content back to listed depth.
-      if (update.invalidated.length > 0 && epoch === this._epoch) {
-        await deps.sink.resetDepth(update.invalidated).catch(() => {});
-      }
-      if (epoch !== this._epoch) {
-        return this._handles;
-      }
     }
 
     let full: Log[] | LogHandle[];
     let rows: Log[] | undefined;
     if (update.persistListing) {
-      rows = await deps.sink.writeListing(update.listing);
+      try {
+        rows = await deps.sink.applyListing({
+          deleted: update.deleted,
+          invalidated: update.invalidated,
+          listing: update.listing,
+          complete: update.complete,
+        });
+      } catch (error) {
+        if (epoch === this._epoch) {
+          // The backfill below would have read each changed file again,
+          // fresh. Callers still waiting on one get that read regardless.
+          const waiting = update.invalidated.filter((name) =>
+            this._pendingFetches.has(name)
+          );
+          waiting.forEach((name) => this._freshDetails.add(name));
+          this._queue.enqueue(
+            waiting.map((name) => detailsWork({ name })),
+            WorkPriority.High
+          );
+        }
+        throw error;
+      }
       if (epoch !== this._epoch) {
         return this._handles;
       }

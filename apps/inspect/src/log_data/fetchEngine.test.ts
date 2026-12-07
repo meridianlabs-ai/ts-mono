@@ -271,11 +271,11 @@ const createFakeSink = (db?: FakeDb) => {
     mergeRows: [] as Record<string, Partial<Log>>[],
     setListing: [] as LogHandle[][],
     mergePreviews: [] as Record<string, LogPreview>[],
-    writeListing: [] as LogHandle[][],
+    listed: [] as LogHandle[][],
     writePreviews: [] as Record<string, LogPreview>[],
     writeDetails: [] as Record<string, LogDetails>[],
-    resetDepth: [] as string[][],
-    clearFile: [] as string[],
+    reset: [] as string[][],
+    deleted: [] as string[],
     clearAll: 0,
   };
   const sink: LogsContentSink = {
@@ -291,12 +291,20 @@ const createFakeSink = (db?: FakeDb) => {
     mergePreviews: (previews) => {
       calls.mergePreviews.push(previews);
     },
-    writeListing: async (handles) => {
-      calls.writeListing.push(handles);
+    applyListing: async ({ deleted, invalidated, listing }) => {
+      calls.deleted.push(...deleted);
+      if (invalidated.length > 0) {
+        calls.reset.push(invalidated);
+      }
+      if (db) {
+        await Promise.all(deleted.map((name) => db.clearCacheForFile(name)));
+        await db.resetDepth(invalidated);
+      }
+      calls.listed.push(listing);
       const known: Record<string, Log> = db
-        ? await db.readLogRows(handles.map((h) => h.name))
+        ? await db.readLogRows(listing.map((h) => h.name))
         : {};
-      return handles.map((h) => known[h.name] ?? listedRow(h));
+      return listing.map((h) => known[h.name] ?? listedRow(h));
     },
     writePreviews: (previews) => {
       calls.writePreviews.push(previews);
@@ -305,14 +313,6 @@ const createFakeSink = (db?: FakeDb) => {
     writeDetails: (details) => {
       calls.writeDetails.push(details);
       return Promise.resolve({});
-    },
-    resetDepth: async (names) => {
-      calls.resetDepth.push(names);
-      await db?.resetDepth(names);
-    },
-    clearFile: async (name) => {
-      calls.clearFile.push(name);
-      await db?.clearCacheForFile(name);
     },
     clearAll: () => {
       calls.clearAll++;
@@ -623,9 +623,9 @@ describe("FetchEngine.applyListing", () => {
 
     // Deleted files are cleared outright; invalidated (changed or newly
     // discovered) rows keep their identity but drop back to listed depth.
-    expect(sinkCalls.clearFile).toEqual(["gone.eval"]);
-    expect(sinkCalls.resetDepth).toEqual([["changed.eval", "added.eval"]]);
-    expect(sinkCalls.writeListing).toEqual([[kept, changed, added]]);
+    expect(sinkCalls.deleted).toEqual(["gone.eval"]);
+    expect(sinkCalls.reset).toEqual([["changed.eval", "added.eval"]]);
+    expect(sinkCalls.listed).toEqual([[kept, changed, added]]);
     expect(full.map((h) => h.name)).toEqual([
       "kept.eval",
       "changed.eval",
@@ -884,6 +884,130 @@ describe("FetchEngine.applyListing", () => {
   });
 });
 
+describe("FetchEngine.applyListing", () => {
+  it("tells the sink whether the listing is the whole dir's", async () => {
+    const fake = createFakeApi();
+    const { sink } = createFakeSink();
+    const applied = vi.fn<LogsContentSink["applyListing"]>((change) =>
+      sink.applyListing(change)
+    );
+    const { engine } = await createEngine({
+      api: fake.api,
+      sink: { ...sink, applyListing: applied },
+    });
+
+    await engine.applyListing({
+      listing: [handle("a.eval", 1)],
+      invalidated: [],
+      deleted: [],
+      complete: true,
+      persistListing: true,
+    });
+
+    expect(applied.mock.calls[0]?.[0].complete).toBe(true);
+  });
+
+  it("keeps its listing when a change fails to apply, so the next sync retries it", async () => {
+    const fake = createFakeApi();
+    const { sink, calls } = createFakeSink();
+    const failing = vi.fn<LogsContentSink["applyListing"]>((change) =>
+      sink.applyListing(change)
+    );
+    const { engine } = await createEngine({
+      api: fake.api,
+      sink: { ...sink, applyListing: failing },
+    });
+    const listed = (names: string[], deleted: string[] = []) => ({
+      listing: names.map((name) => handle(name, 1)),
+      invalidated: [],
+      deleted,
+      persistListing: true,
+    });
+    const names = () => engine.listing().map((row) => row.name);
+    await engine.applyListing(listed(["kept.eval", "gone.eval"]));
+    failing.mockRejectedValueOnce(new Error("quota"));
+    const next = listed(["kept.eval"], ["gone.eval"]);
+
+    await expect(engine.applyListing(next)).rejects.toThrow("quota");
+    expect(names()).toEqual(["kept.eval", "gone.eval"]);
+
+    await engine.applyListing(next);
+    expect(names()).toEqual(["kept.eval"]);
+    expect(calls.deleted).toEqual(["gone.eval"]);
+  });
+
+  it("still answers a waiting request for a changed file when the change fails to apply", async () => {
+    const fake = createFakeApi({ gated: true });
+    const { sink } = createFakeSink();
+    const failing = vi.fn<LogsContentSink["applyListing"]>((change) =>
+      sink.applyListing(change)
+    );
+    const { engine } = await createEngine(
+      { api: fake.api, sink: { ...sink, applyListing: failing } },
+      { concurrency: 1 }
+    );
+    // One worker, held on another file: the request for a.eval stays queued.
+    const busy = engine.ensure("busy.eval", {
+      depth: "detailed",
+      priority: "user",
+    });
+    await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+    const waiting = engine.ensure("a.eval", {
+      depth: "detailed",
+      priority: "user",
+    });
+    failing.mockRejectedValueOnce(new Error("quota"));
+
+    await expect(
+      engine.applyListing({
+        listing: [handle("a.eval", 2)],
+        invalidated: ["a.eval"],
+        deleted: [],
+        persistListing: true,
+      })
+    ).rejects.toThrow("quota");
+    fake.releaseAll();
+
+    await expect(Promise.all([busy, waiting])).resolves.toBeDefined();
+  });
+
+  it("reads a changed file again, fresh, when its change fails to apply mid-read", async () => {
+    const fake = createFakeApi({ gated: true });
+    const { sink } = createFakeSink();
+    const failing = vi.fn<LogsContentSink["applyListing"]>((change) =>
+      sink.applyListing(change)
+    );
+    const { engine } = await createEngine({
+      api: fake.api,
+      sink: { ...sink, applyListing: failing },
+    });
+    const waiting = engine.ensure("a.eval", {
+      depth: "detailed",
+      priority: "user",
+    });
+    await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+    failing.mockRejectedValueOnce(new Error("quota"));
+
+    await expect(
+      engine.applyListing({
+        listing: [handle("a.eval", 2)],
+        invalidated: ["a.eval"],
+        deleted: [],
+        persistListing: true,
+      })
+    ).rejects.toThrow("quota");
+    fake.releaseAll();
+    await waiting;
+
+    await vi.waitFor(() =>
+      expect(fake.detailCalls).toEqual([
+        { file: "a.eval", cached: false },
+        { file: "a.eval", cached: false },
+      ])
+    );
+  });
+});
+
 describe("FetchEngine.applyListing epoch fencing", () => {
   it("discards an update whose sync began before a restart (dir switch)", async () => {
     const fake = createFakeApi();
@@ -911,9 +1035,9 @@ describe("FetchEngine.applyListing epoch fencing", () => {
     expect(result).toEqual(before);
     expect(engine.listing()).toEqual(before);
     expect(engine.getStatus().lastSyncedAt).toBeUndefined();
-    expect(calls.clearFile).toEqual([]);
-    expect(calls.resetDepth).toEqual([]);
-    expect(calls.writeListing).toEqual([]);
+    expect(calls.deleted).toEqual([]);
+    expect(calls.reset).toEqual([]);
+    expect(calls.listed).toEqual([]);
     expect(calls.setListing).toEqual([]);
   });
 
@@ -923,9 +1047,9 @@ describe("FetchEngine.applyListing epoch fencing", () => {
     const { sink: firstSink, calls: firstCalls } = createFakeSink();
     const gatedSink: LogsContentSink = {
       ...firstSink,
-      clearFile: async (name) => {
+      applyListing: async (change) => {
         await gate.promise;
-        return firstSink.clearFile(name);
+        return firstSink.applyListing(change);
       },
     };
     const engine = new FetchEngine({ flushDelayMs: 0, statsDelayMs: 0 });
@@ -953,13 +1077,13 @@ describe("FetchEngine.applyListing epoch fencing", () => {
     });
     gate.resolve();
 
-    // The in-flight delete drains into the old session's sink; everything
+    // The in-flight change drains into the old session's sink; everything
     // after the restart is discarded.
     const result = await applied;
-    expect(firstCalls.clearFile).toEqual(["gone.eval"]);
+    expect(firstCalls.deleted).toEqual(["gone.eval"]);
     expect(result).toEqual([]);
     expect(engine.listing()).toEqual([]);
-    expect(secondCalls.writeListing).toEqual([]);
+    expect(secondCalls.listed).toEqual([]);
     expect(secondCalls.setListing).toEqual([]);
   });
 
@@ -984,9 +1108,9 @@ describe("FetchEngine.applyListing epoch fencing", () => {
 
     expect(await sync).toEqual([]);
     expect(engine.listing()).toEqual([]);
-    expect(calls.writeListing).toEqual([]);
+    expect(calls.listed).toEqual([]);
     expect(calls.setListing).toEqual([]);
-    expect(calls.resetDepth).toEqual([]);
+    expect(calls.reset).toEqual([]);
   });
 });
 
@@ -1344,16 +1468,16 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
     const fake = createFakeApi({ failFor: ["a.eval"] });
     const { sink } = createFakeSink();
     const seen: { engine?: FetchEngine; errorAtReset?: string } = {
-      errorAtReset: "resetDepth was not called",
+      errorAtReset: "the change was not applied",
     };
     const { engine } = await createEngine({
       api: fake.api,
       sink: {
         ...sink,
-        resetDepth: (names) => {
+        applyListing: (change) => {
           seen.errorAtReset =
             seen.engine?.fetchState("a.eval")?.details_fetch_error;
-          return sink.resetDepth(names);
+          return sink.applyListing(change);
         },
       },
     });
@@ -1407,7 +1531,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
       deleted: [],
       persistListing: true,
     });
-    expect(sinkCalls.resetDepth).toContainEqual(["bad.eval"]);
+    expect(sinkCalls.reset).toContainEqual(["bad.eval"]);
     expect(engine.fetchState("bad.eval")).toBeUndefined();
 
     // Confirm the reset actually landed — a fresh failure records attempts
@@ -1900,10 +2024,12 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
           return sink.writeDetails(details).then(() => ingest.promise);
         },
         // The old file's ingestion fails while its content is being reset.
-        resetDepth: async (names) => {
-          ingest.resolve({ "a.eval": new Error("derive failed") });
-          await tick();
-          await sink.resetDepth(names);
+        applyListing: async (change) => {
+          if (change.invalidated.includes("a.eval")) {
+            ingest.resolve({ "a.eval": new Error("derive failed") });
+            await tick();
+          }
+          return sink.applyListing(change);
         },
       },
     });
@@ -1938,10 +2064,12 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
           ingesting = true;
           return sink.writeDetails(details).then(() => ingest.promise);
         },
-        clearFile: async (name) => {
-          ingest.resolve({ "a.eval": new Error("derive failed") });
-          await tick();
-          await sink.clearFile(name);
+        applyListing: async (change) => {
+          if (change.deleted.includes("a.eval")) {
+            ingest.resolve({ "a.eval": new Error("derive failed") });
+            await tick();
+          }
+          return sink.applyListing(change);
         },
       },
     });

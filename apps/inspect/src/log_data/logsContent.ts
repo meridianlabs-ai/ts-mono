@@ -19,7 +19,7 @@ import {
   logRowsReadable,
   sampleRowsChanged,
 } from "./databaseListings";
-import type { LogsContentSink } from "./fetchEngine";
+import type { ListingChange, LogsContentSink } from "./fetchEngine";
 import {
   pushFileSamples,
   removeSamplesListings,
@@ -34,7 +34,7 @@ import {
  * the payloads the engine fetches.
  *
  * The invariant for this module: IndexedDB is never written without the same
- * write landing in the cache. The `write*` / `clear*` / `reset*` seam below
+ * write landing in the cache. The `write*` / `apply*` / `clear*` seam below
  * are the only callers of the `OpenDatabase` mutators anywhere — each
  * pairs the persistence with its cache update. Cache-only writes (the
  * `set*`/`merge*`/`replace*` primitives) are allowed; the invariant is
@@ -55,7 +55,7 @@ const currentLogs = (logDir: string): Log[] =>
 
 // Every write of the row list goes through here. Where the log list is
 // served from it, this is the list's change signal; where the list reads
-// the database, the commit is (the row list is written before it).
+// the database, the commit is.
 const putLogs = (logDir: string, rows: Log[]): void => {
   const current = currentLogs(logDir);
   if (
@@ -175,14 +175,6 @@ export const mergePreviews = (
   );
 };
 
-const evictFile = (logDir: string, name: string): void => {
-  putLogs(
-    logDir,
-    currentLogs(logDir).filter((row) => row.name !== name)
-  );
-  queryClient.removeQueries({ queryKey: logKey(logDir, name) });
-};
-
 const clearCache = (logDir: string): void => {
   putLogs(logDir, EMPTY_LOGS);
   // Per-entity keys are a prefix match, not a single collection.
@@ -215,7 +207,7 @@ const cacheOnlyScopes = new Set<string>();
 
 /**
  * Whether `logDir`'s listing degraded to cache-only persistence
- * (out-of-namespace names — see `namesInScope`). Session-sticky: once a
+ * (out-of-namespace names — see `serveFromRowList`). Session-sticky: once a
  * listing sync detects the degrade, listing reads for the dir serve from
  * the react-query cache instead of the database.
  */
@@ -230,69 +222,140 @@ export const isCacheOnlyListingScope = (logDir: string): boolean =>
  *   replicated rows and is the row source.
  * - null: the row list above is the row source. This serves the
  *   out-of-namespace degrade (listing persistence skipped — see
- *   `namesInScope`) and db-less sessions (the database failed to open;
+ *   `serveFromRowList`) and db-less sessions (the database failed to open;
  *   single-file mode renders no log list at all).
  */
 export const logsListingDatabase = (logDir: string): OpenDatabase | null =>
   isCacheOnlyListingScope(logDir) ? null : currentDatabase();
 
-const namesInScope = (logDir: string, handles: LogHandle[]): boolean => {
+const misnamedHandle = (
+  logDir: string,
+  handles: LogHandle[]
+): LogHandle | undefined => {
   const prefix = scopePrefix(logDir);
-  const misnamed = handles.find((handle) => !handle.name.startsWith(prefix));
-  if (misnamed !== undefined) {
-    if (!cacheOnlyScopes.has(prefix)) {
-      cacheOnlyScopes.add(prefix);
-      // The list now reads the row list, which may already hold its rows.
-      logRowsChanged();
-      log.warn(
-        `Listing names (e.g. ${misnamed.name}) are outside the log dir's namespace (${prefix}); skipping persistence for this scope.`
-      );
-    }
-    return false;
+  return handles.find((handle) => !handle.name.startsWith(prefix));
+};
+
+const serveFromRowList = (logDir: string, misnamed: LogHandle): void => {
+  const prefix = scopePrefix(logDir);
+  if (!cacheOnlyScopes.has(prefix)) {
+    cacheOnlyScopes.add(prefix);
+    // The list now reads the row list, which may already hold its rows.
+    logRowsChanged();
+    log.warn(
+      `Listing names (e.g. ${misnamed.name}) are outside the log dir's namespace (${prefix}); skipping persistence for this scope.`
+    );
   }
-  return true;
+};
+
+// A REPLACEMENT, not a patch: `mergePatches`' depth ratchet must not apply
+// to an explicit reset.
+const resetRow = (row: Log): Log =>
+  newRow({
+    name: row.name,
+    task: row.task,
+    task_id: row.task_id,
+    mtime: row.mtime,
+  });
+
+// Null when there are no stored rows to take the listing from: no database,
+// a failed read-back, or a dir served from the row list (which takes its
+// listing even when the database refuses the cleanup).
+const commitListing = async (
+  db: OpenDatabase | null | undefined,
+  logDir: string,
+  { deleted, invalidated, listing }: ListingChange,
+  misnamed: LogHandle | undefined
+): Promise<Log[] | null> => {
+  if (!db) {
+    return null;
+  }
+  const scope = { prefix: logDir };
+  const fromRowList = misnamed !== undefined || isCacheOnlyListingScope(logDir);
+  const commit = db.applyListing(scope, {
+    deleted,
+    invalidated,
+    listing: misnamed ? undefined : listing,
+  });
+  await (fromRowList
+    ? commit.catch((error: unknown) =>
+        log.warn(`Could not apply the listing change under ${logDir}`, error)
+      )
+    : commit);
+  if (invalidated.length > 0) {
+    // A reset that deletes no stored summaries commits no change to them,
+    // yet a file's list can hold rows a failed details write never stored.
+    sampleRowsChanged();
+  }
+  // Read back after the commit, not inside it: lists wait on that commit.
+  return fromRowList ? null : db.readLogs(scope);
 };
 
 /**
- * Persist the listing identity tier and cache the resulting full row list.
- * The db write is a merge-upsert (rows keep depth/content), so the full list
- * is read back and returned for the caller's continued sync logic.
+ * Apply a listing sync. Deleted files lose their row and sample summaries;
+ * invalidated ones keep their identity but drop back to listed depth, their
+ * summaries with them; the listing's identity tier is upserted (rows keep
+ * depth and content). The database takes all of it in one commit. The full
+ * row list is then read back, cached and returned.
  *
  * A row the cache already holds keeps its cached content and only takes the
  * listing's identity: keyed writes land in the cache before their
  * transaction commits, so the read-back can predate a details or preview
  * write the cache already has.
  */
-export const writeListing = async (
+export const applyListing = async (
   db: OpenDatabase | null | undefined,
   logDir: string,
-  handles: LogHandle[]
+  change: ListingChange
 ): Promise<Log[]> => {
-  if (db && namesInScope(logDir, handles)) {
-    await db.writeLogs(handles);
-    await db.markScopeSynced(logDir);
-    const all = await db.readLogs({ prefix: logDir });
-    if (all) {
-      const held = new Map(currentLogs(logDir).map((row) => [row.name, row]));
-      const listed = new Map(handles.map((handle) => [handle.name, handle]));
-      const rows = all.map((row) => {
-        const cached = held.get(row.name);
-        const handle = listed.get(row.name);
-        if (!cached) {
-          return row;
-        }
-        return handle ? withListingIdentity(cached, handle) : cached;
-      });
-      setRows(logDir, rows);
-      // A poll that changes nothing commits nothing, and is the only
-      // thing left to retry a list whose read failed.
-      logRowsReadable();
-      return rows;
-    }
-    // A failed read-back degrades to the cache-only listing write below.
+  const { deleted, invalidated, listing } = change;
+  const misnamed = misnamedHandle(logDir, listing);
+  // Stale content goes first, as it always has: whatever is fetched for a
+  // changed file while the commit is awaited then merges onto the reset row.
+  const stale = new Set(invalidated);
+  if (stale.size > 0) {
+    setRows(
+      logDir,
+      currentLogs(logDir).map((row) =>
+        stale.has(row.name) ? resetRow(row) : row
+      )
+    );
   }
-  setListing(logDir, handles);
-  return currentLogs(logDir);
+  const stored = await commitListing(db, logDir, change, misnamed);
+
+  // Membership changes here, only after the commit and in one write of the
+  // row list: nothing reads the deletes without the listing.
+  const gone = new Set(deleted);
+  const held = currentLogs(logDir).filter((row) => !gone.has(row.name));
+  const heldByName = new Map(held.map((row) => [row.name, row]));
+  const listed = new Map(listing.map((handle) => [handle.name, handle]));
+  const identified = (row: Log): Log => {
+    const handle = listed.get(row.name);
+    return handle ? withListingIdentity(row, handle) : row;
+  };
+  // Without stored rows, what the listing names comes first, in its order.
+  // The rows it does not name stay unless it is the whole dir's listing.
+  const rows = stored
+    ? stored.map((row) => identified(heldByName.get(row.name) ?? row))
+    : [
+        ...listing.map((handle) =>
+          identified(heldByName.get(handle.name) ?? newRow(handle))
+        ),
+        ...(change.complete ? [] : held.filter((row) => !listed.has(row.name))),
+      ];
+  if (misnamed) {
+    serveFromRowList(logDir, misnamed);
+  }
+  setRows(logDir, rows);
+  deleted.forEach((name) =>
+    queryClient.removeQueries({ queryKey: logKey(logDir, name) })
+  );
+  if (stored) {
+    // A poll that changes nothing commits nothing, and is the only
+    // thing left to retry a list whose read failed.
+    logRowsReadable();
+  }
+  return rows;
 };
 
 // The keyed merges update the cache first (it's the read path, and the cache
@@ -370,53 +433,6 @@ export const writeDetails = async (
   return failures;
 };
 
-/**
- * mtime invalidation: each row keeps its identity but drops content back
- * to listed depth; its sample summaries go with it.
- * A row REPLACEMENT, not a patch — `mergePatches`' depth ratchet must not
- * apply to explicit resets.
- */
-export const resetDepth = async (
-  db: OpenDatabase | null | undefined,
-  logDir: string,
-  names: string[]
-): Promise<void> => {
-  const nameSet = new Set(names);
-  const next = currentLogs(logDir).map((row) =>
-    nameSet.has(row.name)
-      ? newRow({
-          name: row.name,
-          task: row.task,
-          task_id: row.task_id,
-          mtime: row.mtime,
-        })
-      : row
-  );
-  putLogs(logDir, next);
-  for (const row of next) {
-    if (nameSet.has(row.name)) {
-      pushLog(logDir, row);
-    }
-  }
-  if (db) {
-    await db.resetDepth(names);
-  }
-  // A reset that deletes no stored summaries commits no change to them,
-  // yet a file's list can hold rows a failed details write never stored.
-  sampleRowsChanged();
-};
-
-export const clearFile = async (
-  db: OpenDatabase | null | undefined,
-  logDir: string,
-  name: string
-): Promise<void> => {
-  evictFile(logDir, name);
-  if (db) {
-    await db.clearCacheForFile(name);
-  }
-};
-
 export const clearAll = async (
   db: OpenDatabase | null | undefined,
   logDir: string
@@ -425,7 +441,7 @@ export const clearAll = async (
   if (db) {
     // The whole database, not just this scope: the button this backs says
     // "Clear Local Database", and a scoped clear can't reach rows persisted
-    // under out-of-namespace names (see namesInScope). It's all a cache —
+    // under out-of-namespace names (see serveFromRowList). It's all a cache —
     // other scopes re-sync on their next listing.
     await db.clearAllData();
   }
@@ -460,11 +476,9 @@ export const createLogsContentSink = (
   },
   setListing: (handles) => setListing(logDir, handles),
   mergePreviews: (previews) => mergePreviews(logDir, previews),
-  writeListing: (handles) => writeListing(db, logDir, handles),
+  applyListing: (change) => applyListing(db, logDir, change),
   writePreviews: (previews) => writePreviews(db, logDir, previews),
   writeDetails: (details) => writeDetails(db, logDir, details),
-  resetDepth: (names) => resetDepth(db, logDir, names),
-  clearFile: (name) => clearFile(db, logDir, name),
   clearAll: () => clearAll(db, logDir),
 });
 

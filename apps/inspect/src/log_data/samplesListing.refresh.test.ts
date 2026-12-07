@@ -10,9 +10,8 @@ import { queryClient } from "../state/queryClient";
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { sampleListingsSettled, sampleRowsChanged } from "./databaseListings";
 import {
-  clearFile,
+  applyListing,
   createLogsContentSink,
-  resetDepth,
   writeDetails,
 } from "./logsContent";
 import {
@@ -21,6 +20,7 @@ import {
   SamplesScope,
 } from "./samplesListing";
 import {
+  listingChange,
   settleOnFakeTime,
   testLogDetails,
   testSampleSummary,
@@ -155,6 +155,15 @@ describe("a mounted sample list", () => {
       "details for a log with no samples",
       () => writeDetails(db, logDir, { "/logs/other.eval": details() }),
     ],
+    [
+      "a listing sync that resets nothing",
+      () =>
+        applyListing(
+          db,
+          logDir,
+          listingChange({ listing: [{ name: "/logs/other.eval", mtime: 1 }] })
+        ),
+    ],
   ])("is left alone by %s", async (_, write) => {
     await writeDetails(db, logDir, { [file]: details("s1") });
     await settled();
@@ -171,8 +180,14 @@ describe("a mounted sample list", () => {
   });
 
   test.each([
-    ["cleared", () => clearFile(db, logDir, file)],
-    ["reset after it changed", () => resetDepth(db, logDir, [file])],
+    [
+      "cleared",
+      () => applyListing(db, logDir, listingChange({ deleted: [file] })),
+    ],
+    [
+      "reset after it changed",
+      () => applyListing(db, logDir, listingChange({ invalidated: [file] })),
+    ],
   ])("drops a file's samples when the file is %s", async (_, drop) => {
     await writeDetails(db, logDir, { [file]: details("s1") });
     await settled();
@@ -187,8 +202,14 @@ describe("a mounted sample list", () => {
   });
 
   test.each([
-    ["cleared", () => clearFile(db, logDir, file)],
-    ["reset after it changed", () => resetDepth(db, logDir, [file])],
+    [
+      "cleared",
+      () => applyListing(db, logDir, listingChange({ deleted: [file] })),
+    ],
+    [
+      "reset after it changed",
+      () => applyListing(db, logDir, listingChange({ invalidated: [file] })),
+    ],
   ])(
     "drops samples that never reached the database when the file is %s",
     async (_, drop) => {
