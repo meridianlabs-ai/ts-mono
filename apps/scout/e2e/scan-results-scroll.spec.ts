@@ -26,6 +26,11 @@ test("the selected result stays in view in a long results list", async ({
         label: "a-label-long-enough-to-widen-its-column",
         value: "a string value long enough to widen its column".repeat(2),
         value_type: "string",
+        // Long and short id lines, which mustn't move a row's columns.
+        transcript_task_set: "swe_bench_verified_mini",
+        transcript_task_id:
+          Number(id.slice(1)) % 2 === 0 ? "django__django-11099-and-more" : "t",
+        transcript_model: "openai/gpt-4o-mini-2024-07-18",
       })
     ),
     {
@@ -76,8 +81,7 @@ test("the selected result stays in view in a long results list", async ({
   await expect(selected).toContainText("r40 explanation");
   await expect(selected).toBeInViewport();
 
-  // A search that hides the selection shows the top of what's left; clearing
-  // it brings the selection back.
+  // A search that hides the selection shows the top; clearing it shows it again.
   const scroller = headerRow.locator("..");
   const search = page.getByPlaceholder("Search");
   await search.fill("r1");
@@ -87,8 +91,7 @@ test("the selected result stays in view in a long results list", async ({
   await expect(selected).toContainText("r40 explanation");
   await expect(selected).toBeInViewport();
 
-  // In a pane too narrow for the columns, the header scrolls sideways with
-  // them, spans them all, and keeps its titles over their columns.
+  // Narrow: the header scrolls sideways, spans every column, and stays over them.
   await page.setViewportSize({ width: 420, height: 720 });
   await scroller.evaluate((el) => (el.scrollLeft = 120));
   await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBe(120);

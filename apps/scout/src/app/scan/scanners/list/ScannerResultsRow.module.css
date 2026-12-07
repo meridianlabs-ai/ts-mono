@@ -22,7 +22,9 @@
 
 .result {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  /* Its content mustn't size the column, or the row drifts from the header. */
+  min-width: 0;
+  grid-template-columns: minmax(0, max-content) 1fr;
   grid-template-rows: auto auto;
   column-gap: 0.5rem;
   row-gap: 0.5rem;
@@ -30,6 +32,7 @@
 }
 
 .id {
+  overflow-wrap: anywhere;
 }
 
 .label {

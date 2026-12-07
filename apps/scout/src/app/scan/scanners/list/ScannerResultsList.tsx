@@ -228,7 +228,12 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   const renderRow = useCallback(
     (index: number, entry: ScanResultSummary | ResultGroupHeader) => {
       if (isResultGroupHeader(entry)) {
-        return <ScannerResultsGroup group={entry.label} />;
+        return (
+          <ScannerResultsGroup
+            group={entry.label}
+            minWidth={gridDescriptor.gridStyle.minWidth}
+          />
+        );
       }
 
       return (
@@ -335,16 +340,18 @@ const ResultsVirtualList: FC<{
   itemSearchText,
 }) => {
   const listHandle = useRef<VirtualListHandle | null>(null);
-  // A selection this view hides reveals the first result instead, at the top.
-  const target = rows.some(
+  const shown = rows.some(
     (row) => isResult(row) && row.identifier === selectedId
-  )
-    ? selectedId
-    : rows.find(isResult)?.identifier;
+  );
+  // A hidden selection shows the first result; keyed on the view alone, so a
+  // refresh with a new first row doesn't jump.
+  const target = shown ? selectedId : rows.find(isResult)?.identifier;
+  const revealKey = `${shown ? selectedId : ""}\n${view}`;
   useRevealSelection(
-    target && `${target}\n${view}`,
+    target && revealKey,
     rows,
-    (row) => (isResult(row) ? `${row.identifier}\n${view}` : undefined),
+    (row) =>
+      isResult(row) && row.identifier === target ? revealKey : undefined,
     (index) =>
       listHandle.current?.scrollToIndex({
         // The first result scrolls to the top, so its group header shows.
@@ -376,8 +383,7 @@ const optimalColumnLayout = (
 ): GridDescriptor => {
   const columns: string[] = [];
   const gridColParts: string[] = [];
-  // Every row and the header get this min-width, so in a narrow pane they
-  // overflow to the same width and size their tracks alike.
+  // Shared by the header and every row, so a narrow pane can't size them apart.
   let minWidthPx = kResultMinPx;
   const track = (minPx: number, fr: string) => {
     minWidthPx += minPx;

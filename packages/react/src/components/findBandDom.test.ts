@@ -184,6 +184,15 @@ describe("isRangeAboveView", () => {
     expect(isRangeAboveView(range)).toBe(false);
   });
 
+  it("counts a range under the scroller's scroll-padding-top as above the view", () => {
+    const outer = scroller({ top: 50, height: 600 });
+    outer.style.scrollPaddingTop = "40px";
+    const range = mountRange(outer);
+
+    rangeTop = 60;
+    expect(isRangeAboveView(range)).toBe(true);
+  });
+
   it("counts a range above the outer scroller's top as above the view", () => {
     // The inner panel is partly scrolled out past the outer viewport's top.
     const outer = scroller({ top: 300, height: 600 });
