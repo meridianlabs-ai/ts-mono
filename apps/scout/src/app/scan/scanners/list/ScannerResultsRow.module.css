@@ -2,6 +2,8 @@
   border-bottom: solid 1px var(--bs-border-color);
   padding: 0.5rem 1rem 1rem 1rem;
   max-height: 200px;
+  /* A row's content mustn't widen the list: it'd snap sideways as the row unmounts. */
+  overflow-x: clip;
 }
 
 .row.noExplanation {

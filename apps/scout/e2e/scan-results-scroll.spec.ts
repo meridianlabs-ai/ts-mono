@@ -24,7 +24,10 @@ test("the selected result stays in view in a long results list", async ({
         transcript_source_id: `s${id.slice(1)}`,
         // Wide label and value columns, so a narrow pane scrolls sideways.
         label: "a-label-long-enough-to-widen-its-column",
-        value: "a string value long enough to widen its column".repeat(2),
+        value:
+          id === "r01"
+            ? "x".repeat(400)
+            : "a string value long enough to widen its column".repeat(2),
         value_type: "string",
         // Long and short id lines, which mustn't move a row's columns.
         transcript_task_set: "swe_bench_verified_mini",
@@ -50,6 +53,12 @@ test("the selected result stays in view in a long results list", async ({
   expect(await headerRow.evaluate((el) => el.clientWidth)).toBe(
     await selected.evaluate((el) => el.clientWidth)
   );
+  // r01's long value mustn't widen the list, or it snaps sideways as r01 unmounts.
+  expect(
+    await headerRow
+      .locator("..")
+      .evaluate((el) => el.scrollWidth - el.clientWidth)
+  ).toBe(0);
 
   for (const id of ids.slice(1, 40)) {
     await page.keyboard.press("ArrowDown");

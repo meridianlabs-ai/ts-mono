@@ -352,12 +352,12 @@ const ResultsVirtualList: FC<{
     (row) =>
       isResult(row) && row.identifier === target ? revealKey : undefined,
     (index) =>
-      listHandle.current?.scrollToIndex({
-        // The first result scrolls to the top, so its group header shows.
-        index: index === rows.findIndex(isResult) ? 0 : index,
-        align: "auto",
-        behavior: "auto",
-      })
+      listHandle.current?.scrollToIndex(
+        // The first result goes to the very top, its group header with it.
+        index === rows.findIndex(isResult)
+          ? { index: 0, align: "start", behavior: "auto" }
+          : { index, align: "auto", behavior: "auto" }
+      )
   );
   return (
     <VirtualList<ResultsRow>
