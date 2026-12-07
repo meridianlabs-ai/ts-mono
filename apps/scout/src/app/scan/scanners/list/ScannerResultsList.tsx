@@ -271,8 +271,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     noContentMessage = "No scan results match the current filter.";
   }
 
-  // The header is sticky inside the list's scroller, so it scrolls sideways
-  // with the rows; revealed rows land below it.
   // An element, not a ref, so the list mounts knowing its scroller.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement>(null);
@@ -286,7 +284,12 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   ]);
 
   return (
-    <div ref={setScroller} className={clsx(styles.container)}>
+    <div
+      ref={setScroller}
+      className={clsx(styles.container)}
+      // Find reads this to keep matches out from under the sticky header.
+      style={{ scrollPaddingTop: headerHeight }}
+    >
       <ScannerResultsHeader ref={headerRef} gridDescriptor={gridDescriptor} />
       <LoadingBar loading={isLoading} />
       {noContentMessage && <NoContentsPanel text={noContentMessage} />}
@@ -332,8 +335,14 @@ const ResultsVirtualList: FC<{
   itemSearchText,
 }) => {
   const listHandle = useRef<VirtualListHandle | null>(null);
+  // A selection this view hides reveals the first result instead, at the top.
+  const target = rows.some(
+    (row) => isResult(row) && row.identifier === selectedId
+  )
+    ? selectedId
+    : rows.find(isResult)?.identifier;
   useRevealSelection(
-    selectedId && `${selectedId}\n${view}`,
+    target && `${target}\n${view}`,
     rows,
     (row) => (isResult(row) ? `${row.identifier}\n${view}` : undefined),
     (index) =>
@@ -359,11 +368,21 @@ const ResultsVirtualList: FC<{
   );
 };
 
+// The Result column's share of a narrow pane before it scrolls sideways.
+const kResultMinPx = 200;
+
 const optimalColumnLayout = (
   scannerSummaries: ScanResultSummary[]
 ): GridDescriptor => {
   const columns: string[] = [];
   const gridColParts: string[] = [];
+  // Every row and the header get this min-width, so in a narrow pane they
+  // overflow to the same width and size their tracks alike.
+  let minWidthPx = kResultMinPx;
+  const track = (minPx: number, fr: string) => {
+    minWidthPx += minPx;
+    gridColParts.push(`minmax(${minPx}px, ${fr})`);
+  };
 
   // The explanation column, if any explanations exist
   columns.push("result");
@@ -377,9 +396,7 @@ const optimalColumnLayout = (
     const maxlabelLen = scannerSummaries.reduce((max, s) => {
       return Math.max(max, s.label ? s.label.length : 0);
     }, 0);
-    gridColParts.push(
-      `minmax(${Math.min(Math.max(maxlabelLen * 5, 75), 250)}px, 1fr)`
-    );
+    track(Math.min(Math.max(maxlabelLen * 5, 75), 250), "1fr");
   }
 
   // The value column
@@ -400,8 +417,9 @@ const optimalColumnLayout = (
         return Math.max(max, valStr.length);
       }, 0);
 
-      gridColParts.push(
-        `minmax(${Math.min(Math.max((maxKeyLen + maxValueLen) * 10, 135), 200)}px, 4fr)`
+      track(
+        Math.min(Math.max((maxKeyLen + maxValueLen) * 10, 135), 200),
+        "4fr"
       );
     } else {
       gridColParts.push("3fr");
@@ -421,9 +439,7 @@ const optimalColumnLayout = (
         return Math.max(max, valStr.length);
       }
     }, 0);
-    gridColParts.push(
-      `minmax(${Math.min(Math.max(maxValueLen * 4, 50), 300)}px, 1fr)`
-    );
+    track(Math.min(Math.max(maxValueLen * 4, 50), 300), "1fr");
   }
 
   const hasValidations = scannerSummaries.some(
@@ -431,7 +447,7 @@ const optimalColumnLayout = (
   );
   if (hasValidations) {
     columns.push("validations");
-    gridColParts.push("minmax(80px, 1fr)");
+    track(80, "1fr");
   }
 
   const hasErrors = scannerSummaries.some((s) => !!s.scanError);
@@ -441,9 +457,7 @@ const optimalColumnLayout = (
     }, 0);
 
     columns.push("error");
-    gridColParts.push(
-      `minmax(${Math.min(Math.max(maxErrorLen * 4, 50), 250)}px, 1fr)`
-    );
+    track(Math.min(Math.max(maxErrorLen * 4, 50), 250), "1fr");
   }
 
   // Special case - if there is only an id and value column, divide space evenly
@@ -457,6 +471,8 @@ const optimalColumnLayout = (
       gridTemplateColumns: gridColParts.join(" "),
       display: "grid",
       columnGap: "1rem",
+      // Plus the 1rem gaps and the 1rem padding each side.
+      minWidth: `calc(${minWidthPx}px + ${columns.length + 1}rem)`,
     },
     columns,
   };

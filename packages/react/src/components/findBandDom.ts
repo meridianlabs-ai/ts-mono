@@ -60,10 +60,13 @@ export function scrollRangeIntoView(range: Range): void {
   for (const { el, x, y } of scrollAncestors(range.startContainer)) {
     const rect = range.getBoundingClientRect();
     const box = el.getBoundingClientRect();
+    // scroll-padding-top marks chrome over the box's top, like a sticky header.
+    const inset = parseFloat(getComputedStyle(el).scrollPaddingTop) || 0;
+    const top = box.top + inset;
     const options: ScrollToOptions = {};
-    if (y && (rect.top < box.top || rect.bottom > box.bottom)) {
+    if (y && (rect.top < top || rect.bottom > box.bottom)) {
       options.top =
-        el.scrollTop + rect.top - box.top - (box.height - rect.height) / 2;
+        el.scrollTop + rect.top - top - (box.height - inset - rect.height) / 2;
     }
     if (x && (rect.left < box.left || rect.right > box.right)) {
       options.left =

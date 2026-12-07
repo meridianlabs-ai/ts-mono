@@ -129,10 +129,18 @@ test("arrow keys step through a grouped results list in its shown order", async 
   // Back to the first result, the first group's header shows above it.
   await page.keyboard.press("ControlOrMeta+ArrowUp");
   await expect(selected).toContainText("r02 explanation");
-  const groupHeader = page.getByText("even", { exact: true }).first();
-  await expect(groupHeader).toBeInViewport();
-  // Rows have an "even" label too; the header is the one above the row.
-  expect((await groupHeader.boundingBox())?.y).toBeLessThan(
-    (await selected.boundingBox())?.y ?? 0
+  // Rows have an "even" label too; the group header is the first one, and it
+  // sits below the sticky column header, not under it.
+  const groupHeader = await page
+    .getByText("even", { exact: true })
+    .first()
+    .boundingBox();
+  const columnHeader = await page
+    .getByRole("button", { name: "Result", exact: true })
+    .locator("..")
+    .boundingBox();
+  expect(groupHeader?.y).toBeGreaterThanOrEqual(
+    (columnHeader?.y ?? 0) + (columnHeader?.height ?? 0) - 1
   );
+  expect(groupHeader?.y).toBeLessThan((await selected.boundingBox())?.y ?? 0);
 });

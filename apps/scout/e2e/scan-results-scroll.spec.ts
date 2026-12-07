@@ -49,7 +49,7 @@ test("the selected result stays in view in a long results list", async ({
   for (const id of ids.slice(1, 40)) {
     await page.keyboard.press("ArrowDown");
     await expect(selected).toContainText(`${id} explanation`);
-    await expect(selected).toBeInViewport();
+    await expect(selected).toBeInViewport({ ratio: 0.9 });
   }
 
   // Stepping back up, each row lands below the sticky header, not under it.
@@ -61,6 +61,7 @@ test("the selected result stays in view in a long results list", async ({
       (header?.y ?? 0) + (header?.height ?? 0) - 1
     );
   }
+  await expect(headerRow).toBeInViewport();
   for (let i = 0; i < 15; i++) await page.keyboard.press("ArrowDown");
 
   // Back from the result, the list shows the result again.
@@ -75,12 +76,29 @@ test("the selected result stays in view in a long results list", async ({
   await expect(selected).toContainText("r40 explanation");
   await expect(selected).toBeInViewport();
 
-  // In a pane too narrow for the columns, the header scrolls sideways with them.
-  await page.setViewportSize({ width: 420, height: 720 });
+  // A search that hides the selection shows the top of what's left; clearing
+  // it brings the selection back.
   const scroller = headerRow.locator("..");
+  const search = page.getByPlaceholder("Search");
+  await search.fill("r1");
+  await expect(page.getByText("r19 explanation")).toBeVisible();
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
+  await search.fill("");
+  await expect(selected).toContainText("r40 explanation");
+  await expect(selected).toBeInViewport();
+
+  // In a pane too narrow for the columns, the header scrolls sideways with
+  // them, spans them all, and keeps its titles over their columns.
+  await page.setViewportSize({ width: 420, height: 720 });
   await scroller.evaluate((el) => (el.scrollLeft = 120));
-  await expect
-    .poll(async () => (await headerRow.boundingBox())?.x)
-    .toBe((await selected.boundingBox())?.x);
-  expect(await scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBe(120);
+  const valueTitle = await page
+    .getByRole("button", { name: "Value", exact: true })
+    .boundingBox();
+  const valueCell = await selected.getByText(/^a string value/).boundingBox();
+  expect(valueTitle?.x).toBeCloseTo(valueCell?.x ?? 0, 0);
+  const header = await headerRow.boundingBox();
+  expect((header?.x ?? 0) + (header?.width ?? 0)).toBeGreaterThanOrEqual(
+    (valueCell?.x ?? 0) + (valueCell?.width ?? 0)
+  );
 });
