@@ -126,3 +126,47 @@ test("arrow keys step through a grouped results list in its shown order", async 
     await expect(selected).toContainText(`${id} explanation`);
   }
 });
+
+test("the selected result stays in view in a long results list", async ({
+  page,
+  network,
+}) => {
+  const ids = Array.from(
+    { length: 60 },
+    (_, i) => `r${String(i + 1).padStart(2, "0")}`
+  );
+  mockScanResults(
+    network,
+    "long",
+    ids.map((id) =>
+      createScanResultRow(id, { transcript_source_id: `s${id.slice(1)}` })
+    ),
+    { input_type: "message", input: { id: "m-1", role: "user", content: "hi" } }
+  );
+
+  await page.goto(scanResultsRoute("long"));
+  const selected = page.locator("[role=button][aria-current=true]");
+  await expect(selected).toContainText("r01 explanation");
+
+  // The header's columns get the same width as the rows' (a scrollbar
+  // beside the rows must not shift them).
+  const headerRow = page
+    .getByRole("button", { name: "Result", exact: true })
+    .locator("..");
+  expect(await headerRow.evaluate((el) => el.clientWidth)).toBe(
+    await selected.evaluate((el) => el.clientWidth)
+  );
+
+  for (const id of ids.slice(1, 40)) {
+    await page.keyboard.press("ArrowDown");
+    await expect(selected).toContainText(`${id} explanation`);
+    await expect(selected).toBeInViewport();
+  }
+
+  // Back from the result, the list shows the result again.
+  await page.keyboard.press("Enter");
+  await expect(selected).toHaveCount(0);
+  await page.goBack();
+  await expect(selected).toContainText("r40 explanation");
+  await expect(selected).toBeInViewport();
+});

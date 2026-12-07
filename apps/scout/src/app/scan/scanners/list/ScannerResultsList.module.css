@@ -1,4 +1,13 @@
 .container {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   width: 100%;
+}
+
+/* The header reserves the same gutter, so its columns line up with the rows'. */
+.list {
+  flex: 1;
+  min-height: 0;
+  scrollbar-gutter: stable;
 }

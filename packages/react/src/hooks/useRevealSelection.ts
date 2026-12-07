@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { useLatestRef } from "./useLatestRef";
+import { useUnmount } from "./useUnmount";
 
 /**
  * Scrolls a list to its selected row once per selection.
@@ -21,6 +22,11 @@ export function useRevealSelection<T>(
   const keyOfRef = useLatestRef(keyOf);
   const revealRef = useLatestRef(reveal);
   const revealedKey = useRef<string | null>(null);
+  // StrictMode's simulated remount keeps refs but cancels a list's in-flight
+  // scroll, so the remount has to reveal again.
+  useUnmount(() => {
+    revealedKey.current = null;
+  });
   useEffect(() => {
     if (!selectedKey) {
       revealedKey.current = null;

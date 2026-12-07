@@ -1,10 +1,14 @@
 import { ColumnTable } from "arquero";
 import clsx from "clsx";
-import { FC, useCallback, useEffect, useMemo, useRef } from "react";
+import { FC, useCallback, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 
 import { LoadingBar, NoContentsPanel } from "@tsmono/react/components";
-import { useEventListener, useMirrorToStore } from "@tsmono/react/hooks";
+import {
+  useEventListener,
+  useMirrorToStore,
+  useRevealSelection,
+} from "@tsmono/react/hooks";
 import { openRouteInNewTab } from "@tsmono/react/routing";
 import { VirtualList } from "@tsmono/react/virtual";
 import type { VirtualListHandle } from "@tsmono/react/virtual";
@@ -221,30 +225,20 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     setSelectedScanResult
   );
 
-  const selectedItemIndex = useMemo(() => {
-    if (selectedScanResult) {
-      const selectedIndex = rows.findIndex(
-        (row) =>
-          !isResultGroupHeader(row) && row.identifier === selectedScanResult
-      );
-      if (selectedIndex >= 0) {
-        return selectedIndex;
-      }
-    }
-    return undefined;
-  }, [selectedScanResult, rows]);
-
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    const id = setTimeout(() => {
+  const showList = !isLoading && filteredSummaries.length > 0;
+  // No key while the list is hidden, so it reveals the selection again when
+  // it comes back (after loading, or a search that matched nothing).
+  useRevealSelection(
+    showList ? selectedScanResult : null,
+    rows,
+    (row) => (isResultGroupHeader(row) ? undefined : row.identifier),
+    (index) =>
       listHandle.current?.scrollToIndex({
-        index: selectedItemIndex ?? 0,
-        align: "center",
+        index,
+        align: "auto",
         behavior: "auto",
-      });
-    }, 5);
-    return () => clearTimeout(id);
-  }, [selectedItemIndex]);
+      })
+  );
 
   const renderRow = useCallback(
     (index: number, entry: ScanResultSummary | ResultGroupHeader) => {
@@ -297,11 +291,12 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
       <ScannerResultsHeader gridDescriptor={gridDescriptor} />
       <LoadingBar loading={isLoading} />
       {noContentMessage && <NoContentsPanel text={noContentMessage} />}
-      {!isLoading && filteredSummaries.length > 0 && (
+      {showList && (
         <VirtualList<ScanResultSummary | ResultGroupHeader>
           persistenceKey={id}
           ref={listHandle}
           data={rows}
+          className={styles.list}
           renderRow={renderRow}
           itemSearchText={itemSearchText}
           smoothScroll={false}

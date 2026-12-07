@@ -517,7 +517,7 @@ export function VirtualList<T>({
   const settleScrollToIndex = useCallback(
     (
       index: number,
-      align?: "start" | "center" | "end",
+      align?: "start" | "center" | "end" | "auto",
       onDone?: () => void,
       onAbandon?: () => void
     ): (() => void) => {

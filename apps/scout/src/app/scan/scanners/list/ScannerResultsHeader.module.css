@@ -2,6 +2,9 @@
   border-bottom: solid var(--bs-light-border-subtle) 1px;
   padding: 0.3rem 1rem;
   user-select: none;
+  /* Matches the list's scrollbar gutter, so the columns line up. */
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
 }
 
 .clickable {
