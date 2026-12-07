@@ -9,10 +9,10 @@ import {
 
 import {
   effectiveResultsFilter,
-  groupScannerResults,
   isResultGroupHeader,
   kDefaultResultsSort,
   visibleScannerResults,
+  withGroupHeaders,
 } from "./useVisibleScannerResults";
 
 const result = (id: string, value: boolean, explanation = "") =>
@@ -96,7 +96,7 @@ describe("grouped results", () => {
   });
 
   it("puts a header before each group", () => {
-    const rows = groupScannerResults(
+    const rows = withGroupHeaders(
       visibleScannerResults(labelled, { ...view, groupBy: "label" }),
       "label"
     );

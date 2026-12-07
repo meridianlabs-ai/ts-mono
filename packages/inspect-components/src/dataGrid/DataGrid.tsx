@@ -832,12 +832,11 @@ export function DataGrid<TRow extends RowData>({
     getItemKey: (index) => rows[index]?.id ?? String(index),
   });
 
-  // Keep the selected row visible when it changes from the outside, but not
-  // on every live poll's new rows, which would yank a user who scrolled away
-  // back to the selection.
+  // Each live poll brings new rows; revealing on those would yank a user who scrolled away.
   useRevealSelection(
     selectedId,
-    () => rows.findIndex((r) => r.id === selectedId),
+    rows,
+    (r) => r.id,
     (index) => rowVirtualizer.scrollToIndex(index, { align: "auto" })
   );
 

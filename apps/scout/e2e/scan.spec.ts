@@ -106,7 +106,7 @@ test("arrow keys step through a grouped results list in its shown order", async 
   // The list ignores arrow keys while a select has focus.
   await groupBy.blur();
 
-  const selected = page.locator("[role=presentation][aria-current=true]");
+  const selected = page.locator("[role=button][aria-current=true]");
   // Cmd/Ctrl+ArrowUp selects the first shown result: the even group's first.
   await page.keyboard.press("ControlOrMeta+ArrowUp");
   await expect(selected).toContainText("r02 explanation");

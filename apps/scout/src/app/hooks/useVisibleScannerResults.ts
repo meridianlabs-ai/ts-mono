@@ -59,16 +59,12 @@ const groupKeyOf = (
           ? item.transcriptModel || "Unknown"
           : resultIdentifierStr(item) || "Unknown";
 
-/**
- * Results under a header per group, groups in key order (numeric keys
- * numerically), results keeping their order within a group. Ungrouped
- * results come back as they are.
- */
-export const groupScannerResults = (
+// Groups in key order (numeric keys numerically), results keeping their order
+// within a group.
+const orderByGroup = (
   results: ScanResultSummary[],
-  groupBy: ResultGroup | undefined
-): Array<ResultGroupHeader | ScanResultSummary> => {
-  if (!groupBy || groupBy === "none") return results;
+  groupBy: ResultGroup
+): ScanResultSummary[] => {
   const groups = new Map<string | number, ScanResultSummary[]>();
   for (const item of results) {
     const key = groupKeyOf(item, groupBy);
@@ -81,13 +77,32 @@ export const groupScannerResults = (
       ? a - b
       : String(a).localeCompare(String(b))
   );
-  return keys.flatMap((key) => [
-    {
-      type: "group",
-      label: groupBy === "epoch" ? `Epoch ${key}` : String(key),
-    },
-    ...(groups.get(key) ?? []),
-  ]);
+  return keys.flatMap((key) => groups.get(key) ?? []);
+};
+
+/**
+ * `visibleScannerResults` output with a header above each group. Ungrouped
+ * results come back as they are.
+ */
+export const withGroupHeaders = (
+  ordered: ScanResultSummary[],
+  groupBy: ResultGroup | undefined
+): Array<ResultGroupHeader | ScanResultSummary> => {
+  if (!groupBy || groupBy === "none") return ordered;
+  const rows: Array<ResultGroupHeader | ScanResultSummary> = [];
+  let lastKey: string | number | undefined;
+  for (const item of ordered) {
+    const key = groupKeyOf(item, groupBy);
+    if (rows.length === 0 || key !== lastKey) {
+      rows.push({
+        type: "group",
+        label: groupBy === "epoch" ? `Epoch ${key}` : String(key),
+      });
+      lastKey = key;
+    }
+    rows.push(item);
+  }
+  return rows;
 };
 
 // An unfinished scan shows all results, since few may be positive yet.
@@ -129,13 +144,8 @@ export const visibleScannerResults = (
         : textFiltered;
 
   const sorted = [...valueFiltered].sort((a, b) => sortByColumns(a, b, sort));
-  // With grouping on, the list shows groups in turn; keep that order so
-  // keyboard and prev/next steps match what's on screen.
-  return groupBy && groupBy !== "none"
-    ? groupScannerResults(sorted, groupBy).filter(
-        (entry): entry is ScanResultSummary => !isResultGroupHeader(entry)
-      )
-    : sorted;
+  // Keyboard and prev/next step through this, so it follows the list's groups.
+  return groupBy && groupBy !== "none" ? orderByGroup(sorted, groupBy) : sorted;
 };
 
 /**

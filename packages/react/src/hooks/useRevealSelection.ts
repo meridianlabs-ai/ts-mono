@@ -5,19 +5,20 @@ import { useLatestRef } from "./useLatestRef";
 /**
  * Scrolls a list to its selected row once per selection.
  *
- * When `selectedKey` changes, `findIndex` locates the row and `reveal` is
- * called with its index; a key already revealed isn't looked up again. A
- * selection whose row isn't in the list yet (`findIndex` returns -1) is
- * retried on later renders, so a row that loads or passes a deferred filter
- * late still gets revealed. Rows arriving after that don't scroll the list
- * back to the selection. Fold anything that should reveal again (a new sort,
- * say) into the key.
+ * When `selectedKey` changes, the row whose `keyOf` matches it is found in
+ * `rows` and `reveal` is called with its index. A selection whose row isn't
+ * in `rows` yet is retried when `rows` changes, so a row that loads or passes
+ * a deferred filter late still gets revealed. Rows changing after that don't
+ * scroll the list back to the selection. Fold anything that should reveal
+ * again (a new sort, say) into the key.
  */
-export function useRevealSelection(
+export function useRevealSelection<T>(
   selectedKey: string | null | undefined,
-  findIndex: () => number,
+  rows: readonly T[],
+  keyOf: (row: T) => string | undefined,
   reveal: (index: number) => void
 ): void {
+  const keyOfRef = useLatestRef(keyOf);
   const revealRef = useLatestRef(reveal);
   const revealedKey = useRef<string | null>(null);
   useEffect(() => {
@@ -26,9 +27,11 @@ export function useRevealSelection(
       return;
     }
     if (revealedKey.current === selectedKey) return;
-    const index = findIndex();
-    if (index < 0) return;
-    revealedKey.current = selectedKey;
-    revealRef.current(index);
-  }, [selectedKey, findIndex, revealRef]);
+    const index = rows.findIndex(
+      (row) => keyOfRef.current(row) === selectedKey
+    );
+    // Forget the last reveal on a miss too, so selecting it again reveals it.
+    revealedKey.current = index < 0 ? null : selectedKey;
+    if (index >= 0) revealRef.current(index);
+  }, [selectedKey, rows, keyOfRef, revealRef]);
 }

@@ -171,13 +171,9 @@ export const HistoryList: FC<HistoryListProps> = ({
     scrollMargin,
   });
 
-  // Scroll to the selection when it changes (marker click → its row), not
-  // when only its position changes (sort flip, filter edit). The row can
-  // reappear a render late, after the deferred search catches up.
-  useRevealSelection(
-    selectedEventKey,
-    () => ordered.findIndex((row) => rowKey(row) === selectedEventKey),
-    (index) => virtualizer.scrollToIndex(index, { align: "auto" })
+  // A marker click's row can show up a render late, once the deferred search catches up.
+  useRevealSelection(selectedEventKey, ordered, rowKey, (index) =>
+    virtualizer.scrollToIndex(index, { align: "auto" })
   );
 
   const openLink = (sample: {

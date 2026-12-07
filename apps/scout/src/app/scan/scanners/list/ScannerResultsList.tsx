@@ -17,9 +17,9 @@ import { useStore } from "../../../../state/store";
 import { Status } from "../../../../types/api-types";
 import { useScanResultSummaries } from "../../../hooks/useScanResultSummaries";
 import {
-  groupScannerResults,
   isResultGroupHeader,
   kDefaultResultsSort,
+  withGroupHeaders,
   type ResultGroupHeader,
 } from "../../../hooks/useVisibleScannerResults";
 import { ScanResultSummary } from "../../../types";
@@ -99,7 +99,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     return descriptor;
   }, [filteredSummaries]);
 
-  const rows = groupScannerResults(filteredSummaries, groupResultsBy);
+  const rows = withGroupHeaders(filteredSummaries, groupResultsBy);
 
   const currentIndex = useMemo(() => {
     if (selectedScanResult) {
@@ -223,15 +223,16 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
 
   const selectedItemIndex = useMemo(() => {
     if (selectedScanResult) {
-      const selectedIndex = filteredSummaries.findIndex(
-        (s) => s.identifier === selectedScanResult
+      const selectedIndex = rows.findIndex(
+        (row) =>
+          !isResultGroupHeader(row) && row.identifier === selectedScanResult
       );
       if (selectedIndex >= 0) {
         return selectedIndex;
       }
     }
     return undefined;
-  }, [selectedScanResult, filteredSummaries]);
+  }, [selectedScanResult, rows]);
 
   // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
