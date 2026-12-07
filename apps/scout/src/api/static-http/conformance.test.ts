@@ -54,8 +54,9 @@ interface Disagreement {
   engine: string;
   reason: string;
   matches: (c: ConformanceCase) => boolean;
-  // Only the order differs, so both sides must still hold the same rows.
-  orderOnly?: boolean;
+  // What still has to agree: "sameRows" when only the order differs,
+  // "liveDropsRows" when live stops early and static must return the rest.
+  check?: "sameRows" | "liveDropsRows";
 }
 
 const filterOf = (c: ConformanceCase): ConditionModel | null | undefined =>
@@ -87,12 +88,13 @@ const kDisagreements: Disagreement[] = [
     engine: "parquet",
     reason: "DuckDB sorts nulls last in distinct values",
     matches: (c) => "distinct" in c,
-    orderOnly: true,
+    check: "sameRows",
   },
   {
     engine: "parquet",
     reason: "live paging drops rows whose sort value is null",
     matches: (c) => !("distinct" in c) && !!c.request.pagination && !!sortOf(c),
+    check: "liveDropsRows",
   },
   {
     engine: "eval-logs",
@@ -103,6 +105,7 @@ const kDisagreements: Disagreement[] = [
       !!c.request.pagination &&
       sortOf(c)?.column === "model" &&
       sortOf(c)?.direction === "DESC",
+    check: "liveDropsRows",
   },
   {
     engine: "eval-logs",
@@ -225,6 +228,28 @@ const rowSet = (result: Expected | undefined): string[] =>
     .map((v) => JSON.stringify(v))
     .sort();
 
+// The part of a known difference that must still match live Scout, as
+// [static, live]. For "liveDropsRows", static returns every row (live's
+// total_count) and keeps the rows live did return in live's order.
+const agreement = (
+  check: Disagreement["check"],
+  got: Expected,
+  want: Expected | undefined
+): [unknown, unknown] => {
+  if (check === "sameRows") return [rowSet(got), rowSet(want)];
+  if (check !== "liveDropsRows" || !("pages" in got) || !want) {
+    return [null, null];
+  }
+  if (!("pages" in want)) return [got, want];
+  const live = want.pages.flat();
+  const liveIds = new Set(live);
+  const all = got.pages.flat();
+  return [
+    { count: all.length, ids: all.filter((id) => liveIds.has(id)) },
+    { count: want.total_count, ids: live },
+  ];
+};
+
 const isLogical = (op: unknown): op is LogicalOperatorModel =>
   op === "AND" || op === "OR" || op === "NOT";
 
@@ -327,9 +352,7 @@ describe.each(engines)("static API matches live scout view (%s)", (engine) => {
   const matching = cases.filter((c) => disagreement(c) === undefined);
   const differing = cases.flatMap((c) => {
     const d = disagreement(c);
-    return d
-      ? [{ ...c, reason: d.reason, orderOnly: d.orderOnly ?? false }]
-      : [];
+    return d ? [{ ...c, reason: d.reason, check: d.check }] : [];
   });
 
   it.each(matching)("$id", async (c) => {
@@ -342,8 +365,7 @@ describe.each(engines)("static API matches live scout view (%s)", (engine) => {
     const got = await run(c);
     const want = expected[c.id];
     expect(got, JSON.stringify(c)).not.toEqual(want);
-    expect(c.orderOnly ? rowSet(got) : null).toEqual(
-      c.orderOnly ? rowSet(want) : null
-    );
+    const [staticPart, livePart] = agreement(c.check, got, want);
+    expect(staticPart).toEqual(livePart);
   });
 });
