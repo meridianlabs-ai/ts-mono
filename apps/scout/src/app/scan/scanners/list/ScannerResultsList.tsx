@@ -1,6 +1,6 @@
 import { ColumnTable } from "arquero";
 import clsx from "clsx";
-import { FC, ReactNode, useCallback, useMemo, useRef } from "react";
+import { FC, ReactNode, UIEvent, useCallback, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 
 import { LoadingBar, NoContentsPanel } from "@tsmono/react/components";
@@ -270,9 +270,21 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     noContentMessage = "No scan results match the current filter.";
   }
 
+  // The header sits outside the list's scroller, so it follows sideways.
+  const headerRef = useRef<HTMLDivElement>(null);
+  const followListScroll = (e: UIEvent<HTMLDivElement>) => {
+    if (
+      headerRef.current &&
+      e.target instanceof HTMLElement &&
+      e.target.classList.contains(styles.list)
+    ) {
+      headerRef.current.scrollLeft = e.target.scrollLeft;
+    }
+  };
+
   return (
-    <div className={clsx(styles.container)}>
-      <ScannerResultsHeader gridDescriptor={gridDescriptor} />
+    <div className={clsx(styles.container)} onScrollCapture={followListScroll}>
+      <ScannerResultsHeader ref={headerRef} gridDescriptor={gridDescriptor} />
       <LoadingBar loading={isLoading} />
       {noContentMessage && <NoContentsPanel text={noContentMessage} />}
       {!isLoading && filteredSummaries.length > 0 && (
@@ -290,8 +302,10 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
 
 type ResultsRow = ScanResultSummary | ResultGroupHeader;
 
-// The reveal lives with the VirtualList, so every mount of the list reveals
-// the selection, including StrictMode's simulated remount of the list alone.
+const isResult = (row: ResultsRow): row is ScanResultSummary =>
+  !isResultGroupHeader(row);
+
+// Mounts with the VirtualList, so each mount (StrictMode's too) reveals again.
 const ResultsVirtualList: FC<{
   id: string;
   rows: ResultsRow[];
@@ -303,10 +317,11 @@ const ResultsVirtualList: FC<{
   useRevealSelection(
     selectedId,
     rows,
-    (row) => (isResultGroupHeader(row) ? undefined : row.identifier),
+    (row) => (isResult(row) ? row.identifier : undefined),
     (index) =>
       listHandle.current?.scrollToIndex({
-        index,
+        // The first result scrolls to the top, so its group header shows.
+        index: index === rows.findIndex(isResult) ? 0 : index,
         align: "auto",
         behavior: "auto",
       })

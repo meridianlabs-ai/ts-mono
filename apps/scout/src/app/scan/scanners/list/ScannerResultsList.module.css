@@ -5,7 +5,7 @@
   width: 100%;
 }
 
-/* The header reserves the same gutter, so its columns line up with the rows'. */
+/* The header reserves the same gutter, so the columns line up. */
 .list {
   flex: 1;
   min-height: 0;

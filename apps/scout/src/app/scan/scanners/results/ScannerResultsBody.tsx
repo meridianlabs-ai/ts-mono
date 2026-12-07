@@ -54,7 +54,7 @@ export const ScannerResultsBody: FC<{
             <ScannerResultsList
               columnTable={columnTable}
               visibleResults={visibleResults}
-              id={`scan-list-${scannerId}`}
+              id={`scan-list:${selectedScan.location}:${scannerId}`}
               selectedScan={selectedScan}
             />
           )}

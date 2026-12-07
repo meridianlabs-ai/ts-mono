@@ -31,7 +31,7 @@ export const ScannerSidebar: FC<{ selectedScan: Status }> = ({
   return (
     <div className={clsx(styles.container)}>
       <VirtualList<ScanResultsOutlineEntry>
-        persistenceKey={"scans-toc-list"}
+        persistenceKey={`scans-toc-list:${selectedScan.location}`}
         ref={scanListHandle}
         data={entries}
         renderRow={renderRow}

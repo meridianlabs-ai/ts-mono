@@ -22,8 +22,7 @@ export function useRevealSelection<T>(
   const keyOfRef = useLatestRef(keyOf);
   const revealRef = useLatestRef(reveal);
   const revealedKey = useRef<string | null>(null);
-  // StrictMode's simulated remount keeps refs but cancels a list's in-flight
-  // scroll, so the remount has to reveal again.
+  // StrictMode's simulated remount keeps refs, and the list it remounts needs another reveal.
   useUnmount(() => {
     revealedKey.current = null;
   });
