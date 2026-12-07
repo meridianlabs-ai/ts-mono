@@ -10,7 +10,7 @@ overrides:
   minimatch@10: ^11.0.1
 
 patchedDependencies:
-  style-mod: 8b8994768dcd5295790b5425f0e9f8a8dfaaaea0f61f438744f64f243c5a511b
+  style-mod: a86d791bb18d6c1e642e775119f5b5f8755dcafd9dbb0021e74b41a5a7511e31
 
 importers:
 
@@ -4745,9 +4745,6 @@ packages:
     resolution: {integrity: sha512-4gB8na07fecVVkOI6Rs4e7T6NOTki5EmL7TUduTs6bu3EdnSycntVJ4re8kgZA+wx9IueI2Y11bfbgwtzuE0KQ==}
     engines: {node: '>=0.10.0'}
 
-  style-mod@4.1.4:
-    resolution: {integrity: sha512-XXWIQt633/EpAFx8aZDOTjBzrCaGmhvEQlQo6MVPfa2OzO2cWo+4hV9h+6UkHYlXGfy+ODXKUdP7Pthmcu5ATw==}
-
   style-mod@4.1.5:
     resolution: {integrity: sha512-WQ2llCZa9sZSkJA+aOwpg5DkfbAXFKGh//t3MRTBeruFiSBC+GXUmbBzrw3bXyboCWAbtCW9InDfBsXrRD/rAg==}
 
@@ -5414,7 +5411,7 @@ snapshots:
       '@lezer/common': 1.5.3
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.11
-      style-mod: 4.1.4(patch_hash=8b8994768dcd5295790b5425f0e9f8a8dfaaaea0f61f438744f64f243c5a511b)
+      style-mod: 4.1.5(patch_hash=a86d791bb18d6c1e642e775119f5b5f8755dcafd9dbb0021e74b41a5a7511e31)
 
   '@codemirror/lint@6.9.8':
     dependencies:
@@ -5438,7 +5435,7 @@ snapshots:
     dependencies:
       '@codemirror/state': 6.7.6
       crelt: 1.0.7
-      style-mod: 4.1.5(patch_hash=8b8994768dcd5295790b5425f0e9f8a8dfaaaea0f61f438744f64f243c5a511b)
+      style-mod: 4.1.5(patch_hash=a86d791bb18d6c1e642e775119f5b5f8755dcafd9dbb0021e74b41a5a7511e31)
       w3c-keyname: 2.2.8
 
   '@corvu/utils@0.4.2(solid-js@1.9.20)':
@@ -9028,9 +9025,7 @@ snapshots:
 
   strip-json-comments@2.0.1: {}
 
-  style-mod@4.1.4(patch_hash=8b8994768dcd5295790b5425f0e9f8a8dfaaaea0f61f438744f64f243c5a511b): {}
-
-  style-mod@4.1.5(patch_hash=8b8994768dcd5295790b5425f0e9f8a8dfaaaea0f61f438744f64f243c5a511b): {}
+  style-mod@4.1.5(patch_hash=a86d791bb18d6c1e642e775119f5b5f8755dcafd9dbb0021e74b41a5a7511e31): {}
 
   superjson@2.2.7:
     dependencies:
