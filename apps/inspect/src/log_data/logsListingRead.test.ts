@@ -47,9 +47,6 @@ const testLogRow = (name: string): Log => ({
   name,
   task: "t",
   depth: "previewed",
-  preview_attempts: 0,
-  details_attempts: 0,
-  details_settled_seq: 0,
 });
 
 const getValue = (row: Log, column: string): unknown =>

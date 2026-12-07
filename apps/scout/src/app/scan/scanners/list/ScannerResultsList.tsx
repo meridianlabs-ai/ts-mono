@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router";
 
 import type { JsonValue } from "@tsmono/inspect-common/types";
 import { LoadingBar, NoContentsPanel } from "@tsmono/react/components";
-import { useEventListener } from "@tsmono/react/hooks";
+import { useEventListener, useMirrorToStore } from "@tsmono/react/hooks";
 import { openRouteInNewTab } from "@tsmono/react/routing";
 import { VirtualList } from "@tsmono/react/virtual";
 import type { VirtualListHandle } from "@tsmono/react/virtual";
@@ -17,13 +17,9 @@ import { useScanRoute } from "../../../../router/useScanRoute";
 import { useStore } from "../../../../state/store";
 import { Status } from "../../../../types/api-types";
 import { useScanResultSummaries } from "../../../hooks/useScanResultSummaries";
-import { ScanResultSummary, SortColumn } from "../../../types";
-import {
-  resultIdentifierStr,
-  resultLog,
-  sortByColumns,
-  stringifyValue,
-} from "../../../utils/results";
+import { kDefaultResultsSort } from "../../../hooks/useVisibleScannerResults";
+import { ScanResultSummary } from "../../../types";
+import { resultIdentifierStr, resultLog } from "../../../utils/results";
 import {
   kFilterAllResults,
   kFilterNegativeResults,
@@ -33,7 +29,7 @@ import {
 import { ScannerResultsGroup } from "./ScannerResultsGroup";
 import { ScannerResultsHeader } from "./ScannerResultsHeader";
 import styles from "./ScannerResultsList.module.css";
-import { ScannerResultsRow } from "./ScannerResultsRow";
+import { ScannerResultsRow, scanResultSearchText } from "./ScannerResultsRow";
 
 export interface GridDescriptor {
   gridStyle: Record<string, string>;
@@ -55,11 +51,14 @@ const isResultGroup = (
 interface ScannerResultsListProps {
   id: string;
   columnTable?: ColumnTable;
+  /** The results to show, already filtered, searched and sorted. */
+  visibleResults: ScanResultSummary[];
   selectedScan: Status;
 }
 export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   id,
   columnTable,
+  visibleResults: filteredSummaries,
   selectedScan,
 }) => {
   // Url data
@@ -79,12 +78,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   const scansSearchText = useStore((state) => state.scansSearchText);
 
   // Setters
-  const setVisibleScannerResults = useStore(
-    (state) => state.setVisibleScannerResults
-  );
-  const setVisibleScannerResultsCount = useStore(
-    (state) => state.setVisibleScannerResultsCount
-  );
   const setSelectedScanResult = useStore(
     (state) => state.setSelectedScanResult
   );
@@ -94,62 +87,20 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   const sortResults = useStore((state) => state.sortResults);
   const setSortResults = useStore((state) => state.setSortResults);
 
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (selectedFilter === undefined && selectedScan.complete === false) {
-      setSelectedFilter(kFilterAllResults);
-    }
-  }, [selectedScan, selectedFilter, setSelectedFilter]);
-
-  const kDefaultSort: SortColumn[] = useMemo(
-    () => [{ column: "Result", direction: "asc" }],
-    []
+  useMirrorToStore(
+    selectedFilter === undefined && selectedScan.complete === false
+      ? kFilterAllResults
+      : undefined,
+    setSelectedFilter
   );
 
-  // The sort used for rendering: user-explicit or default id/epoch asc.
-  const activeSort = sortResults ?? kDefaultSort;
-
   // Sync the default to the store so the column header shows the sort indicator.
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (!sortResults && scannerSummaries.length > 0) {
-      setSortResults(kDefaultSort);
-    }
-  }, [sortResults, scannerSummaries, kDefaultSort, setSortResults]);
-
-  // Apply text filtering to the scanner summaries
-  const filteredSummaries = useMemo(() => {
-    let textFiltered = scannerSummaries;
-    if (scansSearchText && scansSearchText.length > 0) {
-      const lowerSearch = scansSearchText.toLowerCase();
-      textFiltered = scannerSummaries.filter((s) => {
-        const searchable = [
-          resultIdentifierStr(s),
-          resultLog(s),
-          s.label,
-          s.explanation,
-          s.transcriptModel,
-          s.scanError,
-          stringifyValue(s),
-        ]
-          .filter(Boolean)
-          .join("\n")
-          .toLowerCase();
-        return searchable.includes(lowerSearch);
-      });
-    }
-
-    // Filter results by value if needed
-    const resultsFiltered =
-      selectedFilter === kFilterNegativeResults
-        ? textFiltered.filter((s) => !s.value)
-        : selectedFilter === kFilterPositiveResults ||
-            selectedFilter === undefined
-          ? textFiltered.filter((s) => !!s.value)
-          : textFiltered;
-
-    return [...resultsFiltered].sort((a, b) => sortByColumns(a, b, activeSort));
-  }, [scannerSummaries, selectedFilter, scansSearchText, activeSort]);
+  useMirrorToStore(
+    !sortResults && scannerSummaries.length > 0
+      ? kDefaultResultsSort
+      : undefined,
+    setSortResults
+  );
 
   // Compute the optimal column layout based on the current data
   const gridDescriptor = useMemo(() => {
@@ -319,27 +270,12 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     { capture: true }
   );
 
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    // Only set if nothing is selected and we have results
-    if (
-      !selectedScanResult &&
-      filteredSummaries.length > 0 &&
-      filteredSummaries[0]?.identifier
-    ) {
-      setSelectedScanResult(filteredSummaries[0].identifier);
-    }
-  }, [filteredSummaries, selectedScanResult, setSelectedScanResult]);
-
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    setVisibleScannerResults(filteredSummaries);
-    setVisibleScannerResultsCount(filteredSummaries.length);
-  }, [
-    filteredSummaries,
-    setVisibleScannerResults,
-    setVisibleScannerResultsCount,
-  ]);
+  useMirrorToStore(
+    selectedScanResult
+      ? undefined
+      : filteredSummaries[0]?.identifier || undefined,
+    setSelectedScanResult
+  );
 
   const selectedItemIndex = useMemo(() => {
     if (selectedScanResult) {
@@ -382,6 +318,14 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     [gridDescriptor]
   );
 
+  const itemSearchText = useCallback(
+    (entry: ScanResultSummary | ResultGroup) =>
+      isResultGroup(entry)
+        ? entry.label
+        : scanResultSearchText(entry, gridDescriptor),
+    [gridDescriptor]
+  );
+
   let noContentMessage: string | undefined = undefined;
   if (!isLoading && scannerSummaries.length === 0) {
     noContentMessage = "No scan results are available.";
@@ -414,6 +358,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           ref={listHandle}
           data={rows}
           renderRow={renderRow}
+          itemSearchText={itemSearchText}
           smoothScroll={false}
         />
       )}

@@ -1,26 +1,27 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { testEvalSpec } from "@tsmono/inspect-common/testing";
 
-import { APP_CONFIG_KEY } from "../app_config";
 import {
   testClientAPI,
   testLogDetails,
   testSampleSummary,
 } from "../client/api/testClientApi";
 import { ClientAPI, LogDetails, RunningMetric } from "../client/api/types";
-import { OpenDatabase } from "../client/database";
-import { useLogHeader } from "../log_data";
 import { atRoute, startTestApp, stopTestApp } from "../test/testApp";
 
-import { useSelectedRunningMetrics, useSelectedSampleSummaries } from "./hooks";
-import { queryClient } from "./queryClient";
+import {
+  useSelectedRunningMetrics,
+  useSelectedSampleSummaries,
+  useSelectedScores,
+} from "./hooks";
 import {
   useSelectedLogDetail,
   useSelectedLogLoading,
 } from "./selectedLogDetails";
+import { storeImplementation } from "./store";
 
 // The selection bindings read the route's log and delegate to the
 // param-driven acquisition hooks; render them below a real route and
@@ -68,7 +69,9 @@ describe("useSelectedRunningMetrics", () => {
 
 describe("useSelectedLogDetail", () => {
   it("serves the selected log's header", async () => {
-    const getLogDetails = vi.fn((_file: string) => Promise.resolve(details()));
+    const getLogDetails = vi.fn<ClientAPI["get_log_details"]>(() =>
+      Promise.resolve(details())
+    );
     start(testClientAPI({ get_log_details: getLogDetails }));
 
     const { result } = renderHook(() => useSelectedLogDetail(), {
@@ -80,43 +83,29 @@ describe("useSelectedLogDetail", () => {
     );
     expect(getLogDetails.mock.calls[0]?.[0]).toBe(LOG_FILE);
   });
+});
 
-  it("demands the selected log actively: reopening it signals a load", async () => {
-    // Active demand is the one consumer that bumps the log's settle seq —
-    // the "a log was opened" signal LogLoadController keys off — including
-    // when the log is served from the local database (see F2 in
-    // fetchEngine.test.ts). Directory mode, over fake-indexeddb.
-    const config = startTestApp({
-      logDir: LOG_DIR,
-      singleFileMode: false,
-      api: testClientAPI({ get_log_details: () => Promise.resolve(details()) }),
-    });
+describe("useSelectedScores", () => {
+  it("applies a score choice only to the log it was made on", async () => {
+    start(testClientAPI({ get_log_details: () => Promise.resolve(details()) }));
+    const choice = [{ name: "accuracy", scorer: "match" }];
+    const setSelectedScores = (logFile: string) =>
+      act(() =>
+        storeImplementation
+          ?.getState()
+          .logActions.setSelectedScores(logFile, choice)
+      );
+    setSelectedScores("/logs/other.eval");
 
-    // An earlier visit, by a passive consumer, caches the log locally.
-    const visit = renderHook(
-      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
-      { wrapper: atRoute() }
+    const { result } = renderHook(
+      () => ({ scores: useSelectedScores(), detail: useSelectedLogDetail() }),
+      { wrapper: atRoute("/logs/run.eval") }
     );
-    await waitFor(() => expect(visit.result.current.data).toBeDefined());
-    visit.unmount();
-    queryClient.clear();
-    queryClient.setQueryData(APP_CONFIG_KEY, config);
+    await waitFor(() => expect(result.current.detail.data).toBeDefined());
+    expect(result.current.scores).toEqual([]);
 
-    const db = await OpenDatabase.open();
-    await waitFor(async () =>
-      expect((await db.readLogRow(LOG_FILE))?.depth).toBe("detailed")
-    );
-    expect((await db.readLogRow(LOG_FILE))?.details_settled_seq).toBe(0);
-
-    const { result } = renderHook(() => useSelectedLogDetail(), {
-      wrapper: atRoute("/logs/run.eval"),
-    });
-
-    await waitFor(() => expect(result.current.data).toBeDefined());
-    await waitFor(async () =>
-      expect((await db.readLogRow(LOG_FILE))?.details_settled_seq).toBe(1)
-    );
-    db.close();
+    setSelectedScores(LOG_FILE);
+    expect(result.current.scores).toEqual(choice);
   });
 });
 

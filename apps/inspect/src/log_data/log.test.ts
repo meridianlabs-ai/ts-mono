@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import Dexie from "dexie";
 import { createElement, ReactNode } from "react";
@@ -15,7 +15,7 @@ import { startTestApp } from "../test/testApp";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
-import { useLogFetchState, useLogHeader } from "./log";
+import { useLogHeader } from "./log";
 import {
   clearFile,
   logKey,
@@ -47,9 +47,6 @@ const detailedRow = (name: string): Log => ({
   depth: "detailed",
   status: "success",
   header: toLogHeader(makeDetails(name)),
-  preview_attempts: 0,
-  details_attempts: 0,
-  details_settled_seq: 0,
 });
 
 const wrapper = ({ children }: { children: ReactNode }) =>
@@ -81,6 +78,7 @@ afterEach(async () => {
   await Dexie.delete(DB_NAME);
   queryClient.clear();
   vi.restoreAllMocks();
+  onlineManager.setOnline(true);
 });
 
 describe("useLogHeader", () => {
@@ -115,7 +113,7 @@ describe("useLogHeader", () => {
     expect(result.current.error).toBeUndefined();
   });
 
-  it("surfaces the row's retrieval error when it has no header", async () => {
+  it("surfaces a failed details fetch when the log has no header", async () => {
     await activate(
       testClientAPI({
         get_log_details: () => Promise.reject(new Error("boom")),
@@ -134,19 +132,13 @@ describe("useLogHeader", () => {
     expect(result.current.loading).toBe(false);
   });
 
-  it("data wins over a stale retrieval error message", async () => {
-    const db = await seedDetailedRow();
-    await db.writeFetchStates({
-      [LOG_FILE]: {
-        preview_attempts: 0,
-        details_attempts: 1,
-        details_fetch_error: "stale",
-        details_settled_seq: 0,
-      },
-    });
+  it("a cached header wins over a failed refresh", async () => {
+    await seedDetailedRow();
+    const getLogDetails = vi.fn(() => Promise.reject(new Error("boom")));
+    await activate(testClientAPI({ get_log_details: getLogDetails }));
 
     const { result } = renderHook(
-      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
       {
         wrapper,
       }
@@ -155,15 +147,128 @@ describe("useLogHeader", () => {
     await waitFor(() =>
       expect(result.current.data).toEqual(detailedRow(LOG_FILE).header)
     );
+    await waitFor(() => expect(getLogDetails).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(fetchEngine.fetchState(LOG_FILE)?.details_fetch_error).toBe("boom")
+    );
+    expect(result.current.data).toEqual(detailedRow(LOG_FILE).header);
     expect(result.current.error).toBeUndefined();
     expect(result.current.loading).toBe(false);
+  });
+
+  it("never reports a failed refresh while a cached log's row is still loading", async () => {
+    await seedDetailedRow();
+    await activate(
+      testClientAPI({
+        get_log_details: () => Promise.reject(new Error("boom")),
+      })
+    );
+    const first = renderHook(
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
+      { wrapper }
+    );
+    await waitFor(() =>
+      expect(fetchEngine.fetchState(LOG_FILE)?.details_fetch_error).toBe("boom")
+    );
+    first.unmount();
+    // The idle entry is evicted, so the next mount re-reads the row.
+    queryClient.removeQueries({ queryKey: logKey(LOG_DIR, LOG_FILE) });
+
+    const errors: (Error | undefined)[] = [];
+    const second = renderHook(
+      () => {
+        const header = useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" });
+        errors.push(header.error);
+        return header;
+      },
+      { wrapper }
+    );
+    await waitFor(() => expect(second.result.current.data).toBeDefined());
+
+    expect(errors.filter((error) => error !== undefined)).toEqual([]);
+  });
+
+  it("serves the listing's header when the log's own entry was evicted and the refresh fails", async () => {
+    let fail = false;
+    activateFetchEngine(
+      startTestApp({
+        api: testClientAPI({
+          get_log_details: () =>
+            fail
+              ? Promise.reject(new Error("boom"))
+              : Promise.resolve(makeDetails(LOG_FILE)),
+        }),
+        logDir: LOG_DIR,
+        singleFileMode: true,
+      })
+    );
+    const first = renderHook(
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
+      { wrapper }
+    );
+    await waitFor(() => expect(first.result.current.data).toBeDefined());
+    first.unmount();
+    queryClient.removeQueries({ queryKey: logKey(LOG_DIR, LOG_FILE) });
+    fail = true;
+
+    const second = renderHook(
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
+      { wrapper }
+    );
+    await waitFor(() =>
+      expect(fetchEngine.fetchState(LOG_FILE)?.details_fetch_error).toBe("boom")
+    );
+
+    expect(second.result.current.error).toBeUndefined();
+    expect(second.result.current.data).toBeDefined();
+  });
+
+  it("surfaces a failed details fetch while the browser is offline", async () => {
+    await activate(
+      testClientAPI({
+        get_log_details: () => Promise.reject(new Error("boom")),
+      })
+    );
+    // The engine has hydrated, so nothing pushes the row into the entry
+    // the hook is about to create.
+    await vi.waitFor(() => expect(fetchEngine.listing()).toHaveLength(1));
+    onlineManager.setOnline(false);
+
+    const { result } = renderHook(
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
+      { wrapper }
+    );
+    await waitFor(() =>
+      expect(fetchEngine.fetchState(LOG_FILE)?.details_fetch_error).toBe("boom")
+    );
+
+    await waitFor(() => expect(result.current.error?.message).toBe("boom"));
+  });
+
+  it("surfaces a failed details fetch for a log no listing holds", async () => {
+    activateFetchEngine(
+      startTestApp({
+        api: testClientAPI({
+          get_log_details: () => Promise.reject(new Error("boom")),
+        }),
+        logDir: LOG_DIR,
+        singleFileMode: true,
+      })
+    );
+
+    const { result } = renderHook(
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
+      { wrapper }
+    );
+
+    await waitFor(() => expect(result.current.error?.message).toBe("boom"));
   });
 
   it("demands exactly one engine fetch per (dir, file) mount", async () => {
     // Hold the network read, so re-renders land while the fetch is in flight
     // (a re-demand then would be a new engine request, not a cache hit).
     const details = Promise.withResolvers<LogDetails>();
-    const getLogDetails = vi.fn((_file: string) => details.promise);
+    const getLogDetails = vi.fn(() => details.promise);
     await activate(testClientAPI({ get_log_details: getLogDetails }));
     const ensure = vi.spyOn(fetchEngine, "ensure");
 
@@ -186,29 +291,23 @@ describe("useLogHeader", () => {
     expect(getLogDetails).toHaveBeenCalledTimes(1);
   });
 
-  it("passive demand on a cached log neither refreshes it nor signals a load", async () => {
+  it("passive demand on a cached log does not refresh it", async () => {
     await seedDetailedRow();
     const getLogDetails = vi.fn(() => Promise.resolve(makeDetails(LOG_FILE)));
     await activate(testClientAPI({ get_log_details: getLogDetails }));
     const ensure = vi.spyOn(fetchEngine, "ensure");
 
     const { result } = renderHook(
-      () => ({
-        header: useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
-        fetchState: useLogFetchState(LOG_DIR, LOG_FILE),
-      }),
-      {
-        wrapper,
-      }
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
+      { wrapper }
     );
 
-    await waitFor(() => expect(result.current.header.data).toBeDefined());
+    await waitFor(() => expect(result.current.data).toBeDefined());
     // A cache hit settles the demand and issues any refresh in the same
     // step, so once the demand has settled a refresh would have been made.
     await waitFor(() => expect(ensure).toHaveBeenCalledTimes(1));
     await ensure.mock.results[0]?.value;
     expect(getLogDetails).not.toHaveBeenCalled();
-    expect(result.current.fetchState.data?.details_settled_seq).toBe(0);
   });
 
   it("active demand on a cached log refreshes it in the background (the selection binding)", async () => {

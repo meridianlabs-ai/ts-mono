@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FC, ReactNode, useEffect, useMemo } from "react";
+import { FC, useMemo } from "react";
 
 import type {
   JsonChange,
@@ -12,18 +12,13 @@ import { EventPanel } from "../event/EventPanel";
 import { EventNode, EventPanelCallbacks } from "../types";
 
 import { StateDiffView } from "./StateDiffView";
-import {
-  matchesChangeSignature,
-  RenderableChangeTypes,
-  StoreSpecificRenderableTypes,
-} from "./StateEventRenderers";
+import { findChangeRenderer } from "./StateEventRenderers";
 import styles from "./StateEventView.module.css";
 
 interface StateEventViewProps {
   eventNode: EventNode<StateEvent | StoreEvent>;
   isStore?: boolean;
   className?: string;
-  onAutoCollapse?: (eventId: string) => void;
   eventCallbacks?: EventPanelCallbacks;
 }
 
@@ -34,7 +29,6 @@ type JsonChangeOp = JsonChange["op"];
 export const StateEventView: FC<StateEventViewProps> = ({
   eventNode,
   className,
-  onAutoCollapse,
   eventCallbacks,
 }) => {
   const event = eventNode.event;
@@ -49,13 +43,6 @@ export const StateEventView: FC<StateEventViewProps> = ({
   }, [event.changes, eventNode.event.event, eventNode.id]);
   // Compute the title
   const title = event.event === "state" ? "State Updated" : "Store Updated";
-
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (changePreview === undefined && onAutoCollapse) {
-      onAutoCollapse(eventNode.id);
-    }
-  }, [changePreview, onAutoCollapse, eventNode.id]);
 
   return (
     <EventPanel
@@ -83,35 +70,13 @@ export const StateEventView: FC<StateEventViewProps> = ({
   );
 };
 
-/**
- * Renders the value of a change based on its type.
- */
 const generatePreview = (
   changes: JsonChange[],
   isStore: boolean,
   eventNodeId: string
 ) => {
-  const results: ReactNode[] = [];
-  for (const changeType of [
-    ...RenderableChangeTypes,
-    ...(isStore ? StoreSpecificRenderableTypes : []),
-  ]) {
-    if (changeType.signature) {
-      if (matchesChangeSignature(changes, changeType.signature)) {
-        const el = changeType.render(changes, eventNodeId);
-        results.push(el);
-        break;
-      }
-    } else if (changeType.match) {
-      const matches = changeType.match(changes);
-      if (matches) {
-        const el = changeType.render(changes, eventNodeId);
-        results.push(el);
-        break;
-      }
-    }
-  }
-  return results.length > 0 ? results : undefined;
+  const changeType = findChangeRenderer(changes, isStore);
+  return changeType ? [changeType.render(changes, eventNodeId)] : undefined;
 };
 
 /**

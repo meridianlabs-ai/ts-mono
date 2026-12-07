@@ -5,6 +5,7 @@ import type {
   AttachmentData,
   BranchEvent,
   CallPoolData,
+  CommunicationEvent,
   CompactionEvent,
   ConfigUpdate,
   ErrorEvent,
@@ -42,6 +43,7 @@ import type {
   StepEvent,
   StoreEvent,
   SubtaskEvent,
+  SwarmEvent,
   ToolEvent,
 } from "@tsmono/inspect-common/types";
 
@@ -163,6 +165,7 @@ export interface SampleSummary {
   completed_at?: string | null;
   total_time?: number | null;
   working_time?: number | null;
+  sentinel_stats?: EvalSample["sentinel_stats"];
 }
 
 // Hand-coded — generated EventData.event is JsonValue, losing the
@@ -185,6 +188,8 @@ export interface EventData {
     | ApprovalEvent
     | ReviewEvent
     | SentinelEvent
+    | CommunicationEvent
+    | SwarmEvent
     | InputEvent
     | ScoreEvent
     | ErrorEvent
@@ -542,7 +547,7 @@ export interface SampleDerived {
 
 /**
  * The Log entity row — identity plus header attributes at progressive
- * depth, plus retrieval facts. The one shape the store, the cache, and the
+ * depth. The one shape the store, the cache, and the
  * listing share. Flat attribute columns arrive at `previewed` depth and are refreshed
  * at `detailed`; `header` is the deep form.
  */
@@ -563,26 +568,7 @@ export interface Log extends LogHandle {
 
   header?: LogHeader;
   derived?: LogDerived;
-
-  // Retrieval (fetch) facts about the row — a domain separate from eval
-  // status/error. Attempts gate backfill retries; the settled seq is the
-  // session-local "landed" counter waitered fetches bump.
-  preview_fetch_error?: string;
-  preview_attempts: number;
-  details_fetch_error?: string;
-  details_attempts: number;
-  details_settled_seq: number;
 }
-
-/** The retrieval-facts slice of a Log row (what fetch outcomes update). */
-export type LogFetchState = Pick<
-  Log,
-  | "preview_fetch_error"
-  | "preview_attempts"
-  | "details_fetch_error"
-  | "details_attempts"
-  | "details_settled_seq"
->;
 
 export interface LogRoot {
   logs: LogHandle[];

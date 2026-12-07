@@ -23,11 +23,12 @@ import {
   DisplayModeContext,
   RecordTree,
 } from "@tsmono/inspect-components/content";
-import {
-  hasEventTimestamps,
-  SampleActivityPanel,
-} from "@tsmono/inspect-components/sample-activity";
+import { SampleActivityPanel } from "@tsmono/inspect-components/sample-activity";
 import { SelectTool } from "@tsmono/inspect-components/selection";
+import {
+  notableSteps,
+  SentinelStatsPanel,
+} from "@tsmono/inspect-components/sentinel-stats";
 import {
   dynamicDefaultExcludeEvents,
   eventsToStr,
@@ -62,12 +63,13 @@ import {
   type ActivityRailItem,
 } from "@tsmono/react/components";
 import {
-  navigateAndForget,
   useChromeNavOwnership,
   useCopyToClipboard,
+  useDocumentTitleText,
   useElementHeight,
   useEventListener,
-  useUnmount,
+  useOpenEventFocus,
+  useProperty,
   useVisitId,
 } from "@tsmono/react/hooks";
 import { IconName } from "@tsmono/react/icons";
@@ -79,15 +81,16 @@ import { getApi } from "../../app_config";
 import { SampleSummary } from "../../client/api/types";
 import {
   kSampleActivityTabId,
+  kSampleCommunicationTabId,
   kSampleErrorTabId,
   kSampleInfoTabId,
   kSampleJsonTabId,
   kSampleMessagesTabId,
   kSampleRetriesTabId,
   kSampleScoringTabId,
+  kSampleSentinelsTabId,
   kSampleTerminalsTabId,
   kSampleTranscriptTabId,
-  sampleTabAlias,
 } from "../../constants";
 import {
   kDefaultMessageRowOptions,
@@ -95,7 +98,7 @@ import {
   useMessagesExport,
   useSampleMessages,
 } from "../../log_data";
-import { setDocumentTitle } from "../../state/actions";
+import { documentTitle } from "../../state/actions";
 import {
   useSelectedEvalSampleData,
   useSelectedLogDetails,
@@ -113,9 +116,12 @@ import {
   useFullSampleMessageUrlBuilder,
   useLogOrSampleRouteParams,
   useRoutePrefix,
+  useSampleEventFocusUrlBuilder,
   useSampleUrlBuilder,
 } from "../routing/url";
 
+import { CommunicationView } from "./communication/CommunicationView";
+import { CommunicationViewOptions } from "./communication/CommunicationViewOptions";
 import styles from "./SampleDisplay.module.css";
 import { SampleJSONView } from "./SampleJSONView";
 import { SampleRetriedErrors } from "./SampleRetriedErrors";
@@ -123,7 +129,13 @@ import { SampleSummaryView } from "./SampleSummaryView";
 import { ScansSidebarPanel } from "./scans/ScansSidebarPanel";
 import { useSampleScans } from "./scans/useSampleScans";
 import { SampleScoresView } from "./scores/SampleScoresView";
-import { storeCasts, StoreTerminalSessions } from "./StoreTerminalSessions";
+import { AgentPicker } from "./terminals/AgentPicker";
+import { storeCasts } from "./terminals/asciicast";
+import {
+  buildTerminalSample,
+  parseTerminalCasts,
+} from "./terminals/terminalModel";
+import { TerminalsView, type TerminalsResume } from "./terminals/TerminalsView";
 import { ChunkedTranscriptPanel } from "./transcript/chunked/ChunkedTranscriptPanel";
 import { useTranscriptFilter } from "./transcript/hooks";
 import { useInspectSearchContext } from "./transcript/search/inspectSearchAdapters";
@@ -136,12 +148,12 @@ import {
   useEvidenceSelection,
   type EvidenceFormat,
 } from "./useEvidenceSelection";
+import { useSampleTabs } from "./useSampleTabs";
 
 interface SampleDisplayProps {
   id: string;
   scrollRef: RefObject<HTMLDivElement | null>;
   showActivity: boolean;
-  focusOnLoad?: boolean;
 }
 
 type ActivityRailItemId = "search" | "scans";
@@ -156,7 +168,6 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   id,
   scrollRef,
   showActivity,
-  focusOnLoad,
 }) => {
   // Tab ids
   const baseId = `sample-display`;
@@ -171,25 +182,15 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
 
   const logDetails = useSelectedLogDetails();
   const evalSpec = logDetails?.eval;
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    setDocumentTitle({ evalSpec, sample });
-  }, [sample, evalSpec]);
+  useDocumentTitleText(documentTitle({ evalSpec, sample }));
 
-  // Selected tab handling
-  const selectedTab = useStore((state) => state.app.tabs.sample);
-  const setSelectedTab = useStore((state) => state.appActions.setSampleTab);
-
-  // A sample with no events has no transcript to show; default to the
-  // messages tab when its body settles. (Chunked samples carry an empty
-  // shell `events` array but window their transcript separately.)
+  const {
+    selectedTab: effectiveSelectedTab,
+    hasCommunicationTab,
+    hasSentinelsTab,
+    hasActivityTab,
+  } = useSampleTabs(sampleData);
   const isChunked = sampleData.chunked !== undefined;
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (sample !== undefined && sample.events.length < 1 && !isChunked) {
-      setSelectedTab(kSampleMessagesTabId);
-    }
-  }, [sample, isChunked, setSelectedTab]);
 
   // Per-tab scroll positions persist while tabbing within one VISIT to a
   // sample: each tab's VirtualList snapshot is keyed by the visit, so a
@@ -246,17 +247,12 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     sampleTabId,
   } = useLogOrSampleRouteParams();
 
-  // Reset tab to default when this sample view unmounts
-  const clearSampleTab = useStore((state) => state.appActions.clearSampleTab);
-  useUnmount(() => {
-    clearSampleTab();
-  });
-
-  // Use sampleTabId from parsed route if available, otherwise use the one from state
-  const routedTab = sampleTabId || selectedTab;
-  const effectiveSelectedTab = routedTab
-    ? sampleTabAlias(routedTab)
-    : routedTab;
+  const hideFind = useStore((state) => state.appActions.hideFind);
+  const [communicationMultiline, setCommunicationMultiline] = useProperty(
+    "sample-communication",
+    "multiline",
+    { defaultValue: false }
+  );
 
   // The Messages tab's rows, assembled by the data layer. Which feed serves
   // the conversation (monolith fetch, chunked hydration, live stream) is
@@ -285,14 +281,6 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   );
   const exportMessages = useMessagesExport(sampleData);
 
-  // Focus the panel when it loads
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (!focusOnLoad) return;
-    const id = setTimeout(() => scrollRef.current?.focus(), 10);
-    return () => clearTimeout(id);
-  }, [focusOnLoad, scrollRef]);
-
   // Tab selection
   const sampleUrlBuilder = useSampleUrlBuilder();
   const sampleTabHref = (tabId: string) =>
@@ -303,27 +291,15 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     (e: MouseEvent<HTMLElement>) => {
       const el = e.currentTarget;
       const id = el.id;
-      setSelectedTab(id);
 
       // Use navigation hook to update URL with tab
       if (id !== sampleTabId && urlLogPath) {
         const url = sampleUrlBuilder(urlLogPath, urlSampleId, urlEpoch, id);
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
         navigate(url);
       }
     },
-    [
-      setSelectedTab,
-      sampleTabId,
-      urlLogPath,
-      sampleUrlBuilder,
-      urlSampleId,
-      urlEpoch,
-      navigate,
-    ]
+    [sampleTabId, urlLogPath, sampleUrlBuilder, urlSampleId, urlEpoch, navigate]
   );
-
-  const setNativeFind = useStore((state) => state.appActions.setNativeFind);
 
   // Absolute URL (origin + host path + hash route): ChatMessage copies this
   // value to the clipboard as a shareable link.
@@ -344,16 +320,36 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     []
   );
 
-  const terminalSessions = sample ? storeCasts(sample.store) : [];
-  const sampleUsages = usageViewsForSample(`${baseId}-${id}`, sample, evalSpec);
-  const sampleMetadatas = metadataViewsForSample(
-    `${baseId}-${id}`,
-    // The helper only forwards scrollRef into JSX props (RecordTree
-    // scrollRef={...}); it never reads .current during render.
-    // eslint-disable-next-line react-hooks/refs
-    scrollRef,
-    sample
+  // The casts (multi-MB strings) parse once per store; a running sample's
+  // event polls only redo the join. Memoised for that identity, not speed.
+  const sampleStore = sample?.store;
+  const terminalCasts = useMemo(() => {
+    const casts = sampleStore ? storeCasts(sampleStore) : [];
+    return casts.length > 0 ? parseTerminalCasts(casts) : undefined;
+  }, [sampleStore]);
+  const terminalSample = useMemo(
+    () =>
+      terminalCasts
+        ? buildTerminalSample(terminalCasts, sampleEvents)
+        : undefined,
+    [terminalCasts, sampleEvents]
   );
+  const [pickedTerminalAgent, setPickedTerminalAgent] = useState<string>();
+  const [terminalsFill, setTerminalsFill] = useState(false);
+  const terminalsKey = sample
+    ? sample.uuid || `${sample.id}:${sample.epoch}`
+    : undefined;
+  // Where this sample's terminals left off when the tab was last left.
+  const [terminalsResume, setTerminalsResume] = useState<{
+    key: string;
+    resume: TerminalsResume;
+  }>();
+  const terminalAgent = terminalSample
+    ? (terminalSample.agents.find(
+        (agent) => agent.id === pickedTerminalAgent
+      ) ?? terminalSample.agents[0])
+    : undefined;
+  const sampleMetadatas = metadataRecordsForSample(sample);
 
   const tabsetId = `task-sample-details-tab-${id}`;
 
@@ -403,11 +399,16 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     }
   };
 
+  // The print route has no Communication view, so that tab offers no print.
+  const printable =
+    !isVscode() &&
+    effectiveSelectedTab !== kSampleCommunicationTabId &&
+    !!printLogPath &&
+    !!printSampleId &&
+    !!printEpoch;
   // Intercept Cmd+P / Ctrl+P to use custom print route
-  const printShortcutEnabled =
-    !isVscode() && !!printLogPath && !!printSampleId && !!printEpoch;
   useEventListener(
-    printShortcutEnabled ? document : null,
+    printable ? document : null,
     "keydown",
     (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "p") {
@@ -432,10 +433,6 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     (state) => state.sampleActions.setCollapsedMode
   );
 
-  const isCollapsed = (mode: "collapsed" | "expanded" | null) => {
-    return mode === "collapsed"; //null is expanded
-  };
-
   const toggleCollapsedMode = useCallback(() => {
     setCollapsedMode(isCollapsed(collapsedMode) ? "expanded" : "collapsed");
   }, [collapsedMode, setCollapsedMode]);
@@ -444,9 +441,6 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     useTranscriptFilter(defaultExcludeEvents);
 
   // ── Activity tab ──────────────────────────────────────────────────────
-  // Hidden entirely for old logs whose events lack timestamps (design spec);
-  // chunked samples carry an empty shell events array, so they hide it too.
-  const hasActivityTab = hasEventTimestamps(sampleEvents);
   // Durable Activity UI state (band toggles, filters, selection) is keyed
   // per log + sample so it survives tab switches without leaking across
   // samples.
@@ -473,9 +467,22 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
       openRouteInNewTab(url);
       return;
     }
-    setSelectedTab(kSampleTranscriptTabId);
-    navigateAndForget(navigate, url);
+    navigate(url);
   };
+  // The Sentinels tab's steps open on their own, in the single-event focus
+  // page; modifier clicks open it in a new browser tab.
+  const getEventFocusUrl = useSampleEventFocusUrlBuilder();
+  const openEventFocus = useOpenEventFocus();
+  const openStepInFocus = (uuid: string, event: MouseEvent) => {
+    const href = getEventFocusUrl(uuid);
+    if (!href) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+      openRouteInNewTab(href.slice(1));
+      return;
+    }
+    openEventFocus(href);
+  };
+  const sampleUsages = usageViewsForSample(`${baseId}-${id}`, sample, evalSpec);
 
   const api = getApi();
   const downloadFiles = useStore((state) => state.capabilities.downloadFiles);
@@ -592,6 +599,40 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   //   [tab-specific view controls] | [shared sample actions] | [Search]
   const tools: ReactNode[] = [];
 
+  const terminalAgentPicker =
+    terminalSample && terminalAgent && terminalSample.agents.length > 1 ? (
+      <AgentPicker
+        key="sample-terminals-agent"
+        agents={terminalSample.agents}
+        selected={terminalAgent}
+        onSelect={setPickedTerminalAgent}
+      />
+    ) : null;
+  if (effectiveSelectedTab === kSampleTerminalsTabId && terminalSample) {
+    if (terminalAgentPicker) tools.push(terminalAgentPicker);
+    tools.push(
+      <ToolButton
+        key="sample-terminals-fill"
+        className={styles.fullscreenTool}
+        label="Fullscreen"
+        icon="fullscreen"
+        onClick={() => setTerminalsFill(true)}
+        subtle
+        collapseLabel
+      />
+    );
+  }
+
+  if (effectiveSelectedTab === kSampleCommunicationTabId) {
+    tools.push(
+      <CommunicationViewOptions
+        key="sample-communication-view"
+        multiline={communicationMultiline}
+        setMultiline={setCommunicationMultiline}
+      />
+    );
+  }
+
   if (effectiveSelectedTab === kSampleTranscriptTabId) {
     const label = isNoneFilter
       ? "None"
@@ -609,16 +650,21 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
         onClick={toggleFilter}
         ref={setFilterButtonEl}
         subtle
-      />,
-      <ToolButton
-        key="sample-collapse-transcript"
-        label={isCollapsed(collapsedMode) ? "Expand" : "Collapse"}
-        icon={isCollapsed(collapsedMode) ? "expandAll" : "collapseAll"}
-        onClick={toggleCollapsedMode}
-        subtle
-        collapseLabel
       />
     );
+    // The chunked transcript has no collapse-all mode.
+    if (!isChunked) {
+      tools.push(
+        <ToolButton
+          key="sample-collapse-transcript"
+          label={isCollapsed(collapsedMode) ? "Expand" : "Collapse"}
+          icon={isCollapsed(collapsedMode) ? "expandAll" : "collapseAll"}
+          onClick={toggleCollapsedMode}
+          subtle
+          collapseLabel
+        />
+      );
+    }
   }
 
   tools.push(
@@ -757,7 +803,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     );
   }
 
-  if (!isVscode() && printLogPath && printSampleId && printEpoch) {
+  if (printable) {
     tools.push(
       <ToolButton
         key="sample-print-tool"
@@ -804,6 +850,8 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
   const mountsAtDeepLink = !!(
     sampleDetailNavigation.event || sampleDetailNavigation.message
   );
+  const onTerminalsTab =
+    effectiveSelectedTab === kSampleTerminalsTabId && !!terminalSample;
   // Shared with TranscriptPanel: while navigation owns the chrome (deep-link
   // mounts, f/h/j/k/l forces), the header's natural-scroll detection is fully
   // suppressed; a physical user gesture on the scroller hands ownership back.
@@ -822,6 +870,13 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
     resetKey: visitId,
     scrollDirection: { threshold: 80, stayHiddenOnUpScroll: true },
   });
+
+  // The Terminals tab shows the header collapsed (the terminals want the
+  // height); it's derived rather than written into the header's scroll state,
+  // so leaving the tab shows that state again untouched. Leaving also ends
+  // fullscreen.
+  const sampleHeaderCollapsed = headerCollapsed || onTerminalsTab;
+  if (!onTerminalsTab && terminalsFill) setTerminalsFill(false);
 
   const headerWrapperRef = useRef<HTMLDivElement | null>(null);
   const headerHeight = useElementHeight(
@@ -941,7 +996,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
               <SampleSummaryView
                 parent_id={id}
                 sample={selectedSampleSummary}
-                collapsed={headerCollapsed}
+                collapsed={sampleHeaderCollapsed}
               />
             </div>
           </StickyScroll>
@@ -964,16 +1019,7 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
               title="Transcript"
               onSelected={onSelectedTab}
               href={sampleTabHref(kSampleTranscriptTabId)}
-              selected={
-                effectiveSelectedTab === kSampleTranscriptTabId ||
-                // A shared /activity URL on a log whose events lack
-                // timestamps hides that tab — fall back here rather than
-                // leaving no panel selected.
-                (effectiveSelectedTab === kSampleActivityTabId &&
-                  !hasActivityTab) ||
-                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- intentional: persisted webview/store state isn't validated (#555); a restored store may omit the tab selection
-                effectiveSelectedTab === undefined
-              }
+              selected={effectiveSelectedTab === kSampleTranscriptTabId}
               scrollable={false}
             >
               <TranscriptFilterPopover
@@ -1074,7 +1120,6 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
                     display={chatDisplay}
                     labels={messagesSearchLabels}
                     linking={chatLinking}
-                    onNativeFindChanged={setNativeFind}
                     scrollRef={scrollRef}
                     tools={chatTools}
                     running={running}
@@ -1086,7 +1131,25 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
                 )}
               </RailSidebarHost>
             </TabPanel>
-            {terminalSessions.length > 0 ? (
+            {hasCommunicationTab ? (
+              <TabPanel
+                key={kSampleCommunicationTabId}
+                id={kSampleCommunicationTabId}
+                className="sample-tab"
+                title="Communication"
+                onSelected={onSelectedTab}
+                href={sampleTabHref(kSampleCommunicationTabId)}
+                selected={effectiveSelectedTab === kSampleCommunicationTabId}
+              >
+                <CommunicationView
+                  key={visitId}
+                  events={sampleEvents}
+                  multiline={communicationMultiline}
+                  onShown={hideFind}
+                />
+              </TabPanel>
+            ) : null}
+            {terminalSample ? (
               <TabPanel
                 key={kSampleTerminalsTabId}
                 id={kSampleTerminalsTabId}
@@ -1096,12 +1159,31 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
                 href={sampleTabHref(kSampleTerminalsTabId)}
                 selected={effectiveSelectedTab === kSampleTerminalsTabId}
               >
-                <div className={clsx(styles.padded, styles.fullWidth)}>
-                  <StoreTerminalSessions
-                    id={`${baseId}-${id}-terminal-sessions`}
-                    casts={terminalSessions}
-                  />
-                </div>
+                <TerminalsView
+                  key={terminalsKey}
+                  id={`${baseId}-${id}-terminal-sessions`}
+                  sample={terminalSample}
+                  scrollRef={scrollRef}
+                  agentId={terminalAgent?.id}
+                  fill={
+                    terminalsFill
+                      ? {
+                          tools: terminalAgentPicker,
+                          onExit: () => setTerminalsFill(false),
+                        }
+                      : undefined
+                  }
+                  onFullscreen={() => setTerminalsFill(true)}
+                  resume={
+                    terminalsResume?.key === terminalsKey
+                      ? terminalsResume?.resume
+                      : undefined
+                  }
+                  onSuspend={(resume) =>
+                    terminalsKey &&
+                    setTerminalsResume({ key: terminalsKey, resume })
+                  }
+                />
               </TabPanel>
             ) : null}
             <TabPanel
@@ -1144,6 +1226,27 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
                 </div>
               </TabPanel>
             ) : null}
+            {hasSentinelsTab && sample?.sentinel_stats ? (
+              <TabPanel
+                key={kSampleSentinelsTabId}
+                id={kSampleSentinelsTabId}
+                className={clsx("sample-tab")}
+                title="Sentinels"
+                onSelected={onSelectedTab}
+                href={sampleTabHref(kSampleSentinelsTabId)}
+                selected={effectiveSelectedTab === kSampleSentinelsTabId}
+              >
+                <div className={clsx(styles.padded, styles.fullWidth)}>
+                  <SentinelStatsPanel
+                    kind="sample"
+                    stats={sample.sentinel_stats}
+                    config={evalSpec?.config.sentinel}
+                    steps={notableSteps(sampleEvents)}
+                    onOpenEvent={openStepInFocus}
+                  />
+                </div>
+              </TabPanel>
+            ) : null}
             <TabPanel
               id={kSampleInfoTabId}
               className={clsx("sample-tab")}
@@ -1161,7 +1264,23 @@ export const SampleDisplay: FC<SampleDisplayProps> = ({
                   )}
                 >
                   {sampleUsages}
-                  {sampleMetadatas}
+                  {sampleMetadatas.map(
+                    ({ key, label, record, processStore }) => (
+                      <Card key={`sample-${key}-${baseId}-${id}`}>
+                        <CardHeader label={label} />
+                        <CardBody>
+                          <RecordTree
+                            id={`task-sample-${key}-${baseId}-${id}`}
+                            record={record}
+                            className={clsx("tab-pane", styles.noTop)}
+                            scrollRef={scrollRef}
+                            processStore={processStore}
+                            copyButton={true}
+                          />
+                        </CardBody>
+                      </Card>
+                    )
+                  )}
                 </div>
               ) : (
                 <NoContentsPanel text="No sample usage or metadata available" />
@@ -1390,15 +1509,24 @@ const usageViewsForSample = (
   return views;
 };
 
-const metadataViewsForSample = (
-  id: string,
-  scrollRef: RefObject<HTMLDivElement | null>,
+interface SampleMetadataRecord {
+  key: "invalidation" | "metadata" | "store";
+  label: string;
+  record: Record<string, unknown>;
+  processStore?: boolean;
+}
+
+const isCollapsed = (mode: "collapsed" | "expanded" | null) => {
+  return mode === "collapsed"; //null is expanded
+};
+
+const metadataRecordsForSample = (
   sample?: EvalSample
-) => {
+): SampleMetadataRecord[] => {
   if (!sample) {
     return [];
   }
-  const sampleMetadatas = [];
+  const records: SampleMetadataRecord[] = [];
 
   // Show invalidation details prominently if sample is invalidated
   if (sample.invalidation) {
@@ -1425,38 +1553,19 @@ const metadataViewsForSample = (
     if (Object.keys(sample.invalidation.metadata).length > 0) {
       invalidationRecord["Metadata"] = sample.invalidation.metadata;
     }
-
-    sampleMetadatas.push(
-      <Card key={`sample-invalidation-${id}`}>
-        <CardHeader label="Invalidation" />
-        <CardBody padded={false}>
-          <RecordTree
-            id={`task-sample-invalidation-${id}`}
-            record={invalidationRecord}
-            className={clsx("tab-pane", styles.noTop)}
-            scrollRef={scrollRef}
-            copyButton={true}
-          />
-        </CardBody>
-      </Card>
-    );
+    records.push({
+      key: "invalidation",
+      label: "Invalidation",
+      record: invalidationRecord,
+    });
   }
 
   if (Object.keys(sample.metadata).length > 0) {
-    sampleMetadatas.push(
-      <Card key={`sample-metadata-${id}`}>
-        <CardHeader label="Metadata" />
-        <CardBody padded={false}>
-          <RecordTree
-            id={`task-sample-metadata-${id}`}
-            record={sample.metadata}
-            className={clsx("tab-pane", styles.noTop)}
-            scrollRef={scrollRef}
-            copyButton={true}
-          />
-        </CardBody>
-      </Card>
-    );
+    records.push({
+      key: "metadata",
+      label: "Metadata",
+      record: sample.metadata,
+    });
   }
 
   // Asciicasts play in the Terminals tab rather than printing as (very long)
@@ -1466,24 +1575,15 @@ const metadataViewsForSample = (
     Object.entries(sample.store).filter(([key]) => !castKeys.has(key))
   );
   if (Object.keys(storeRecord).length > 0) {
-    sampleMetadatas.push(
-      <Card key={`sample-store-${id}`}>
-        <CardHeader label="Store" />
-        <CardBody padded={false}>
-          <RecordTree
-            id={`task-sample-store-${id}`}
-            record={storeRecord}
-            className={clsx("tab-pane", styles.noTop)}
-            scrollRef={scrollRef}
-            processStore={true}
-            copyButton={true}
-          />
-        </CardBody>
-      </Card>
-    );
+    records.push({
+      key: "store",
+      label: "Store",
+      record: storeRecord,
+      processStore: true,
+    });
   }
 
-  return sampleMetadatas;
+  return records;
 };
 
 const isRunning = (

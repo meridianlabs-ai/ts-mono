@@ -117,6 +117,10 @@ export const eventTitle = (event: EventType): string => {
         : `Sentinel ${toTitleCase(event.kind)} (${event.status}): ${instanceLabel(event)}`;
     case "sandbox":
       return `Sandbox: ${event.action}`;
+    case "communication":
+      return `Communication: ${event.kind}`;
+    case "swarm":
+      return `Swarm: ${event.kind}`;
     default:
       return "";
   }
@@ -142,7 +146,7 @@ export const formatTitle = (
     subItems.push(`${formatNumber(total_tokens)} tokens`);
   }
   if (working_start) {
-    subItems.push(`${formatTime(working_start)}`);
+    subItems.push(formatTime(working_start));
   }
   const subtitle = subItems.length > 0 ? ` (${subItems.join(", ")})` : "";
   return `${titleWithRole}${subtitle}`;

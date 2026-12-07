@@ -53,7 +53,6 @@ const MATHJAX_ATTRS = [
 
 const URL_ATTRIBUTES = new Set([
   "action",
-  "background",
   "formaction",
   "href",
   "poster",
@@ -61,8 +60,21 @@ const URL_ATTRIBUTES = new Set([
   "xlink:href",
 ]);
 
-// Browsers enumerate a parsed shorthand as its longhands (jsdom lists both),
-// so each allowlist below names the longhands too.
+// SVG presentation attributes whose CSS value can fetch a resource (url(),
+// image-set()). Log content reaches them too (\color, mathbackground).
+const PAINT_ATTRIBUTES = new Set([
+  "clip-path",
+  "fill",
+  "filter",
+  "marker-end",
+  "marker-mid",
+  "marker-start",
+  "mask",
+  "stroke",
+]);
+
+// Browsers and jsdom enumerate a parsed shorthand as its longhands, so each
+// allowlist below names the longhands too.
 const BOX_EDGES = ["top", "right", "bottom", "left"];
 const BOX_LONGHANDS = [
   "overflow-x",
@@ -138,8 +150,10 @@ const PURIFY_CONFIG: Config = {
   ALLOW_DATA_ATTR: true,
   ALLOW_UNKNOWN_PROTOCOLS: false,
   // `overflow` is SVG's presentation attribute; `visible` lets a 1x1 SVG paint
-  // its shapes anywhere. MathJax sets overflow through CSS only.
-  FORBID_ATTR: ["overflow", "srcdoc", "srcset"],
+  // its shapes anywhere. MathJax sets overflow through CSS only. `background`
+  // fetches its image on table elements as soon as they render, and the
+  // dangerous value is an ordinary https URL, so no URL check would help.
+  FORBID_ATTR: ["background", "overflow", "srcdoc", "srcset"],
   FORBID_TAGS: FORBIDDEN_TAGS,
   USE_PROFILES: { html: true, mathMl: true, svg: true },
 };
@@ -192,8 +206,11 @@ const installHooks = (purify: DOMPurifyInstance): void => {
       return;
     }
 
-    if (hookEvent.attrName === "src" && isImgElement(node)) {
-      const canonical = safeImgSrc(hookEvent.attrValue);
+    // Any other element that keeps a src (MathML's mglyph) may fetch it.
+    if (hookEvent.attrName === "src") {
+      const canonical = isImgElement(node)
+        ? safeImgSrc(hookEvent.attrValue)
+        : undefined;
       if (canonical === undefined) {
         hookEvent.keepAttr = false;
         node.removeAttribute(hookEvent.attrName);
@@ -203,9 +220,24 @@ const installHooks = (purify: DOMPurifyInstance): void => {
       return;
     }
 
+    // A link fetches its href only on a click. An SVG reference (pattern,
+    // gradient, textPath) can fetch as soon as it renders, so it must point
+    // into the document.
     if (
-      URL_ATTRIBUTES.has(hookEvent.attrName) &&
-      !isSafeUrlAttribute(hookEvent.attrValue)
+      (hookEvent.attrName === "href" || hookEvent.attrName === "xlink:href") &&
+      node.localName !== "a" &&
+      !hookEvent.attrValue.trim().startsWith("#")
+    ) {
+      hookEvent.keepAttr = false;
+      node.removeAttribute(hookEvent.attrName);
+      return;
+    }
+
+    if (
+      (URL_ATTRIBUTES.has(hookEvent.attrName) &&
+        !isSafeUrlAttribute(hookEvent.attrValue)) ||
+      (PAINT_ATTRIBUTES.has(hookEvent.attrName) &&
+        !isSafePaintValue(hookEvent.attrName, hookEvent.attrValue))
     ) {
       hookEvent.keepAttr = false;
       node.removeAttribute(hookEvent.attrName);
@@ -266,6 +298,14 @@ const safeImgSrc = (value: string): string | undefined => {
   return canonicalImageSource(value);
 };
 
+// CSS whitespace only: JS `\s` also takes NBSP and friends, which CSS keeps
+// in the URL, turning `url(\u00a0#x)` into a relative fetch.
+const LOCAL_URL_REFERENCE = /url\([ \t\n\r\f]*(['"]?)#[-\w]*\1[ \t\n\r\f]*\)/gi;
+
+// Inline styles' allowlist, plus same-document `url(#id)` references.
+const isSafePaintValue = (attribute: string, value: string): boolean =>
+  isSafeStyleValue(attribute, value.replace(LOCAL_URL_REFERENCE, ""));
+
 const isSafeUrlAttribute = (value: string): boolean => {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -304,21 +344,33 @@ const sanitizeStyleAttribute = (style: string): string => {
   return safeDeclarations(scratch.style).join(" ");
 };
 
+// Firefox and jsdom 31 enumerate vertical-align as longhands; jsdom 31 also does text-align.
+const ENUMERATED_AS_LONGHANDS = ["text-align", "vertical-align"];
+
+const declaredProperties = (style: CSSStyleDeclaration): Set<string> => {
+  const properties = new Set(Array.from(style, (p) => p.toLowerCase()));
+  for (const shorthand of ENUMERATED_AS_LONGHANDS) {
+    if (style.getPropertyValue(shorthand)) {
+      properties.add(shorthand);
+    }
+  }
+  return properties;
+};
+
 const safeDeclarations = (style: CSSStyleDeclaration): string[] => {
   const declarations: string[] = [];
-  for (const property of Array.from(style)) {
-    const normalizedProperty = property.toLowerCase();
+  for (const property of declaredProperties(style)) {
     const value = style.getPropertyValue(property);
     if (
-      !INLINE_STYLE_PROPERTIES.has(normalizedProperty) ||
+      !INLINE_STYLE_PROPERTIES.has(property) ||
       !value ||
-      !isSafeStyleValue(normalizedProperty, value)
+      !isSafeStyleValue(property, value)
     ) {
       continue;
     }
     const priority = style.getPropertyPriority(property);
     declarations.push(
-      `${normalizedProperty}: ${value}${priority ? ` !${priority}` : ""};`
+      `${property}: ${value}${priority ? ` !${priority}` : ""};`
     );
   }
   return declarations;
@@ -328,7 +380,9 @@ const isSafeStyleValue = (property: string, value: string): boolean => {
   if (UNSAFE_CSS_PATTERN.test(value) || RAW_CSS_REJECT_PATTERN.test(value)) {
     return false;
   }
-  for (const call of value.matchAll(/([-\w]*)\s*\(/g)) {
+  // Linear on long names and whitespace runs: the lookbehind anchors each
+  // match at a name's start, and CSS allows no space before a function's `(`.
+  for (const call of value.matchAll(/(?<![-\w])([-\w]*)\(/g)) {
     if (!SAFE_CSS_FUNCTIONS.has((call[1] ?? "").toLowerCase())) {
       return false;
     }

@@ -6,7 +6,6 @@ import {
   Log,
   LogDepth,
   LogDetails,
-  LogFetchState,
   LogPreview,
 } from "../client/api/types";
 import { OpenDatabase } from "../client/database";
@@ -57,13 +56,15 @@ interface LogWork {
 
 const workId = (kind: LogWorkKind, name: string) => `${kind}:${name}`;
 
+// Each work item gets its own handle object: claims are stamped by handle
+// identity, and callers pass the same row object to more than one enqueue.
 const previewWork = (handle: LogHandle): LogWork => ({
   kind: "preview",
-  handle,
+  handle: { ...handle },
 });
 const detailsWork = (handle: LogHandle): LogWork => ({
   kind: "details",
-  handle,
+  handle: { ...handle },
 });
 
 // The queue's TOutput. Tagging a successful value with its own kind lets
@@ -84,13 +85,18 @@ interface ClaimStamp {
  * The cache write surface the engine writes results through — the
  * `logsContent` seam bound to a log dir (and its database) at the composition
  * root. `write*`/`clear*`/`reset*` persist to the database and mirror into
- * the cache; `seed*`/`set*`/`merge*` are cache-only (for data that is
+ * the cache; `replace*`/`set*`/`merge*` are cache-only (for data that is
  * transient or already persisted). `writeDetails` takes transport payloads —
  * the sink normalizes them into the entity stores; the engine never learns
  * about the split, only which payloads could not be ingested.
  */
 export interface LogsContentSink {
-  seedRows(rows: Log[]): void;
+  /** Replaces the directory's full row list — `rows` must be the complete
+   *  current set, not one row or a delta. */
+  replaceRows(rows: Log[]): void;
+  /** Upserts by name into the row list — known names are patched in place,
+   *  unknown names are appended. */
+  mergeRows(patches: Record<string, Partial<Log>>): void;
   setListing(handles: LogHandle[]): void;
   mergePreviews(previews: Record<string, LogPreview>): void;
   writeListing(handles: LogHandle[]): Promise<Log[]>;
@@ -98,8 +104,6 @@ export interface LogsContentSink {
   writeDetails(
     details: Record<string, LogDetails>
   ): Promise<Record<string, Error>>;
-  mergeFetchStates(states: Record<string, LogFetchState>): void;
-  writeFetchStates(states: Record<string, LogFetchState>): Promise<void>;
   resetDepth(names: string[]): Promise<void>;
   clearFile(name: string): Promise<void>;
   clearAll(): Promise<void>;
@@ -199,13 +203,24 @@ const kPreviewFirstWave = 25;
 
 // A file whose fetch has settled-failed this many times is presumed
 // permanently broken (not transient) — backfill gives up on it until an
-// invalidation (a changed file) wipes its fetch-state row.
+// invalidation (a changed file) or a new session clears its fetch state.
 const kMaxFetchAttempts = 5;
+
+/**
+ * What the engine knows about fetching one log this session: a domain
+ * separate from eval status/error (those are in the log's content). Attempts
+ * gate backfill retries; the details error is what an open log reports.
+ */
+export interface LogFetchState {
+  preview_fetch_error?: string;
+  preview_attempts: number;
+  details_fetch_error?: string;
+  details_attempts: number;
+}
 
 const emptyFetchState = (): LogFetchState => ({
   preview_attempts: 0,
   details_attempts: 0,
-  details_settled_seq: 0,
 });
 
 const withFailure = (
@@ -225,6 +240,39 @@ const withFailure = (
         details_fetch_error: error.message,
         details_attempts: base.details_attempts + 1,
       };
+};
+
+// Returns `row` itself when the outcome changes nothing.
+const afterOutcome = (
+  row: LogFetchState | undefined,
+  kind: LogWorkKind,
+  result: WorkResult<LogWorkValue>
+): LogFetchState | undefined => {
+  if (!result.ok) {
+    return withFailure(row, kind, result.error);
+  }
+  if (!row) {
+    return row;
+  }
+  const hadPreviewError =
+    row.preview_fetch_error !== undefined || row.preview_attempts > 0;
+  const hadDetailsError =
+    row.details_fetch_error !== undefined || row.details_attempts > 0;
+  if (kind === "preview") {
+    return hadPreviewError
+      ? { ...row, preview_fetch_error: undefined, preview_attempts: 0 }
+      : row;
+  }
+  // A details success also lands a derived preview (see onDetailsComplete),
+  // so it clears a stale preview failure too.
+  return hadPreviewError || hadDetailsError
+    ? {
+        preview_fetch_error: undefined,
+        preview_attempts: 0,
+        details_fetch_error: undefined,
+        details_attempts: 0,
+      }
+    : row;
 };
 
 const toError = (error: unknown): Error =>
@@ -253,7 +301,7 @@ export class FetchEngine {
   private readonly _freshDetails = new Set<string>();
   // Names with an ACTIVE (non-passive) fetch() outstanding — a passive call
   // (ensure-presence, e.g. a sample-adjacent mount) never adds itself here,
-  // so its settle must not bump `details_settled_seq`. A later active call
+  // so a cache hit doesn't refresh on its behalf. A later active call
   // joining the same in-flight fetch adds the key too, upgrading it.
   private readonly _activeSettles = new Set<string>();
   // Engine generation, bumped on every stop() — a batch claimed under an
@@ -267,10 +315,9 @@ export class FetchEngine {
   // Monotonic claim counter (never reset — a post-restart collision would
   // let an old read's commit slip past the seq check below).
   private _claimSeq = 0;
-  // Per-claim stamps, keyed by handle INSTANCE (each enqueue creates its
-  // own), per kind (backfill wraps one handle object in both a preview and
-  // a details item) — a name-keyed map here let overlapping same-name claims
-  // collide, spuriously dropping whichever settled second.
+  // Per-claim stamps, keyed by handle INSTANCE (each work item has its
+  // own) — a name-keyed map here let overlapping same-name claims collide,
+  // spuriously dropping whichever settled second.
   private readonly _claimStamps = {
     preview: new WeakMap<LogHandle, ClaimStamp>(),
     details: new WeakMap<LogHandle, ClaimStamp>(),
@@ -280,10 +327,8 @@ export class FetchEngine {
   // after (or instead of) the newer read's data.
   private readonly _latestDetailsClaim = new Map<string, number>();
 
-  // Engine-private mirror of the rows' retrieval facts, hydrated at start()
-  // and kept in sync as completions settle — the source of truth for
-  // backfill gating (avoids a db round-trip per batch). Writes still go
-  // through the sink so the db ⟹ cache invariant holds.
+  // Fetch outcomes per log name, for this session only: a new session
+  // retries every file that failed in the last one.
   private _fetchStates: Record<string, LogFetchState> = {};
 
   // Batched sink writes for background completions (user-awaited completions
@@ -346,7 +391,6 @@ export class FetchEngine {
         } else if (head?.kind === "details") {
           this.onDetailsComplete(results, inputs);
         }
-        return Promise.resolve();
       },
     });
   }
@@ -438,69 +482,33 @@ export class FetchEngine {
   }
 
   /**
-   * Record retrieval (fetch) outcomes into the fetch-state store — a domain
-   * separate from eval status/error (those live in LogPreview/LogDetails). A
-   * settled failure upserts the kind's error/attempts; a settled success
-   * clears them, but only when a row already carries them (no write churn
-   * for the common case of a log that has never failed). Updates the
-   * engine-private mirror in place and writes the batch through the sink
-   * (persists to db; the cache mirror push is separately guarded there).
+   * Record fetch outcomes: a settled failure upserts the kind's
+   * error/attempts, and a settled success clears them.
    */
   private recordFetchOutcomes(
     kind: LogWorkKind,
     results: WorkResult<LogWorkValue>[],
     inputs: LogWork[]
   ): void {
-    const deps = this._deps;
-    if (!deps) {
+    if (!this._deps) {
       return;
     }
-    const updates: Record<string, LogFetchState> = {};
-    inputs.forEach((work, i) => {
+    let changed = false;
+    for (const [i, work] of inputs.entries()) {
       const result = results[i];
       if (!result) {
-        return;
+        continue;
       }
       const name = work.handle.name;
       const row = this._fetchStates[name];
-      if (!result.ok) {
-        const next = withFailure(row, kind, result.error);
+      const next = afterOutcome(row, kind, result);
+      if (next !== undefined && next !== row) {
         this._fetchStates[name] = next;
-        updates[name] = next;
-        return;
+        changed = true;
       }
-      if (!row) {
-        return;
-      }
-      const hadOwnError =
-        kind === "preview"
-          ? row.preview_fetch_error !== undefined || row.preview_attempts > 0
-          : row.details_fetch_error !== undefined || row.details_attempts > 0;
-      // A details success also lands a derived preview (the cross-kind
-      // coalesce persists it — see onDetailsComplete), so it must clear a
-      // stale PREVIEW fetch-state too; otherwise a file whose preview once
-      // hit the gating cap keeps thrashing findMissingPreviews forever even
-      // after details recovered.
-      const hadStalePreview =
-        kind === "details" &&
-        (row.preview_fetch_error !== undefined || row.preview_attempts > 0);
-      if (!hadOwnError && !hadStalePreview) {
-        return;
-      }
-      const next: LogFetchState = {
-        ...row,
-        ...(kind === "preview"
-          ? { preview_fetch_error: undefined, preview_attempts: 0 }
-          : { details_fetch_error: undefined, details_attempts: 0 }),
-        ...(hadStalePreview
-          ? { preview_fetch_error: undefined, preview_attempts: 0 }
-          : {}),
-      };
-      this._fetchStates[name] = next;
-      updates[name] = next;
-    });
-    if (Object.keys(updates).length > 0) {
-      void deps.sink.writeFetchStates(updates).catch(() => {});
+    }
+    if (changed) {
+      this.notifyStatus();
     }
   }
 
@@ -508,7 +516,7 @@ export class FetchEngine {
    * Record details that fetched but could not be ingested as failed details
    * fetches. Ingestion is a pure function of the fetched bytes, so a retry
    * would fail identically: the file goes straight to the attempt cap, which
-   * leaves it for an invalidation (a changed file) or a restart to retry.
+   * leaves it for an invalidation (a changed file) or a new session to retry.
    * Ingestion resolves after the settle, so a failure is dropped when its
    * session (`deps`) has ended or a newer read of the log has been claimed
    * since the payload's own (`claims`) — the newer read owns the outcome.
@@ -521,24 +529,21 @@ export class FetchEngine {
     if (this._deps !== deps) {
       return;
     }
-    const names = Object.keys(failures).filter(
-      (name) =>
+    const current = Object.entries(failures).filter(
+      ([name]) =>
         claims[name] !== undefined &&
         claims[name] === this._latestDetailsClaim.get(name)
     );
-    if (names.length === 0) {
+    if (current.length === 0) {
       return;
     }
-    const updates: Record<string, LogFetchState> = {};
-    for (const name of names) {
-      const next: LogFetchState = {
-        ...withFailure(this._fetchStates[name], "details", failures[name]!),
+    for (const [name, failure] of current) {
+      this._fetchStates[name] = {
+        ...withFailure(this._fetchStates[name], "details", failure),
         details_attempts: kMaxFetchAttempts,
       };
-      this._fetchStates[name] = next;
-      updates[name] = next;
     }
-    void deps.sink.writeFetchStates(updates).catch(() => {});
+    this.notifyStatus();
   }
 
   private async detailsWorker(
@@ -616,7 +621,8 @@ export class FetchEngine {
       // would let a stale snapshot land last. Skip entirely (data, derived
       // preview, waiter): the newer read's own settle handles all three.
       const stamp = this._claimStamps.details.get(work.handle);
-      if (stamp?.seq !== this._latestDetailsClaim.get(name)) {
+      const latest = this._latestDetailsClaim.get(name);
+      if (latest !== undefined && stamp?.seq !== latest) {
         return;
       }
       const claims = { [name]: stamp?.seq };
@@ -662,13 +668,7 @@ export class FetchEngine {
             )
             .catch(() => {});
           deps.sink.mergePreviews({ [name]: preview });
-          // A waitered settle bumps the session-local "landed" counter, but
-          // only for ACTIVE demand (someone genuinely wants this log open) —
-          // a passive ensure-presence fetch (sample-adjacent mount) must not
-          // refire LogLoadController just because it happened to settle here.
-          if (this._activeSettles.delete(name)) {
-            this.bumpDetailsSettledSeq(name, deps);
-          }
+          this._activeSettles.delete(name);
         }
         waiter.resolve();
       } else {
@@ -679,23 +679,6 @@ export class FetchEngine {
         this._throttledFlushDetailWrites();
       }
     });
-  }
-
-  private bumpDetailsSettledSeq(name: string, deps: FetchEngineDeps): void {
-    const base = this._fetchStates[name] ?? emptyFetchState();
-    const bumped: LogFetchState = {
-      ...base,
-      details_settled_seq: base.details_settled_seq + 1,
-    };
-    this._fetchStates[name] = bumped;
-    // Cache-only push first — the immediate signal for the guarded
-    // per-handle query. Persisting it too closes the loss window where an
-    // in-flight `useLogFetchState` queryFn (a full `readFetchStates` scan)
-    // settles AFTER this push and overwrites the seq back to null for a
-    // recreated/late-mounted per-handle entry (staleTime: Infinity — it
-    // would never self-correct).
-    deps.sink.mergeFetchStates({ [name]: bumped });
-    void deps.sink.writeFetchStates({ [name]: bumped }).catch(() => {});
   }
 
   /**
@@ -721,34 +704,8 @@ export class FetchEngine {
     if (!rows) {
       return;
     }
-    deps.sink.seedRows(rows);
+    deps.sink.replaceRows(rows);
     this._handles = rows;
-
-    // A restart retries every previously-failed file once more — zero the
-    // attempts (but keep the error text visible until it's superseded) and
-    // persist the reset so a changed-attempts row isn't left stale in db.
-    const reset: Record<string, LogFetchState> = {};
-    for (const row of rows) {
-      if (
-        row.preview_attempts > 0 ||
-        row.details_attempts > 0 ||
-        row.preview_fetch_error !== undefined ||
-        row.details_fetch_error !== undefined ||
-        row.details_settled_seq > 0
-      ) {
-        reset[row.name] = {
-          preview_fetch_error: row.preview_fetch_error,
-          details_fetch_error: row.details_fetch_error,
-          preview_attempts: 0,
-          details_attempts: 0,
-          details_settled_seq: row.details_settled_seq,
-        };
-      }
-    }
-    this._fetchStates = reset;
-    if (Object.keys(reset).length > 0) {
-      await deps.sink.writeFetchStates(reset);
-    }
 
     // No fence needed past this point: updateDbStats reads live `this._deps`,
     // so a superseded continuation recomputes the new session's stats (or
@@ -789,6 +746,12 @@ export class FetchEngine {
     return this._epoch;
   }
 
+  /** Whether a listing sync has landed for the active dir in this session
+   *  (a listing hydrated from the database doesn't count). */
+  public synced(): boolean {
+    return this._status.lastSyncedAt !== undefined;
+  }
+
   /** The current listing (what the sink last activated). */
   public listing(): LogHandle[] {
     return this._handles;
@@ -812,9 +775,8 @@ export class FetchEngine {
    * fetch.
    *
    * `opts.demand` (default `"active"`) marks WHO is asking: `"passive"` is
-   * ensure-presence — it never bumps `details_settled_seq` and, on a cache
-   * hit, never re-enqueues a background refresh. An active call sharing an
-   * in-flight passive fetch upgrades it (the settle still bumps).
+   * ensure-presence — on a cache hit it never re-enqueues a background
+   * refresh. An active call sharing an in-flight passive fetch upgrades it.
    */
   public ensure(
     logFile: string,
@@ -858,8 +820,15 @@ export class FetchEngine {
     }
     const waiter = deferred<void>();
     this._pendingFetches.set(key, waiter);
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    this.beginFetch(key, opts.priority, waiter, opts.fresh ?? false);
+    this.beginFetch(key, opts.priority, waiter, opts.fresh ?? false).catch(
+      (caught: unknown) => {
+        if (this._pendingFetches.get(key) === waiter) {
+          this._pendingFetches.delete(key);
+          this._activeSettles.delete(key);
+        }
+        waiter.reject(toError(caught));
+      }
+    );
     return waiter.promise;
   }
 
@@ -881,26 +850,19 @@ export class FetchEngine {
     }
     if (cached?.header !== undefined && cached.status !== "started") {
       this.ensureListed(key);
-      deps.sink.seedRows([cached]);
+      deps.sink.mergeRows({ [cached.name]: cached });
       this._pendingFetches.delete(key);
       // Consult `_activeSettles` live (not a `passive` flag captured at call
       // start) so an active fetch that joined this same pending fetch while
-      // the db read above was in flight still gets credit — the set, not the
-      // originating call, is the source of truth for "does this settle count
-      // as active demand."
+      // the db read above was in flight still counts as active demand.
       const active = this._activeSettles.delete(key);
       waiter.resolve();
       if (!active) {
         // Ensure-presence only: the data exists, so resolve — but nobody
-        // actively wants this log open, so no "landed" signal and no
-        // background refresh (an active fetch later triggers both).
+        // actively wants this log open, so no background refresh (an active
+        // fetch later triggers one).
         return;
       }
-      // A cache hit is a waitered success settle too — without this bump,
-      // already-cached logs never signal "landed" and settle-seq consumers
-      // (LogLoadController) hang on their guard. The background refresh below
-      // completes unwaitered and correctly does not bump.
-      this.bumpDetailsSettledSeq(key, deps);
       // The row may be stale (e.g. edited server-side since it was cached);
       // refresh in the background at the caller's priority.
     }
@@ -948,6 +910,15 @@ export class FetchEngine {
           workId("details", name),
         ])
       );
+      // Before the sink drops any cached content: an error from the old
+      // file must not outlive the header that was hiding it.
+      // No claim from before the change owns the file's fetch state now: a
+      // failure still settling for the old content must not come back.
+      stale.forEach((name) => {
+        delete this._fetchStates[name];
+        this._latestDetailsClaim.delete(name);
+      });
+      this.notifyStatus();
       // A deleted file's queued work is gone for good (invalidated files get
       // re-enqueued below), so any waiter would otherwise hang.
       for (const name of update.deleted) {
@@ -962,17 +933,13 @@ export class FetchEngine {
         update.deleted.map((name) => deps.sink.clearFile(name).catch(() => {}))
       );
       // An invalidated (changed) file keeps its row identity but drops
-      // content and retrieval facts back to listed depth — backfill gating
-      // naturally resets.
+      // content back to listed depth.
       if (update.invalidated.length > 0 && epoch === this._epoch) {
         await deps.sink.resetDepth(update.invalidated).catch(() => {});
       }
       if (epoch !== this._epoch) {
         return this._handles;
       }
-      stale.forEach((name) => {
-        delete this._fetchStates[name];
-      });
     }
 
     let full: Log[] | LogHandle[];
@@ -1026,8 +993,17 @@ export class FetchEngine {
 
   public getStatus = (): FetchEngineStatus => this._status;
 
+  /** This session's fetch outcomes for a log, by its listed name. Read it
+   *  under `subscribeStatus`: every change notifies those listeners. */
+  public fetchState = (name: string): LogFetchState | undefined =>
+    this._fetchStates[name];
+
   private setStatus(patch: Partial<FetchEngineStatus>): void {
     this._status = { ...this._status, ...patch };
+    this.notifyStatus();
+  }
+
+  private notifyStatus(): void {
     this._statusListeners.forEach((listener) => listener());
   }
 

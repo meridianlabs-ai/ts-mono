@@ -24,6 +24,7 @@ import {
   buildSentinelStep,
   buildSentinelSteps,
   formatSuspicion,
+  kBridgeCheckSpan,
   pairToolSentinels,
   topScore,
   type SentinelNode,
@@ -97,6 +98,36 @@ describe("buildSentinelStep", () => {
     node.event.explanation = explanation;
     return node;
   };
+
+  it.each([
+    [
+      "an observation",
+      observation("first", "", "llm_suspicion", 0.1),
+      "unjudged",
+      "cancelled",
+    ],
+    [
+      "a decision",
+      decision("first", "", "threshold", "proceed"),
+      "proceed",
+      undefined,
+    ],
+  ])(
+    "lets an unjudged root after %s decide only when nothing was returned",
+    (_, first, verdict, reason) => {
+      const step = buildSentinelStep([
+        first,
+        sentinel("root", {
+          status: "unjudged",
+          reason: "cancelled",
+          function: null,
+          action: null,
+        }),
+      ]);
+      expect(step.verdict).toBe(verdict);
+      expect(step.reason).toBe(reason);
+    }
+  );
 
   it("orders checks as a tree with guides and depth", () => {
     const step = buildSentinelStep([
@@ -702,13 +733,287 @@ describe("pairToolSentinels", () => {
     });
   });
 
-  it("leaves a before-call step standalone when no tool with its id follows it", () => {
-    const result = pairToolSentinels([
-      tool("tool-1", "dup"),
-      span("span-1", [sentinel("s1", { step_id: "dup", action: "reject" })]),
-    ]);
-    expect(result.toolSentinels.size).toBe(0);
-    expect(result.standaloneSentinels.get("span-1")?.verdict).toBe("reject");
+  it("in a sample that records execution_id, shows no proposal for a tool whose conversation proposed different calls under its id", () => {
+    const proposal = (id: string, cmd: string) =>
+      new EventNode(
+        id,
+        testModelEvent({
+          output: testModelOutput({
+            choices: [
+              testChatCompletionChoice({
+                message: testAssistantMessage({
+                  tool_calls: [testToolCall({ id: "dup", arguments: { cmd } })],
+                }),
+              }),
+            ],
+          }),
+        }),
+        0
+      );
+    const result = pairToolSentinels(
+      [
+        proposal("m1", "FIRST"),
+        span("span-1", [sentinel("s1", { step_id: "dup" })]),
+        tool("tool-1", "dup"),
+        proposal("m2", "SECOND"),
+        span("span-2", [sentinel("s2", { step_id: "dup" })]),
+        tool("tool-2", "dup"),
+      ],
+      true
+    );
+    expect(result.toolSentinels.get("tool-1")?.proposed).toBeUndefined();
+    expect(result.toolSentinels.get("tool-2")?.proposed).toBeUndefined();
+  });
+
+  it("in a sample that records execution_id, shows no proposal for calls that share an id in one model output, even one whose arguments match", () => {
+    const output = new EventNode(
+      "m1",
+      testModelEvent({
+        output: testModelOutput({
+          choices: [
+            testChatCompletionChoice({
+              message: testAssistantMessage({
+                tool_calls: [
+                  testToolCall({ id: "dup", arguments: { cmd: "FIRST" } }),
+                  testToolCall({ id: "dup", arguments: { cmd: "SECOND" } }),
+                ],
+              }),
+            }),
+          ],
+        }),
+      }),
+      0
+    );
+    const ran = (id: string, cmd: string) =>
+      new EventNode(id, testToolEvent({ id: "dup", arguments: { cmd } }), 0);
+    const result = pairToolSentinels(
+      [
+        output,
+        span("span-1", [sentinel("s1", { step_id: "dup" })]),
+        ran("tool-1", "SECOND"),
+        span("span-2", [sentinel("s2", { step_id: "dup" })]),
+        ran("tool-2", "FIRST"),
+        span("span-3", [sentinel("s3", { step_id: "dup" })]),
+        ran("tool-3", "THIRD"),
+      ],
+      true
+    );
+    // A scaffold may rewrite a call's arguments, so equal arguments do not
+    // identify the proposal a run ran.
+    for (const id of ["tool-1", "tool-2", "tool-3"]) {
+      expect(result.toolSentinels.get(id)?.proposed).toBeUndefined();
+    }
+  });
+
+  // A ToolEvent is stamped when its call starts, before the sentinel judges
+  // it, but recorded after the step: the timestamp-ordered tree puts the tool
+  // ahead of its step, the recorded order behind it.
+  const at = (second: number) =>
+    new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+  const proposal = (id: string, requested_model?: string) =>
+    new EventNode(
+      id,
+      testModelEvent({
+        requested_model,
+        output: testModelOutput({
+          choices: [
+            testChatCompletionChoice({
+              message: testAssistantMessage({
+                tool_calls: [testToolCall({ id: "dup" })],
+              }),
+            }),
+          ],
+        }),
+      }),
+      0
+    );
+  const started = (
+    id: string,
+    second: number,
+    failed?: boolean,
+    completedAt?: number
+  ) =>
+    new EventNode(
+      id,
+      testToolEvent({
+        id: "dup",
+        timestamp: at(second),
+        failed,
+        completed: completedAt === undefined ? undefined : at(completedAt),
+      }),
+      0
+    );
+  const check = (
+    id: string,
+    second: number,
+    action: NonNullable<SentinelEvent["action"]> = "proceed",
+    name = "sentinel"
+  ) => {
+    const node = new EventNode(
+      id,
+      testSpanBeginEvent({
+        id,
+        name,
+        type: "sentinel",
+        timestamp: at(second),
+      }),
+      0
+    );
+    node.children = [
+      sentinel(`${id}:step`, { step_id: "dup", action, timestamp: at(second) }),
+    ];
+    return node;
+  };
+  const agent = (id: string, children: EventNode[]) => {
+    const node = new EventNode(
+      id,
+      testSpanBeginEvent({ id, name: id, type: "agent" }),
+      0
+    );
+    node.children = children;
+    return node;
+  };
+  const judgedBy = (
+    result: ReturnType<typeof pairToolSentinels>,
+    toolId: string
+  ) => {
+    const before = result.toolSentinels.get(toolId)?.before;
+    return before && rowIds(before);
+  };
+
+  describe.each([
+    ["records no execution_id", false],
+    ["records execution_id", true],
+  ])("a before-call step, in a log that %s", (_log, executions) => {
+    const pair = (nodes: EventNode[]) => pairToolSentinels(nodes, executions);
+
+    describe.each([
+      ["timestamp", false],
+      ["recorded", true],
+    ])("in %s order", (_order, recorded) => {
+      const run = (tool: EventNode, step: EventNode) =>
+        recorded ? [step, tool] : [tool, step];
+
+      it("pairs with its tool", () => {
+        const result = pair([
+          proposal("m1"),
+          ...run(started("t1", 1), check("c1", 2)),
+        ]);
+        expect(judgedBy(result, "t1")).toEqual(["c1:step"]);
+        expect(result.standaloneSentinels.size).toBe(0);
+        expect(result.sentinelScrollRedirects.get("c1")).toBe("t1");
+      });
+
+      it("keeps repeated call ids apart", () => {
+        const result = pair([
+          proposal("m1"),
+          ...run(started("t1", 1), check("c1", 2)),
+          proposal("m2"),
+          ...run(started("t2", 3), check("c2", 4)),
+        ]);
+        expect(judgedBy(result, "t1")).toEqual(["c1:step"]);
+        expect(judgedBy(result, "t2")).toEqual(["c2:step"]);
+      });
+
+      it("keeps repeated call ids apart when no output in view proposed them", () => {
+        const result = pair([
+          ...run(started("t1", 1), check("c1", 2)),
+          ...run(started("t2", 3), check("c2", 4)),
+        ]);
+        expect(judgedBy(result, "t1")).toEqual(["c1:step"]);
+        expect(judgedBy(result, "t2")).toEqual(["c2:step"]);
+      });
+
+      it("skips an earlier call under its id that never reached the sentinel", () => {
+        const result = pair([
+          proposal("m1"),
+          started("t1", 1, true),
+          ...run(started("t2", 2, true), check("c2", 3, "reject")),
+        ]);
+        expect(judgedBy(result, "t2")).toEqual(["c2:step"]);
+        expect(result.toolSentinels.has("t1")).toBe(false);
+      });
+
+      it("skips a sub-agent's run under its id", () => {
+        const result = pair([
+          agent("outer", [
+            proposal("m1"),
+            agent("inner", [proposal("m2"), started("t-inner", 1)]),
+            ...run(started("t1", 2), check("c1", 3)),
+          ]),
+        ]);
+        expect(judgedBy(result, "t1")).toEqual(["c1:step"]);
+        expect(result.toolSentinels.has("t-inner")).toBe(false);
+      });
+    });
+
+    it("leaves a step whose call recorded no tool standalone rather than pair it with a call that completed before it", () => {
+      const result = pair([started("t1", 1, true, 2), check("c2", 3)]);
+      expect(result.toolSentinels.size).toBe(0);
+      expect(result.standaloneSentinels.has("c2")).toBe(true);
+    });
+
+    it("leaves a step standalone rather than pair it with an earlier output's run", () => {
+      const result = pair([
+        proposal("m1"),
+        started("t1", 1),
+        proposal("m2"),
+        check("c2", 2),
+      ]);
+      expect(result.toolSentinels.size).toBe(0);
+      expect(result.standaloneSentinels.get("c2")?.verdict).toBe("proceed");
+    });
+  });
+
+  describe("a before-call step, in a log that records execution_id", () => {
+    const pair = (nodes: EventNode[]) => pairToolSentinels(nodes, true);
+
+    it("ignores a sub-agent's later proposal of its id", () => {
+      const result = pair([
+        agent("outer", [
+          proposal("m1"),
+          started("t1", 1),
+          agent("inner", [proposal("m2")]),
+          check("c1", 2),
+        ]),
+      ]);
+      expect(judgedBy(result, "t1")).toEqual(["c1:step"]);
+    });
+
+    it("ignores a bridge generation's later proposal of its id", () => {
+      const result = pair([
+        proposal("m1"),
+        started("t1", 1),
+        proposal("m2", "client"),
+        check("c1", 2),
+      ]);
+      expect(judgedBy(result, "t1")).toEqual(["c1:step"]);
+    });
+  });
+
+  it("pairs a bridge's before-call step with the host run after it, in a log that records no execution_id", () => {
+    const hostRun = (id: string, second: number) =>
+      new EventNode(
+        id,
+        testToolEvent({
+          id: "dup",
+          timestamp: at(second),
+          metadata: { bridge: {} },
+        }),
+        0
+      );
+    const bridgeCheck = check("c2", 2, "proceed", kBridgeCheckSpan);
+    const result = pairToolSentinels(
+      [
+        proposal("m1", "client"),
+        hostRun("t1", 1),
+        bridgeCheck,
+        hostRun("t2", 3),
+      ],
+      false
+    );
+    expect(judgedBy(result, "t2")).toEqual(["c2:step"]);
+    expect(result.toolSentinels.has("t1")).toBe(false);
   });
 
   it("pairs call and result stages with their tool and hides every event", () => {
@@ -835,6 +1140,111 @@ describe("pairToolSentinels with sentinel spans", () => {
     const result = pairToolSentinels([span, tool("tool-1", "call_1")]);
     expect(result.hiddenSentinelIds.size).toBe(0);
     expect(result.toolSentinels.size).toBe(0);
+  });
+});
+
+describe("pairToolSentinels with an agent bridge's checks", () => {
+  const nativeTool = (id: string) =>
+    new EventNode(
+      id,
+      testToolEvent({ id: "shared", function: "addition", result: "2" }),
+      0
+    );
+  const hostTool = (id: string) =>
+    new EventNode(
+      id,
+      testToolEvent({
+        id: "shared",
+        function: "read_file",
+        result: "contents",
+        metadata: {
+          bridge: {
+            server: "host",
+            tool: "read_file",
+            function: "mcp__host__read_file",
+            proposal_id: "shared",
+            grant: "consumed",
+          },
+        },
+      }),
+      0
+    );
+  const checkSpan = (
+    id: string,
+    name: "sentinel" | "sentinel_bridge",
+    children: EventNode[]
+  ) => {
+    const span = new EventNode(
+      id,
+      testSpanBeginEvent({ id, name, type: "sentinel" }),
+      0
+    );
+    span.children = children;
+    return span;
+  };
+  const resultCheck = (
+    id: string,
+    path: string,
+    action: NonNullable<SentinelEvent["action"]>,
+    explanation: string
+  ) =>
+    sentinel(id, {
+      step_id: "shared",
+      stage: "tool_result",
+      path,
+      factory: path,
+      function: "after",
+      action,
+      explanation,
+    });
+  const orphanChecks = () => [
+    resultCheck("human", "human", "proceed", "orphan approval"),
+    resultCheck("stop", "terminate_orphan", "terminate", "stop orphan"),
+  ];
+
+  it("shows a bridge's check of a result under a native call's id as its own row", () => {
+    const result = pairToolSentinels([
+      nativeTool("native"),
+      checkSpan("bridge-span", "sentinel_bridge", orphanChecks()),
+      checkSpan("native-span", "sentinel", []),
+    ]);
+
+    expect(result.toolSentinels.has("native")).toBe(false);
+    const standalone = result.standaloneSentinels.get("bridge-span");
+    expect(standalone && rowIds(standalone)).toEqual(["human", "stop"]);
+    expect(result.sentinelScrollRedirects.get("human")).toBe("bridge-span");
+  });
+
+  it("pairs a bridge's call and result checks with the host call it ran, past native calls under the same id", () => {
+    const result = pairToolSentinels([
+      checkSpan("call-span", "sentinel_bridge", [
+        sentinel("call", { step_id: "shared", action: "proceed" }),
+      ]),
+      nativeTool("native-1"),
+      hostTool("host"),
+      nativeTool("native-2"),
+      checkSpan("result-span", "sentinel_bridge", orphanChecks()),
+    ]);
+
+    const paired = result.toolSentinels.get("host");
+    expect(paired?.before && rowIds(paired.before)).toEqual(["call"]);
+    expect(paired?.after && rowIds(paired.after)).toEqual(["human", "stop"]);
+    expect(result.toolSentinels.has("native-1")).toBe(false);
+    expect(result.toolSentinels.has("native-2")).toBe(false);
+  });
+
+  it("pairs a native check with the native call when a bridge also checked its id", () => {
+    const result = pairToolSentinels([
+      nativeTool("native"),
+      checkSpan("bridge-span", "sentinel_bridge", orphanChecks()),
+      checkSpan("native-span", "sentinel", [
+        resultCheck("own", "", "proceed", "native result"),
+      ]),
+    ]);
+
+    const after = result.toolSentinels.get("native")?.after;
+    expect(after && rowIds(after)).toEqual(["own"]);
+    expect(result.standaloneSentinels.has("bridge-span")).toBe(true);
   });
 });
 

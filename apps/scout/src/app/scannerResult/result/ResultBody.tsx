@@ -22,11 +22,16 @@ import {
 import styles from "./ResultBody.module.css";
 
 export interface ResultBodyProps {
+  inputCollapseKey: string;
   resultData: ScanResultData;
   inputData: ScannerInput;
 }
 
-export const ResultBody: FC<ResultBodyProps> = ({ resultData, inputData }) => {
+export const ResultBody: FC<ResultBodyProps> = ({
+  inputCollapseKey,
+  resultData,
+  inputData,
+}) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [searchParams] = useSearchParams();
 
@@ -61,6 +66,7 @@ export const ResultBody: FC<ResultBodyProps> = ({ resultData, inputData }) => {
       <ColumnHeader label="Input" />
       <div ref={scrollRef} className={clsx(styles.scrollable)}>
         <InputRenderer
+          collapseKey={inputCollapseKey}
           resultData={resultData}
           inputData={inputData}
           scrollRef={scrollRef}
@@ -78,6 +84,7 @@ export const ResultBody: FC<ResultBodyProps> = ({ resultData, inputData }) => {
 
 interface InputRendererProps {
   className?: string | string[];
+  collapseKey: string;
   resultData?: ScanResultData;
   inputData: ScannerInput;
   scrollRef: React.RefObject<HTMLDivElement | null>;
@@ -100,6 +107,7 @@ const containerClass = (
 };
 
 const InputRenderer: FC<InputRendererProps> = ({
+  collapseKey,
   resultData,
   inputData,
   className,
@@ -113,7 +121,9 @@ const InputRenderer: FC<InputRendererProps> = ({
 }) => {
   if (isTranscriptInput(inputData)) {
     if (inputData.input.messages.length > 0) {
-      const labels = resultData?.messageReferences.reduce((acc, ref) => {
+      const labels = resultData?.messageReferences.reduce<
+        Record<string, string>
+      >((acc, ref) => {
         if (ref.cite) {
           acc[ref.id] = ref.cite;
         }
@@ -138,6 +148,7 @@ const InputRenderer: FC<InputRendererProps> = ({
           timelines={inputData.input.timelines}
           scrollRef={scrollRef}
           id="scan-input-events"
+          collapseKey={collapseKey}
           initialEventId={initialEventId}
           initialMessageId={initialMessageId}
           headroomHidden={headroomHidden}
@@ -176,6 +187,7 @@ const InputRenderer: FC<InputRendererProps> = ({
         events={inputData.input}
         scrollRef={scrollRef}
         id="scan-input-events"
+        collapseKey={collapseKey}
         initialEventId={initialEventId}
         initialMessageId={initialMessageId}
         timeline={false}
@@ -190,6 +202,7 @@ const InputRenderer: FC<InputRendererProps> = ({
         events={[inputData.input]}
         scrollRef={scrollRef}
         id="scan-input-events"
+        collapseKey={collapseKey}
         initialEventId={initialEventId}
         initialMessageId={initialMessageId}
         timeline={false}

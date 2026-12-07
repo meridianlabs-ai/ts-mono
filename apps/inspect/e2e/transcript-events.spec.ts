@@ -6,6 +6,10 @@
  */
 import { http, HttpResponse } from "msw";
 
+import {
+  testInfoEvent,
+  testSandboxEvent,
+} from "@tsmono/inspect-common/testing";
 import type {
   ChatMessage,
   ErrorEvent,
@@ -319,12 +323,21 @@ test.describe("transcript event rendering", () => {
     await expect(content).toBeVisible();
   });
 
-  test("toolbar Collapse hides every event body and Expand restores them", async ({
+  test("toolbar Collapse applies to every event; a later expansion survives a filter change until the next Collapse", async ({
     page,
     network,
   }) => {
     await openTranscript(page, network, [
       createModelEvent({ uuid: "model-1", content: "First response" }),
+      {
+        event: "info",
+        uuid: "info-1",
+        source: "note",
+        data: "An info note",
+        timestamp: "2025-01-15T10:00:04Z",
+        working_start: 4,
+        pending: false,
+      },
       createModelEvent({
         uuid: "model-2",
         startSec: 5,
@@ -335,17 +348,38 @@ test.describe("transcript event rendering", () => {
 
     const first = page.getByText("First response");
     const second = page.getByText("Second response");
+    const info = page.getByText("An info note");
     await expect(first).toBeVisible();
     await expect(second).toBeVisible();
+    await expect(info).toBeVisible();
 
     // The toolbar button's accessible name starts with its icon glyph.
     await page.getByRole("button", { name: /^\W*Collapse$/ }).click();
     await expect(first).toBeHidden();
     await expect(second).toBeHidden();
 
+    await page
+      .getByRole("button", { name: /^Expand Model Call/ })
+      .first()
+      .click();
+    await expect(first).toBeVisible();
+    await expect(second).toBeHidden();
+
+    // Hiding info events rebuilds the event tree.
+    await page.getByRole("button", { name: /^\W*Events: / }).click();
+    await page.getByRole("checkbox", { name: "Info", exact: true }).uncheck();
+    await expect(info).toBeHidden();
+    await expect(first).toBeVisible();
+    await expect(second).toBeHidden();
+
+    // Expand, then Collapse, applies to every event again.
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /^\W*Expand$/ }).click();
     await expect(first).toBeVisible();
     await expect(second).toBeVisible();
+    await page.getByRole("button", { name: /^\W*Collapse$/ }).click();
+    await expect(first).toBeHidden();
+    await expect(second).toBeHidden();
   });
 
   test("sample without timelines shows events without a swimlane", async ({
@@ -404,6 +438,48 @@ function createSpanEnd(id: string, timestamp: string): SpanEndEvent {
 function inSpan(event: ModelEvent, spanId: string): ModelEvent {
   return { ...event, span_id: spanId };
 }
+
+test.describe("sandbox groups", () => {
+  test("an expanded sandbox group stays the one expanded when a filter hides events before it", async ({
+    page,
+    network,
+  }) => {
+    // Step-based, uuid-less info and sandbox events, as in older logs.
+    const at = (second: number) =>
+      `2025-01-15T10:00:${String(second).padStart(2, "0")}Z`;
+    await openTranscript(page, network, [
+      testInfoEvent({ timestamp: at(1), data: "first note" }),
+      testInfoEvent({ timestamp: at(2), data: "second note" }),
+      testSandboxEvent({ timestamp: at(3), cmd: "ls first-a" }),
+      testSandboxEvent({ timestamp: at(4), cmd: "ls first-b" }),
+      { ...createModelEvent({ uuid: "model-1" }), timestamp: at(5) },
+      testSandboxEvent({ timestamp: at(7), cmd: "ls second-a" }),
+      testSandboxEvent({ timestamp: at(8), cmd: "ls second-b" }),
+    ]);
+
+    await page.getByRole("button", { name: /^\W*Events: / }).click();
+    await page.getByRole("checkbox", { name: "Sandbox", exact: true }).check();
+    await page.keyboard.press("Escape");
+
+    const first = page.getByText("ls first-a");
+    const second = page.getByText("ls second-a");
+    const groups = page.getByRole("button", { name: "Expand Sandbox Events" });
+    await expect(groups).toHaveCount(2);
+    await expect(first).toBeHidden();
+
+    await groups.first().click();
+    await expect(first).toBeVisible();
+    await expect(second).toBeHidden();
+
+    await page.getByRole("button", { name: /^\W*Events: / }).click();
+    await page.getByRole("checkbox", { name: "Info", exact: true }).uncheck();
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("first note")).toBeHidden();
+
+    await expect(first).toBeVisible();
+    await expect(second).toBeHidden();
+  });
+});
 
 test.describe("outline collapse", () => {
   // A plain (non-agent) span keeps its children in the outline tree; agent

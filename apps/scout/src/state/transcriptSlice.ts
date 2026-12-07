@@ -6,6 +6,27 @@ import {
 
 import type { StoreSlice } from "./store";
 
+// Each transcript view keeps its collapse choices under its own scope, and
+// the map is persisted, so only the most recently written scopes are kept.
+export const kMaxCollapseScopes = 20;
+
+const writeCollapseScope = (
+  scopes: Record<string, Record<string, boolean>>,
+  scope: string,
+  events: Record<string, boolean>
+) => {
+  // Re-inserting moves the scope to the end of the key order.
+  delete scopes[scope];
+  scopes[scope] = events;
+  const keys = Object.keys(scopes);
+  for (const key of keys.slice(
+    0,
+    Math.max(0, keys.length - kMaxCollapseScopes)
+  )) {
+    delete scopes[key];
+  }
+};
+
 export interface TranscriptState {
   excludedTypes?: string[];
   collapsed?: boolean;
@@ -14,15 +35,12 @@ export interface TranscriptState {
   validationSidebarCollapsed?: boolean;
 }
 
-// One open transcript: event collapse state, outline, search panels, and the
-// detail properties cleared when switching transcripts.
+// Open transcript state: collapse choices (one scope per transcript view,
+// most recent kept), outline, and search panels.
 export interface TranscriptSlice {
   transcriptCollapsedEvents: Record<string, Record<string, boolean>>;
   transcriptOutlineId?: string;
   searchPanelStates: Record<string, SearchPanelState | undefined>;
-
-  // Transcript Detail properties (clear when switching transcripts)
-  selectedTranscriptTab?: string;
 
   // Transcript Detail Data
   transcriptState: TranscriptState;
@@ -32,7 +50,6 @@ export interface TranscriptSlice {
   setTranscriptOutlineId: (id: string) => void;
   clearTranscriptOutlineId: () => void;
 
-  setSelectedTranscriptTab: (tab: string) => void;
   setSearchPanelState: (
     key: string,
     updater: SearchPanelState | ((prev: SearchPanelState) => SearchPanelState)
@@ -47,6 +64,7 @@ export interface TranscriptSlice {
     scope: string,
     events: Record<string, boolean>
   ) => void;
+  clearTranscriptCollapsedEvents: (scopePrefix: string) => void;
 
   setTranscriptState: (
     updater: TranscriptState | ((prev: TranscriptState) => TranscriptState)
@@ -60,7 +78,6 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
 
   clearTranscriptState: () => {
     set((state) => {
-      state.selectedTranscriptTab = undefined;
       state.searchPanelStates = {};
     });
   },
@@ -72,11 +89,6 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
   clearTranscriptOutlineId: () => {
     set((state) => {
       state.transcriptOutlineId = undefined;
-    });
-  },
-  setSelectedTranscriptTab: (tab: string) => {
-    set((state) => {
-      state.selectedTranscriptTab = tab;
     });
   },
   setSearchPanelState: (key, updater) => {
@@ -94,10 +106,10 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
     collapsed: boolean
   ) => {
     set((state) => {
-      if (!state.transcriptCollapsedEvents[scope]) {
-        state.transcriptCollapsedEvents[scope] = {};
-      }
-      state.transcriptCollapsedEvents[scope][event] = collapsed;
+      writeCollapseScope(state.transcriptCollapsedEvents, scope, {
+        ...state.transcriptCollapsedEvents[scope],
+        [event]: collapsed,
+      });
     });
   },
   setTranscriptCollapsedEvents: (
@@ -105,7 +117,16 @@ export const createTranscriptSlice: StoreSlice<TranscriptSlice> = (set) => ({
     events: Record<string, boolean>
   ) => {
     set((state) => {
-      state.transcriptCollapsedEvents[scope] = events;
+      writeCollapseScope(state.transcriptCollapsedEvents, scope, events);
+    });
+  },
+  clearTranscriptCollapsedEvents: (scopePrefix: string) => {
+    set((state) => {
+      for (const scope of Object.keys(state.transcriptCollapsedEvents)) {
+        if (scope.startsWith(scopePrefix)) {
+          delete state.transcriptCollapsedEvents[scope];
+        }
+      }
     });
   },
   setTranscriptState(updater) {

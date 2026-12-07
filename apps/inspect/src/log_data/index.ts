@@ -21,7 +21,7 @@
 // public vocabulary.)
 // - Log           The entity row: identity + attribute columns (status,
 //                 task, model, timestamps, primary metric…) + `header`,
-//                 filled in as depth increases, plus retrieval facts.
+//                 filled in as depth increases.
 // - depth         How much of a Log's content has been acquired: listed
 //                 (dir stat: name + mtime) → previewed (cheap projection:
 //                 status, task, model, primary metric — acquired first for
@@ -95,7 +95,6 @@ export { imperativeLogData } from "./imperativeLogData";
 export {
   databaseLogsListingKey,
   databaseLogsListingKeyRoot,
-  invalidateDatabaseLogsListings,
   listingKeyUniverse,
 } from "./databaseListings";
 export {
@@ -105,7 +104,7 @@ export {
   type LogsOverview,
   type LogsOverviewView,
 } from "./logsListingRead";
-export { useLogHeader, useLogFetchState } from "./log";
+export { useLogHeader } from "./log";
 export { type LogListingRow, useLogListing } from "./logListing";
 export { resolveLogKey } from "./logsContent";
 export { useRunningMetrics } from "./pendingSamples";

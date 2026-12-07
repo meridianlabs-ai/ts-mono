@@ -14,9 +14,6 @@ export interface LogSlice {
       logFile: string
     ) => void;
 
-    // Reset the per-log score selection (on log load/refresh).
-    clearSelectedScores: () => void;
-
     // Set filter criteria
     setFilter: (filter: string) => void;
 
@@ -26,11 +23,8 @@ export interface LogSlice {
     // Clear the filter error
     clearFilterError: () => void;
 
-    // Set score labels
-    setSelectedScores: (scores: ScoreLabel[]) => void;
-
-    // Set available scores
-    setScores: (scores: ScoreLabel[]) => void;
+    // Record the score-column choice made on `logFile`
+    setSelectedScores: (logFile: string, scores: ScoreLabel[]) => void;
 
     // Reset filter state to defaults
     resetFiltering: () => void;
@@ -48,15 +42,23 @@ const initialState = {
   filter: "",
   filterError: undefined,
 
-  selectedScores: undefined,
-  scores: undefined,
+  scoreSelection: undefined,
 };
+
+/** The score-column choice for `logFile`, or undefined when none was made on
+ *  it (a choice made on another log never applies). */
+export const selectedScoresFor = (
+  state: StoreState,
+  logFile: string | undefined
+): ScoreLabel[] | undefined =>
+  logFile !== undefined && state.log.scoreSelection?.logFile === logFile
+    ? state.log.scoreSelection.scores
+    : undefined;
 
 // Create the app slice using StoreState directly
 export const createLogSlice = (
   set: (fn: (state: StoreState) => void) => void,
-  get: () => StoreState,
-  _store: unknown
+  get: () => StoreState
 ): LogSlice => {
   const slice = {
     // State
@@ -85,11 +87,6 @@ export const createLogSlice = (
           state.log.highlightedSample = { id: sampleId, epoch, logFile };
         });
       },
-      clearSelectedScores: () => {
-        set((state) => {
-          state.log.selectedScores = undefined;
-        });
-      },
       setFilter: (filter: string) =>
         set((state) => {
           state.log.filter = filter;
@@ -103,19 +100,15 @@ export const createLogSlice = (
           state.log.filterError = undefined;
         });
       },
-      setSelectedScores: (scores: ScoreLabel[]) =>
+      setSelectedScores: (logFile: string, scores: ScoreLabel[]) =>
         set((state) => {
-          state.log.selectedScores = scores;
-        }),
-      setScores: (scores: ScoreLabel[]) =>
-        set((state) => {
-          state.log.scores = scores;
+          state.log.scoreSelection = { logFile, scores };
         }),
       resetFiltering: () =>
         set((state) => {
           state.log.filter = "";
           state.log.filterError = undefined;
-          state.log.selectedScores = state.log.scores?.slice(0, 1);
+          state.log.scoreSelection = undefined;
         }),
 
       setFilteredSampleCount: (count: number) => {
@@ -139,10 +132,6 @@ export const initalializeLogSlice = (
   set: (fn: (state: StoreState) => void) => void
 ) => {
   set((state) => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (!state.log) {
-      state.log = initialState;
-    }
     if ("selectedSampleHandle" in state.log) {
       const legacy: unknown = state.log.selectedSampleHandle;
       if (
@@ -160,5 +149,7 @@ export const initalializeLogSlice = (
       delete state.log.selectedSampleHandle;
     }
     if ("loadedLog" in state.log) delete state.log.loadedLog;
+    if ("selectedScores" in state.log) delete state.log.selectedScores;
+    if ("scores" in state.log) delete state.log.scores;
   });
 };

@@ -15,10 +15,11 @@ const apiWith = (response: LogFilesResponse): ClientAPI =>
     get_logs: vi.fn().mockResolvedValue(response),
   });
 
-const targetWith = (local: LogHandle[]) => {
+const targetWith = (local: LogHandle[], synced = true) => {
   const applied: ListingUpdate[] = [];
   const target: ListingTarget = {
     listing: () => local,
+    synced: () => synced,
     epoch: () => 7,
     applyListing: (update) => {
       applied.push(update);
@@ -143,5 +144,56 @@ describe("syncListing", () => {
     await syncListing(api, target);
 
     expect(api.get_logs).toHaveBeenCalledWith(25, 2);
+  });
+
+  it("a session's first sync asks for the whole listing and prunes what the server no longer lists", async () => {
+    const local = [handle("a.eval", 10), handle("moved.eval", 25)];
+    // The server answers the empty token with every file; its response type
+    // is "incremental" when the dir is empty and the count matches zero.
+    const api = apiWith({ files: [], response_type: "incremental" });
+    const { target, applied } = targetWith(local, false);
+
+    await syncListing(api, target);
+
+    expect(api.get_logs).toHaveBeenCalledWith(0, 0);
+    expect(applied[0]?.deleted).toEqual(["a.eval", "moved.eval"]);
+  });
+
+  it("a complete listing mid-session takes a lower server mtime as a change", async () => {
+    const local = [handle("restored.eval", 30), handle("gone.eval", 5)];
+    const server = [handle("restored.eval", 20)];
+    const { target, applied } = targetWith(local);
+
+    await syncListing(
+      apiWith({ files: server, response_type: "full" }),
+      target
+    );
+
+    expect(applied[0]?.invalidated).toEqual(["restored.eval"]);
+  });
+
+  it("a session's first sync takes a lower server mtime as a change", async () => {
+    // Restored from an older copy while no session was watching: keeping the
+    // local mtime would leave later syncs asking from a time that never was.
+    const local = [handle("restored.eval", 30)];
+    const server = [handle("restored.eval", 20)];
+    const { target, applied } = targetWith(local, false);
+
+    await syncListing(
+      apiWith({ files: server, response_type: "full" }),
+      target
+    );
+
+    expect(applied[0]?.invalidated).toEqual(["restored.eval"]);
+    expect(applied[0]?.listing).toEqual(server);
+  });
+
+  it("an unchanged log dated at the epoch is not taken as changed", async () => {
+    const files = [handle("epoch.eval", 0), handle("later.eval", 10)];
+    const { target, applied } = targetWith(files, false);
+
+    await syncListing(apiWith({ files, response_type: "full" }), target);
+
+    expect(applied[0]?.invalidated).toEqual([]);
   });
 });

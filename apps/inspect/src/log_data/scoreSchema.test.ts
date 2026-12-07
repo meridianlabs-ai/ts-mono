@@ -16,9 +16,6 @@ const fromMap = (map: Record<string, LogHeader>): Log[] =>
   Object.entries(map).map(([name, header]) => ({
     name,
     depth: "detailed",
-    preview_attempts: 0,
-    details_attempts: 0,
-    details_settled_seq: 0,
     header,
   }));
 

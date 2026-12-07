@@ -1,0 +1,132 @@
+import { testModelEvent } from "@tsmono/inspect-common/testing";
+
+import { expect, test } from "./fixtures/app";
+import {
+  createScanResultRow,
+  mockScanResults,
+  scanResultsRoute,
+} from "./fixtures/scan-results";
+
+test("a result with an error opens on Error after another result's Result tab was clicked", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(
+    network,
+    "tabs",
+    [
+      createScanResultRow("passed"),
+      createScanResultRow("failed", { scan_error: "Scanner crashed" }),
+    ],
+    {
+      input_type: "message",
+      input: { id: "m-1", role: "assistant", content: "Scanned message" },
+    }
+  );
+
+  await page.goto(scanResultsRoute("tabs"));
+  await page.getByText("passed explanation").first().click();
+  await expect(page).toHaveURL(/\/passed\?/);
+  await page.getByRole("tab", { name: "Info", exact: true }).click();
+  await page.getByRole("tab", { name: "Result", exact: true }).click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+
+  await page.getByText("Scanner crashed").first().click();
+  await expect(page).toHaveURL(/\/failed\?/);
+  await expect(
+    page.getByRole("tab", { name: "Error", exact: true })
+  ).toHaveAttribute("aria-selected", "true");
+});
+
+test("collapsing an event in one result leaves the same event expanded in another", async ({
+  page,
+  network,
+}) => {
+  // Events without a uuid get positional ids, which repeat across results.
+  mockScanResults(
+    network,
+    "collapse",
+    [createScanResultRow("first"), createScanResultRow("second")],
+    {
+      input_type: "events",
+      input: [
+        testModelEvent({ model: "model-one" }),
+        testModelEvent({ model: "model-two" }),
+      ],
+    }
+  );
+  const collapseToggles = () =>
+    page.getByRole("button", { name: /^(Collapse|Expand) / });
+
+  await page.goto(scanResultsRoute("collapse"));
+  await page.getByText("first explanation").first().click();
+  await expect(page).toHaveURL(/\/first\?/);
+  await collapseToggles().first().click();
+  await expect(collapseToggles().first()).toHaveAttribute(
+    "aria-expanded",
+    "false"
+  );
+
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await page.getByText("second explanation").first().click();
+  await expect(page).toHaveURL(/\/second\?/);
+  await expect(collapseToggles().first()).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+});
+
+test("prev/next follows the sorted, filtered results list, including for a result opened by URL from another scanner", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(
+    network,
+    "alpha",
+    // Out of input order: the list sorts by source id, so it reads a1, a2, a3.
+    [
+      createScanResultRow("a3", { transcript_source_id: "source-3" }),
+      createScanResultRow("a1", { transcript_source_id: "source-1" }),
+      createScanResultRow("a2", {
+        transcript_source_id: "source-2",
+        value: false,
+      }),
+    ],
+    { input_type: "message", input: { id: "m-1", role: "user", content: "hi" } }
+  );
+  mockScanResults(
+    network,
+    "beta",
+    [
+      createScanResultRow("b2", { transcript_source_id: "source-2" }),
+      createScanResultRow("b1", { transcript_source_id: "source-1" }),
+    ],
+    { input_type: "message", input: { id: "m-1", role: "user", content: "hi" } }
+  );
+
+  await page.goto(scanResultsRoute("alpha"));
+  const next = page.getByRole("button", { name: "Next result", exact: true });
+  const previous = page.getByRole("button", {
+    name: "Previous result",
+    exact: true,
+  });
+  await page.getByText("a1 explanation").first().click();
+  await expect(page).toHaveURL(/\/a1\?/);
+  // The list hides negative results by default, so Next skips a2.
+  await next.click();
+  await expect(page).toHaveURL(/\/a3\?/);
+  await previous.click();
+  await expect(page).toHaveURL(/\/a1\?/);
+  await next.click();
+  await expect(page).toHaveURL(/\/a3\?/);
+
+  await page.evaluate(() => {
+    location.hash = location.hash
+      .replace("/a3?", "/b1?")
+      .replace("scanner=alpha", "scanner=beta");
+  });
+  await expect(page).toHaveURL(/\/b1\?/);
+  await expect(page.getByText("b1 explanation").first()).toBeVisible();
+  await next.click();
+  await expect(page).toHaveURL(/\/b2\?/);
+});

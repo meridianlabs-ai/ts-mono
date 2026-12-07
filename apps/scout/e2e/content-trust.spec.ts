@@ -1,4 +1,3 @@
-import { from } from "arquero";
 import { http, HttpResponse } from "msw";
 
 import { encodeBase64Url } from "@tsmono/util";
@@ -7,17 +6,20 @@ import type {
   AppConfig,
   MessagesEventsResponse,
   ProjectConfig,
-  Status,
   TranscriptInfo,
 } from "../src/types/api-types";
 
 import { expect, test } from "./fixtures/app";
 import {
+  createScanResultRow,
+  mockScanResults,
+  scanResultsRoute,
+} from "./fixtures/scan-results";
+import {
   createAppConfig,
   createMessagesEventsResponse,
   createModelEvent,
   createProjectConfig,
-  createStatus,
   createTranscriptInfo,
 } from "./fixtures/test-data";
 
@@ -291,66 +293,34 @@ test.describe("project settings trust toggle", () => {
   });
 });
 
-const SCANS_DIR = "/home/test/project/.scans";
-const scanRoute = `/#/scan/${encodeBase64Url(SCANS_DIR)}/scan_id=aBcDeFgHiJkLmNoPqRsTuV?scanner=trust`;
+const scanRoute = scanResultsRoute("trust");
 
 const mockScan = (
   network: Parameters<Parameters<typeof test>[2]>[0]["network"],
   viewer: boolean | null
 ) => {
-  const row = (uuid: string, trust: boolean | null) => ({
-    uuid,
-    identifier: uuid,
-    transcript_id: `transcript-${uuid}`,
-    transcript_trust_content: trust,
-    value: true,
-    value_type: "boolean",
-    explanation: `The **${uuid} claim** holds`,
-    metadata: "{}",
-    transcript_metadata: "{}",
-    message_references: "[]",
-    event_references: "[]",
-  });
-  const rows = from([
-    row("trusted", true),
-    row("untrusted", false),
-    row("unrecorded", null),
-  ]);
+  const row = (uuid: string, trust: boolean | null) =>
+    createScanResultRow(uuid, {
+      transcript_trust_content: trust,
+      explanation: `The **${uuid} claim** holds`,
+    });
   network.use(
     http.get("*/api/v2/app-config", () =>
       HttpResponse.json<AppConfig>(createAppConfig({ trust_content: viewer }))
-    ),
-    http.get("*/api/v2/scans/:dir/:scanPath", () =>
-      HttpResponse.json<Status>(
-        createStatus({
-          summary: {
-            complete: true,
-            scanners: {
-              trust: {
-                scans: 3,
-                results: 3,
-                tokens: 0,
-                errors: 0,
-                model_usage: {},
-              },
-            },
-          },
-        })
-      )
-    ),
-    http.get("*/api/v2/scans/:dir/:scanPath/trust", () =>
-      HttpResponse.arrayBuffer(Uint8Array.from(rows.toArrowIPC()).buffer)
-    ),
-    http.get("*/api/v2/scans/:dir/:scanPath/trust/:uuid", () =>
-      HttpResponse.json({
-        input_type: "message",
-        input: {
-          id: "m-1",
-          role: "assistant",
-          content: "The **input claim** holds",
-        },
-      })
     )
+  );
+  mockScanResults(
+    network,
+    "trust",
+    [row("trusted", true), row("untrusted", false), row("unrecorded", null)],
+    {
+      input_type: "message",
+      input: {
+        id: "m-1",
+        role: "assistant",
+        content: "The **input claim** holds",
+      },
+    }
   );
 };
 

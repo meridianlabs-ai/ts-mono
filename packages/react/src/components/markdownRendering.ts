@@ -3,7 +3,7 @@
  * Extracted for testability (no CSS/React imports).
  */
 
-import markdownit, { type MarkdownIt } from "markdown-it";
+import markdownit, { type Env, type MarkdownIt } from "markdown-it";
 
 import {
   canonicalImageSource,
@@ -19,13 +19,43 @@ import {
 
 type MarkdownItPlugin = (md: MarkdownIt) => void;
 
+const property = (value: unknown, key: string): unknown =>
+  (typeof value === "object" && value !== null) || typeof value === "function"
+    ? Reflect.get(value, key)
+    : undefined;
+
+// MathJax's serializer leaves some attributes and element text unescaped, and
+// TeX reaches both (\href, \texttip, ...). Emptying its lists escapes them all.
+const escapeMathJaxSerializer = (): void => {
+  const parser = property(
+    property(
+      property(
+        property(Reflect.get(globalThis, "MathJax"), "startup"),
+        "adaptor"
+      ),
+      "parser"
+    ),
+    "constructor"
+  );
+  if (typeof parser !== "function") {
+    throw new Error("MathJax lite parser not found");
+  }
+  for (const unescaped of ["CDATA_ATTR", "PCDATA"]) {
+    if (typeof Reflect.get(parser, unescaped) !== "object") {
+      throw new Error(`MathJax lite parser has no ${unescaped}`);
+    }
+    Reflect.set(parser, unescaped, {});
+  }
+};
+
 let mathjaxPluginPromise: Promise<MarkdownItPlugin> | null = null;
 export const getMathjaxPlugin = (): Promise<MarkdownItPlugin> => {
   if (!mathjaxPluginPromise) {
-    const loading = import("markdown-it-mathjax3").then(
+    const loading = import("markdown-it-mathjax3").then((m) => {
+      escapeMathJaxSerializer();
       // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- untyped dependency: markdown-it-mathjax3 ships no types, so its default export arrives as any
-      (m) => m.default as MarkdownItPlugin
-    );
+      return m.default as MarkdownItPlugin;
+    });
     // Reset on rejection so a transient chunk-load failure (network blip,
     // redeploy invalidating the hashed chunk) retries on the next math render
     // instead of disabling math for the rest of the session.
@@ -55,8 +85,7 @@ export const hasMathContent = (text: string): boolean =>
 // Module-level cache for lazy-initialized markdown-it instances
 const mdInstanceCache: Record<string, MarkdownIt> = {};
 
-/** Unescape HTML entities within math token content before MathJax processing.
- *  This is safe because MathJax renders TeX to SVG/MathML, not raw HTML. */
+/** Unescape HTML entities within math token content before MathJax processing. */
 export const unescapeHtmlForMath = (content: string): string => {
   return content
     .replace(/&lt;/g, "<")
@@ -65,6 +94,24 @@ export const unescapeHtmlForMath = (content: string): string => {
     .replace(/&apos;/g, "'")
     .replace(/&quot;/g, '"');
 };
+
+// Formula output skips the <code>/<sup> un-escaping: its attributes keep a raw
+// `<`, which could open a <code> pair. markdown-it replaces input NULs.
+const kMathOutputs = Symbol("mathOutputs");
+const kMathPlaceholder = /\0(\d+)\0/g;
+
+const stashMathOutput = (env: Env | undefined, html: string): string => {
+  const outputs = env?.[kMathOutputs];
+  if (!Array.isArray(outputs)) return html;
+  outputs.push(html);
+  return `\0${outputs.length - 1}\0`;
+};
+
+const restoreMathOutput = (html: string, outputs: string[]): string =>
+  html.replace(
+    kMathPlaceholder,
+    (match, index: string) => outputs[Number(index)] ?? match
+  );
 
 export const getMarkdownInstance = async (
   renderer: MarkdownRenderer,
@@ -135,27 +182,20 @@ export const getMarkdownInstance = async (
     // Wrap math renderers to unescape HTML entities in TeX content
     // before MathJax processes them. HTML chars in LaTeX blocks are
     // entity-encoded by the pipeline for XSS safety, but MathJax needs
-    // the raw characters (e.g. < for \lt comparisons). This is safe
-    // because MathJax renders to SVG, not to injectable HTML.
-    const origInline = md.renderer.rules.math_inline;
-    const origBlock = md.renderer.rules.math_block;
-
-    if (origInline) {
-      md.renderer.rules.math_inline = (tokens, idx, options, env, self) => {
+    // the raw characters (e.g. < for \lt comparisons). That is safe only
+    // because escapeMathJaxSerializer escapes MathJax's output.
+    for (const rule of ["math_inline", "math_block"]) {
+      const original = md.renderer.rules[rule];
+      if (!original) continue;
+      md.renderer.rules[rule] = (tokens, idx, options, env, self) => {
         const token = tokens[idx];
         if (token) {
-          token.content = unescapeHtmlForMath(token.content);
+          token.content = unescapeHtmlForMath(unprotectMarkdown(token.content));
         }
-        return withoutMathJaxStyle(origInline(tokens, idx, options, env, self));
-      };
-    }
-    if (origBlock) {
-      md.renderer.rules.math_block = (tokens, idx, options, env, self) => {
-        const token = tokens[idx];
-        if (token) {
-          token.content = unescapeHtmlForMath(token.content);
-        }
-        return withoutMathJaxStyle(origBlock(tokens, idx, options, env, self));
+        return stashMathOutput(
+          env,
+          withoutMathJaxStyle(original(tokens, idx, options, env, self))
+        );
       };
     }
   }
@@ -259,8 +299,7 @@ const kLetterListPattern = /^([a-zA-Z][).]\s.*?)$/gm;
 export const preRenderText = (txt: string): string => {
   if (!txt) return txt;
 
-  // eslint-disable-next-line no-misleading-character-class
-  txt = txt.replace(/^[\u200B\u200C\u200D\u200E\u200F\uFEFF]/, "");
+  txt = txt.replace(/^(?:\u200B|\u200C|\u200D|\u200E|\u200F|\uFEFF)/, "");
 
   // Special handling for ordered lists that look like
   // multiple choice (e.g. a), b), c), d) etc..)
@@ -375,10 +414,12 @@ const renderFullPipelineMarkdown = async (
   const preparedForMarkdown = restoreBackslashesForLatex(protectedText);
 
   let html = preparedForMarkdown;
+  const mathOutputs: string[] = [];
   try {
     const md = await getMarkdownInstance(renderer, hasMathContent(markdown));
-    html = md.render(preparedForMarkdown);
+    html = md.render(preparedForMarkdown, { [kMathOutputs]: mathOutputs });
   } catch (ex) {
+    mathOutputs.length = 0;
     console.log("Unable to markdown render content");
     console.error(ex);
   }
@@ -391,7 +432,7 @@ const renderFullPipelineMarkdown = async (
   // For `sup` tags, reverse the escaping if we can
   const withSup = unescapeSupHtmlEntities(withCode);
 
-  return withSup;
+  return restoreMathOutput(withSup, mathOutputs);
 };
 
 const renderTextOnlyMarkdown = async (markdown: string): Promise<string> => {

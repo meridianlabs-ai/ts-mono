@@ -6,9 +6,7 @@ import {
   ReactNode,
   RefObject,
   useCallback,
-  useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 
@@ -25,15 +23,19 @@ import {
 } from "../selection/RowSelectionContext";
 
 import { EventLabelContext } from "./EventLabelContext";
-import { eventSearchText } from "./eventText";
 import {
   computeHasToolEventsAtDepth,
   computeToolEventIdsAtLevel,
+  computeToolProposalIdsAtLevel,
 } from "./hasToolEventsAtDepth";
 import { isSelectableEvent } from "./selection/transcriptSelection";
 import { RenderedEventNode } from "./TranscriptVirtualList";
 import styles from "./TranscriptVirtualListComponent.module.css";
 import { computeVisualActionContext } from "./transcriptVisualActions";
+import {
+  proposalIdOf,
+  treeRecordsExecutionIds,
+} from "./transform/toolSentinels";
 import { kTranscriptScrollPaddingStart } from "./turnNavigation";
 import { EventNode, EventNodeContext, EventPanelCallbacks } from "./types";
 
@@ -61,8 +63,6 @@ interface TranscriptVirtualListComponentProps {
    *  agent span and would otherwise inherit that span's indentation. */
   relativeIndent?: boolean;
   disableVirtualization?: boolean;
-  onNativeFindChanged?: (nativeFind: boolean) => void;
-  onAutoCollapse?: (eventId: string) => void;
   renderAgentCard?: (node: EventNode, className?: string) => ReactNode;
   eventCallbacks?: EventPanelCallbacks;
   /** Extra context fields merged into every EventNodeContext entry. */
@@ -70,8 +70,6 @@ interface TranscriptVirtualListComponentProps {
   /** Evidence selection, present while selection mode is on: each non-structural
    *  row gets a header checkbox. */
   selection?: ListRowSelection;
-  /** External ref filled with the virtual list's visible range, for find machinery. */
-  visibleRangeRef?: RefObject<{ startIndex: number; endIndex: number }>;
 }
 
 /**
@@ -94,13 +92,10 @@ export const TranscriptVirtualListComponent: FC<
   turnMap,
   relativeIndent,
   disableVirtualization,
-  onNativeFindChanged,
-  onAutoCollapse,
   renderAgentCard,
   eventCallbacks,
   eventNodeContext,
   selection,
-  visibleRangeRef,
 }) => {
   // Always virtualize when not explicitly disabled. The previous threshold
   // (`running || eventNodes.length > 100`) skipped virtualization for short
@@ -109,11 +104,6 @@ export const TranscriptVirtualListComponent: FC<
   // container — making swimlane / outline navigation appear broken on small
   // event lists. VirtualList handles short lists fine.
   const useVirtualization = !disableVirtualization;
-
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    onNativeFindChanged?.(!useVirtualization);
-  }, [onNativeFindChanged, useVirtualization]);
 
   // Mount-time anchor for the virtual list's layout. Captured once and frozen —
   // runtime URL→event navigation is handled imperatively in
@@ -134,22 +124,16 @@ export const TranscriptVirtualListComponent: FC<
     () => computeHasToolEventsAtDepth(eventNodes),
     [eventNodes]
   );
-  const toolEventIdsLookup = useMemo(
-    () => computeToolEventIdsAtLevel(eventNodes),
+  const recordsExecutions =
+    eventNodeContext?.recordsExecutionIds ??
+    treeRecordsExecutionIds(eventNodes);
+  const toolIdsLookup = useMemo(
+    () => ({
+      events: computeToolEventIdsAtLevel(eventNodes),
+      proposals: computeToolProposalIdsAtLevel(eventNodes),
+    }),
     [eventNodes]
   );
-
-  // Non-virtual scroll-into-view for initial event
-  const nonVirtualGridRef = useRef<HTMLDivElement | null>(null);
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (!useVirtualization && initialEventId) {
-      const row = nonVirtualGridRef.current?.querySelector(
-        `[id="${initialEventId}"]`
-      );
-      row?.scrollIntoView({ block: "start" });
-    }
-  }, [initialEventId, useVirtualization]);
 
   // Pre-compute context objects for all event nodes to maintain stable references
   const contextMap = useMemo(() => {
@@ -169,7 +153,12 @@ export const TranscriptVirtualListComponent: FC<
         turnInfo !== undefined && turnInfo.turnNumber !== prevTurnNumber;
       map.set(node.id, {
         hasToolEvents,
-        toolEventIds: toolEventIdsLookup[i],
+        toolEventIds: toolIdsLookup.events[i],
+        // A log without `execution_id` names output calls by tool event id,
+        // as before the field.
+        toolProposalIds: recordsExecutions
+          ? toolIdsLookup.proposals[i]
+          : undefined,
         turnInfo,
         turnIsAnchor,
         ...eventNodeContext,
@@ -182,7 +171,8 @@ export const TranscriptVirtualListComponent: FC<
   }, [
     eventNodes,
     hasToolEventsLookup,
-    toolEventIdsLookup,
+    toolIdsLookup,
+    recordsExecutions,
     turnMap,
     eventNodeContext,
   ]);
@@ -236,7 +226,6 @@ export const TranscriptVirtualListComponent: FC<
                 depthRootClass
               )}
               context={context}
-              onAutoCollapse={onAutoCollapse}
               renderAgentCard={renderAgentCard}
               eventCallbacks={eventCallbacks}
             />
@@ -267,7 +256,6 @@ export const TranscriptVirtualListComponent: FC<
     [
       eventNodes,
       contextMap,
-      onAutoCollapse,
       renderAgentCard,
       eventCallbacks,
       eventLabels,
@@ -283,8 +271,10 @@ export const TranscriptVirtualListComponent: FC<
   const isBackfilling = backfilling === true;
   const toolsRunning = useMemo(
     () =>
-      running === true && !isBackfilling && transcriptToolsRunning(eventNodes),
-    [running, isBackfilling, eventNodes]
+      running === true &&
+      !isBackfilling &&
+      transcriptToolsRunning(eventNodes, recordsExecutions),
+    [running, isBackfilling, eventNodes, recordsExecutions]
   );
   const showFooter = isBackfilling || toolsRunning;
   const Footer = useCallback(
@@ -308,16 +298,12 @@ export const TranscriptVirtualListComponent: FC<
       live={running === true}
       smoothScroll={running === true && !isBackfilling}
       scrollToTopOnFinish={scrollToTopOnFinish}
-      itemSearchText={eventSearchText}
-      findScope="none"
+      itemSearchText={null}
       showProgress={showFooter}
       components={components}
-      onVisibleRangeChange={(range) => {
-        if (visibleRangeRef) visibleRangeRef.current = range;
-      }}
     />
   ) : (
-    <div ref={nonVirtualGridRef}>
+    <div>
       {eventNodes.map((node, index) => {
         const row = renderRow(index, node);
         return row;
@@ -363,23 +349,22 @@ export const renderTranscriptFooter = ({
 
 // True when the most recent model event requested tool calls that don't all
 // have a completed tool event yet (i.e. a tool is still executing).
-function transcriptToolsRunning(eventNodes: EventNode[]): boolean {
-  let lastModelIdx = -1;
-  for (let i = eventNodes.length - 1; i >= 0; i--) {
-    if (eventNodes[i]?.event.event === "model") {
-      lastModelIdx = i;
-      break;
-    }
-  }
-  if (lastModelIdx === -1) return false;
-  const modelEvent = eventNodes[lastModelIdx]!.event;
-  if (modelEvent.event !== "model" || modelEvent.pending) return false;
+function transcriptToolsRunning(
+  eventNodes: EventNode[],
+  recordsExecutions: boolean
+): boolean {
+  const lastModelIdx = eventNodes.findLastIndex(
+    (node) => node.event.event === "model"
+  );
+  const modelEvent = eventNodes[lastModelIdx]?.event;
+  if (modelEvent?.event !== "model" || modelEvent.pending) return false;
   const toolCalls = modelEvent.output.choices[0]?.message.tool_calls ?? [];
   if (toolCalls.length === 0) return false;
   const completedToolIds = new Set<string>();
-  for (let i = lastModelIdx + 1; i < eventNodes.length; i++) {
-    const ev = eventNodes[i]!.event;
-    if (ev.event === "tool" && !ev.pending) completedToolIds.add(ev.id);
+  for (const { event: ev } of eventNodes.slice(lastModelIdx + 1)) {
+    if (ev.event === "tool" && !ev.pending) {
+      completedToolIds.add(recordsExecutions ? proposalIdOf(ev) : ev.id);
+    }
   }
   return toolCalls.some((call) => !completedToolIds.has(call.id));
 }

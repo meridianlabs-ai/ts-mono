@@ -3,8 +3,6 @@ import { FC, RefObject, useCallback, useMemo, useRef } from "react";
 import type { Event } from "@tsmono/inspect-common/types";
 import type { RowSelection } from "@tsmono/inspect-components/selection";
 import {
-  kTranscriptCollapseScope,
-  kTranscriptOutlineCollapseScope,
   TranscriptLayout,
   useTimelinesArray,
   type EventNodeContext,
@@ -17,6 +15,7 @@ import { useProperty, useUnmount } from "@tsmono/react/hooks";
 
 import { useStore } from "../../../state/store";
 import type { ServerTimeline } from "../../../types/api-types";
+import { collapseScopes } from "../../transcript/collapseScopes";
 import { useActiveTimelineSearchParams } from "../hooks/useActiveTimeline";
 import type { TimelineOptions } from "../hooks/useTimeline";
 import { useTimelineSearchParams } from "../hooks/useTimeline";
@@ -44,7 +43,9 @@ interface TimelineEventsViewProps {
   defaultOutlineExpanded?: boolean;
   /** Unique ID for the virtual list. */
   id: string;
-  /** Bulk collapse/expand of all collapsible events. Omit for no-op. */
+  /** Names the transcript whose collapse choices this view keeps. */
+  collapseKey: string;
+  /** Collapse-all / expand-all, a default under the user's choices. */
   bulkCollapse?: "collapse" | "expand";
   /** Called when a marker (error, compaction) is clicked on the swimlane.
    *  Optional `selectedKey` requests the bar be selected atomically with navigation. */
@@ -104,6 +105,7 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
   initialMessageId,
   defaultOutlineExpanded = false,
   id,
+  collapseKey,
   bulkCollapse,
   onMarkerNavigate,
   markerConfig,
@@ -148,46 +150,38 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
   // not navigate turns — same suppression inspect wires via showFind.
   const showFind = useStore((state) => state.showFind);
 
+  const scopes = collapseScopes(collapseKey);
   const onCollapseTranscript = useCallback(
     (nodeId: string, collapsed: boolean) =>
-      setCollapsedEventStore(kTranscriptCollapseScope, nodeId, collapsed),
-    [setCollapsedEventStore]
+      setCollapsedEventStore(scopes.transcript, nodeId, collapsed),
+    [setCollapsedEventStore, scopes.transcript]
   );
   const onCollapseOutline = useCallback(
     (nodeId: string, collapsed: boolean) =>
-      setCollapsedEventStore(
-        kTranscriptOutlineCollapseScope,
-        nodeId,
-        collapsed
-      ),
-    [setCollapsedEventStore]
+      setCollapsedEventStore(scopes.outline, nodeId, collapsed),
+    [setCollapsedEventStore, scopes.outline]
   );
   const onSetTranscriptCollapsed = useCallback(
     (ids: Record<string, boolean>) =>
-      setCollapsedEventsStore(kTranscriptCollapseScope, ids),
-    [setCollapsedEventsStore]
-  );
-  const onSetOutlineCollapsed = useCallback(
-    (ids: Record<string, boolean>) =>
-      setCollapsedEventsStore(kTranscriptOutlineCollapseScope, ids),
-    [setCollapsedEventsStore]
+      setCollapsedEventsStore(scopes.transcript, ids),
+    [setCollapsedEventsStore, scopes.transcript]
   );
 
   const collapseState = useMemo<TranscriptCollapseState>(
     () => ({
-      transcript: collapsedEvents[kTranscriptCollapseScope],
-      outline: collapsedEvents[kTranscriptOutlineCollapseScope],
+      transcript: collapsedEvents[scopes.transcript],
+      outline: collapsedEvents[scopes.outline],
       onCollapseTranscript,
       onCollapseOutline,
       onSetTranscriptCollapsed,
-      onSetOutlineCollapsed,
     }),
     [
       collapsedEvents,
+      scopes.transcript,
+      scopes.outline,
       onCollapseTranscript,
       onCollapseOutline,
       onSetTranscriptCollapsed,
-      onSetOutlineCollapsed,
     ]
   );
 

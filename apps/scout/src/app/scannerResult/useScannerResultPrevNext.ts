@@ -1,16 +1,17 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 
-import { navigateAndForget } from "@tsmono/react/hooks";
-
 import { useLoggingNavigate } from "../../debugging/navigationDebugging";
 import { scanResultRoute } from "../../router/url";
 import { useScanRoute } from "../../router/useScanRoute";
-import { useStore } from "../../state/store";
+import { useScanResultSummaries } from "../hooks/useScanResultSummaries";
+import { useSelectedScan } from "../hooks/useSelectedScan";
+import { useSelectedScanDataframe } from "../hooks/useSelectedScanDataframe";
+import { useVisibleScannerResults } from "../hooks/useVisibleScannerResults";
 import { ScanResultSummary } from "../types";
 
 interface ScannerResultPrevNext {
-  /** The currently displayed result, if it is in the visible list. */
+  /** The currently displayed result, also when the list's filter hides it. */
   result?: ScanResultSummary;
   hasPrevious: boolean;
   hasNext: boolean;
@@ -29,8 +30,12 @@ export const useScannerResultPrevNext = (): ScannerResultPrevNext => {
   const [searchParams] = useSearchParams();
   const { scansDir, scanPath, scanResultUuid } = useScanRoute();
 
-  const visibleScannerResults = useStore(
-    (state) => state.visibleScannerResults
+  const { data: columnTable } = useSelectedScanDataframe();
+  const { data: selectedScan } = useSelectedScan();
+  const { data: summaries } = useScanResultSummaries(columnTable);
+  const visibleScannerResults = useVisibleScannerResults(
+    columnTable,
+    selectedScan?.complete
   );
 
   const currentIndex = useMemo(
@@ -49,8 +54,7 @@ export const useScannerResultPrevNext = (): ScannerResultPrevNext => {
     }
     const previousResult = visibleScannerResults[currentIndex - 1];
     return () => {
-      navigateAndForget(
-        navigate,
+      navigate(
         scanResultRoute(
           scansDir,
           scanPath,
@@ -75,8 +79,7 @@ export const useScannerResultPrevNext = (): ScannerResultPrevNext => {
     }
     const nextResult = visibleScannerResults[currentIndex + 1];
     return () => {
-      navigateAndForget(
-        navigate,
+      navigate(
         scanResultRoute(
           scansDir,
           scanPath,
@@ -95,8 +98,11 @@ export const useScannerResultPrevNext = (): ScannerResultPrevNext => {
     navigate,
   ]);
 
+  // A result the list's filter hides has no neighbours but still has a label.
   const result =
-    currentIndex !== -1 ? visibleScannerResults[currentIndex] : undefined;
+    currentIndex !== -1
+      ? visibleScannerResults[currentIndex]
+      : summaries.find((s) => s.identifier === scanResultUuid);
 
   return { result, hasPrevious, hasNext, onPrevious, onNext };
 };

@@ -8,6 +8,7 @@ import {
   testEvalSample,
   testEvalSpec,
 } from "@tsmono/inspect-common/testing";
+import { EvalSample } from "@tsmono/inspect-common/types";
 
 import { DirectFetchError } from "../remote/remotePendingSampleData";
 
@@ -37,27 +38,35 @@ const okResponse = (has_more = false): SampleDataResponse => ({
 });
 
 /**
- * A real in-memory .eval (header + empty summaries) served through the
- * byte-range api, the way a view server serves one. Each open of the zip
- * stats the file first, so `get_log_info` calls count opens; its etag
+ * A real in-memory .eval (header, empty summaries, and any `samples`) served
+ * through the byte-range api, the way a view server serves one. Each open of
+ * the zip stats the file first, so `get_log_info` calls count opens; its etag
  * (changed with `setEtag`, as another writer would) is what the client
- * lifts onto `LogDetails.etag`.
+ * lifts onto `LogDetails.etag`. `rewrite` replaces the file's bytes in place.
  */
 const evalLogApi = (
   status: LogDetails["status"] = "success",
   etag?: string
 ) => {
-  const bytes = zipSync({
-    "header.json": strToU8(
-      JSON.stringify({
-        version: 2,
-        status,
-        eval: testEvalSpec(),
-        plan: testEvalPlan(),
-      })
-    ),
-    "summaries.json": strToU8("[]"),
-  });
+  const zip = (samples: EvalSample[]) =>
+    zipSync({
+      "header.json": strToU8(
+        JSON.stringify({
+          version: 2,
+          status,
+          eval: testEvalSpec(),
+          plan: testEvalPlan(),
+        })
+      ),
+      "summaries.json": strToU8("[]"),
+      ...Object.fromEntries(
+        samples.map((sample) => [
+          `samples/${sample.id}_epoch_${sample.epoch}.json`,
+          strToU8(JSON.stringify(sample)),
+        ])
+      ),
+    });
+  let bytes = zip([]);
   let currentEtag = etag;
   const get_log_info = vi.fn<LogViewAPI["get_log_info"]>(() =>
     Promise.resolve({ size: bytes.length, etag: currentEtag })
@@ -72,6 +81,9 @@ const evalLogApi = (
     opens: get_log_info,
     setEtag: (next: string) => {
       currentEtag = next;
+    },
+    rewrite: (samples: EvalSample[]) => {
+      bytes = zip(samples);
     },
   };
 };
@@ -395,6 +407,64 @@ describe("clientApi.get_log_details running-log caching", () => {
     await client.get_log_details("log.eval", true);
 
     expect(opens).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("clientApi after a log is rewritten in place", () => {
+  test("a fresh details read replaces the memoized reader for the next sample read", async () => {
+    const log = evalLogApi();
+    log.rewrite([testEvalSample({ id: 1, epoch: 1, input: "before" })]);
+    const client = clientApi({ ...baseApi(), ...log.api });
+    expect((await client.get_log_sample("log.eval", 1, 1))?.input).toBe(
+      "before"
+    );
+
+    const after = "after the rewrite, and longer so the entry changes size";
+    log.rewrite([testEvalSample({ id: 1, epoch: 1, input: after })]);
+    await client.get_log_details("log.eval", false);
+
+    expect((await client.get_log_sample("log.eval", 1, 1))?.input).toBe(after);
+  });
+
+  test("a slow read that opened the old file does not replace a newer reader", async () => {
+    const before = [testEvalSample({ id: 1, epoch: 1, input: "before" })];
+    const log = evalLogApi();
+    log.rewrite(before);
+    // The file as the slow read sees it: unchanged, and answered on `release`.
+    const old = evalLogApi();
+    old.rewrite(before);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let source = log;
+    const answer = async <T>(read: (from: typeof log) => Promise<T>) => {
+      const from = source;
+      const value = await read(from);
+      if (from === old) await gate;
+      return value;
+    };
+    const client = clientApi({
+      ...baseApi(),
+      get_log_info: (file) => answer((from) => from.api.get_log_info(file)),
+      get_log_bytes: (file, start, end) =>
+        answer((from) => from.api.get_log_bytes(file, start, end)),
+    });
+    await client.get_log_sample("log.eval", 1, 1);
+
+    source = old;
+    const slowRead = client.get_log_details("log.eval", false);
+    await vi.waitFor(() => expect(old.opens).toHaveBeenCalledTimes(1));
+
+    source = log;
+    const after = "after the rewrite, and longer so the entry changes size";
+    log.rewrite([testEvalSample({ id: 1, epoch: 1, input: after })]);
+    await client.get_log_details("log.eval", false);
+
+    source = old;
+    release();
+    await slowRead;
+    source = log;
+
+    expect((await client.get_log_sample("log.eval", 1, 1))?.input).toBe(after);
   });
 });
 

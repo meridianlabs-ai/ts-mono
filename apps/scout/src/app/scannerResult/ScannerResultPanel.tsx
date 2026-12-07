@@ -25,12 +25,12 @@ import { useScannerParam } from "../../router/useScannerParam";
 import { useScanRoute } from "../../router/useScanRoute";
 import { useStore } from "../../state/store";
 import { ScansNavbar } from "../components/ScansNavbar";
-import { useEnsureVisibleScannerResults } from "../hooks/useEnsureVisibleScannerResults";
 import { useSelectedScan } from "../hooks/useSelectedScan";
 import { useSelectedScanResultData } from "../hooks/useSelectedScanResultData";
 import { useSelectedScanResultDetail } from "../hooks/useSelectedScanResultDetail";
 import { useAppConfig } from "../server/useAppConfig";
 import { useHasTranscript } from "../server/useHasTranscript";
+import { resultCollapseKey } from "../transcript/collapseScopes";
 import { isTranscriptInput, ScanResultData } from "../types";
 import { getScanDisplayName } from "../utils/scan";
 import { getTranscriptDisplayName } from "../utils/transcript";
@@ -46,35 +46,17 @@ import { ResultPanel } from "./result/ResultPanel";
 import { ScannerResultHeader } from "./ScannerResultHeader";
 import { ScannerResultNav } from "./ScannerResultNav";
 import styles from "./ScannerResultPanel.module.css";
-import { TranscriptPanel } from "./transcript/TranscriptPanel";
-
-const kTabIdResult = "Result";
-const kTabIdError = "Error";
-const kTabIdInput = "Input";
-const kTabIdInfo = "Info";
-const kTabIdJson = "JSON";
-const kTabIdTranscript = "transcript";
-const kTabIdMetadata = "Metadata";
-
-const kUrlSelectableTabs = [
-  kTabIdResult,
-  kTabIdInput,
+import {
+  kTabIdError,
   kTabIdInfo,
+  kTabIdInput,
   kTabIdJson,
+  kTabIdMetadata,
+  kTabIdResult,
   kTabIdTranscript,
-];
-
-// The tab the URL asks for, if any. Deep-link params (message/event) imply
-// the Result tab and win over an explicit ?tab; an unknown ?tab is ignored.
-const tabFromSearchParams = (
-  searchParams: URLSearchParams
-): string | undefined => {
-  if (searchParams.get("message") || searchParams.get("event")) {
-    return kTabIdResult;
-  }
-  const tab = searchParams.get("tab");
-  return tab && kUrlSelectableTabs.includes(tab) ? tab : undefined;
-};
+  selectResultTab,
+} from "./selectResultTab";
+import { TranscriptPanel } from "./transcript/TranscriptPanel";
 
 export const ScannerResultPanel: FC = () => {
   const headerCollapsedRef = useRef(false);
@@ -134,12 +116,9 @@ export const ScannerResultPanel: FC = () => {
   }, []);
 
   // Url data
-  const { scanResultUuid } = useScanRoute();
+  const { location, scanPath, scanResultUuid } = useScanRoute();
+  const scanLocation = location ?? scanPath;
   const [searchParams, setSearchParams] = useSearchParams();
-
-  // Seed the prev/next navigator list when this page is opened directly
-  // (deep link / reload) and the scan-list view never mounted to populate it.
-  useEnsureVisibleScannerResults();
 
   // Required server data
   const { loading: scanLoading, data: selectedScan } = useSelectedScan();
@@ -165,12 +144,6 @@ export const ScannerResultPanel: FC = () => {
     });
   }, [setSearchParams]);
 
-  const selectedTab = useStore((state) => state.selectedResultTab);
-  const visibleScannerResults = useStore(
-    (state) => state.visibleScannerResults
-  );
-
-  const setSelectedResultTab = useStore((state) => state.setSelectedResultTab);
   const { data: selectedResult, loading: resultLoading } =
     useSelectedScanResultData(scanResultUuid);
 
@@ -198,23 +171,18 @@ export const ScannerResultPanel: FC = () => {
         : { id: selectedResult.transcriptId, location: resolvedTranscriptsDir }
     );
 
-  // The URL overrides the store's tab whenever it names one.
-  useMirrorToStore(tabFromSearchParams(searchParams), setSelectedResultTab);
-
   const handleTabChange = useCallback(
     (tabId: string) => {
-      setSelectedResultTab(tabId);
       setSearchParams((prevParams) => {
         const newParams = new URLSearchParams(prevParams);
         newParams.set("tab", tabId);
-        // Clear deep-link params so the URL-sync effect doesn't
-        // override the user's explicit tab choice on the next render
+        // Deep-link params outrank ?tab, so drop them for the clicked tab
         newParams.delete("message");
         newParams.delete("event");
         return newParams;
       });
     },
-    [setSelectedResultTab, setSearchParams]
+    [setSearchParams]
   );
 
   const showEvents = useMemo(() => {
@@ -228,6 +196,20 @@ export const ScannerResultPanel: FC = () => {
   }, [detailScanEvents]);
 
   const hasError = selectedResult?.scanError !== undefined;
+  const defaultTab = hasError ? kTabIdError : kTabIdResult;
+  // Events stays selectable while the detail loads, so an Events link doesn't
+  // flash the default first.
+  const selectedTab = selectResultTab(
+    searchParams,
+    [
+      defaultTab,
+      ...(showEvents || detailLoading ? [kTabIdTranscript] : []),
+      kTabIdMetadata,
+      kTabIdInfo,
+      kTabIdJson,
+    ],
+    defaultTab
+  );
 
   const highlightLabeled = useStore((state) => state.highlightLabeled);
   const setHighlightLabeled = useStore((state) => state.setHighlightLabeled);
@@ -246,7 +228,6 @@ export const ScannerResultPanel: FC = () => {
       if (e.metaKey || e.ctrlKey) {
         openRouteInNewTab(route);
       } else {
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
         navigate(route);
       }
     },
@@ -334,7 +315,7 @@ export const ScannerResultPanel: FC = () => {
       {hasError ? (
         <TabPanel
           id={kTabIdError}
-          selected={selectedTab === kTabIdError || selectedTab === undefined}
+          selected={selectedTab === kTabIdError}
           title="Error"
           onSelected={() => {
             handleTabChange(kTabIdError);
@@ -349,7 +330,7 @@ export const ScannerResultPanel: FC = () => {
       {!hasError ? (
         <TabPanel
           id={kTabIdResult}
-          selected={selectedTab === kTabIdResult || selectedTab === undefined}
+          selected={selectedTab === kTabIdResult}
           title="Result"
           scrollable={false}
           onSelected={() => {
@@ -358,7 +339,15 @@ export const ScannerResultPanel: FC = () => {
           className={styles.fullHeight}
         >
           {inputData && (
-            <ResultPanel resultData={resultData} inputData={inputData} />
+            <ResultPanel
+              inputCollapseKey={resultCollapseKey(
+                scanLocation,
+                resultData.identifier,
+                "input"
+              )}
+              resultData={resultData}
+              inputData={inputData}
+            />
           )}
         </TabPanel>
       ) : undefined}
@@ -373,6 +362,11 @@ export const ScannerResultPanel: FC = () => {
         >
           <TranscriptPanel
             id="scan-transcript"
+            collapseKey={resultCollapseKey(
+              scanLocation,
+              resultData.identifier,
+              "scan"
+            )}
             events={detailScanEvents ?? []}
           />
         </TabPanel>
@@ -421,7 +415,7 @@ export const ScannerResultPanel: FC = () => {
         scansDirSource={resolvedScansDirSource}
         setScansDir={setScansDir}
       >
-        {visibleScannerResults.length > 0 && <ScannerResultNav />}
+        <ScannerResultNav />
       </ScansNavbar>
       <LoadingBar
         loading={

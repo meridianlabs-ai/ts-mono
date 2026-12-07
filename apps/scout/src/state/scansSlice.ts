@@ -1,12 +1,7 @@
-import {
-  ColumnSizingState,
-  RowSelectionState,
-  SortingState,
-} from "@tanstack/react-table";
+import { ColumnSizingState, SortingState } from "@tanstack/react-table";
 
 import type { ColumnFilter } from "@tsmono/inspect-components/columnFilter";
 
-import { ColumnSizingStrategyKey } from "../app/components/columnSizing";
 import type { ScanColumnKey } from "../app/scans/columns";
 
 import type { StoreSlice } from "./store";
@@ -16,20 +11,15 @@ export interface ScansTableState {
   columnSizing: ColumnSizingState;
   columnOrder: ScanColumnKey[];
   sorting: SortingState;
-  rowSelection: RowSelectionState;
   focusedRowId: string | null;
   columnFilters: Record<string, ColumnFilter>;
   visibleColumns?: ScanColumnKey[];
-  sizingStrategy: ColumnSizingStrategyKey;
-  manuallyResizedColumns: string[];
 }
 
 // The list of scans (as opposed to one open scan, see scanSlice).
 export interface ScansSlice {
-  visibleScanJobCount?: number;
   scansTableState: ScansTableState;
 
-  setVisibleScanJobCount: (count: number) => void;
   setScansTableState: (
     updater: ScansTableState | ((prev: ScansTableState) => ScansTableState)
   ) => void;
@@ -41,17 +31,10 @@ export const createScansSlice: StoreSlice<ScansSlice> = (set) => ({
     columnSizing: {},
     columnOrder: [],
     sorting: [{ id: "timestamp", desc: true }],
-    rowSelection: {},
     focusedRowId: null,
     columnFilters: {},
-    sizingStrategy: "fit-content",
-    manuallyResizedColumns: [],
   },
 
-  setVisibleScanJobCount: (count: number) =>
-    set((state) => {
-      state.visibleScanJobCount = count;
-    }),
   setScansTableState(updater) {
     set((state) => {
       state.scansTableState =

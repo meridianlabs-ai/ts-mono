@@ -3,9 +3,9 @@ import { FC, useMemo } from "react";
 import {
   EventNode,
   EventPanel,
+  isDiffOnlyStateChange,
   RenderedEventNode,
   type EventPanelCallbacks,
-  type EventType,
 } from "@tsmono/inspect-components/transcript";
 import { formatDateTime } from "@tsmono/util";
 
@@ -25,11 +25,8 @@ export const rowNodeId = (row: ViewRow): string => {
   return typeof uuid === "string" ? uuid : `ordinal-${row.ordinal}`;
 };
 
-const eventNode = (
-  ev: ChunkedEvent,
-  id: string,
-  depth: number
-): EventNode<EventType> => new EventNode(id, ev, depth);
+const eventNode = (ev: ChunkedEvent, id: string, depth: number): EventNode =>
+  new EventNode(id, ev, depth);
 
 const summarizeChildren = (span: SkeletonSpan): string => {
   const parts = Object.entries(span.children).map(
@@ -41,6 +38,8 @@ const summarizeChildren = (span: SkeletonSpan): string => {
 interface ChunkedRowViewProps {
   row: ViewRow;
   eventCallbacks?: EventPanelCallbacks;
+  /** The user's recorded collapse choices, over each event's default. */
+  collapsedOverrides?: Record<string, boolean>;
 }
 
 /**
@@ -52,6 +51,7 @@ interface ChunkedRowViewProps {
 export const ChunkedRowView: FC<ChunkedRowViewProps> = ({
   row,
   eventCallbacks,
+  collapsedOverrides,
 }) => {
   const node = useMemo(
     () =>
@@ -91,7 +91,17 @@ export const ChunkedRowView: FC<ChunkedRowViewProps> = ({
     );
   }
 
-  return node ? (
-    <RenderedEventNode node={node} eventCallbacks={eventCallbacks} />
-  ) : null;
+  if (!node) return null;
+  // Chunked rows come from spans, so each event row applies its own default.
+  const callbacks =
+    eventCallbacks && isDiffOnlyStateChange(node.event)
+      ? {
+          ...eventCallbacks,
+          getCollapsed: (id: string) =>
+            id === node.id
+              ? (collapsedOverrides?.[id] ?? true)
+              : (eventCallbacks.getCollapsed?.(id) ?? false),
+        }
+      : eventCallbacks;
+  return <RenderedEventNode node={node} eventCallbacks={callbacks} />;
 };

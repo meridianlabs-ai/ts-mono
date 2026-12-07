@@ -37,6 +37,8 @@ export type ScaledVirtualizerResult = {
 export function useScaledVirtualizer(
   opts: ScaledVirtualizerOptions
 ): ScaledVirtualizerResult {
+  // Opted out of the compiler; the react-hooks/incompatible-library disable in this file says why.
+  "use no memo";
   const scaleRef = useRef(1);
 
   // Intercept scroll-offset reads: the browser reports spacer-space
@@ -92,7 +94,7 @@ export function useScaledVirtualizer(
     []
   );
 
-  // eslint-disable-next-line react-hooks/incompatible-library
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual returns a stable instance whose methods return changing data; wrapping it is this hook's job, and VirtualList (opted out with 'use no memo') reads it fresh each render
   const virtualizer = useVirtualizer({
     count: opts.count,
     estimateSize: opts.estimateSize,

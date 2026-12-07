@@ -70,9 +70,9 @@ The sample score panel uses the same pattern in `resolveScorePanelSort` / `useEv
 
 Column sets can grow after first render, for example when log details stream in and scorer columns appear later. `useSamplesView` appends any column it hasn't seen to the stored view with a seeded default visibility (`seedDefaultVisibility`), leaving existing entries and their order alone. The column popover writes through `useSamplesView`'s `setColumnVisibility`, which updates known ids in place and appends unknown ones, so a write during a partial load doesn't erase customizations.
 
-## `selectedScores` adapter
+## Score selection adapter
 
-`selectedScores` (on the `state.log` slice) gates which `score__*` columns exist. It is not part of the descriptor. `SamplesTab` projects it into `columns[].visible` for `score__*` ids on read and splits `score__*` toggles back into `setSelectedScores` on write.
+The score selection gates which `score__*` columns exist. It is not part of the descriptor. The `state.log` slice stores it as `scoreSelection: { logFile, scores }` and `selectedScoresFor` returns it only for the log it was made on, so every other log starts from its defaults. `SamplesTab` reads it through `useSelectedScores`, projects it into `columns[].visible` for `score__*` ids, and splits `score__*` toggles back into `setSelectedScores(logFile, scores)` on write.
 
 ## Persistence
 

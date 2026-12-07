@@ -137,9 +137,8 @@ const RetryEventsView: FC<{
   listId: string;
   scrollRef: RefObject<HTMLDivElement | null>;
 }> = ({ retry, listId, scrollRef }) => {
-  // Pre-seed collapsed state for state/store events so their collapsibleContent
-  // bodies start hidden — mirrors the main transcript, where they're hidden
-  // inside collapsed parent containers.
+  // Everything opens expanded except state and store bodies, which start
+  // out as collapsed choices.
   const initialCollapsed = useMemo(() => {
     const ids: Record<string, boolean> = {};
     for (const event of retry.events || []) {
@@ -153,31 +152,17 @@ const RetryEventsView: FC<{
   const [transcriptCollapsed, setTranscriptCollapsed] = useState<
     Record<string, boolean> | undefined
   >(undefined);
-  const [bulkCollapse, setBulkCollapse] = useState<
-    "collapse" | "expand" | undefined
-  >("expand");
-
-  const effectiveCollapsed = useMemo(
-    () =>
-      transcriptCollapsed
-        ? { ...initialCollapsed, ...transcriptCollapsed }
-        : Object.keys(initialCollapsed).length > 0
-          ? initialCollapsed
-          : undefined,
-    [transcriptCollapsed, initialCollapsed]
-  );
-
   const collapseState = useMemo<TranscriptCollapseState>(
     () => ({
-      transcript: effectiveCollapsed,
+      transcript: transcriptCollapsed ?? initialCollapsed,
       onCollapseTranscript: (nodeId: string, collapsed: boolean) =>
-        setTranscriptCollapsed((prev) => ({ ...prev, [nodeId]: collapsed })),
-      onSetTranscriptCollapsed: (ids: Record<string, boolean>) => {
-        setTranscriptCollapsed(ids);
-        setBulkCollapse(undefined);
-      },
+        setTranscriptCollapsed((prev) => ({
+          ...(prev ?? initialCollapsed),
+          [nodeId]: collapsed,
+        })),
+      onSetTranscriptCollapsed: setTranscriptCollapsed,
     }),
-    [effectiveCollapsed]
+    [transcriptCollapsed, initialCollapsed]
   );
 
   return (
@@ -189,7 +174,7 @@ const RetryEventsView: FC<{
         embedded
         timeline={{ showSwimlanes: false }}
         collapseState={collapseState}
-        bulkCollapse={bulkCollapse}
+        bulkCollapse="expand"
         eventNodeContext={{ inlineExpansionUX: true }}
         keyboardNavDisabled={true}
       />

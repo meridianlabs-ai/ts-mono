@@ -2,7 +2,6 @@ import { fixupPluginRules } from "@eslint/compat";
 import jsxA11yPlugin from "eslint-plugin-jsx-a11y";
 import reactPlugin from "eslint-plugin-react";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
-import reactRefreshPlugin from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 import baseConfig from "./base.js";
@@ -75,6 +74,7 @@ const RAW_HTML_FILES = ["packages/react/src/components/MarkdownDiv.tsx"];
 // destinations from application data (routes, tabs, the git origin, docs).
 const DYNAMIC_LINK_FILES = [
   "packages/inspect-components/src/content/ExternalLink.tsx",
+  "packages/inspect-components/src/dataGrid/DataGrid.tsx",
   "packages/inspect-components/src/media/MediaReference.tsx",
   "packages/inspect-components/src/transcript/event/EventPanel.tsx",
   "packages/inspect-components/src/transcript/outline/OutlineRow.tsx",
@@ -84,7 +84,6 @@ const DYNAMIC_LINK_FILES = [
   "packages/react/src/components/TabSet.tsx",
   "apps/inspect/src/app/log-view/tabs/TaskTab.tsx",
   "apps/inspect/src/app/samples/transcript/search/SearchScoutUnavailable.tsx",
-  "apps/inspect/src/app/shared/data-grid/DataGrid.tsx",
 ];
 
 const requireMediaPermission = {
@@ -238,7 +237,6 @@ export default tseslint.config(...baseConfig, {
     // (e.g. context.getFilename); fixup shims them until it ships v10 support.
     react: fixupPluginRules(reactPlugin),
     "react-hooks": reactHooksPlugin,
-    "react-refresh": reactRefreshPlugin,
     "jsx-a11y": jsxA11yPlugin,
     tsmono: {
       rules: {
@@ -253,11 +251,26 @@ export default tseslint.config(...baseConfig, {
     ...reactPlugin.configs["jsx-runtime"].rules,
     "react/prop-types": "off",
     ...reactHooksPlugin.configs.recommended.rules,
+    "react-hooks/hooks": "error",
+    "react-hooks/todo": "error",
+    "react-hooks/invariant": "error",
+    "react-hooks/memo-dependencies": "error",
     ...jsxA11yPlugin.flatConfigs.recommended.rules,
     // The rule can't see what a custom component does with an `autoFocus`
     // prop, so flagging non-DOM elements is guesswork. Real DOM autoFocus
     // is still an error.
     "jsx-a11y/no-autofocus": ["error", { ignoreNonDOM: true }],
+    // ARIA 1.2 makes a focusable separator a widget (the window-splitter
+    // pattern, e.g. a column resize handle); the rule only knows the static
+    // role. Otherwise the plugin's recommended options.
+    "jsx-a11y/no-noninteractive-tabindex": [
+      "error",
+      {
+        tags: [],
+        roles: ["tabpanel", "separator"],
+        allowExpressionValues: true,
+      },
+    ],
     "tsmono/no-raw-use-effect": "error",
     "tsmono/require-media-permission": "error",
     "tsmono/require-icon-component": "error",

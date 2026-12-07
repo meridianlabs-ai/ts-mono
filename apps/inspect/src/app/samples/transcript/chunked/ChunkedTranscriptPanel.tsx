@@ -61,6 +61,8 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
   offsetTop,
   chunked,
 }) => {
+  // Opted out of the compiler; the react-hooks/incompatible-library disable in this file says why.
+  "use no memo";
   const hiddenTypesStored = useStore(
     (state) => state.sample.eventFilter.filteredTypes
   );
@@ -141,18 +143,13 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
   const outlineCollapsed = useStore(
     (state) => state.sample.collapsedEvents?.[kTranscriptOutlineCollapseScope]
   );
-  const setCollapsedEventsStore = useStore(
-    (state) => state.sampleActions.setCollapsedEvents
-  );
   const outlineCollapse = useMemo(
     () => ({
       collapsed: outlineCollapsed,
       onCollapse: (nodeId: string, collapsed: boolean) =>
         collapseEvent(kTranscriptOutlineCollapseScope, nodeId, collapsed),
-      onSetCollapsed: (ids: Record<string, boolean>) =>
-        setCollapsedEventsStore(kTranscriptOutlineCollapseScope, ids),
     }),
-    [outlineCollapsed, collapseEvent, setCollapsedEventsStore]
+    [outlineCollapsed, collapseEvent]
   );
 
   // TranscriptLayout's auto default: collapse when there's no agent
@@ -350,6 +347,7 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
                     <ChunkedRowView
                       row={slot.row}
                       eventCallbacks={eventCallbacks}
+                      collapsedOverrides={collapsedOverrides}
                     />
                   </div>
                 ) : (

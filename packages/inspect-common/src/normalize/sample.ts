@@ -2,8 +2,11 @@ import { isRecord } from "@tsmono/util";
 
 import type { EvalSample } from "../types";
 
+import { normalizeMessagesContent } from "./content";
 import { normalizeEvents, normalizeModelOutput } from "./events";
+import { normalizeProvenance } from "./log";
 import { normalizeSampleScores } from "./scores";
+import { normalizeSentinelStats } from "./sentinelStats";
 import {
   normalizeModelFallbacks,
   normalizeModelUsageMap,
@@ -42,14 +45,18 @@ export const normalizeEvalSample = (raw: unknown): EvalSample => {
     delete sample["score"];
   }
 
-  sample["input"] = normalizeSampleInput(sample["input"]);
+  sample["input"] = normalizeMessagesContent(
+    normalizeSampleInput(sample["input"])
+  );
   if (
     typeof sample["target"] !== "string" &&
     !Array.isArray(sample["target"])
   ) {
     sample["target"] = "";
   }
-  if (!Array.isArray(sample["messages"])) sample["messages"] = [];
+  sample["messages"] = Array.isArray(sample["messages"])
+    ? normalizeMessagesContent(sample["messages"])
+    : [];
   sample["output"] = normalizeModelOutput(sample["output"]);
   sample["scores"] = normalizeSampleScores(sample["scores"]);
   for (const field of ["metadata", "store", "attachments"]) {
@@ -58,6 +65,9 @@ export const normalizeEvalSample = (raw: unknown): EvalSample => {
   // Usage entries carry their own required-with-default token fields.
   for (const field of ["model_usage", "role_usage"]) {
     sample[field] = normalizeModelUsageMap(sample[field]);
+  }
+  if ("sentinel_stats" in sample) {
+    sample["sentinel_stats"] = normalizeSentinelStats(sample["sentinel_stats"]);
   }
   sample["events"] = normalizeEvents(sample["events"]);
   // Timelines are optional on a sample — absent stays absent — but each span
@@ -77,6 +87,12 @@ export const normalizeEvalSample = (raw: unknown): EvalSample => {
     sample["model_fallbacks"] = normalizeModelFallbacks(
       sample["model_fallbacks"]
     );
+  }
+  const invalidation = sample["invalidation"];
+  if (isRecord(invalidation)) {
+    sample["invalidation"] = normalizeProvenance(invalidation);
+  } else if (invalidation !== undefined) {
+    sample["invalidation"] = null;
   }
   if (Array.isArray(sample["error_retries"])) {
     sample["error_retries"] = sample["error_retries"].map((retry: unknown) => {

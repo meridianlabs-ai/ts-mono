@@ -5,6 +5,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, ReactNode } from "react";
+import { vi } from "vitest";
 
 import {
   testAssistantMessage,
@@ -76,6 +77,26 @@ export {
   testLogPreview,
   testSampleSummary,
 } from "../client/api/testClientApi";
+
+/**
+ * Wait out a listing refetcher (`logListingsSettled`,
+ * `sampleListingsSettled`) whose pauses run on fake time, so a test doesn't
+ * sit through them. IndexedDB (fake-indexeddb) runs on real `setImmediate`.
+ */
+export const settleOnFakeTime = async (
+  settled: () => Promise<void>
+): Promise<void> => {
+  const state = { settled: false };
+  const finish = () => {
+    state.settled = true;
+  };
+  const done = settled().then(finish, finish);
+  while (!state.settled) {
+    await vi.advanceTimersByTimeAsync(100);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  await done;
+};
 
 const notStubbed = (method: string) => () =>
   Promise.reject(new Error(`testEngineDatabase: ${method} is not stubbed`));

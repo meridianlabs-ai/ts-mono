@@ -7,40 +7,30 @@ import { useOutlineCollapse } from "./useOutlineCollapse";
 const defaults: Record<string, boolean> = { a: true, b: true };
 
 describe("useOutlineCollapse", () => {
-  it("seeds the store with defaults when unseeded", () => {
-    const onSetCollapsed = vi.fn<(ids: Record<string, boolean>) => void>();
-    renderHook(() => useOutlineCollapse(defaults, { onSetCollapsed }));
-    expect(onSetCollapsed).toHaveBeenCalledWith(defaults);
-  });
+  it("applies the defaults under the user's choices", () => {
+    const unchosen = renderHook(() => useOutlineCollapse(defaults, {}));
+    expect(unchosen.result.current.collapsedIds).toBe(defaults);
 
-  it("does not re-seed once the store has state", () => {
-    const onSetCollapsed = vi.fn<(ids: Record<string, boolean>) => void>();
-    renderHook(() =>
-      useOutlineCollapse(defaults, { collapsed: { a: false }, onSetCollapsed })
-    );
-    expect(onSetCollapsed).not.toHaveBeenCalled();
-  });
-
-  it("resolves collapsed ids from the store, falling back to defaults", () => {
-    const seeded = renderHook(() =>
+    const chosen = renderHook(() =>
       useOutlineCollapse(defaults, { collapsed: { a: false } })
     );
-    expect(seeded.result.current.collapsedIds).toEqual({ a: false });
-
-    const unseeded = renderHook(() => useOutlineCollapse(defaults, {}));
-    expect(unseeded.result.current.collapsedIds).toBe(defaults);
+    expect(chosen.result.current.collapsedIds).toEqual({ a: false, b: true });
   });
 
-  it("exposes a row accessor only once the store is seeded", () => {
-    const unseeded = renderHook(() => useOutlineCollapse(defaults, {}));
-    expect(unseeded.result.current.getCollapsed).toBeUndefined();
+  it("reads each row's state before any choice is made", () => {
+    const { result } = renderHook(() => useOutlineCollapse(defaults, {}));
+    expect(result.current.getCollapsed("a")).toBe(true);
+    expect(result.current.getCollapsed("missing")).toBe(false);
+  });
 
-    const seeded = renderHook(() =>
-      useOutlineCollapse(defaults, { collapsed: { a: true, b: false } })
+  it("keeps the same map while its inputs don't change", () => {
+    const collapsed = { a: false };
+    const { result, rerender } = renderHook(() =>
+      useOutlineCollapse(defaults, { collapsed })
     );
-    expect(seeded.result.current.getCollapsed?.("a")).toBe(true);
-    expect(seeded.result.current.getCollapsed?.("b")).toBe(false);
-    expect(seeded.result.current.getCollapsed?.("missing")).toBe(false);
+    const first = result.current.collapsedIds;
+    rerender();
+    expect(result.current.collapsedIds).toBe(first);
   });
 
   it("passes the single-row toggle through", () => {

@@ -6,6 +6,7 @@ import { getAppRouter } from "./app/routing/AppRouter";
 import { useRouteSelection } from "./app/routing/currentSelection";
 import { sampleIdsEqual } from "./app/shared/sample";
 import { useLogHeader } from "./log_data";
+import { selectedScoresFor } from "./state/logSlice";
 import { queryClient } from "./state/queryClient";
 import { getAvailableScorers } from "./state/scoring";
 import { useStore } from "./state/store";
@@ -87,7 +88,9 @@ export function useSelectedScores() {
   const detail = useLogHeader(useLogDir(), selection.logFile, {
     demand: "passive",
   });
-  const selected = useStore((state) => state.log.selectedScores);
+  const selected = useStore((state) =>
+    selectedScoresFor(state, selection.logFile)
+  );
   return (
     selected ??
     (detail.data

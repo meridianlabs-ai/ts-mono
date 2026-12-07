@@ -12,6 +12,7 @@ import { useStore } from "../../../../state/store";
 import { Status } from "../../../../types/api-types";
 import { DataframeView } from "../../../components/DataframeView";
 import type { DataframeData } from "../../../components/useDataframeData";
+import { ScanResultSummary } from "../../../types";
 import { kSegmentDataframe, kSegmentList } from "../../ScanPanelBody";
 import { ScannerResultsList } from "../list/ScannerResultsList";
 
@@ -21,6 +22,7 @@ export const ScannerResultsBody: FC<{
   selectedScan: Status;
   scannerId: string;
   dataframe: DataframeData;
+  visibleResults: ScanResultSummary[];
   selectedScanner: {
     columnTable: ColumnTable | undefined;
     isLoading: boolean;
@@ -29,6 +31,7 @@ export const ScannerResultsBody: FC<{
 }> = ({
   scannerId,
   dataframe,
+  visibleResults,
   selectedScan,
   selectedScanner: { columnTable, error, isLoading: isLoadingData },
 }) => {
@@ -50,6 +53,7 @@ export const ScannerResultsBody: FC<{
           {selectedResultsView === kSegmentList && (
             <ScannerResultsList
               columnTable={columnTable}
+              visibleResults={visibleResults}
               id={`scan-list-${scannerId}`}
               selectedScan={selectedScan}
             />

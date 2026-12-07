@@ -1,16 +1,13 @@
 import clsx from "clsx";
-import { CSSProperties, FC } from "react";
+import { FC } from "react";
 
 import { Icon } from "@tsmono/react/icons";
-
-import { ApplicationStyles } from "../../appearance/styles";
 
 import { errorType } from "./error";
 import styles from "./SampleErrorView.module.css";
 
 interface SampleErrorViewProps {
   message?: string;
-  style?: CSSProperties;
 }
 
 /**
@@ -27,9 +24,7 @@ export const SampleErrorView: FC<SampleErrorViewProps> = ({ message }) => {
       )}
     >
       <Icon name="error" className={styles.iconSmall} />
-      <div className={styles.message} style={ApplicationStyles.lineClamp(2)}>
-        {type}
-      </div>
+      <div className={styles.message}>{type}</div>
     </div>
   );
 };

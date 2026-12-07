@@ -12,7 +12,7 @@ import { DB_NAME, OpenDatabase } from "../client/database";
 import { queryClient } from "../state/queryClient";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
-import { clearFile, createLogsContentSink, writeDetails } from "./logsContent";
+import { clearFile, writeDetails } from "./logsContent";
 import { useSamplesListing } from "./samplesListing";
 import { testLogDetails, testSampleSummary } from "./testFixtures";
 
@@ -201,34 +201,6 @@ describe("useSamplesListing", () => {
     );
     await waitFor(() => expect(result.current.data).toHaveLength(1));
     expect(result.current.data?.[0]?.logFile).toBe(FILE_B);
-  });
-
-  it("a query that settled empty before the db opened refetches when the session seeds (warm boot at /#/samples)", async () => {
-    // Prior session's cache.
-    await writeDetails(db, LOG_DIR, {
-      [FILE_A]: payload(FILE_A, "success", [summary("s1"), summary("s2")]),
-    });
-    queryClient.clear();
-
-    // Boot race: the samples listing mounts while the database open is still
-    // in flight, so the read sees no open handle and settles empty
-    // (staleTime: Infinity — it will never refetch on its own).
-    await releaseDatabase();
-    const { result } = renderHook(
-      () => useSamplesListing({ logDir: LOG_DIR, scope: { prefix: "/logs" } }),
-      { wrapper }
-    );
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.data ?? []).toHaveLength(0);
-
-    // Activation completes: the db is open and the engine seeds the session
-    // (FetchEngine.start → sink.seedRows). A warm no-change boot performs no
-    // writes after this, so seeding itself must refresh the listing.
-    db = await acquireDatabase();
-    const rows = await db.readLogs({ prefix: LOG_DIR });
-    createLogsContentSink(db, LOG_DIR).seedRows(rows ?? []);
-
-    await waitFor(() => expect(result.current.data).toHaveLength(2));
   });
 
   it("db-less ingestion (cache-only writes) still serves an observed file scope", async () => {

@@ -4,6 +4,7 @@ import { ReactElement } from "react";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { TrustedContentWrapper } from "../test/content-trust";
+import { loadMarkdownPipeline } from "../test/markdown";
 
 import { MarkdownDiv } from "./MarkdownDiv";
 import { renderMarkdown } from "./markdownRendering";
@@ -16,6 +17,7 @@ describe("MarkdownDiv rendered HTML sanitization", () => {
   // Pay the one-time lazy import of markdown-it-mathjax3 up front; on slow CI
   // runners it exceeds waitFor's default timeout inside the first math test.
   beforeAll(async () => {
+    await loadMarkdownPipeline();
     await renderMarkdown("$x$", "full");
   });
 
@@ -31,6 +33,69 @@ describe("MarkdownDiv rendered HTML sanitization", () => {
     expect(container.querySelector("animate")).toBeNull();
     expect(container.querySelector("[onbegin]")).toBeNull();
     expect(container.innerHTML).not.toContain("onbegin");
+  });
+
+  // Each writes its input into an attribute or a <title> that MathJax's
+  // serializer left unescaped. A <table> survives the sanitizer, so one in
+  // the output means the formula produced markup.
+  const breakout = '"></title></g></g></g></svg><table></table><b z="';
+  it.each([
+    ["\\href", `$\\href{x${breakout}}{z}$`],
+    ["\\mmlToken href", `$\\mmlToken{mi}[href='x${breakout}']{x}$`],
+    ["\\mmlToken fontfamily", `$\\mmlToken{mi}[fontfamily='x${breakout}']{x}$`],
+    ["\\unicode", `$\\unicode[x${breakout}]{x41}$`],
+    ["\\texttip", `$\\texttip{z}{${breakout}}$`],
+    ["\\mathtip", `$\\mathtip{z}{\\text{${breakout}}}$`],
+    ["an echoed TeX error", `$\\begin{${breakout}}x\\end{y}$`],
+    ["\\bbox", `$\\bbox[${breakout}]{z}$`],
+  ])("keeps %s from injecting markup", async (_label, payload) => {
+    const { container } = render(<MarkdownDiv markdown={payload} />);
+
+    await waitFor(() => {
+      expect(container.querySelector("mjx-container")).not.toBeNull();
+    });
+
+    expect(container.querySelector("table")).toBeNull();
+  });
+
+  // Attributes keep a raw `<`, so two \href values can spell a <code> pair
+  // around the formula's escaped text.
+  it.each([
+    ["<code>", "$\\href{<code>}{a}\\text{<table></table>}\\href{</code>}{b}$"],
+    ["<sup>", "$\\text{<sup>}y\\text{</sup><table></table>}$"],
+  ])(
+    "keeps markdown's %s un-escaping out of formula output",
+    async (_label, payload) => {
+      const { container } = render(<MarkdownDiv markdown={payload} />);
+
+      await waitFor(() => {
+        expect(container.querySelector("mjx-container")).not.toBeNull();
+      });
+
+      expect(container.querySelector("table")).toBeNull();
+      expect(
+        container.querySelector("mjx-container code, mjx-container sup")
+      ).toBeNull();
+    }
+  );
+
+  it("still un-escapes markdown's own code and sup", async () => {
+    const { container } = render(
+      <MarkdownDiv markdown={"$x$ `a<b && c` x<sup>2</sup>"} />
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector("mjx-container")).not.toBeNull();
+    });
+
+    expect(container.querySelector("code")?.textContent).toBe("a<b && c");
+    expect(container.querySelector("sup")?.textContent).toBe("2");
+  });
+
+  it("renders a definition-like span inside a formula", async () => {
+    const html = await renderMarkdown("$\\text{[a]: b}$", "full");
+    expect(html).toContain("<mtext>[a] b</mtext>");
+    expect(html).not.toContain("767A125E");
   });
 
   it("sanitizes HTML added by post-processing before insertion", async () => {

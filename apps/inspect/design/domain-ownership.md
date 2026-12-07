@@ -93,8 +93,8 @@ invariant holds.
   `useDeferredValue` damping are subsystem-private.
 - `useSamplesListing({logDir, scope, …})` (`log_data/samplesListing.ts`) —
   sample summaries under a scope (one file, or a path prefix), each row
-  carrying its log's display context. Db-backed queryFns, ingestion-driven
-  invalidation, paged-shape params from day one.
+  carrying its log's display context. Db-backed queryFns, refetched after
+  each commit that wrote sample summaries, paged-shape params from day one.
 - `useSampleSummaries(logDir, logFile)` (`log_data/sampleSummaries.ts`) — the
   live sample-summary list for a log. That the list is assembled from two
   sources (the settled summaries store + the pending buffer) with dedup
@@ -118,10 +118,11 @@ invariant holds.
   its header as `LogDataState<LogHeader>` (`{data, loading, error}`): a
   per-entity db-backed cache entry (evictable; the Dexie row re-seeds on
   remount) whose mount demands detailed depth from the engine (read-through:
-  a cached log settles instantly with a background refresh). `error` is the
-  row's recorded _retrieval_ failure — eval errors are data inside `data`.
+  a cached log settles instantly with a background refresh). `error` is a
+  _retrieval_ failure: this session's fetch of the details failed and there
+  is no cached header to show. Eval errors are data inside `data`.
   Refreshing is `imperativeLogData.invalidateLogDetail`, never an imperative
-  fetch. `useLogFetchState` reads the same row's retrieval facts.
+  fetch.
 - `useDatabaseStats`.
 
 plus **`imperativeLogData`** (`log_data/imperativeLogData.ts`) — the single
@@ -148,7 +149,7 @@ data and it stays current.
 | Fetch engine         | The item-level fetch mechanism: priority `WorkQueue`s, in-flight dedupe (per-item completion promises), read-through cache over the local database, batched sink writes. Framework-free and dependency-injected (`api`, `database`, sink) — unit-testable with fakes (`log_data/fetchEngine.test.ts`); never imports react-query or zustand. Producer-ignorant: it doesn't know who enqueues.                                                                                                                                                                                                                                                                                                                       | `log_data/fetchEngine.ts` (singleton)                                                     |
 | Local log database   | Persistence of Log entity rows + sample summaries (IndexedDB, per-dir). The engine is the sole reader; every write goes through the sink. The shared handle is acquired once by activation (`acquireDatabase`); holding an `OpenDatabase` proves the open succeeded, and sessions without persistence hold `null`.                                                                                                                                                                                                                                                                                                                                                                                                  | inside the engine; instance in `log_data/databaseInstance.ts`                             |
 | Discovery            | `syncListing(api, engine)` — list the dir, diff against the engine's known listing (new / changed / deleted), produce the result into the engine (`applyListing`). Calls `api.get_logs` — the collection-level half of the subsystem's backend access. A stateless function: no queues, no lifecycle, no state of its own (serialization is activation's; scheduling is react-query's). UI-ignorant; dormant in single-file mode.                                                                                                                                                                                                                                                                                   | `log_data/listingSync.ts`                                                                 |
-| Engine status        | `syncing` (queue activity) and `dbStats` — high-frequency ephemeral service status in an engine-owned external store, consumed via `useSyncExternalStore`. Neither zustand nor react-query. `syncing` feeds `useLogsSync`'s busy signal; `dbStats` surfaces as `useDatabaseStats`.                                                                                                                                                                                                                                                                                                                                                                                                                                  | `fetchEngine` store, read by `log_data/useFetchEngineStatus.ts`                           |
+| Engine status        | `syncing` (queue activity), `dbStats`, and each log's fetch state (attempts and errors, kept for the session only and never persisted) — high-frequency ephemeral service status in an engine-owned external store, consumed via `useSyncExternalStore`. Neither zustand nor react-query. `syncing` feeds `useLogsSync`'s busy signal; `dbStats` surfaces as `useDatabaseStats`; a failed details fetch surfaces as `useLogHeader`'s error.                                                                                                                                                                                                                                                                         | `fetchEngine` store, read by `log_data/useFetchEngineStatus.ts`                           |
 | Sample queries       | The completed-EvalSample query (`useSample`, with the error-summary fallback) and the streaming query (`useRunningSample`) — composed with the passive cache read (`usePassiveEvalSample`) by `useEvalSampleData`'s path-selection derivation (`deriveSampleData`).                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `log_data/sampleQuery.ts`, `log_data/runningSampleQuery.ts`, `log_data/sampleData.ts`     |
 | Sample fetch         | Completed EvalSamples: `fetchSample` wraps `api.get_log_sample` plus `resolveSample` normalization (attachment/pool-ref expansion, legacy-shape migration). Framework-free, api-injected, unit-tested with fakes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `log_data/sampleFetch.ts`                                                                 |
 | Sample streaming     | Per-sample streaming session over `api.get_log_sample_data`: cursors, message/call pools, event mapping, attachment + pool-ref resolution. `tick()` keeps the events-array identity stable across no-op ticks; `shouldFinalizeStreamingSample` / `hasSampleDataUpdates` are the finalize decisions.                                                                                                                                                                                                                                                                                                                                                                                                                 | `log_data/sampleStream.ts`                                                                |
@@ -173,9 +174,10 @@ writes; a binding that grows a queryFn has sunk too low.
 - **Sample-data binding** — `useSelectedEvalSampleData()` delegates to
   `useEvalSampleData(logDir, currentSampleHandle)`; likewise
   `useSelectedSampleInvalidation()`. (`state/hooks.ts`)
-- **Reaction controller** — the residual non-derivable side effects of the
-  details query settling: per-log score resets,
-  workspace-tab default for empty logs. No fetching. (`LogLoadController`)
+- **Score selection** — the user's score-column choice is stored with the
+  log file it was made on and read back only for that file, so a new log
+  starts from its defaults with no reset step. (`selectedScoresFor` in
+  `state/logSlice.ts`)
 - **Sample reaction controller** — resets per-sample UI state that isn't
   derivable from the new sample (scroll/list positions, collapsed events,
   timeline selection), keyed on sample identity. No fetching.
@@ -188,7 +190,8 @@ params and this layer binds them.
 
 ### UI state (leaf)
 
-Filters, tab preferences, highlighted rows, and grid state belong in zustand.
+Filters, highlighted rows, and grid state belong in zustand. The sample tab
+lives only in the URL.
 The current log/sample belongs to the router; `CurrentSelectionProvider`
 resolves the route through the configuration trust boundary and derives the
 single-sample inline case from summaries. Its context contains no writable
@@ -198,7 +201,7 @@ selection. Data consumers bind to that context rather than a store mirror.
 never an active data source. `loadedLog` is no longer stored. The public embed
 hooks subscribe to the actual router outside RouterProvider and derive loaded
 status from the data cache. See [route ownership](../../../design/route-state-ownership.md)
-for VS Code restoration, compatibility, and remaining tab mirrors.
+for VS Code restoration and compatibility.
 
 The store remains known only by components/handlers; nothing writes into it
 from acquisition (engine status flows through its own external store).
@@ -236,7 +239,7 @@ Components / handlers ──→ hooks only (useAppConfig/useLogDir/useEvalSet/
        │                  useCurrentLogFile/useDatabaseStats/useStore)
        │                  zustand (UI-state leaf) lives here; knows nothing below
        ▼
-Lifecycle controllers     AppConfigGate, FetchEngineController, LogLoadController,
+Lifecycle controllers     AppConfigGate, FetchEngineController,
        │                  SampleLoadController,
        │                  ThemePreferenceSyncController (reactions / irreducible
        │                  effects; no fetching)
@@ -250,7 +253,7 @@ Log-data acquisition      surface: data hooks (useLogsSync / useLogListing /
        │                  useLog / useSamplesListing / useSampleSummaries /
        │                  useScoreSchema / useRunningMetrics /
        │                  useEvalSampleData / usePassiveEvalSampleData /
-       │                  useLogFetchState / useDatabaseStats) ·
+       │                  useDatabaseStats) ·
        │                  imperativeLogData (invalidateLogDetail /
        │                  invalidateLogListing / clearData)
        │                  interior: activation · fetchEngine · database · discovery

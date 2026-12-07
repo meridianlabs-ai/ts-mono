@@ -7,9 +7,6 @@ import { fileLogItem, type FileLogItemView } from "./fileLogItem";
 const row = (name: string, retried?: boolean): LogListingRow => ({
   name,
   depth: "previewed",
-  preview_attempts: 0,
-  details_attempts: 0,
-  details_settled_seq: 0,
   retried,
 });
 

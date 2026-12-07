@@ -1,20 +1,14 @@
-import { ResultGroup, ScanResultSummary, SortColumn } from "../app/types";
+import { ResultGroup, SortColumn } from "../app/types";
 
-import type { StoreSlice } from "./store";
+import type { StoreSlice, StoreState } from "./store";
 
-// One open scan: its scanner results, the selected result dataframe, and the
-// view settings that are cleared when switching scans.
+// One open scan: the selected result and the results view settings, some of
+// which clear when switching scans.
 export interface ScanSlice {
-  // Scanner
-  visibleScannerResults: ScanResultSummary[];
-  visibleScannerResultsCount: number;
-
   // Dataframes
   selectedScanResult?: string;
 
   // Scan specific properties (clear when switching scans)
-  selectedResultsTab?: string;
-  selectedResultTab?: string;
   selectedScanner?: string;
   selectedResultsView?: string;
   selectedFilter?: string;
@@ -29,12 +23,8 @@ export interface ScanSlice {
 
   setSelectedScanner: (scanner: string) => void;
   setSelectedScanResult: (result: string) => void;
-  setVisibleScannerResults: (results: ScanResultSummary[]) => void;
-  setVisibleScannerResultsCount: (count: number) => void;
   clearScanState: () => void;
 
-  setSelectedResultsTab: (tab: string) => void;
-  setSelectedResultTab: (tab: string) => void;
   setSelectedResultsView: (view: string) => void;
   setSelectedFilter: (filter: string) => void;
   setGroupResultsBy: (groupBy: ResultGroup) => void;
@@ -47,9 +37,14 @@ export interface ScanSlice {
   setDataframeShowFilterColumns: (show: boolean) => void;
 }
 
+// The results list's view state belongs to one scan.
+export const clearResultsListState = (state: StoreState) => {
+  state.groupResultsBy = undefined;
+  state.scansSearchText = undefined;
+  state.sortResults = undefined;
+};
+
 export const createScanSlice: StoreSlice<ScanSlice> = (set) => ({
-  visibleScannerResults: [],
-  visibleScannerResultsCount: 0,
   highlightLabeled: false,
 
   setSelectedScanner: (scanner: string) => {
@@ -61,37 +56,12 @@ export const createScanSlice: StoreSlice<ScanSlice> = (set) => ({
     set((state) => {
       state.selectedScanResult = result;
     }),
-  setVisibleScannerResults: (results: ScanResultSummary[]) => {
-    set((state) => {
-      state.visibleScannerResults = results;
-    });
-  },
-  setVisibleScannerResultsCount(count: number) {
-    set((state) => {
-      state.visibleScannerResultsCount = count;
-    });
-  },
-  // Also drops the transcript view state (transcriptSlice) shown inside the
-  // scan, since it belongs to the scan being left.
+  // Run when the scans list opens; also drops transcript view state.
   clearScanState: () => {
     set((state) => {
-      state.selectedResultsTab = undefined;
       state.transcriptCollapsedEvents = {};
       state.transcriptOutlineId = undefined;
-      state.selectedResultTab = undefined;
-      state.groupResultsBy = undefined;
-      state.scansSearchText = undefined;
-      state.sortResults = undefined;
-    });
-  },
-  setSelectedResultsTab: (tab: string) => {
-    set((state) => {
-      state.selectedResultsTab = tab;
-    });
-  },
-  setSelectedResultTab: (tab: string) => {
-    set((state) => {
-      state.selectedResultTab = tab;
+      clearResultsListState(state);
     });
   },
   setSelectedResultsView: (view: string) => {

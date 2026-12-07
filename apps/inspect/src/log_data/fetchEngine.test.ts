@@ -1,5 +1,5 @@
 import Dexie from "dexie";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LogFilesResponse, LogHandle } from "@tsmono/inspect-common";
 import { testEvalSpec } from "@tsmono/inspect-common/testing";
@@ -8,12 +8,12 @@ import {
   ClientAPI,
   Log,
   LogDetails,
-  LogFetchState,
   LogHeader,
   LogPreview,
 } from "../client/api/types";
-import { OpenDatabase } from "../client/database";
+import { DB_NAME, OpenDatabase } from "../client/database";
 import { toLogHeader, toLogPreview } from "../client/utils/type-utils";
+import { queryClient } from "../state/queryClient";
 import { WorkResult } from "../utils/workQueue";
 
 import {
@@ -23,6 +23,7 @@ import {
   LogsContentSink,
 } from "./fetchEngine";
 import { syncListing } from "./listingSync";
+import { createLogsContentSink } from "./logsContent";
 import {
   testClientAPI,
   testEngineDatabase,
@@ -70,17 +71,10 @@ const makePreview = (
 const handle = (name: string, mtime?: number): LogHandle =>
   mtime === undefined ? { name } : { name, mtime };
 
-// Log row fixtures at each depth (zeroed retrieval facts).
-const fetchFacts = {
-  preview_attempts: 0,
-  details_attempts: 0,
-  details_settled_seq: 0,
-};
-
+// Log row fixtures at each depth.
 const listedRow = (h: LogHandle): Log => ({
   ...h,
   depth: "listed",
-  ...fetchFacts,
 });
 
 const previewedRow = (
@@ -90,7 +84,6 @@ const previewedRow = (
   ...h,
   depth: "previewed",
   status,
-  ...fetchFacts,
 });
 
 const detailedRow = (
@@ -102,7 +95,6 @@ const detailedRow = (
   depth: "detailed",
   status,
   header: makeHeader(h.name, status, extra),
-  ...fetchFacts,
 });
 
 interface Deferred<T> {
@@ -217,14 +209,11 @@ const createFakeApi = (options: FakeApiOptions = {}) => {
 
 // The engine's reads plus the writes the fake sink relays through.
 type FakeDb = EngineDatabase &
-  Pick<
-    OpenDatabase,
-    "readLogRows" | "writeFetchStates" | "resetDepth" | "clearCacheForFile"
-  >;
+  Pick<OpenDatabase, "readLogRows" | "resetDepth" | "clearCacheForFile">;
 
 // Holds the unified Log rows keyed by name — the fake analogue of the v12
-// `logs` table. Mutable so relayed writes (fetch states, resets, deletes)
-// are visible to later reads, exercising the real persistence round-trips.
+// `logs` table. Mutable so relayed writes (resets, deletes) are visible to
+// later reads, exercising the real persistence round-trips.
 const createFakeDb = (initialRows: Log[] = []): FakeDb => {
   const rows: Record<string, Log> = Object.fromEntries(
     initialRows.map((row) => [row.name, { ...row }])
@@ -244,13 +233,6 @@ const createFakeDb = (initialRows: Log[] = []): FakeDb => {
           })
         )
       ),
-    writeFetchStates: (states: Record<string, LogFetchState>) => {
-      for (const [file, state] of Object.entries(states)) {
-        const current = rows[file] ?? listedRow({ name: file });
-        rows[file] = { ...current, ...state };
-      }
-      return Promise.resolve();
-    },
     resetDepth: (files: string[]) => {
       for (const file of files) {
         const current = rows[file];
@@ -281,31 +263,27 @@ const createFakeDb = (initialRows: Log[] = []): FakeDb => {
 
 // `db`, when provided, is a realism relay — mirrors how the real sink
 // (logsContent.ts) persists through to IndexedDB, so tests can exercise
-// persistence round-trips (start()-time reset, settle-seq bumps, invalidation
-// resets) without a real database.
+// persistence round-trips (start()-time reset, invalidation resets) without
+// a real database.
 const createFakeSink = (db?: FakeDb) => {
   const calls = {
-    seedRows: [] as Log[][],
+    replaceRows: [] as Log[][],
+    mergeRows: [] as Record<string, Partial<Log>>[],
     setListing: [] as LogHandle[][],
     mergePreviews: [] as Record<string, LogPreview>[],
     writeListing: [] as LogHandle[][],
     writePreviews: [] as Record<string, LogPreview>[],
     writeDetails: [] as Record<string, LogDetails>[],
-    mergeFetchStates: [] as Record<string, LogFetchState>[],
-    writeFetchStates: [] as Record<string, LogFetchState>[],
-    // Accumulated view of the latest fetch-state per file, as observed
-    // through either merge or write calls — stands in for the cache mirror.
-    fetchStates: {} satisfies Record<string, LogFetchState> as Record<
-      string,
-      LogFetchState
-    >,
     resetDepth: [] as string[][],
     clearFile: [] as string[],
     clearAll: 0,
   };
   const sink: LogsContentSink = {
-    seedRows: (rows) => {
-      calls.seedRows.push(rows);
+    replaceRows: (rows) => {
+      calls.replaceRows.push(rows);
+    },
+    mergeRows: (patches) => {
+      calls.mergeRows.push(patches);
     },
     setListing: (handles) => {
       calls.setListing.push(handles);
@@ -328,28 +306,16 @@ const createFakeSink = (db?: FakeDb) => {
       calls.writeDetails.push(details);
       return Promise.resolve({});
     },
-    mergeFetchStates: (states) => {
-      calls.mergeFetchStates.push(states);
-      Object.assign(calls.fetchStates, states);
-    },
-    writeFetchStates: async (states) => {
-      calls.writeFetchStates.push(states);
-      Object.assign(calls.fetchStates, states);
-      await db?.writeFetchStates(states);
-    },
     resetDepth: async (names) => {
       calls.resetDepth.push(names);
-      names.forEach((name) => delete calls.fetchStates[name]);
       await db?.resetDepth(names);
     },
     clearFile: async (name) => {
       calls.clearFile.push(name);
-      delete calls.fetchStates[name];
       await db?.clearCacheForFile(name);
     },
     clearAll: () => {
       calls.clearAll++;
-      calls.fetchStates = {};
       return Promise.resolve();
     },
   };
@@ -444,6 +410,21 @@ describe("FetchEngine.ensure (detailed)", () => {
     ).rejects.toThrow("fetch failed: a.eval");
   });
 
+  it("rejects the waiter when the cache read fails", async () => {
+    const fake = createFakeApi();
+    const { engine } = await createEngine({
+      api: fake.api,
+      database: {
+        ...createFakeDb(),
+        readLogRow: () => Promise.reject(new Error("cache read failed")),
+      },
+    });
+
+    await expect(
+      engine.ensure("a.eval", { depth: "detailed", priority: "user" })
+    ).rejects.toThrow("cache read failed");
+  });
+
   it("read-through: cached completed details resolve immediately, then refresh in the background", async () => {
     const cached = detailedRow(handle("a.eval"), "success", {
       tags: ["cached"],
@@ -454,12 +435,12 @@ describe("FetchEngine.ensure (detailed)", () => {
       database: createFakeDb([cached]),
     });
 
-    const seedsAtStart = sinkCalls.seedRows.length;
+    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
 
-    // The hit seeds the cached row into the cache (beyond the start() seed).
-    expect(sinkCalls.seedRows.length).toBe(seedsAtStart + 1);
-    expect(sinkCalls.seedRows[seedsAtStart]).toEqual([cached]);
+    // The hit merges the cached row into the cache (beyond the start() seed).
+    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart + 1);
+    expect(sinkCalls.mergeRows[mergesAtStart]).toEqual({ "a.eval": cached });
     // The background refresh still fetches fresh data and writes it through.
     await vi.waitFor(() => {
       expect(fake.detailCalls).toEqual([{ file: "a.eval", cached: false }]);
@@ -477,12 +458,12 @@ describe("FetchEngine.ensure (detailed)", () => {
       database: createFakeDb([cached]),
     });
 
-    const seedsAtStart = sinkCalls.seedRows.length;
+    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
 
     // The settle came from the network (fresh, success), not the stale row —
-    // no read-through seed happened.
-    expect(sinkCalls.seedRows.length).toBe(seedsAtStart);
+    // no read-through merge happened.
+    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart);
     expect(sinkCalls.writeDetails).toContainEqual({
       "a.eval": makeDetails("a.eval"),
     });
@@ -582,12 +563,10 @@ describe("FetchEngine.start", () => {
       database: createFakeDb(rows),
     });
 
-    expect(sinkCalls.seedRows).toEqual([rows]);
+    expect(sinkCalls.replaceRows).toEqual([rows]);
     expect(engine.listing()).toEqual(rows);
     // Seeding is cache-only: nothing is re-persisted or fetched.
     expect(sinkCalls.writeDetails).toEqual([]);
-    // All rows had zero attempts/errors/seq, so no fetch-state reset write.
-    expect(sinkCalls.writeFetchStates).toEqual([]);
   });
 
   it("a start superseded while its readLogs settles never seeds the new session", async () => {
@@ -618,8 +597,8 @@ describe("FetchEngine.start", () => {
     rowsA.resolve([previewedRow(handle("a.eval", 1))]);
     await startA;
 
-    expect(sinkA.calls.seedRows).toEqual([]);
-    expect(sinkB.calls.seedRows).toEqual([[rowB]]);
+    expect(sinkA.calls.replaceRows).toEqual([]);
+    expect(sinkB.calls.replaceRows).toEqual([[rowB]]);
     expect(engine.listing()).toEqual([rowB]);
   });
 });
@@ -1268,7 +1247,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
     });
 
     await vi.waitFor(() => {
-      expect(sinkCalls.fetchStates["bad.eval"]).toMatchObject({
+      expect(engine.fetchState("bad.eval")).toMatchObject({
         preview_fetch_error: "summary failed: bad.eval",
         preview_attempts: 1,
       });
@@ -1283,14 +1262,14 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
     const fake = createFakeApi({
       failSummaryWhen: (file) => failing && file === "flaky.eval",
     });
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
+    const { engine } = await createEngine({ api: fake.api });
 
     await engine.ensure("flaky.eval", {
       depth: "previewed",
       priority: "background",
     });
     await vi.waitFor(() => {
-      expect(sinkCalls.fetchStates["flaky.eval"]?.preview_attempts).toBe(1);
+      expect(engine.fetchState("flaky.eval")?.preview_attempts).toBe(1);
     });
 
     failing = false;
@@ -1300,7 +1279,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
     });
 
     await vi.waitFor(() => {
-      expect(sinkCalls.fetchStates["flaky.eval"]).toMatchObject({
+      expect(engine.fetchState("flaky.eval")).toMatchObject({
         preview_fetch_error: undefined,
         preview_attempts: 0,
       });
@@ -1309,13 +1288,13 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
 
   it("a waitered details failure both rejects the caller and records the error", async () => {
     const fake = createFakeApi({ failFor: ["a.eval"] });
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
+    const { engine } = await createEngine({ api: fake.api });
 
     await expect(
       engine.ensure("a.eval", { depth: "detailed", priority: "user" })
     ).rejects.toThrow("fetch failed: a.eval");
 
-    expect(sinkCalls.fetchStates["a.eval"]).toMatchObject({
+    expect(engine.fetchState("a.eval")).toMatchObject({
       details_fetch_error: "fetch failed: a.eval",
       details_attempts: 1,
     });
@@ -1330,7 +1309,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
       failSummaryFor: ["bad.eval"],
       failFor: ["bad.eval"],
     });
-    const { engine, sinkCalls } = await createEngine({
+    const { engine } = await createEngine({
       api: fake.api,
       database: createFakeDb([listedRow(target)]),
     });
@@ -1341,7 +1320,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
         priority: "background",
       });
       await vi.waitFor(() => {
-        expect(sinkCalls.fetchStates["bad.eval"]?.preview_attempts).toBe(i + 1);
+        expect(engine.fetchState("bad.eval")?.preview_attempts).toBe(i + 1);
       });
     }
 
@@ -1355,13 +1334,46 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
     await tick();
 
     expect(fake.summaryCalls.flat()).not.toContain("bad.eval");
-    expect(sinkCalls.fetchStates["bad.eval"]).toMatchObject({
+    expect(engine.fetchState("bad.eval")).toMatchObject({
       preview_fetch_error: "summary failed: bad.eval",
       preview_attempts: 5,
     });
   });
 
-  it("resetDepth from invalidation resets fetch-state so backfill retries from scratch", async () => {
+  it("clears a changed file's fetch error before its cached content is dropped", async () => {
+    const fake = createFakeApi({ failFor: ["a.eval"] });
+    const { sink } = createFakeSink();
+    const seen: { engine?: FetchEngine; errorAtReset?: string } = {
+      errorAtReset: "resetDepth was not called",
+    };
+    const { engine } = await createEngine({
+      api: fake.api,
+      sink: {
+        ...sink,
+        resetDepth: (names) => {
+          seen.errorAtReset =
+            seen.engine?.fetchState("a.eval")?.details_fetch_error;
+          return sink.resetDepth(names);
+        },
+      },
+    });
+    seen.engine = engine;
+    await expect(
+      engine.ensure("a.eval", { depth: "detailed", priority: "user" })
+    ).rejects.toThrow();
+    expect(engine.fetchState("a.eval")?.details_fetch_error).toBeDefined();
+
+    await engine.applyListing({
+      listing: [handle("a.eval", 2)],
+      invalidated: ["a.eval"],
+      deleted: [],
+      persistListing: true,
+    });
+
+    expect(seen.errorAtReset).toBeUndefined();
+  });
+
+  it("invalidation clears a log's fetch state so backfill retries from scratch", async () => {
     const target = handle("bad.eval");
     const fake = createFakeApi({ failFor: ["bad.eval"] });
     const { engine, sinkCalls } = await createEngine({
@@ -1374,7 +1386,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
         engine.ensure("bad.eval", { depth: "detailed", priority: "background" })
       ).rejects.toThrow();
     }
-    expect(sinkCalls.fetchStates["bad.eval"]?.details_attempts).toBe(5);
+    expect(engine.fetchState("bad.eval")?.details_attempts).toBe(5);
 
     // A later backfill pass gives up on it.
     fake.detailCalls.length = 0;
@@ -1387,8 +1399,8 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
     await tick();
     expect(fake.detailCalls.map((call) => call.file)).not.toContain("bad.eval");
 
-    // The file changes on the server: invalidation resets the row's
-    // retrieval facts (identity kept, depth back to listed).
+    // The file changes on the server: invalidation clears its fetch state
+    // (the row keeps its identity and drops back to listed depth).
     await engine.applyListing({
       listing: [target],
       invalidated: ["bad.eval"],
@@ -1396,127 +1408,48 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
       persistListing: true,
     });
     expect(sinkCalls.resetDepth).toContainEqual(["bad.eval"]);
-    expect(sinkCalls.fetchStates["bad.eval"]).toBeUndefined();
+    expect(engine.fetchState("bad.eval")).toBeUndefined();
 
     // Confirm the reset actually landed — a fresh failure records attempts
     // starting from 1, not 6.
     await expect(
       engine.ensure("bad.eval", { depth: "detailed", priority: "background" })
     ).rejects.toThrow();
-    expect(sinkCalls.fetchStates["bad.eval"]?.details_attempts).toBe(1);
+    expect(engine.fetchState("bad.eval")?.details_attempts).toBe(1);
   });
 
-  it("restart (stop/start) zeroes attempts but keeps the error text, and persists the reset", async () => {
+  it("a new session forgets the last one's failures and retries", async () => {
     const fake = createFakeApi({ failFor: ["a.eval"] });
     const db = createFakeDb([listedRow(handle("a.eval"))]);
-    const { sink, calls } = createFakeSink(db);
+    const { sink } = createFakeSink(db);
     const engine = new FetchEngine({ flushDelayMs: 0, statsDelayMs: 0 });
-    await engine.start({
-      api: fake.api,
-      database: db,
-      sink,
-      logDir: "dir/logs",
-    });
+    const deps = { api: fake.api, database: db, sink, logDir: "dir/logs" };
+    await engine.start(deps);
 
     await expect(
       engine.ensure("a.eval", { depth: "detailed", priority: "user" })
     ).rejects.toThrow();
-    expect(calls.fetchStates["a.eval"]).toMatchObject({
+    expect(engine.fetchState("a.eval")).toMatchObject({
       details_fetch_error: "fetch failed: a.eval",
       details_attempts: 1,
     });
 
     engine.stop();
-    await engine.start({
-      api: fake.api,
-      database: db,
-      sink,
-      logDir: "dir/logs",
-    });
+    await engine.start(deps);
 
-    expect(calls.fetchStates["a.eval"]).toMatchObject({
-      details_fetch_error: "fetch failed: a.eval",
-      details_attempts: 0,
-    });
-
-    // The reset landed in the database row, not just the cache mirror.
-    const persisted = await db.readLogRow("a.eval");
-    expect(persisted).toMatchObject({
-      details_fetch_error: "fetch failed: a.eval",
-      details_attempts: 0,
-    });
-  });
-});
-
-// The settle seq is the controller's "a waitered fetch landed" signal: it must
-// bump on EVERY waitered success settle — including the read-through cache-hit
-// path, where the waiter resolves before any network completion — and never on
-// unwaitered (background) completions, which are poll/backfill noise.
-describe("FetchEngine details settle seq", () => {
-  it("bumps on a waitered network settle", async () => {
-    const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
-
-    await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
-
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq).toBe(1);
-  });
-
-  it("bumps on a read-through cache hit (the waiter resolves without a network settle)", async () => {
-    const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
-      api: fake.api,
-      database: createFakeDb([detailedRow(handle("a.eval"))]),
-    });
-
-    await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
-
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq).toBe(1);
-  });
-
-  it("does not bump on an unwaitered background backfill completion", async () => {
-    const added = handle("added.eval", 1);
-    const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
-      api: fake.api,
-      database: createFakeDb([listedRow(added)]),
-    });
-
-    await engine.applyListing({
-      listing: [added],
-      invalidated: [],
-      deleted: [],
-      persistListing: true,
-    });
-
-    await vi.waitFor(() => {
-      expect(sinkCalls.writeDetails).toContainEqual({
-        "added.eval": makeDetails("added.eval"),
-      });
-    });
-    expect(sinkCalls.fetchStates["added.eval"]?.details_settled_seq ?? 0).toBe(
-      0
-    );
-  });
-
-  it("does not bump on a waitered failure", async () => {
-    const fake = createFakeApi({ failFor: ["a.eval"] });
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
-
+    expect(engine.fetchState("a.eval")).toBeUndefined();
     await expect(
       engine.ensure("a.eval", { depth: "detailed", priority: "user" })
     ).rejects.toThrow();
-
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq ?? 0).toBe(0);
+    expect(engine.fetchState("a.eval")?.details_attempts).toBe(1);
   });
 });
 
 // F2: passive demand (ensure-presence, e.g. a sample-adjacent mount) must
-// not bump the seq or force a background refresh; active demand (the
-// selection binding) must, including when it joins a passive fetch already
-// in flight.
+// not force a background refresh of a cached log; active demand (the
+// selection binding) must.
 describe("FetchEngine passive vs active demand (F2)", () => {
-  it("a passive fetch on a cache hit does not bump the seq and enqueues no refresh", async () => {
+  it("a passive fetch on a cache hit enqueues no refresh", async () => {
     const cached = detailedRow(handle("a.eval"));
     const fake = createFakeApi();
     const { engine, sinkCalls } = await createEngine({
@@ -1524,57 +1457,34 @@ describe("FetchEngine passive vs active demand (F2)", () => {
       database: createFakeDb([cached]),
     });
 
-    const seedsAtStart = sinkCalls.seedRows.length;
+    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", {
       depth: "detailed",
       priority: "user",
       demand: "passive",
     });
 
-    expect(sinkCalls.seedRows.length).toBe(seedsAtStart + 1);
-    expect(sinkCalls.seedRows[seedsAtStart]).toEqual([cached]);
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq ?? 0).toBe(0);
+    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart + 1);
+    expect(sinkCalls.mergeRows[mergesAtStart]).toEqual({ "a.eval": cached });
     await tick();
     expect(fake.detailCalls).toEqual([]);
   });
 
-  it("an active fetch on a cache hit bumps and refreshes in the background (default demand)", async () => {
+  it("an active fetch on a cache hit refreshes in the background (default demand)", async () => {
     const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
+    const { engine } = await createEngine({
       api: fake.api,
       database: createFakeDb([detailedRow(handle("a.eval"))]),
     });
 
     await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
 
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq).toBe(1);
     await vi.waitFor(() => expect(fake.detailCalls.length).toBe(1));
   });
 
-  it("an active fetch joining an in-flight passive fetch still bumps on settle", async () => {
-    const fake = createFakeApi({ gated: true });
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
-
-    const passive = engine.ensure("a.eval", {
-      depth: "detailed",
-      priority: "background",
-      demand: "passive",
-    });
-    await vi.waitFor(() => expect(fake.detailCalls.length).toBe(1));
-    // Joins, upgrades to active.
-    const active = engine.ensure("a.eval", {
-      depth: "detailed",
-      priority: "user",
-    });
-    fake.releaseAll();
-
-    await Promise.all([passive, active]);
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq).toBe(1);
-  });
-
-  it("a passive fetch that misses the cache still fetches (it needs the data) but its own settle does not bump", async () => {
+  it("a passive fetch that misses the cache still fetches (it needs the data)", async () => {
     const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
+    const { engine } = await createEngine({ api: fake.api });
 
     await engine.ensure("a.eval", {
       depth: "detailed",
@@ -1583,34 +1493,6 @@ describe("FetchEngine passive vs active demand (F2)", () => {
     });
 
     expect(fake.detailCalls.length).toBe(1);
-    expect(sinkCalls.fetchStates["a.eval"]?.details_settled_seq ?? 0).toBe(0);
-  });
-});
-
-// F3: the settle-seq bump must persist, not just live in the cache mirror —
-// otherwise an in-flight full row scan (a recreated/late per-handle entry's
-// queryFn) can settle after the bump and overwrite it back to null, and that
-// never self-corrects (staleTime: Infinity).
-describe("FetchEngine details settle seq persistence (F3)", () => {
-  it("persists the bump to the database (a fresh row read sees it)", async () => {
-    const fake = createFakeApi();
-    const db = createFakeDb([listedRow(handle("a.eval"))]);
-    const { sink, calls } = createFakeSink(db);
-    const engine = new FetchEngine({ flushDelayMs: 0, statsDelayMs: 0 });
-    await engine.start({
-      api: fake.api,
-      database: db,
-      sink,
-      logDir: "dir/logs",
-    });
-
-    await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
-
-    expect(calls.fetchStates["a.eval"]?.details_settled_seq).toBe(1);
-    // A fresh per-handle entry's queryFn reads the row — it must see the
-    // persisted bump, not race back to null.
-    const persisted = await db.readLogRow("a.eval");
-    expect(persisted?.details_settled_seq).toBe(1);
   });
 });
 
@@ -1632,14 +1514,14 @@ describe("FetchEngine clears stale preview fetch-state on details success (F4)",
         priority: "background",
       });
       await vi.waitFor(() => {
-        expect(sinkCalls.fetchStates["bad.eval"]?.preview_attempts).toBe(i + 1);
+        expect(engine.fetchState("bad.eval")?.preview_attempts).toBe(i + 1);
       });
     }
 
     // Details succeed (the fake api only fails preview summaries).
     await engine.ensure("bad.eval", { depth: "detailed", priority: "user" });
 
-    expect(sinkCalls.fetchStates["bad.eval"]).toMatchObject({
+    expect(engine.fetchState("bad.eval")).toMatchObject({
       preview_fetch_error: undefined,
       preview_attempts: 0,
     });
@@ -1700,7 +1582,7 @@ describe("FetchEngine generation drops post-restart in-flight settles (F5)", () 
     await tick();
     await tick();
 
-    expect(callsB.fetchStates["a.eval"]).toBeUndefined();
+    expect(engine.fetchState("a.eval")).toBeUndefined();
     expect(callsB.writeDetails.some((batch) => "a.eval" in batch)).toBe(false);
     expect(await dbB.readLogRow("a.eval")).toBeNull();
   });
@@ -1964,7 +1846,7 @@ describe("FetchEngine opts.fresh on dedupe-join (F6)", () => {
 describe("FetchEngine records details that fetch but fail ingestion", () => {
   it("caps the attempts of a background details payload the sink rejects", async () => {
     const fake = createFakeApi();
-    const { sink, calls } = createFakeSink();
+    const { sink } = createFakeSink();
     const rejectingSink: LogsContentSink = {
       ...sink,
       writeDetails: async (details) => {
@@ -1988,18 +1870,102 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
       persistListing: true,
     });
 
+    // What a mounted `useLogHeader` does: read the error when told to.
+    let reported: string | undefined;
+    engine.subscribeStatus(() => {
+      reported = engine.fetchState("bad.eval")?.details_fetch_error;
+    });
+
     await vi.waitFor(() => {
-      expect(calls.fetchStates["bad.eval"]).toMatchObject({
+      expect(engine.fetchState("bad.eval")).toMatchObject({
         details_fetch_error: "derive failed",
         details_attempts: 5,
       });
     });
-    expect(calls.fetchStates["good.eval"]?.details_fetch_error).toBeUndefined();
+    expect(reported).toBe("derive failed");
+    expect(engine.fetchState("good.eval")?.details_fetch_error).toBeUndefined();
+  });
+
+  it("drops an ingest failure from before the file changed", async () => {
+    const fake = createFakeApi();
+    const { sink } = createFakeSink();
+    const ingest = deferred<Record<string, Error>>();
+    let ingesting = false;
+    const { engine } = await createEngine({
+      api: fake.api,
+      sink: {
+        ...sink,
+        writeDetails: (details) => {
+          ingesting = true;
+          return sink.writeDetails(details).then(() => ingest.promise);
+        },
+        // The old file's ingestion fails while its content is being reset.
+        resetDepth: async (names) => {
+          ingest.resolve({ "a.eval": new Error("derive failed") });
+          await tick();
+          await sink.resetDepth(names);
+        },
+      },
+    });
+    await engine.applyListing({
+      listing: [handle("a.eval")],
+      invalidated: [],
+      deleted: [],
+      persistListing: true,
+    });
+    await vi.waitFor(() => expect(ingesting).toBe(true));
+
+    await engine.applyListing({
+      listing: [handle("a.eval", 2)],
+      invalidated: ["a.eval"],
+      deleted: [],
+      persistListing: true,
+    });
+
+    expect(engine.fetchState("a.eval")).toBeUndefined();
+  });
+
+  it("drops an ingest failure for a file that was deleted meanwhile", async () => {
+    const fake = createFakeApi();
+    const { sink } = createFakeSink();
+    const ingest = deferred<Record<string, Error>>();
+    let ingesting = false;
+    const { engine } = await createEngine({
+      api: fake.api,
+      sink: {
+        ...sink,
+        writeDetails: (details) => {
+          ingesting = true;
+          return sink.writeDetails(details).then(() => ingest.promise);
+        },
+        clearFile: async (name) => {
+          ingest.resolve({ "a.eval": new Error("derive failed") });
+          await tick();
+          await sink.clearFile(name);
+        },
+      },
+    });
+    await engine.applyListing({
+      listing: [handle("a.eval")],
+      invalidated: [],
+      deleted: [],
+      persistListing: true,
+    });
+    await vi.waitFor(() => expect(ingesting).toBe(true));
+
+    await engine.applyListing({
+      listing: [],
+      invalidated: [],
+      deleted: ["a.eval"],
+      persistListing: true,
+    });
+
+    expect(engine.fetchState("a.eval")).toBeUndefined();
   });
 
   it("drops an ingest failure that resolves after a newer read of the log was claimed", async () => {
     const fake = createFakeApi();
-    const { sink, calls } = createFakeSink();
+    const { sink } = createFakeSink();
     const writeGate = deferred<void>();
     let firstWrite = true;
     const gatedSink: LogsContentSink = {
@@ -2040,7 +2006,7 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
     await tick();
     await tick();
 
-    expect(calls.fetchStates["a.eval"]?.details_fetch_error).toBeUndefined();
+    expect(engine.fetchState("a.eval")?.details_fetch_error).toBeUndefined();
   });
 
   it("rejects the waiter and keeps the worker alive when the preview can't be derived", async () => {
@@ -2059,7 +2025,7 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
     await expect(
       engine.ensure("bad.eval", { depth: "detailed", priority: "user" })
     ).rejects.toThrow("malformed header");
-    expect(sinkCalls.fetchStates["bad.eval"]).toMatchObject({
+    expect(engine.fetchState("bad.eval")).toMatchObject({
       details_fetch_error: "malformed header",
       details_attempts: 5,
     });
@@ -2068,5 +2034,61 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
     expect(sinkCalls.writeDetails).toContainEqual({
       "good.eval": makeDetails("good.eval"),
     });
+  });
+});
+
+describe("FetchEngine backfill over the real database", () => {
+  const engine = new FetchEngine({ statsDelayMs: 0 });
+  let dbHandle: OpenDatabase | undefined;
+
+  afterEach(async () => {
+    engine.stop();
+    dbHandle?.close();
+    queryClient.clear();
+    await Dexie.delete(DB_NAME);
+  });
+
+  it("leaves every backfilled row detailed, so the next sync fetches nothing", async () => {
+    const logDir = "file:///logs";
+    const listing = Array.from({ length: 60 }, (_, i) =>
+      handle(`${logDir}/f${i}.eval`, 1)
+    );
+    const names = listing.map((h) => h.name);
+    const db = await OpenDatabase.open();
+    dbHandle = db;
+    const fake = createFakeApi();
+    await engine.start({
+      api: fake.api,
+      database: db,
+      sink: createLogsContentSink(db, logDir),
+      logDir,
+    });
+
+    // A cold dir: every file is new, so the listing invalidates all of them.
+    await engine.applyListing({
+      listing,
+      invalidated: names,
+      deleted: [],
+      persistListing: true,
+    });
+    await vi.waitFor(() => {
+      expect(fake.detailCalls).toHaveLength(60);
+      expect(engine.getStatus().syncing).toBe(false);
+    });
+    await vi.waitFor(async () => {
+      const rows = await db.readLogRows(names);
+      expect(names.filter((name) => rows[name]?.header === undefined)).toEqual(
+        []
+      );
+    });
+
+    await engine.applyListing({
+      listing,
+      invalidated: [],
+      deleted: [],
+      persistListing: true,
+    });
+    await vi.waitFor(() => expect(engine.getStatus().syncing).toBe(false));
+    expect(fake.detailCalls).toHaveLength(60);
   });
 });
