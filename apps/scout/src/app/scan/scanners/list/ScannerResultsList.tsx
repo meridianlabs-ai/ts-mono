@@ -3,13 +3,12 @@ import clsx from "clsx";
 import { FC, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 
-import type { JsonValue } from "@tsmono/inspect-common/types";
 import { LoadingBar, NoContentsPanel } from "@tsmono/react/components";
 import { useEventListener, useMirrorToStore } from "@tsmono/react/hooks";
 import { openRouteInNewTab } from "@tsmono/react/routing";
 import { VirtualList } from "@tsmono/react/virtual";
 import type { VirtualListHandle } from "@tsmono/react/virtual";
-import { basename, isRecord, valueAsString } from "@tsmono/util";
+import { isRecord, valueAsString } from "@tsmono/util";
 
 import { useLoggingNavigate } from "../../../../debugging/navigationDebugging";
 import { scanResultRoute } from "../../../../router/url";
@@ -17,9 +16,13 @@ import { useScanRoute } from "../../../../router/useScanRoute";
 import { useStore } from "../../../../state/store";
 import { Status } from "../../../../types/api-types";
 import { useScanResultSummaries } from "../../../hooks/useScanResultSummaries";
-import { kDefaultResultsSort } from "../../../hooks/useVisibleScannerResults";
+import {
+  isResultGroupHeader,
+  kDefaultResultsSort,
+  withGroupHeaders,
+  type ResultGroupHeader,
+} from "../../../hooks/useVisibleScannerResults";
 import { ScanResultSummary } from "../../../types";
-import { resultIdentifierStr, resultLog } from "../../../utils/results";
 import {
   kFilterAllResults,
   kFilterNegativeResults,
@@ -36,22 +39,10 @@ export interface GridDescriptor {
   columns: string[];
 }
 
-interface ResultGroup {
-  type: "group";
-  label: string;
-}
-
-// Type guard to check if entry is a ResultGroup
-const isResultGroup = (
-  entry: ResultGroup | ScanResultSummary
-): entry is ResultGroup => {
-  return "type" in entry;
-};
-
 interface ScannerResultsListProps {
   id: string;
   columnTable?: ColumnTable;
-  /** The results to show, already filtered, searched and sorted. */
+  /** The results to show, from `visibleScannerResults` (so in group order). */
   visibleResults: ScanResultSummary[];
   selectedScan: Status;
 }
@@ -108,54 +99,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     return descriptor;
   }, [filteredSummaries]);
 
-  const rows: Array<ResultGroup | ScanResultSummary> = useMemo(() => {
-    // No grouping
-    if (!groupResultsBy || groupResultsBy === "none") {
-      return filteredSummaries;
-    }
-
-    const groups = new Map<string | number, ScanResultSummary[]>();
-
-    for (const item of filteredSummaries) {
-      // Insert group header when group changes
-      const groupKey =
-        groupResultsBy === "source"
-          ? basename(resultLog(item) || "") || "Unknown"
-          : groupResultsBy === "label"
-            ? item.label || "Unlabeled"
-            : groupResultsBy === "epoch"
-              ? epochOf(item.transcriptMetadata)
-              : groupResultsBy === "model"
-                ? item.transcriptModel || "Unknown"
-                : resultIdentifierStr(item) || "Unknown";
-
-      // Insert group header when group changes
-      if (!groups.has(groupKey)) {
-        groups.set(groupKey, []);
-      }
-      groups.get(groupKey)?.push(item);
-    }
-
-    // Sort group keys (numerically if they're numbers, alphabetically otherwise)
-    const sortedGroupKeys = Array.from(groups.keys()).sort((a, b) => {
-      // If both are numbers, sort numerically
-      if (typeof a === "number" && typeof b === "number") {
-        return a - b;
-      }
-      // Otherwise, sort as strings
-      return String(a).localeCompare(String(b));
-    });
-    const result: Array<ResultGroup | ScanResultSummary> = [];
-
-    for (const groupKey of sortedGroupKeys) {
-      const label =
-        groupResultsBy === "epoch" ? `Epoch ${groupKey}` : String(groupKey);
-      result.push({ type: "group", label: label });
-      result.push(...(groups.get(groupKey) || []));
-    }
-
-    return result;
-  }, [filteredSummaries, groupResultsBy]);
+  const rows = withGroupHeaders(filteredSummaries, groupResultsBy);
 
   const currentIndex = useMemo(() => {
     if (selectedScanResult) {
@@ -279,15 +223,16 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
 
   const selectedItemIndex = useMemo(() => {
     if (selectedScanResult) {
-      const selectedIndex = filteredSummaries.findIndex(
-        (s) => s.identifier === selectedScanResult
+      const selectedIndex = rows.findIndex(
+        (row) =>
+          !isResultGroupHeader(row) && row.identifier === selectedScanResult
       );
       if (selectedIndex >= 0) {
         return selectedIndex;
       }
     }
     return undefined;
-  }, [selectedScanResult, filteredSummaries]);
+  }, [selectedScanResult, rows]);
 
   // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
@@ -302,8 +247,8 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   }, [selectedItemIndex]);
 
   const renderRow = useCallback(
-    (index: number, entry: ScanResultSummary | ResultGroup) => {
-      if (isResultGroup(entry)) {
+    (index: number, entry: ScanResultSummary | ResultGroupHeader) => {
+      if (isResultGroupHeader(entry)) {
         return <ScannerResultsGroup group={entry.label} />;
       }
 
@@ -319,8 +264,8 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   );
 
   const itemSearchText = useCallback(
-    (entry: ScanResultSummary | ResultGroup) =>
-      isResultGroup(entry)
+    (entry: ScanResultSummary | ResultGroupHeader) =>
+      isResultGroupHeader(entry)
         ? entry.label
         : scanResultSearchText(entry, gridDescriptor),
     [gridDescriptor]
@@ -353,7 +298,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
       <LoadingBar loading={isLoading} />
       {noContentMessage && <NoContentsPanel text={noContentMessage} />}
       {!isLoading && filteredSummaries.length > 0 && (
-        <VirtualList<ScanResultSummary | ResultGroup>
+        <VirtualList<ScanResultSummary | ResultGroupHeader>
           persistenceKey={id}
           ref={listHandle}
           data={rows}
@@ -467,12 +412,6 @@ const optimalColumnLayout = (
     },
     columns,
   };
-};
-
-/** Grouping by epoch keys on the number; anything else groups as unknown. */
-const epochOf = (metadata: Record<string, JsonValue>): number | string => {
-  const epoch = metadata["epoch"];
-  return typeof epoch === "number" ? epoch : "Unknown";
 };
 
 /**

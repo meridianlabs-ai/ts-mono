@@ -19,13 +19,13 @@ import { OpenDatabase } from "../client/database/service";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
-import { setRows, writeListing } from "./logsContent";
+import { applyListing, setRows } from "./logsContent";
 import {
   readLogsListing,
   readLogsListingMatches,
   readLogsOverview,
 } from "./logsListingRead";
-import { testLogPreview } from "./testFixtures";
+import { listingChange, testLogPreview } from "./testFixtures";
 
 const preview = (overrides: Partial<LogPreview>): LogPreview =>
   testLogPreview({
@@ -163,13 +163,19 @@ describe("readLogsListing", () => {
 
   test("serves every cache row for an out-of-namespace (cache-only) scope", async () => {
     // An older view server can report an aliased local path as log_dir while
-    // the listing names are file:// URIs; writeListing degrades the scope to
+    // the listing names are file:// URIs; applyListing degrades the scope to
     // cache-only. Those names never match the scope prefix, so the cache
     // read must not prefix-filter them away.
-    await writeListing(databaseService, "/alias/logs", [
-      { name: "file:///real/logs/a.json" },
-      { name: "file:///real/logs/b.json" },
-    ]);
+    await applyListing(
+      databaseService,
+      "/alias/logs",
+      listingChange({
+        listing: [
+          { name: "file:///real/logs/a.json" },
+          { name: "file:///real/logs/b.json" },
+        ],
+      })
+    );
 
     const result = await readLogsListing(
       "/alias/logs",

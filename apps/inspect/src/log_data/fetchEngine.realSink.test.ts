@@ -132,6 +132,44 @@ describe("FetchEngine against the real sink", () => {
     expect(get_logs).toHaveBeenLastCalledWith(20, 2);
   });
 
+  test("a sync that replaces a file changes the stored rows in one commit", async () => {
+    const logDir = "/logs";
+    const kept = { name: "/logs/a.eval", mtime: 10 };
+    const { dir, api } = listingServer([
+      kept,
+      { name: "/logs/b.eval", mtime: 20 },
+    ]);
+    const session = () =>
+      engine.start({
+        api,
+        database: db,
+        sink: createLogsContentSink(db, logDir),
+        logDir,
+      });
+    await session();
+    await syncListing(api, engine);
+    engine.stop();
+    queryClient.clear();
+    // A full listing, as a new session's first sync gets: one gone, one new.
+    dir.files = [kept, { name: "/logs/c.eval", mtime: 30 }];
+    await session();
+    const reads: Promise<number>[] = [];
+    const stop = db.onLogRowsChanged(() => {
+      reads.push(
+        db.readLogs({ prefix: logDir }).then((rows) => rows?.length ?? -1)
+      );
+    });
+
+    await syncListing(api, engine);
+    await db.readLogRow(kept.name);
+    stop();
+    const rowCommits = await Promise.all(reads);
+
+    // Never the one log left by the delete alone.
+    expect(rowCommits[0]).toBe(2);
+    expect(rowCommits).not.toContain(1);
+  });
+
   test("a file added mid-session leaves the other logs' header task alone", async () => {
     const logDir = "/logs";
     const kept = { name: "/logs/a.eval", mtime: 10, task: "from-file-name" };

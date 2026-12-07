@@ -27,7 +27,7 @@ import {
   type ChunkedSample,
   type SampleSkeleton,
 } from "./chunked";
-import { type EngineDatabase } from "./fetchEngine";
+import { type EngineDatabase, type ListingChange } from "./fetchEngine";
 import { type EvalSampleData } from "./sampleData";
 
 const encoder = new TextEncoder();
@@ -97,6 +97,11 @@ export const settleOnFakeTime = async (
   }
   await done;
 };
+
+/** A listing sync's change, empty but for the parts given. */
+export const listingChange = (
+  change: Partial<ListingChange> = {}
+): ListingChange => ({ listing: [], deleted: [], invalidated: [], ...change });
 
 const notStubbed = (method: string) => () =>
   Promise.reject(new Error(`testEngineDatabase: ${method} is not stubbed`));

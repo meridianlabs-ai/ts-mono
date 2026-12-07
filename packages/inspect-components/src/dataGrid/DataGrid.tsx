@@ -21,7 +21,6 @@ import {
   ReactElement,
   RefObject,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -37,6 +36,7 @@ import {
 import { isNewTabClick } from "@tsmono/react/components";
 import {
   useMountEffect,
+  useRevealSelection,
   useScrollNearEnd,
   useStableValue,
 } from "@tsmono/react/hooks";
@@ -832,27 +832,13 @@ export function DataGrid<TRow extends RowData>({
     getItemKey: (index) => rows[index]?.id ?? String(index),
   });
 
-  // Keep the selected row visible when it changes from the outside. `rows`
-  // is a read, not a trigger: during a live eval every poll tick lands a new
-  // rows identity, and re-scrolling then would yank the viewport back to the
-  // selection whenever the user has scrolled it off-screen. The ref marks a
-  // selection as scrolled-to only once the row is actually found, so a
-  // selection that points at a not-yet-loaded row still scrolls on the tick
-  // where the row arrives.
-  const scrolledToSelectedRef = useRef<string | undefined>(undefined);
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (!selectedId) {
-      scrolledToSelectedRef.current = undefined;
-      return;
-    }
-    if (scrolledToSelectedRef.current === selectedId) return;
-    const index = rows.findIndex((r) => r.id === selectedId);
-    if (index !== -1) {
-      rowVirtualizer.scrollToIndex(index, { align: "auto" });
-      scrolledToSelectedRef.current = selectedId;
-    }
-  }, [selectedId, rows, rowVirtualizer]);
+  // Each live poll brings new rows; revealing on those would yank a user who scrolled away.
+  useRevealSelection(
+    selectedId,
+    rows,
+    (r) => r.id,
+    (index) => rowVirtualizer.scrollToIndex(index, { align: "auto" })
+  );
 
   const handleRowClick = useCallback(
     (e: MouseEvent<HTMLElement>, rowId: string, row: TRow) => {

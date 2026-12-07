@@ -22,7 +22,7 @@
       "count": 1
     },
     "tsmono/no-raw-use-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/inspect/src/app/log-view/tabs/timeline/timelineData.test.ts": {
@@ -32,7 +32,7 @@
   },
   "apps/inspect/src/app/log-view/title-view/TagStrip.tsx": {
     "tsmono/no-raw-use-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/inspect/src/app/routing/loaders/SampleLoadController.tsx": {
@@ -366,9 +366,6 @@
     },
     "react-hooks/incompatible-library": {
       "count": 1
-    },
-    "tsmono/no-raw-use-effect": {
-      "count": 1
     }
   },
   "packages/inspect-components/src/sample-activity/ActivityChart.tsx": {
@@ -402,11 +399,6 @@
     }
   },
   "packages/inspect-components/src/transcript/FocusTurnView.tsx": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
-  "packages/inspect-components/src/transcript/GoToTurnBar.tsx": {
     "tsmono/no-raw-use-effect": {
       "count": 1
     }

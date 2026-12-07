@@ -6,3 +6,5 @@ playwright-report/
 test-results/
 *.md
 *.module.css.d.ts
+# Copied as-is from inspect_scout's conformance generator
+src/api/static-http/__fixtures__/conformance/

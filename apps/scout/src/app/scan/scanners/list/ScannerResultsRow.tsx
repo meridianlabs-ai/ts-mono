@@ -202,6 +202,9 @@ const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
       className={clsx(styles.link)}
       role="button"
       tabIndex={0}
+      aria-current={
+        selectedScanResult === summary.identifier ? "true" : undefined
+      }
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       style={{ cursor: "pointer" }}

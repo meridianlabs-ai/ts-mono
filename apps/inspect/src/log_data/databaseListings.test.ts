@@ -15,15 +15,18 @@ import {
   serialRefetcher,
 } from "./databaseListings";
 import {
-  clearFile,
+  applyListing,
   createLogsContentSink,
   logsKey,
   setListing,
-  writeListing,
   writePreviews,
 } from "./logsContent";
 import { readLogsListing } from "./logsListingRead";
-import { settleOnFakeTime, testLogPreview } from "./testFixtures";
+import {
+  listingChange,
+  settleOnFakeTime,
+  testLogPreview,
+} from "./testFixtures";
 
 describe("serialRefetcher", () => {
   beforeEach(() => {
@@ -186,7 +189,7 @@ describe("a mounted log list", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     db = await acquireDatabase();
-    await writeListing(db, logDir, handles);
+    await applyListing(db, logDir, listingChange({ listing: handles }));
     await settled();
   });
 
@@ -274,7 +277,7 @@ describe("a mounted log list", () => {
     await settled();
     const before = fetches.count;
 
-    await writeListing(db, logDir, listing);
+    await applyListing(db, logDir, listingChange({ listing }));
     await settled();
     unmount();
 
@@ -293,32 +296,36 @@ describe("a mounted log list", () => {
     await settled();
     const before = fetches.count;
 
-    await writeListing(db, logDir, []);
+    await applyListing(db, logDir, listingChange());
     await settled();
     unmount();
 
     expect(fetches.count).toBe(before);
   });
 
-  test("never shows the rows between a sync's deletes and its inserts", async () => {
-    // Two logs, one replaced: a list that read between the two writes
-    // would count one log, which the index route treats as "open it".
+  test("never shows a sync's deletes without its inserts", async () => {
+    // Two logs, one replaced: a list that saw the delete alone would count
+    // one log, which the index route treats as "open it".
     const sink = createLogsContentSink(db, logDir);
     const [kept, gone] = [handles[0], handles[1]];
-    for (const handle of handles.slice(2)) {
-      await sink.clearFile(handle.name);
-    }
+    await sink.applyListing(
+      listingChange({ deleted: handles.slice(2).map((handle) => handle.name) })
+    );
     const { rows, unmount } = mountListing();
     await vi.waitFor(() => expect(rows.at(-1)).toBe(2));
     await settled();
     await vi.advanceTimersByTimeAsync(1000);
     rows.length = 0;
 
-    await sink.clearFile(gone?.name ?? "");
-    await sink.writeListing([
-      { name: kept?.name ?? "", mtime: 1 },
-      { name: "/logs/replacement.eval", mtime: 99 },
-    ]);
+    await sink.applyListing(
+      listingChange({
+        deleted: [gone?.name ?? ""],
+        listing: [
+          { name: kept?.name ?? "", mtime: 1 },
+          { name: "/logs/replacement.eval", mtime: 99 },
+        ],
+      })
+    );
     await settled();
     unmount();
 
@@ -335,7 +342,7 @@ describe("a mounted log list", () => {
     expect(rows).toEqual([]);
 
     // A poll that finds nothing new: no rows change, but its read-back works.
-    await writeListing(db, logDir, []);
+    await applyListing(db, logDir, listingChange());
 
     await vi.waitFor(() => expect(rows.at(-1)).toBe(names.length));
     unmount();
@@ -374,7 +381,11 @@ describe("a mounted log list", () => {
 
   describe("served from the row list", () => {
     const mountMemoryListing = async () => {
-      await writeListing(db, memoryDir, [{ name: memoryFile }]);
+      await applyListing(
+        db,
+        memoryDir,
+        listingChange({ listing: [{ name: memoryFile }] })
+      );
       const listing = mountListing(memoryDir);
       await vi.waitFor(() => expect(listing.rows).toEqual([1]));
       await settled();
@@ -393,10 +404,80 @@ describe("a mounted log list", () => {
     test("drops a file cleared from the row list", async () => {
       const { rows, unmount } = await mountMemoryListing();
 
-      await clearFile(null, memoryDir, memoryFile);
+      await applyListing(
+        null,
+        memoryDir,
+        listingChange({ deleted: [memoryFile] })
+      );
 
       await vi.waitFor(() => expect(rows.at(-1)).toBe(0));
       unmount();
+    });
+
+    const slowCommit = () => {
+      const commit = db.applyListing.bind(db);
+      vi.spyOn(db, "applyListing").mockImplementationOnce(async (...args) => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await commit(...args);
+      });
+    };
+    const other = "file:///home/me/logs/b.eval";
+
+    test("never shows a sync's deletes without its inserts, however slow the commit", async () => {
+      await applyListing(
+        db,
+        memoryDir,
+        listingChange({ listing: [{ name: memoryFile }, { name: other }] })
+      );
+      const { rows, unmount } = mountListing(memoryDir);
+      await vi.waitFor(() => expect(rows.at(-1)).toBe(2));
+      await settled();
+      await vi.advanceTimersByTimeAsync(1000);
+      rows.length = 0;
+      slowCommit();
+
+      const applied = applyListing(
+        db,
+        memoryDir,
+        listingChange({
+          deleted: [other],
+          listing: [
+            { name: memoryFile },
+            { name: "file:///home/me/logs/c.eval" },
+          ],
+        })
+      );
+      await vi.advanceTimersByTimeAsync(300);
+      await applied;
+      await settled();
+      unmount();
+
+      expect(rows.at(-1)).toBe(2);
+      expect(rows).not.toContain(1);
+    });
+
+    test("does not show a deep-linked row alone while the dir's first listing commits", async () => {
+      const dir = `~/deep-linked-${crypto.randomUUID()}`;
+      setListing(dir, [{ name: memoryFile }]);
+      const { rows, unmount } = mountListing(dir);
+      await vi.waitFor(() => expect(rows).toEqual([0]));
+      await settled();
+      await vi.advanceTimersByTimeAsync(1000);
+      rows.length = 0;
+      slowCommit();
+
+      const applied = applyListing(
+        db,
+        dir,
+        listingChange({ listing: [{ name: memoryFile }, { name: other }] })
+      );
+      await vi.advanceTimersByTimeAsync(300);
+      await applied;
+      await settled();
+      unmount();
+
+      expect(rows.at(-1)).toBe(2);
+      expect(rows).not.toContain(1);
     });
 
     test("shows rows it already held once the dir turns out to be memory-only", async () => {
@@ -409,7 +490,11 @@ describe("a mounted log list", () => {
       await vi.waitFor(() => expect(rows).toEqual([0]));
       await settled();
 
-      await writeListing(db, dir, [{ name: memoryFile }]);
+      await applyListing(
+        db,
+        dir,
+        listingChange({ listing: [{ name: memoryFile }] })
+      );
 
       await vi.waitFor(() => expect(rows.at(-1)).toBe(1));
       unmount();
