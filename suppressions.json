@@ -22,7 +22,7 @@
       "count": 1
     },
     "tsmono/no-raw-use-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/inspect/src/app/log-view/tabs/timeline/timelineData.test.ts": {
@@ -365,9 +365,6 @@
       "count": 1
     },
     "react-hooks/incompatible-library": {
-      "count": 1
-    },
-    "tsmono/no-raw-use-effect": {
       "count": 1
     }
   },

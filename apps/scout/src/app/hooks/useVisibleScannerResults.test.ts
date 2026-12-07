@@ -9,8 +9,10 @@ import {
 
 import {
   effectiveResultsFilter,
+  isResultGroupHeader,
   kDefaultResultsSort,
   visibleScannerResults,
+  withGroupHeaders,
 } from "./useVisibleScannerResults";
 
 const result = (id: string, value: boolean, explanation = "") =>
@@ -54,6 +56,71 @@ describe("visibleScannerResults", () => {
         { column: "Result", direction: "desc" },
       ])
     ).toEqual(["c", "b", "a"]);
+  });
+});
+
+describe("grouped results", () => {
+  const labelled = [
+    createScanResultSummary({
+      identifier: "3",
+      transcriptSourceId: "3",
+      label: "odd",
+    }),
+    createScanResultSummary({
+      identifier: "2",
+      transcriptSourceId: "2",
+      label: "even",
+    }),
+    createScanResultSummary({
+      identifier: "1",
+      transcriptSourceId: "1",
+      label: "odd",
+    }),
+  ];
+  const view = { filter: kFilterAllResults, sort: kDefaultResultsSort };
+
+  it("lists results group by group, in sort order within each group", () => {
+    const ordered = visibleScannerResults(labelled, {
+      ...view,
+      groupBy: "label",
+    });
+    expect(ordered.map((s) => s.identifier)).toEqual(["2", "1", "3"]);
+  });
+
+  it("keeps the plain sort order when grouping is off", () => {
+    const ordered = visibleScannerResults(labelled, {
+      ...view,
+      groupBy: "none",
+    });
+    expect(ordered.map((s) => s.identifier)).toEqual(["1", "2", "3"]);
+  });
+
+  it("puts a header before each group", () => {
+    const rows = withGroupHeaders(
+      visibleScannerResults(labelled, { ...view, groupBy: "label" }),
+      "label"
+    );
+    expect(
+      rows.map((row) =>
+        isResultGroupHeader(row) ? `[${row.label}]` : row.identifier
+      )
+    ).toEqual(["[even]", "2", "[odd]", "1", "3"]);
+  });
+
+  it("puts one header over results whose epoch is NaN", () => {
+    const epochs = [NaN, NaN, 2].map((epoch, i) =>
+      createScanResultSummary({
+        identifier: String(i + 1),
+        transcriptSourceId: String(i + 1),
+        transcriptMetadata: { epoch },
+      })
+    );
+    const rows = withGroupHeaders(
+      visibleScannerResults(epochs, { ...view, groupBy: "epoch" }),
+      "epoch"
+    );
+    const labels = rows.filter(isResultGroupHeader).map((row) => row.label);
+    expect(labels.sort()).toEqual(["Epoch 2", "Epoch NaN"]);
   });
 });
 
