@@ -92,7 +92,7 @@ the version; layout-breaking changes do.
 
 ```jsonc
 {
-  "dir": "s3://bucket/transcripts",   // original dir URI (display only)
+  "dir": "file:///transcripts",       // display only; see "Paths in a bundle"
   "id_column": "transcript_id",       // "scan_id" for the scans catalog
   "row_count": 100000,
   "default_order": { "column": "date", "direction": "DESC" },
@@ -250,9 +250,11 @@ The viewer also issues `HEAD` requests against item files to answer
 ## Scan items
 
 Directory name is the **base64url (unpadded) encoding of the scan's path
-relative to the scans directory** (`group/scan_id=…`, not the absolute
-`location` in the catalog row), the same encoding the live server uses in
-URLs (`encodeBase64Url`).
+relative to the scans directory** (`group/scan_id=…`), the same encoding
+the live server uses in URLs (`encodeBase64Url`). A row's `location` is
+`config.json`'s `scans.dir` plus that relative path (`/scans/group/scan_id=…`,
+see [Paths in a bundle](#paths-in-a-bundle)), so the viewer's
+`toRelativePath(location, scans.dir)` gives the directory name.
 
 - `status.json` — the scan `Status` object.
 - `scanners/<scanner>.arrow` — Arrow IPC stream for
@@ -277,14 +279,39 @@ URLs (`encodeBase64Url`).
 ## Top-level files
 
 - `config.json` — the `AppConfig` the live server would return from
-  `/app-config`, with `transcripts`/`scans` pointing at the bundled dirs.
-  The viewer doesn't apply the project `filter` in it (it is SQL), so the
-  bundler must write only the transcripts that pass it, in the catalog and
-  as item files.
+  `/app-config`, with `transcripts`/`scans` pointing at the bundled dirs
+  and every path a placeholder (see below). The viewer doesn't apply the
+  project `filter` in it (it is SQL), so the bundler writes only the
+  transcripts that pass it, in the catalog and as item files.
 - `scanners.json` — `ScannersResponse`; optional (viewer falls back to
   `{ "items": [] }`).
 - `project-config.json` — `ProjectConfig`; optional. Editing is disabled in
   static mode regardless.
+
+### Paths in a bundle
+
+A bundle never publishes the build machine's paths. Each local path in a
+location field is a placeholder, with these roots:
+
+- A path under the scans, transcripts or project directory is written
+  relative to `/scans`, `/transcripts` or `/project`.
+- Any other path under the home directory is relative to `/home`.
+- Any other absolute local path is `/external/<file name>`.
+
+When roots nest, the longest one wins. The rule covers these location
+fields: `config.json`'s `home_dir`, `project_dir`, `transcripts.dir` and
+`scans.dir` (as `file:///transcripts` and so on); the manifest's `dir`; a
+transcript's `source_uri` and `metadata.log`; a scan's `location` and
+`scan_file`; in `status.json`, `location`, `scan_file`, `spec.transcripts`'
+location and `transcript_ids`, and the scanners' files; and in scanner
+dataframes and detail files, the same transcript and scanner-file fields.
+Error messages and tracebacks get the same roots replaced where a path
+starts. Remote URIs (`s3://…`), relative paths and transcript content are
+published as recorded.
+
+The viewer needs no path mapping: a scan's `location` and `scans.dir` share
+the `/scans` root, so the item key comes out of `toRelativePath` as it does
+live.
 
 ## What static mode does NOT include
 
