@@ -343,8 +343,7 @@ const ResultsVirtualList: FC<{
   const shown = rows.some(
     (row) => isResult(row) && row.identifier === selectedId
   );
-  // A hidden selection shows the first result; keyed on the view alone, so a
-  // refresh with a new first row doesn't jump.
+  // A hidden selection shows the first result, keyed on the view so a refresh can't jump.
   const target = shown ? selectedId : rows.find(isResult)?.identifier;
   const revealKey = `${shown ? selectedId : ""}\n${view}`;
   useRevealSelection(
@@ -363,6 +362,8 @@ const ResultsVirtualList: FC<{
   return (
     <VirtualList<ResultsRow>
       persistenceKey={id}
+      // The mount reveal always places the list, so a saved offset would go unused.
+      persistScroll={false}
       ref={listHandle}
       scrollRef={scroller}
       embedded
@@ -392,7 +393,7 @@ const optimalColumnLayout = (
 
   // The explanation column, if any explanations exist
   columns.push("result");
-  gridColParts.push("10fr");
+  gridColParts.push(`minmax(${kResultMinPx}px, 10fr)`);
 
   // The label column, if any labels exist
   const hasLabel = scannerSummaries.some((s) => !!s.label);

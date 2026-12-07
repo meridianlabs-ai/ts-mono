@@ -26,8 +26,7 @@ function scrollAncestors(node: Node): Scroller[] {
   return scrollers;
 }
 
-// The top of what a scroller shows: scroll-padding-top marks chrome over its
-// box, like a sticky header.
+// scroll-padding-top marks chrome over a scroller's top, like a sticky header.
 const visibleTop = (el: HTMLElement): number =>
   el.getBoundingClientRect().top +
   (parseFloat(getComputedStyle(el).scrollPaddingTop) || 0);

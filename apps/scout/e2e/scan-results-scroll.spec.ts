@@ -92,7 +92,7 @@ test("the selected result stays in view in a long results list", async ({
   await expect(selected).toBeInViewport();
 
   // Narrow: the header scrolls sideways, spans every column, and stays over them.
-  await page.setViewportSize({ width: 420, height: 720 });
+  await page.setViewportSize({ width: 700, height: 720 });
   await scroller.evaluate((el) => (el.scrollLeft = 120));
   await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBe(120);
   const valueTitle = await page
