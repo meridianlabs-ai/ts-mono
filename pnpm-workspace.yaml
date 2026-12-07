@@ -57,7 +57,8 @@ allowBuilds:
 # style-mod (CodeMirror's style injection) writes a <style> tag into
 # documents, which the viewer's CSP blocks; the patch makes it adopt a
 # constructed stylesheet there too, as it already does in shadow roots.
-# Keyed by name so it covers every version CodeMirror's packages resolve;
-# install fails if a bump changes the patched `root.head` branch.
+# pnpm applies the hunks at exact line numbers, so install fails if a bump
+# shifts lines above the `root.head` branch or leaves CodeMirror's packages on
+# two style-mod versions. Rebase the hunk offsets and dedupe style-mod.
 patchedDependencies:
   style-mod: patches/style-mod.patch
