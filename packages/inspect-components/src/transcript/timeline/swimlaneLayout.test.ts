@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { testCompactionEvent } from "@tsmono/inspect-common/testing";
+
+import { TimelineEvent } from "./core";
 import {
   computeBarPosition,
   computeRowLayouts,
@@ -9,6 +12,8 @@ import {
 import { computeSwimlaneRows } from "./swimlaneRows";
 import {
   getScenarioRoot,
+  makeSpan,
+  makeSyntheticEvent,
   S1_SEQUENTIAL,
   S2_ITERATIVE,
   S4_PARALLEL,
@@ -17,6 +22,7 @@ import {
   S8_MANY,
   ts,
 } from "./testHelpers";
+import { computeCompactionRegions } from "./timelineEventNodes";
 import { createIdentityMapping } from "./timeMapping";
 
 // =============================================================================
@@ -305,6 +311,49 @@ describe("computeRowLayouts", () => {
       for (const m of nonCompactionMarkers) {
         expect(m.compactionIndex).toBeUndefined();
       }
+    });
+  });
+
+  describe("failed compaction", () => {
+    it("keeps compaction marker indices in step with the regions", () => {
+      const compactionAt = (sec: number, error?: string) =>
+        new TimelineEvent(
+          testCompactionEvent({
+            timestamp: ts(sec).toISOString(),
+            working_start: sec,
+            uuid: `compaction-${sec}`,
+            tokens_before: 1000,
+            tokens_after: error ? null : 500,
+            metadata: error ? { error } : null,
+          })
+        );
+      const root = makeSpan("Agent", 0, 12, 400, [
+        makeSyntheticEvent(0, 2, 100),
+        compactionAt(3),
+        makeSyntheticEvent(4, 5, 100),
+        compactionAt(6, "provider failed"),
+        makeSyntheticEvent(7, 8, 100),
+        compactionAt(9),
+        makeSyntheticEvent(10, 11, 100),
+      ]);
+      const layouts = computeRowLayouts(
+        computeSwimlaneRows(root),
+        createIdentityMapping(root.startTime(), root.endTime()),
+        "direct",
+        ["compaction", "error"]
+      );
+
+      const markers = layouts[0]!.markers.map((m) => [
+        m.kind,
+        m.reference,
+        m.compactionIndex,
+      ]);
+      expect(markers).toEqual([
+        ["compaction", "compaction-3", 0],
+        ["error", "compaction-6", undefined],
+        ["compaction", "compaction-9", 1],
+      ]);
+      expect(computeCompactionRegions(root.content)).toHaveLength(3);
     });
   });
 
