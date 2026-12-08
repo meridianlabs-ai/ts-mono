@@ -27,7 +27,6 @@ const log = createLogger("MemoryDatabase");
 
 type Table = "logs" | "sample_summaries";
 
-// One write's changes: how to undo them, and which tables to report.
 class Commit {
   readonly changed = new Set<Table>();
   private readonly undo: (() => void)[] = [];

@@ -147,7 +147,7 @@ const shownLog = (queryKey: unknown): string | undefined => {
     return undefined;
   }
   if (kind === logEntryKeyRoot[1]) {
-    return typeof subject === "string" && subject !== "" ? subject : undefined;
+    return typeof subject === "string" ? subject : undefined;
   }
   if (kind === samplesListingKeyRoot[1]) {
     return namesFile(subject) ? subject.file : undefined;
@@ -157,8 +157,8 @@ const shownLog = (queryKey: unknown): string | undefined => {
 
 /**
  * Call `forget` with a log once the query cache has dropped the last entry
- * that showed it. Returns the unsubscribe. An entry on screen is never
- * dropped, so a log in view is never forgotten.
+ * that showed it. Returns the unsubscribe. Garbage collection never drops
+ * an entry on screen, so it never forgets a log in view.
  */
 export const onLogLeftCache = (
   forget: (logFile: string) => void

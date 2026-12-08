@@ -88,8 +88,8 @@ export const useLogHeader = (
     if (row.error) {
       return row;
     }
-    // The listing row covers a log whose own entry was evicted while no
-    // database was open to re-read it from.
+    // The listing row covers a log whose own entry was evicted and that the
+    // database does not hold: not open yet, or in memory and pruned.
     const header = row.data?.header ?? listed?.header;
     if (header !== undefined) {
       return asyncData<LogHeader | undefined>(header);
