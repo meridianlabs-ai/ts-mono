@@ -27,7 +27,9 @@ export const openLogDirDatabase = async (
 // Start the engine for a config snapshot — the composition root: the
 // database, api, and per-dir cache sink are wired here. A single-file
 // session's database is in memory: it runs no listing sync, so nothing would
-// tell it that a copy stored by an earlier visit had gone stale.
+// tell it that a copy stored by an earlier visit had gone stale. With
+// nothing from an earlier visit to read through to, its engine gets no
+// database and fetches as it would with none; the sink still writes to it.
 const startEngine = async (config: AppConfig, seq: number): Promise<void> => {
   const { api, logDir } = config;
   // Bump the engine epoch before re-scoping, so an in-flight listing sync
@@ -71,7 +73,7 @@ const startEngine = async (config: AppConfig, seq: number): Promise<void> => {
   }
   await fetchEngine.start({
     api,
-    database: opened,
+    database: config.singleFileMode ? null : opened,
     sink: createLogsContentSink(opened, logDir),
     logDir,
   });

@@ -1,6 +1,14 @@
+import { createLogger } from "@tsmono/util";
+
 import { OpenDatabase } from "../client/database";
 
-import { logRowsChanged, sampleRowsChanged } from "./databaseListings";
+import {
+  logRowsChanged,
+  onLogLeftCache,
+  sampleRowsChanged,
+} from "./databaseListings";
+
+const log = createLogger("databaseInstance");
 
 let current: OpenDatabase | null = null;
 let stopListening: (() => void) | undefined;
@@ -30,6 +38,18 @@ export async function acquireDatabase(
         db.onLogRowsChanged(logRowsChanged),
         db.onSampleSummariesChanged(sampleRowsChanged),
       ];
+      if (inMemory) {
+        // No listing sync prunes this database, and one page can show many
+        // logs in turn (a VS Code panel): keep only the logs the query cache
+        // still has an entry for.
+        stops.push(
+          onLogLeftCache((logFile) => {
+            db.clearCacheForFile(logFile).catch((error: unknown) => {
+              log.error(`Failed to forget ${logFile}:`, error);
+            });
+          })
+        );
+      }
       stopListening = () => stops.forEach((stop) => stop());
       return db;
     },

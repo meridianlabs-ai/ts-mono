@@ -1,4 +1,5 @@
 import { LogHandle } from "@tsmono/inspect-common";
+import { createLogger } from "@tsmono/util";
 
 import { Log, LogPreview } from "../api/types";
 import { PreparedLogDetails } from "../utils/type-utils";
@@ -22,6 +23,8 @@ import {
   SyncScopeRecord,
 } from "./schema";
 import type { LogScope, OpenDatabase, SampleSummariesScope } from "./service";
+
+const log = createLogger("MemoryDatabase");
 
 type Table = "logs" | "sample_summaries";
 
@@ -79,8 +82,9 @@ const bySampleKey = (a: SampleSummaryRecord, b: SampleSummaryRecord): number =>
       ? 1
       : compareText(a.id, b.id)) || a.epoch - b.epoch;
 
+// Keeps a number apart from its string form, as a stored key does.
 const sampleKey = (id: string | number, epoch: number): string =>
-  JSON.stringify([id, epoch]);
+  `${typeof id}:${id}:${epoch}`;
 
 /**
  * The same database as the IndexedDB one, held in this page's memory. Reads
@@ -127,10 +131,17 @@ export class MemoryDatabase implements OpenDatabase {
         commit.rollback();
         throw error;
       }
-      for (const table of commit.changed) {
-        this.listeners[table].forEach((listener) => listener());
-      }
       resolve();
+      for (const table of commit.changed) {
+        this.listeners[table].forEach((listener) => {
+          // The write has happened: a listener's failure is not its failure.
+          try {
+            listener();
+          } catch (error) {
+            log.error(`A ${table} change listener failed:`, error);
+          }
+        });
+      }
     });
   }
 

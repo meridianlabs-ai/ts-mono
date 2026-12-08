@@ -268,6 +268,10 @@ different file opened under the same relative name. Both databases write
 through the record functions in `client/database/records.ts`, and
 `database.test.ts` runs against each. `MemoryDatabase` returns its stored
 records without copying them, so nothing may change a record in place.
+With no listing sync to prune it, the in-memory database drops a log once
+the query cache holds neither that log's entry nor its sample list
+(`onLogLeftCache`), so a page that shows many logs in turn keeps only the
+recent ones.
 
 **Stable tiebreakers.** Every orderBy gets a forced final tiebreaker so
 order is total: `file_path` for logs, `[file_path, id, epoch]` for samples

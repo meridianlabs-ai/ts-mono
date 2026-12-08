@@ -108,7 +108,7 @@ describe("fetch engine activation lifecycle", () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  test("a single-file activation gives the engine a database that stays out of IndexedDB", async () => {
+  test("a single-file activation stores what it fetches in memory, and nothing in IndexedDB", async () => {
     const { activateFetchEngine, fetchLog, configFor, open, start } =
       await load();
 
@@ -117,10 +117,15 @@ describe("fetch engine activation lifecycle", () => {
 
     expect(open).not.toHaveBeenCalled();
     expect(start).toHaveBeenCalledTimes(1);
-    const database = start.mock.calls[0]?.[0].database;
-    expect(await database?.readLogRow("file.eval")).toMatchObject({
-      name: "file.eval",
-    });
+    // Nothing from an earlier visit for the engine to read through to.
+    expect(start.mock.calls[0]?.[0]).toMatchObject({ database: null });
+    const { currentDatabase } = await import("./databaseInstance");
+    await vi.waitFor(async () =>
+      expect(await currentDatabase()?.readLogRow("file.eval")).toMatchObject({
+        name: "file.eval",
+        depth: "detailed",
+      })
+    );
     expect(await indexedDB.databases()).toEqual([]);
   });
 

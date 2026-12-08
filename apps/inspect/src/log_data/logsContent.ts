@@ -15,6 +15,7 @@ import { queryClient } from "../state/queryClient";
 
 import { currentDatabase } from "./databaseInstance";
 import {
+  logEntryKeyRoot,
   logRowsChanged,
   logRowsReadable,
   sampleRowsChanged,
@@ -48,7 +49,7 @@ const EMPTY_LOGS: Log[] = [];
 export const logsKey = (logDir: string) =>
   ["log_data", "logs", logDir] as const;
 export const logKey = (logDir: string, name: string) =>
-  ["log_data", "log", logDir, name] as const;
+  [...logEntryKeyRoot, logDir, name] as const;
 
 const currentLogs = (logDir: string): Log[] =>
   queryClient.getQueryData<Log[]>(logsKey(logDir)) ?? EMPTY_LOGS;
@@ -177,7 +178,7 @@ export const mergePreviews = (
 const clearCache = (logDir: string): void => {
   putLogs(logDir, EMPTY_LOGS);
   // Per-entity keys are a prefix match, not a single collection.
-  queryClient.removeQueries({ queryKey: ["log_data", "log", logDir] });
+  queryClient.removeQueries({ queryKey: [...logEntryKeyRoot, logDir] });
   removeSamplesListings(logDir);
 };
 

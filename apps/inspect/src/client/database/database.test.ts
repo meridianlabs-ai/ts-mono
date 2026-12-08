@@ -447,6 +447,38 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
       ]);
     });
 
+    test("keeps a numeric id apart from the same id as text", async () => {
+      const file = "/test/logs/eval1.json";
+      await writeLogDetails({
+        [file]: createTestLogInfo({
+          sampleSummaries: [
+            createTestSampleSummary({ id: "1" }),
+            createTestSampleSummary({ id: 1 }),
+          ],
+        }),
+      });
+
+      const stored = await databaseService.readSampleSummaries({ file });
+
+      expect(stored.map((record) => record.id)).toEqual([1, "1"]);
+    });
+
+    test("keeps samples whose ids differ only in sign of infinity", async () => {
+      const file = "/test/logs/eval1.json";
+      await writeLogDetails({
+        [file]: createTestLogInfo({
+          sampleSummaries: [
+            createTestSampleSummary({ id: Infinity }),
+            createTestSampleSummary({ id: -Infinity }),
+          ],
+        }),
+      });
+
+      const stored = await databaseService.readSampleSummaries({ file });
+
+      expect(stored.map((record) => record.id)).toEqual([-Infinity, Infinity]);
+    });
+
     test("re-ingestion replaces a file's summary rows", async () => {
       await writeLogDetails({
         "/test/logs/eval1.json": createTestLogInfo({
@@ -688,6 +720,22 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
         );
       }
     );
+
+    test("a listener that throws neither fails the write nor silences the others", async () => {
+      const changed = vi.fn();
+      const stops = [
+        databaseService.onLogRowsChanged(() => {
+          throw new Error("listener failed");
+        }),
+        databaseService.onLogRowsChanged(changed),
+      ];
+
+      await databaseService.writeLogs([{ name: file, mtime: 1 }]);
+
+      await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+      expect((await databaseService.readLogRow(file))?.mtime).toBe(1);
+      stops.forEach((stop) => stop());
+    });
 
     test("stops reporting once unsubscribed", async () => {
       const changed = vi.fn();
