@@ -7,12 +7,15 @@
  * - Folders groups logs by directory
  * - Route prefixes are preserved when navigating into a log and back
  */
+import type { NetworkFixture } from "@msw/playwright";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
+import { http, HttpResponse } from "msw";
 
 import { expect, test } from "./fixtures/app";
 import {
   columnHeader,
   gridCell,
+  LOG_FILES,
   segmentLink,
   setupLogListHandlers,
 } from "./fixtures/log-list-scenario";
@@ -315,6 +318,56 @@ test.describe("Keyboard navigation", () => {
     await page.keyboard.press("Enter");
     await page.waitForURL(/#\/tasks\/.+/);
     expect(page.url()).toMatch(/#\/tasks\/.+/);
+  });
+});
+
+test.describe("One-log directory", () => {
+  const alphaLog = /#\/tasks\/.*task-alpha_abc123/;
+
+  const serveListing = (network: NetworkFixture, files: typeof LOG_FILES) => {
+    network.use(
+      http.get("*/api/log-files*", () =>
+        HttpResponse.json({ files, response_type: "full" })
+      )
+    );
+  };
+
+  // A new page load in the same browser profile, so the stored rows of the
+  // visit before it are there when it starts.
+  const reopen = async (page: Page) => {
+    await page.goto("about:blank");
+    await page.goto("/");
+  };
+
+  test("opening a one-log directory opens its log, on a first visit and a later one", async ({
+    page,
+    network,
+  }) => {
+    setupLogListHandlers(network);
+    serveListing(network, LOG_FILES.slice(0, 1));
+
+    await page.goto("/");
+    await expect(page).toHaveURL(alphaLog);
+
+    await reopen(page);
+    await expect(page).toHaveURL(alphaLog);
+  });
+
+  test("a directory that has grown past one log opens on its list", async ({
+    page,
+    network,
+  }) => {
+    setupLogListHandlers(network);
+    serveListing(network, LOG_FILES.slice(0, 1));
+    await page.goto("/");
+    await expect(page).toHaveURL(alphaLog);
+
+    serveListing(network, LOG_FILES.slice(0, 2));
+    await reopen(page);
+
+    await expect(gridCell(page, "task-beta")).toBeVisible();
+    await expect(gridCell(page, "task-alpha")).toBeVisible();
+    await expect(page).not.toHaveURL(alphaLog);
   });
 });
 

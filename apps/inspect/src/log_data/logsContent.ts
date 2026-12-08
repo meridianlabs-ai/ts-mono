@@ -182,9 +182,8 @@ const clearCache = (logDir: string): void => {
 };
 
 // ---------------------------------------------------------------------------
-// IndexedDB + cache seam. The only callers of the OpenDatabase mutators.
-// Each persists to IndexedDB (when a database is open) and mirrors the same
-// write into the cache.
+// Database + cache seam. The only callers of the OpenDatabase mutators.
+// Each persists to the database and mirrors the same write into the cache.
 // ---------------------------------------------------------------------------
 
 /**

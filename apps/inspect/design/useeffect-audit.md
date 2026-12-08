@@ -41,13 +41,3 @@ history for this file.
 - `log_data/log.ts` `useLogHeader`: fires the engine's `fetchLog` per mount
   alongside React Query, with no un-demand on unmount. Fix: fold demand into
   the query layer so React Query owns dedupe and lifecycle.
-
-## Open decision
-
-- `app/log-list/LogsPanel.tsx` single-log redirect: the redirect renders
-  `<Navigate replace>` but is not gated on the listing having settled, so a
-  stale cache seeded with a single row could redirect. Gating on `sync.loading`
-  delays warm-cache redirects by a full `syncLogs` round trip, and
-  `useLogListing`'s `useDeferredValue` lets settled flags disagree with
-  `logItems` for a frame, so a naive gate doesn't fully close the gap. The risk
-  is theoretical so far.

@@ -13,6 +13,7 @@ import {
 } from "../client/database/listing";
 
 import { sessionDatabase } from "./databaseInstance";
+import { fetchEngine } from "./fetchEngine";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
 import { getLogRows, isCacheOnlyListingScope } from "./logsContent";
 
@@ -104,6 +105,9 @@ export interface LogsOverview {
   soleFileName: string | undefined;
   /** Folder-mode: the current directory's immediate subdirectories. */
   folders: { name: string; itemCount: number }[];
+  /** Whether this session had synced the listing when the scan began. Until
+   *  it has, the rows are the ones an earlier session stored. */
+  synced: boolean;
 }
 
 /** Immediate subdirectories of `currentDir` with per-folder log counts. */
@@ -168,6 +172,7 @@ export const readLogsOverview = async (
   logDir: string,
   view: LogsOverviewView
 ): Promise<LogsOverview> => {
+  const synced = fetchEngine.synced();
   const scanned = await scanRows(logDir, logDir);
   const rows = computeLogsWithRetried(scanned);
 
@@ -196,6 +201,7 @@ export const readLogsOverview = async (
     soleFileName,
     folders:
       view.folderDir === undefined ? [] : deriveFolders(rows, view.folderDir),
+    synced,
   };
 };
 

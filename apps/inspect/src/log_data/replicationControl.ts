@@ -4,6 +4,7 @@ import { AppConfig, getAppConfig } from "../app_config";
 import { OpenDatabase } from "../client/database";
 
 import { acquireDatabase } from "./databaseInstance";
+import { logRowsChanged } from "./databaseListings";
 import { fetchEngine } from "./fetchEngine";
 import { syncListing } from "./listingSync";
 import { createLogsContentSink } from "./logsContent";
@@ -272,5 +273,10 @@ export const syncLogs = async (logDir: string): Promise<LogHandle[]> => {
     return [];
   }
   await engineReady(logDir);
-  return serializedSyncListing(logDir);
+  const firstSync = !fetchEngine.synced();
+  const handles = await serializedSyncListing(logDir);
+  // A sync that changes nothing commits nothing, and the lists read before
+  // it still say their rows are an earlier session's (`LogsOverview.synced`).
+  if (firstSync) logRowsChanged();
+  return handles;
 };
