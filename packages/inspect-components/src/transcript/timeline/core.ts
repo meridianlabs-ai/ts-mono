@@ -1406,6 +1406,20 @@ function hasToolCalls(event: ModelEvent): boolean {
 }
 
 /**
+ * Whether a model call used a tool: a tool call, or a provider-side tool
+ * use (web search, code execution, remote MCP) recorded in its content.
+ */
+function acts(event: ModelEvent): boolean {
+  if (hasToolCalls(event)) {
+    return true;
+  }
+  const content = event.output.choices[0]?.message.content;
+  return (
+    Array.isArray(content) && content.some((part) => part.type === "tool_use")
+  );
+}
+
+/**
  * Wrap foreign-prompt model calls as synthetic utility spans.
  *
  * Within bridge-based agent spans (e.g. Claude Code), short extraction
@@ -1424,7 +1438,7 @@ function hasToolCalls(event: ModelEvent): boolean {
  * the primary prompt. A call recorded as "agent" goes through the rules
  * above, as a call with no `origin` does, since a bridged agent's warm-ups
  * and helper calls are recorded as "agent". So does a "utility" call that
- * makes tool calls (mayBeTurn).
+ * uses a tool (mayBeTurn).
  *
  * Operates recursively on the entire span tree.
  */
@@ -1511,14 +1525,14 @@ function isAgentTurn(origin: string | null | undefined): boolean {
 /**
  * An agent turn by its recorded origin, or a call that records none.
  *
- * A "utility" call that makes tool calls may be a turn too: its
+ * A "utility" call that uses a tool (acts) may be a turn too: its
  * classification comes from the bridged request, which the sandbox can
  * shape, so it is judged as an "agent" call would be rather than hiding a
  * call that acts.
  */
 function mayBeTurn(event: ModelEvent): boolean {
   if (event.origin === "utility") {
-    return hasToolCalls(event);
+    return acts(event);
   }
   return event.origin == null || isAgentTurn(event.origin);
 }
