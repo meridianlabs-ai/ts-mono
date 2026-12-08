@@ -1565,11 +1565,22 @@ function isWarmupCall(event: ModelEvent): boolean {
 /**
  * Extract the normalized system prompt from the first ModelEvent in span's
  * direct content (see getSystemPromptForEvent).
+ *
+ * A span whose only model calls are wrapped "utility" calls
+ * (wrapsUtilityCall) takes the prompt of the first of them.
  */
 function getSystemPrompt(span: TimelineSpan): string | null {
   for (const item of span.content) {
     if (item.type === "event" && item.event.event === "model") {
       return getSystemPromptForEvent(item.event);
+    }
+  }
+  for (const item of span.content) {
+    if (item.type === "span" && wrapsUtilityCall(item)) {
+      const wrapped = item.content[0];
+      if (wrapped?.type === "event" && wrapped.event.event === "model") {
+        return getSystemPromptForEvent(wrapped.event);
+      }
     }
   }
   return null; // No ModelEvent found
@@ -1580,6 +1591,11 @@ function getSystemPrompt(span: TimelineSpan): string | null {
  * agent that is recorded as "utility", rather than an agent span of the log:
  * its id is made from the call's uuid, and the call was recorded outside a
  * span with that id.
+ *
+ * Such a call was made in the agent holding the wrapper. The agent's
+ * classification counts it as one of the agent's own model calls, so
+ * wrapping it changes neither whether the agent is a single turn nor
+ * whether it is a pure grouping span.
  */
 function wrapsUtilityCall(span: TimelineSpan): boolean {
   const wrapped = span.content[0];
@@ -1693,8 +1709,10 @@ function classifyUtilityAgents(
   // Recurse into child spans. Pure grouping spans (no direct model events)
   // inherit from the parent, mirroring the prompt inheritance.
   const effectivePrompt = agentSystemPrompt ?? parentSystemPrompt;
-  const hasModelEvents = node.content.some(
-    (item) => item.type === "event" && item.event.event === "model"
+  const hasModelEvents = node.content.some((item) =>
+    item.type === "event"
+      ? item.event.event === "model"
+      : wrapsUtilityCall(item)
   );
   const effectiveHasLoop = hasModelEvents
     ? hasAgenticLoop(node)
