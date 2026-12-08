@@ -4,24 +4,29 @@ import { LogHandle } from "@tsmono/inspect-common";
 import { createLogger } from "@tsmono/util";
 
 import { Log, LogPreview } from "../api/types";
-import {
-  maxDepth,
-  PreparedLogDetails,
-  previewTier,
-  withListingIdentity,
-} from "../utils/type-utils";
+import { PreparedLogDetails } from "../utils/type-utils";
 
+import { MemoryDatabase } from "./memory";
+import {
+  byListingOrder,
+  detailPatches,
+  isCompleted,
+  listedRecords,
+  mergedRecords,
+  previewPatches,
+  resetRecord,
+  sampleKeysForLookup,
+  summaryRecords,
+} from "./records";
 import {
   AppDatabase,
   DB_NAME,
   deleteLegacyDatabases,
   fromLogRecord,
   LogRecord,
-  SampleSummaryKey,
   SampleSummaryRecord,
   scopePrefix,
   SyncScopeRecord,
-  toLogRecord,
 } from "./schema";
 
 const log = createLogger("OpenDatabase");
@@ -35,32 +40,16 @@ export type SampleSummariesScope = { file: string } | { prefix: string };
  *  listing-level operation names its scope. */
 export type LogScope = { prefix: string };
 
-const newRow = (handle: LogHandle): Log => ({
-  ...handle,
-  depth: "listed",
-});
-
-/** IndexedDB distinguishes numeric and string keys, while sample identity
- *  compares their string forms. Probe both equivalent key forms. */
-const sampleIdsForLookup = (id: string | number): (string | number)[] => {
-  const text = String(id);
-  if (typeof id === "number") {
-    return Number.isNaN(id) ? [text] : [id, text];
-  }
-  const numeric = Number(id);
-  return !Number.isNaN(numeric) && String(numeric) === id
-    ? [id, numeric]
-    : [id];
-};
+const byPath = (records: LogRecord[]): Map<string, LogRecord> =>
+  new Map(records.map((record) => [record.file_path, record]));
 
 /**
- * The read/write surface over the (single, per-origin) database. Constructed
- * only with a live connection — obtaining one proves an open succeeded, so
- * consumers holding an `OpenDatabase` never need an "is it open?" check
- * (sessions without persistence hold `null` instead; see #518 for the bug
- * class this shape rules out).
+ * The read/write surface over the (single, per-origin) IndexedDB database.
+ * Constructed only with a live connection — obtaining one proves an open
+ * succeeded, so consumers holding an `OpenDatabase` never need an "is it
+ * open?" check (see #518 for the bug class this shape rules out).
  */
-export class OpenDatabase {
+class IndexedDatabase {
   private readonly db: AppDatabase;
 
   private constructor(db: AppDatabase) {
@@ -68,7 +57,7 @@ export class OpenDatabase {
   }
 
   /** Open the (unified) database and wrap the live connection. */
-  static async open(): Promise<OpenDatabase> {
+  static async open(): Promise<IndexedDatabase> {
     if (await AppDatabase.checkVersionMismatch()) {
       log.info("Recreating database due to version mismatch");
       await Dexie.delete(DB_NAME);
@@ -81,7 +70,7 @@ export class OpenDatabase {
       // background, not awaited: a legacy database held open by an older tab
       // would block its delete until that tab closes.
       deleteLegacyDatabases();
-      return new OpenDatabase(db);
+      return new IndexedDatabase(db);
     } catch (error) {
       log.error("Failed to open database:", error);
       throw error;
@@ -143,21 +132,9 @@ export class OpenDatabase {
         .where("file_path")
         .anyOf(handles.map((handle) => handle.name))
         .toArray();
-      const existingByPath = new Map(
-        existingRecords.map((record) => [record.file_path, record])
+      await this.putLogRecords(
+        listedRecords(handles, byPath(existingRecords), now)
       );
-
-      // A complete listing names every file, most of them unchanged; only
-      // rows whose identity moved are rewritten (each carries its header).
-      const records = handles.flatMap<LogRecord>((handle) => {
-        const existing = existingByPath.get(handle.name);
-        if (!existing) {
-          return [toLogRecord(newRow(handle), undefined, now)];
-        }
-        const next = withListingIdentity(existing, handle);
-        return next === existing ? [] : [{ ...next, cached_at: now }];
-      });
-      await this.putLogRecords(records);
     });
   }
 
@@ -177,13 +154,7 @@ export class OpenDatabase {
         .startsWith(scopePrefix(scope.prefix))
         .toArray();
 
-      // Sort by mtime (descending) if present, otherwise maintain insertion
-      // order. Note: != null (not !==) catches both null and undefined.
-      records.sort((a, b) => {
-        if (a.mtime != null && b.mtime != null) return b.mtime - a.mtime;
-        if (a.id != null && b.id != null) return a.id - b.id;
-        return 0;
-      });
+      records.sort(byListingOrder);
 
       log.debug(`Retrieved ${records.length} log rows`);
       return records.map(fromLogRecord);
@@ -222,10 +193,9 @@ export class OpenDatabase {
     }
   }
 
-  /** Merge a set of per-file row patches, creating listed-depth rows for
-   *  unknown files (e.g. single-file mode). Depth ratchets, never lowers.
-   *  The read and put share a transaction so a concurrent write to the same
-   *  rows can't land in between and be overwritten by the stale read. */
+  /** Merge a set of per-file row patches (see `mergedRecords`). The read and
+   *  put share a transaction so a concurrent write to the same rows can't
+   *  land in between and be overwritten by the stale read. */
   private async mergeRows(
     patches: Record<string, Partial<Log>>
   ): Promise<void> {
@@ -234,24 +204,7 @@ export class OpenDatabase {
     const files = Object.keys(patches);
     await db.transaction("rw", db.logs, async () => {
       const existing = await db.logs.where("file_path").anyOf(files).toArray();
-      const byPath = new Map(
-        existing.map((record) => [record.file_path, record])
-      );
-      const records = files.map<LogRecord>((file) => {
-        const patch = patches[file] ?? {};
-        const current = byPath.get(file);
-        const base =
-          current ?? toLogRecord(newRow({ name: file }), undefined, now);
-        return {
-          ...base,
-          ...patch,
-          depth: maxDepth(base.depth, patch.depth ?? base.depth),
-          file_path: file,
-          id: current?.id,
-          cached_at: now,
-        };
-      });
-      await this.putLogRecords(records);
+      await this.putLogRecords(mergedRecords(patches, byPath(existing), now));
     });
   }
 
@@ -261,14 +214,7 @@ export class OpenDatabase {
     log.debug(
       `Upserting ${Object.keys(previews).length} log rows (previewed tier)`
     );
-    await this.mergeRows(
-      Object.fromEntries(
-        Object.entries(previews).map(([file, preview]) => [
-          file,
-          previewTier(preview),
-        ])
-      )
-    );
+    await this.mergeRows(previewPatches(previews));
   }
 
   // === DETAILED TIER ===
@@ -289,20 +235,11 @@ export class OpenDatabase {
     const entries = Object.entries(details);
     log.debug(`Ingesting ${entries.length} log details (split)`);
     await db.transaction("rw", db.logs, db.sample_summaries, async () => {
-      await this.mergeRows(
-        Object.fromEntries(entries.map(([file, { patch }]) => [file, patch]))
-      );
+      await this.mergeRows(detailPatches(details));
       const files = entries.map(([filePath]) => filePath);
       await db.sample_summaries.where("file_path").anyOf(files).delete();
-      const records = entries.flatMap(([filePath, { summaries }]) =>
-        summaries.map<SampleSummaryRecord>(({ summary, derived }) => ({
-          file_path: filePath,
-          id: summary.id,
-          epoch: summary.epoch,
-          summary,
-          derived,
-          cached_at: now,
-        }))
+      const records = entries.flatMap(([filePath, prepared]) =>
+        summaryRecords(filePath, prepared, now)
       );
       // As `putLogRecords`: an empty put would still report a change.
       if (records.length > 0) {
@@ -330,15 +267,10 @@ export class OpenDatabase {
     epoch: number
   ): Promise<boolean> {
     const db = this.db;
-    const keys = sampleIdsForLookup(id).map((sampleId): SampleSummaryKey => [
-      filePath,
-      sampleId,
-      epoch,
-    ]);
-    const records = await db.sample_summaries.bulkGet(keys);
-    return records.some(
-      (record) => record !== undefined && record.summary.completed !== false
+    const records = await db.sample_summaries.bulkGet(
+      sampleKeysForLookup(filePath, id, epoch)
     );
+    return records.some(isCompleted);
   }
 
   // === LIFECYCLE ===
@@ -356,18 +288,7 @@ export class OpenDatabase {
         .anyOf(filePaths)
         .toArray();
       await this.putLogRecords(
-        records.map((record) =>
-          toLogRecord(
-            newRow({
-              name: record.file_path,
-              task: record.task,
-              task_id: record.task_id,
-              mtime: record.mtime,
-            }),
-            record.id,
-            now
-          )
-        )
+        records.map((record) => resetRecord(record, now))
       );
       await db.sample_summaries.where("file_path").anyOf(filePaths).delete();
     });
@@ -536,3 +457,16 @@ export class OpenDatabase {
     };
   }
 }
+
+/**
+ * The read/write surface over a session's database. Every session holds
+ * one: IndexedDB where the session replicates a log dir, memory where it
+ * must leave nothing behind.
+ */
+export type OpenDatabase = Pick<IndexedDatabase, keyof IndexedDatabase>;
+
+export const OpenDatabase = {
+  open: (): Promise<OpenDatabase> => IndexedDatabase.open(),
+  /** A database that lives in this page's memory and is gone with it. */
+  openInMemory: (): OpenDatabase => new MemoryDatabase(),
+};

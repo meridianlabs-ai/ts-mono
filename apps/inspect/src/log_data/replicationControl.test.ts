@@ -108,10 +108,7 @@ describe("fetch engine activation lifecycle", () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  test("a single-file activation starts the engine with no database", async () => {
-    // The engine's contract (FetchEngineDeps.database) spells "no
-    // persistence" as null; passing the unopened service instead made
-    // beginFetch probe a closed database on every fetch (#518).
+  test("a single-file activation gives the engine a database that stays out of IndexedDB", async () => {
     const { activateFetchEngine, fetchLog, configFor, open, start } =
       await load();
 
@@ -120,7 +117,11 @@ describe("fetch engine activation lifecycle", () => {
 
     expect(open).not.toHaveBeenCalled();
     expect(start).toHaveBeenCalledTimes(1);
-    expect(start.mock.calls[0]?.[0]).toMatchObject({ database: null });
+    const database = start.mock.calls[0]?.[0].database;
+    expect(await database?.readLogRow("file.eval")).toMatchObject({
+      name: "file.eval",
+    });
+    expect(await indexedDB.databases()).toEqual([]);
   });
 
   test("fetchLog rejects when a dir switch lands while its activation settles", async () => {

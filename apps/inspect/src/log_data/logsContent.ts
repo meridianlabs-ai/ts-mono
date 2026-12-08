@@ -90,9 +90,8 @@ const pushLog = (logDir: string, row: Log): void => {
 
 // ---------------------------------------------------------------------------
 // Cache-only primitives. Writing the cache without IndexedDB is allowed (the
-// invariant is db ⟹ cache, not the reverse): single-file mode and the
-// engine's seed/activate paths carry data that is either transient or
-// already persisted.
+// invariant is db ⟹ cache, not the reverse): the engine's seed/activate
+// paths carry data that is either transient or already persisted.
 // ---------------------------------------------------------------------------
 
 /** Replace the collection with `rows` (already-complete Log rows, e.g. read
@@ -222,8 +221,7 @@ export const isCacheOnlyListingScope = (logDir: string): boolean =>
  *   replicated rows and is the row source.
  * - null: the row list above is the row source. This serves the
  *   out-of-namespace degrade (listing persistence skipped — see
- *   `serveFromRowList`) and db-less sessions (the database failed to open;
- *   single-file mode renders no log list at all).
+ *   `serveFromRowList`) and a list mounted before the database has opened.
  */
 export const logsListingDatabase = (logDir: string): OpenDatabase | null =>
   isCacheOnlyListingScope(logDir) ? null : currentDatabase();

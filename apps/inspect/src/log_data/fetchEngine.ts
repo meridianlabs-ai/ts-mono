@@ -117,10 +117,9 @@ export type EngineDatabase = Pick<
 
 export interface FetchEngineDeps {
   api: ClientAPI;
-  /** Engine-private persistence; null when this session has none (e.g.
-   *  single-file sessions), in which case every read misses and writes are
-   *  cache-only. In production this is an `OpenDatabase`, so holding a value
-   *  proves the database is open. */
+  /** The engine's store. Every production session passes an `OpenDatabase`
+   *  (in memory for a single-file session), so holding a value proves it is
+   *  open. Null (tests only) makes every read miss and writes cache-only. */
   database: EngineDatabase | null;
   sink: LogsContentSink;
   /** The log dir this session replicates — the query scope for database

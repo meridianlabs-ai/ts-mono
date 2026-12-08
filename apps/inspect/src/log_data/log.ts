@@ -88,8 +88,8 @@ export const useLogHeader = (
     if (row.error) {
       return row;
     }
-    // The listing row covers sessions with no database to re-read the
-    // log's own entry from once it has been evicted.
+    // The listing row covers a read with no database open yet to re-read
+    // the log's own entry from once it has been evicted.
     const header = row.data?.header ?? listed?.header;
     if (header !== undefined) {
       return asyncData<LogHeader | undefined>(header);

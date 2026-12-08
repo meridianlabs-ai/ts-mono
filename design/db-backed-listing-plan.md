@@ -117,8 +117,9 @@ Caveat to inherit: **out-of-namespace scopes degrade to cache-only** —
 listing names don't live under the scope prefix. The degrade is now an
 explicit, session-sticky scope property (`isCacheOnlyListingScope`) driving
 `logsListingDatabase`, which reads listings from the react-query cache for
-such scopes (and db-less sessions) instead of the database. Single-file
-mode never mounts the log list, so it needs no listing path at all.
+such scopes (and before the database has opened) instead of the database.
+Single-file mode never mounts the log list, so it needs no listing path at
+all.
 
 ### FindBand consolidation (#415)
 
@@ -256,8 +257,17 @@ listener (`sampleRowsChanged`) that runs after every commit that wrote
 sample summaries, in any dir or tab. That read is not paged, so a tab on
 the samples page of a large dir rereads it while another tab backfills. The details sink still pushes an open log's rows into
 its file-scope entry before the header flips, so the running-to-complete
-handoff does not wait for a refetch. Sessions with no database have only
-those pushes.
+handoff does not wait for a refetch.
+
+**Every session has a database.** Dir mode opens the per-origin IndexedDB.
+A single-file session holds the same rows in memory
+(`OpenDatabase.openInMemory`, a hand-written `MemoryDatabase` with the same
+methods). It runs no listing sync, so nothing would tell it that a copy
+stored by an earlier visit had gone stale, or that it belonged to a
+different file opened under the same relative name. Both databases write
+through the record functions in `client/database/records.ts`, and
+`database.test.ts` runs against each. `MemoryDatabase` returns its stored
+records without copying them, so nothing may change a record in place.
 
 **Stable tiebreakers.** Every orderBy gets a forced final tiebreaker so
 order is total: `file_path` for logs, `[file_path, id, epoch]` for samples

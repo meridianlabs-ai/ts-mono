@@ -100,8 +100,13 @@ function createTestSampleSummary(
   });
 }
 
-describe("Database Service", () => {
+describe.each<[string, () => Promise<OpenDatabase>]>([
+  ["IndexedDB", () => OpenDatabase.open()],
+  ["in memory", () => Promise.resolve(OpenDatabase.openInMemory())],
+])("Database Service (%s)", (kind, open) => {
   let databaseService: OpenDatabase;
+  // For what only shows through Dexie: its own events and a closed connection.
+  const indexedDbTest = test.runIf(kind === "IndexedDB");
 
   // The service ingests seam-prepared payloads; tests write raw LogDetails
   // through the same normalization.
@@ -116,7 +121,7 @@ describe("Database Service", () => {
     );
 
   beforeEach(async () => {
-    databaseService = await OpenDatabase.open();
+    databaseService = await open();
   });
 
   afterEach(async () => {
@@ -197,20 +202,40 @@ describe("Database Service", () => {
       expect(row?.task_id).toBe(detailed?.task_id);
     });
 
-    test("re-listing an unchanged row does not rewrite it", async () => {
-      const handle = { name: "/test/logs/eval1.json", task: "t", mtime: 1 };
-      const raw = new Dexie(DB_NAME);
-      await raw.open();
-      const writtenAt = async () =>
-        (await raw.table<LogRecord>("logs").toCollection().first())?.cached_at;
-      await databaseService.writeLogs([handle]);
-      const first = await writtenAt();
-      await new Promise((resolve) => setTimeout(resolve, 5));
+    indexedDbTest(
+      "re-listing an unchanged row does not rewrite it",
+      async () => {
+        const handle = { name: "/test/logs/eval1.json", task: "t", mtime: 1 };
+        const raw = new Dexie(DB_NAME);
+        await raw.open();
+        const writtenAt = async () =>
+          (await raw.table<LogRecord>("logs").toCollection().first())
+            ?.cached_at;
+        await databaseService.writeLogs([handle]);
+        const first = await writtenAt();
+        await new Promise((resolve) => setTimeout(resolve, 5));
 
-      await databaseService.writeLogs([handle]);
+        await databaseService.writeLogs([handle]);
 
-      expect(await writtenAt()).toBe(first);
-      raw.close();
+        expect(await writtenAt()).toBe(first);
+        raw.close();
+      }
+    );
+
+    test("lists rows with one mtime in path order", async () => {
+      await databaseService.writeLogs([
+        { name: "/test/logs/b.json", mtime: 1 },
+        { name: "/test/logs/c.json", mtime: 2 },
+        { name: "/test/logs/a.json", mtime: 1 },
+      ]);
+
+      const rows = await databaseService.readLogs({ prefix: "/test/logs" });
+
+      expect(rows?.map((row) => row.name)).toEqual([
+        "/test/logs/c.json",
+        "/test/logs/a.json",
+        "/test/logs/b.json",
+      ]);
     });
 
     test("re-listing preserves a row's depth and content", async () => {
@@ -382,6 +407,44 @@ describe("Database Service", () => {
       });
       expect(sub).toHaveLength(1);
       expect(sub[0]?.summary.id).toBe(3);
+    });
+
+    test("reads samples by file, then numeric ids before text ones, then epoch", async () => {
+      const sample = (id: string | number, epoch: number) =>
+        createTestSampleSummary({ id, epoch });
+      await writeLogDetails({
+        "/test/logs/b.json": createTestLogInfo({
+          sampleSummaries: [sample(1, 1)],
+        }),
+        "/test/logs/a.json": createTestLogInfo({
+          sampleSummaries: [
+            sample("b", 1),
+            sample(10, 1),
+            sample("a", 1),
+            sample(2, 2),
+            sample(2, 1),
+          ],
+        }),
+      });
+
+      const stored = await databaseService.readSampleSummaries({
+        prefix: "/test/logs",
+      });
+
+      expect(
+        stored.map((record) => [
+          record.file_path.slice(-6, -5),
+          record.id,
+          record.epoch,
+        ])
+      ).toEqual([
+        ["a", 2, 1],
+        ["a", 2, 2],
+        ["a", 10, 1],
+        ["a", "a", 1],
+        ["a", "b", 1],
+        ["b", 1, 1],
+      ]);
     });
 
     test("re-ingestion replaces a file's summary rows", async () => {
@@ -572,35 +635,59 @@ describe("Database Service", () => {
       stop();
     });
 
-    test("reports Dexie's catch-all after a page comes back from the back/forward cache", () => {
-      const changed = vi.fn();
-      const stop = databaseService.onLogRowsChanged(changed);
+    indexedDbTest(
+      "reports Dexie's catch-all after a page comes back from the back/forward cache",
+      () => {
+        const changed = vi.fn();
+        const stop = databaseService.onLogRowsChanged(changed);
 
-      Dexie.on("storagemutated").fire({ all: new RangeSet(-Infinity, [[]]) });
+        Dexie.on("storagemutated").fire({ all: new RangeSet(-Infinity, [[]]) });
 
-      expect(changed).toHaveBeenCalledTimes(1);
+        expect(changed).toHaveBeenCalledTimes(1);
+        stop();
+      }
+    );
+
+    test("a file's samples are gone by the time its row is reported cleared", async () => {
+      await writeLogDetails({
+        [file]: createTestLogInfo({
+          sampleSummaries: [createTestSampleSummary()],
+        }),
+      });
+      const samplesWhenReported: Promise<unknown>[] = [];
+      const stop = databaseService.onLogRowsChanged(() => {
+        samplesWhenReported.push(databaseService.readSampleSummaries({ file }));
+      });
+
+      await databaseService.clearCacheForFile(file);
+
+      await vi.waitFor(() => expect(samplesWhenReported).toHaveLength(1));
+      expect(await samplesWhenReported[0]).toEqual([]);
       stop();
     });
 
-    test("a file clear commits its row and its samples together", async () => {
-      await writeLogDetails({ [file]: createTestLogInfo() });
-      const commits: string[][] = [];
-      const record = (parts: object) => {
-        commits.push(
-          Object.keys(parts).map((part) => part.split("/")[3] ?? "")
+    indexedDbTest(
+      "a file clear commits its row and its samples together",
+      async () => {
+        await writeLogDetails({ [file]: createTestLogInfo() });
+        const commits: string[][] = [];
+        const record = (parts: object) => {
+          commits.push(
+            Object.keys(parts).map((part) => part.split("/")[3] ?? "")
+          );
+        };
+        Dexie.on("storagemutated", record);
+
+        await databaseService.clearCacheForFile(file);
+        await databaseService.readLogRow(file);
+        Dexie.on("storagemutated").unsubscribe(record);
+
+        expect(commits).toHaveLength(1);
+        expect(new Set(commits[0])).toEqual(
+          new Set(["logs", "sample_summaries"])
         );
-      };
-      Dexie.on("storagemutated", record);
-
-      await databaseService.clearCacheForFile(file);
-      await databaseService.readLogRow(file);
-      Dexie.on("storagemutated").unsubscribe(record);
-
-      expect(commits).toHaveLength(1);
-      expect(new Set(commits[0])).toEqual(
-        new Set(["logs", "sample_summaries"])
-      );
-    });
+      }
+    );
 
     test("stops reporting once unsubscribed", async () => {
       const changed = vi.fn();
@@ -629,11 +716,8 @@ describe("Database Service", () => {
 
     test("drops deleted files, resets changed ones and lists new ones in one commit", async () => {
       await storeTwoDetailedLogs();
-      let commits = 0;
-      const record = () => {
-        commits += 1;
-      };
-      Dexie.on("storagemutated", record);
+      const committed = vi.fn();
+      const stop = databaseService.onLogRowsChanged(committed);
       const applyAndRead = async () => {
         await databaseService.applyListing(scope, {
           deleted: [gone],
@@ -646,9 +730,7 @@ describe("Database Service", () => {
         return databaseService.readLogs(scope);
       };
 
-      const rows = await applyAndRead().finally(() =>
-        Dexie.on("storagemutated").unsubscribe(record)
-      );
+      const rows = await applyAndRead().finally(stop);
 
       expect(rows?.map((row) => [row.name, row.depth])).toEqual([
         [added, "listed"],
@@ -660,7 +742,7 @@ describe("Database Service", () => {
       expect(
         (await databaseService.getSyncScope(scope.prefix))?.last_synced
       ).toBeDefined();
-      expect(commits).toBe(1);
+      expect(committed).toHaveBeenCalledTimes(1);
     });
 
     test("leaves the database as it was when a step fails", async () => {
@@ -844,13 +926,47 @@ describe("Database Service", () => {
   });
 
   describe("Error Handling", () => {
-    test("should handle cache retrieval errors gracefully", async () => {
-      // Close the underlying connection to make reads fail (Dexie rejects
-      // on a closed connection)
-      databaseService.close();
+    indexedDbTest(
+      "should handle cache retrieval errors gracefully",
+      async () => {
+        // Close the underlying connection to make reads fail (Dexie rejects
+        // on a closed connection)
+        databaseService.close();
 
-      const result = await databaseService.readLogs({ prefix: "/test/logs" });
-      expect(result).toBeNull();
-    });
+        const result = await databaseService.readLogs({ prefix: "/test/logs" });
+        expect(result).toBeNull();
+      }
+    );
+  });
+});
+
+describe("an in-memory database", () => {
+  const file = "/test/logs/eval1.json";
+
+  test("holds what is written to it, and nothing reaches IndexedDB", async () => {
+    const memory = OpenDatabase.openInMemory();
+
+    await memory.writeLogs([{ name: file, mtime: 1 }]);
+
+    expect(await memory.readLogRow(file)).toMatchObject({ name: file });
+    expect(await indexedDB.databases()).toEqual([]);
+  });
+
+  test("starts empty, whatever another one holds", async () => {
+    await OpenDatabase.openInMemory().writeLogs([{ name: file, mtime: 1 }]);
+
+    expect(await OpenDatabase.openInMemory().readLogRow(file)).toBeNull();
+  });
+
+  test("reports its own commits, and not another database's", async () => {
+    const memory = OpenDatabase.openInMemory();
+    const changed = vi.fn();
+    memory.onLogRowsChanged(changed);
+
+    await OpenDatabase.openInMemory().writeLogs([{ name: file, mtime: 1 }]);
+    expect(changed).not.toHaveBeenCalled();
+
+    await memory.writeLogs([{ name: file, mtime: 1 }]);
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 });

@@ -163,7 +163,7 @@ export const useSamplesListing = (
  * Non-React snapshot of a file's settled summaries (no pending merge) — for
  * the running-sample tick/finalize decisions. `logFile` must be the listed
  * name. Reads the store; falls back to the observed file-scope cache entry
- * in db-less sessions.
+ * before the database has opened.
  */
 export const readSettledSummaries = async (
   logDir: string,
@@ -212,8 +212,8 @@ export const hasCompletedSettledSummary = async (
  * log view's running→complete handoff atomic: the status flip (header push)
  * and the settled rows land in the same update, so a sample that existed
  * only in the pending buffer never vanishes while an invalidation refetch is
- * in flight. In db-less sessions this push is the only source of settled
- * rows.
+ * in flight. Before the database has opened this push is the only source of
+ * settled rows.
  *
  * `rows` replaces the entry outright — it must be every row for the file,
  * not a delta; use `mergeSampleSummaries` for partial/incremental updates.
