@@ -176,6 +176,7 @@ describe("readLogsOverview", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await releaseDatabase();
     await Dexie.delete(DB_NAME);
   });
@@ -268,7 +269,6 @@ describe("readLogsOverview", () => {
 
     expect((await beganBefore).synced).toBe(false);
     expect((await readLogsOverview("/test/logs", view)).synced).toBe(true);
-    synced.mockRestore();
   });
 });
 
