@@ -15,7 +15,6 @@ import {
   mergedRecords,
   previewPatches,
   resetRecord,
-  sampleKeysForLookup,
   summaryRecords,
 } from "./records";
 import {
@@ -24,6 +23,7 @@ import {
   deleteLegacyDatabases,
   fromLogRecord,
   LogRecord,
+  SampleSummaryKey,
   SampleSummaryRecord,
   scopePrefix,
   SyncScopeRecord,
@@ -39,6 +39,19 @@ export type SampleSummariesScope = { file: string } | { prefix: string };
  *  unified across log dirs, so whole-table reads are never correct — every
  *  listing-level operation names its scope. */
 export type LogScope = { prefix: string };
+
+/** IndexedDB distinguishes numeric and string keys, while sample identity
+ *  compares their string forms. Probe both equivalent key forms. */
+const sampleIdsForLookup = (id: string | number): (string | number)[] => {
+  const text = String(id);
+  if (typeof id === "number") {
+    return Number.isNaN(id) ? [text] : [id, text];
+  }
+  const numeric = Number(id);
+  return !Number.isNaN(numeric) && String(numeric) === id
+    ? [id, numeric]
+    : [id];
+};
 
 const byPath = (records: LogRecord[]): Map<string, LogRecord> =>
   new Map(records.map((record) => [record.file_path, record]));
@@ -267,9 +280,12 @@ class IndexedDatabase {
     epoch: number
   ): Promise<boolean> {
     const db = this.db;
-    const records = await db.sample_summaries.bulkGet(
-      sampleKeysForLookup(filePath, id, epoch)
-    );
+    const keys = sampleIdsForLookup(id).map((sampleId): SampleSummaryKey => [
+      filePath,
+      sampleId,
+      epoch,
+    ]);
+    const records = await db.sample_summaries.bulkGet(keys);
     return records.some(isCompleted);
   }
 

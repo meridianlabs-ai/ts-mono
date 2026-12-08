@@ -8,16 +8,9 @@ import {
   withListingIdentity,
 } from "../utils/type-utils";
 
-import {
-  LogRecord,
-  SampleSummaryKey,
-  SampleSummaryRecord,
-  toLogRecord,
-} from "./schema";
+import { LogRecord, SampleSummaryRecord, toLogRecord } from "./schema";
 
-// What each write stores, as a function of what is stored already. Both
-// databases (IndexedDB and in-memory) write through these, so they hold the
-// same records after the same calls.
+// Both databases write through these, so they store the same records.
 
 type StoredLogs = ReadonlyMap<string, LogRecord>;
 
@@ -112,26 +105,6 @@ export const byListingOrder = (a: LogRecord, b: LogRecord): number => {
   if (a.mtime != null && b.mtime != null) return b.mtime - a.mtime;
   if (a.id != null && b.id != null) return a.id - b.id;
   return 0;
-};
-
-/** Sample identity compares the string forms of ids, while a stored key
- *  keeps a number apart from its string. These are the keys to probe. */
-export const sampleKeysForLookup = (
-  filePath: string,
-  id: string | number,
-  epoch: number
-): SampleSummaryKey[] => {
-  const text = String(id);
-  const numeric = Number(id);
-  const ids =
-    typeof id === "number"
-      ? Number.isNaN(id)
-        ? [text]
-        : [id, text]
-      : !Number.isNaN(numeric) && String(numeric) === id
-        ? [id, numeric]
-        : [id];
-  return ids.map((sampleId) => [filePath, sampleId, epoch]);
 };
 
 export const isCompleted = (record: SampleSummaryRecord | undefined): boolean =>

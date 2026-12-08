@@ -12,7 +12,6 @@ import {
   mergedRecords,
   previewPatches,
   resetRecord,
-  sampleKeysForLookup,
   summaryRecords,
 } from "./records";
 import {
@@ -28,13 +27,12 @@ const log = createLogger("MemoryDatabase");
 
 type Table = "logs" | "sample_summaries";
 
-/** One write's changes: what to undo if it fails, and which tables to
- *  report once it has not. */
+// One write's changes: how to undo them, and which tables to report.
 class Commit {
   readonly changed = new Set<Table>();
   private readonly undo: (() => void)[] = [];
 
-  /** Store `value` under `key`, or remove the key when there is none. */
+  // An undefined value removes the key.
   set<K, V>(
     rows: Map<K, V>,
     key: K,
@@ -82,9 +80,15 @@ const bySampleKey = (a: SampleSummaryRecord, b: SampleSummaryRecord): number =>
       ? 1
       : compareText(a.id, b.id)) || a.epoch - b.epoch;
 
+const keyOf = (
+  kind: "number" | "string",
+  id: string | number,
+  epoch: number
+): string => `${kind}:${id}:${epoch}`;
+
 // Keeps a number apart from its string form, as a stored key does.
 const sampleKey = (id: string | number, epoch: number): string =>
-  `${typeof id}:${id}:${epoch}`;
+  keyOf(typeof id === "number" ? "number" : "string", id, epoch);
 
 /**
  * The same database as the IndexedDB one, held in this page's memory. Reads
@@ -121,7 +125,7 @@ export class MemoryDatabase implements OpenDatabase {
     return () => this.listeners[table].delete(listener);
   }
 
-  /** Apply `change` whole or not at all, then report the tables it wrote. */
+  // Applies `change` whole or not at all, then reports the tables it wrote.
   private write(change: (commit: Commit) => void): Promise<void> {
     return new Promise((resolve) => {
       const commit = new Commit();
@@ -251,9 +255,11 @@ export class MemoryDatabase implements OpenDatabase {
     epoch: number
   ): Promise<boolean> {
     const stored = this.summaries.get(filePath);
+    // Sample identity compares the string forms of ids, so a number and its
+    // text name the same sample.
     return Promise.resolve(
-      sampleKeysForLookup(filePath, id, epoch).some(([, sampleId]) =>
-        isCompleted(stored?.get(sampleKey(sampleId, epoch)))
+      [keyOf("number", id, epoch), keyOf("string", id, epoch)].some((key) =>
+        isCompleted(stored?.get(key))
       )
     );
   }

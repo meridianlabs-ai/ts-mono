@@ -322,9 +322,9 @@ which arrives with step 2's snapshots). Parity tests live in
    mirroring scout's hook (filter/orderBy/scope in the key, skipToken
    support, `keepPreviousData`); a samples sibling replaces
    `useSamplesListing`'s one-big-page mode (its paged param scaffolding
-   already exists). Db-less / out-of-namespace scopes fall back to the
-   in-memory `applyListingQuery` inside the same queryFn — the hook
-   contract doesn't change.
+   already exists). Out-of-namespace scopes, and any scope read before the
+   database has opened, fall back to the in-memory `applyListingQuery`
+   inside the same queryFn — the hook contract doesn't change.
 4. **Grid + pages**: port scout's `checkScrollNearEnd` into inspect's
    `DataGrid`, `pages.flatMap(p => p.items)` in `useLogListData` /
    `SamplesGrid`, footer counts from `total_count` + scoped `count()`,

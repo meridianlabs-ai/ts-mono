@@ -19,7 +19,7 @@ import { initializeStore } from "../state/store";
  * without rendering the app: initialize the store, and resolve the config
  * (the module singleton plus the react-query entry `useAppConfig` and
  * `useLogDir` read) over `config.api`. Defaults to single-file mode, whose
- * fetch engine keeps its database in memory.
+ * database is in memory.
  */
 export const startTestApp = (overrides: Partial<AppConfig> = {}): AppConfig => {
   initializeStore({

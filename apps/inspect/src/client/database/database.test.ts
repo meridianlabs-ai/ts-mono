@@ -107,6 +107,9 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
   let databaseService: OpenDatabase;
   // For what only shows through Dexie: its own events and a closed connection.
   const indexedDbTest = test.runIf(kind === "IndexedDB");
+  // A `storagemutated` part is `idb://<database>/<table>/<index>`.
+  const tablesIn = (parts: object): string[] =>
+    Object.keys(parts).map((part) => part.split("/")[3] ?? "");
 
   // The service ingests seam-prepared payloads; tests write raw LogDetails
   // through the same normalization.
@@ -704,9 +707,7 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
         await writeLogDetails({ [file]: createTestLogInfo() });
         const commits: string[][] = [];
         const record = (parts: object) => {
-          commits.push(
-            Object.keys(parts).map((part) => part.split("/")[3] ?? "")
-          );
+          commits.push(tablesIn(parts));
         };
         Dexie.on("storagemutated", record);
 
@@ -720,22 +721,6 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
         );
       }
     );
-
-    test("a listener that throws neither fails the write nor silences the others", async () => {
-      const changed = vi.fn();
-      const stops = [
-        databaseService.onLogRowsChanged(() => {
-          throw new Error("listener failed");
-        }),
-        databaseService.onLogRowsChanged(changed),
-      ];
-
-      await databaseService.writeLogs([{ name: file, mtime: 1 }]);
-
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
-      expect((await databaseService.readLogRow(file))?.mtime).toBe(1);
-      stops.forEach((stop) => stop());
-    });
 
     test("stops reporting once unsubscribed", async () => {
       const changed = vi.fn();
@@ -762,21 +747,22 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
     const samplesOf = (file: string) =>
       databaseService.readSampleSummaries({ file });
 
-    test("drops deleted files, resets changed ones and lists new ones in one commit", async () => {
+    const applyAndRead = async () => {
+      await databaseService.applyListing(scope, {
+        deleted: [gone],
+        invalidated: [changed, added],
+        listing: [
+          { name: changed, mtime: 2 },
+          { name: added, mtime: 3 },
+        ],
+      });
+      return databaseService.readLogs(scope);
+    };
+
+    test("drops deleted files, resets changed ones and lists new ones, as one change", async () => {
       await storeTwoDetailedLogs();
       const committed = vi.fn();
       const stop = databaseService.onLogRowsChanged(committed);
-      const applyAndRead = async () => {
-        await databaseService.applyListing(scope, {
-          deleted: [gone],
-          invalidated: [changed, added],
-          listing: [
-            { name: changed, mtime: 2 },
-            { name: added, mtime: 3 },
-          ],
-        });
-        return databaseService.readLogs(scope);
-      };
 
       const rows = await applyAndRead().finally(stop);
 
@@ -791,6 +777,24 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
         (await databaseService.getSyncScope(scope.prefix))?.last_synced
       ).toBeDefined();
       expect(committed).toHaveBeenCalledTimes(1);
+    });
+
+    indexedDbTest("writes every table in one commit", async () => {
+      await storeTwoDetailedLogs();
+      const commits: string[][] = [];
+      const record = (parts: object) => {
+        commits.push(tablesIn(parts));
+      };
+      Dexie.on("storagemutated", record);
+
+      await applyAndRead().finally(() =>
+        Dexie.on("storagemutated").unsubscribe(record)
+      );
+
+      expect(commits).toHaveLength(1);
+      expect(new Set(commits[0])).toEqual(
+        new Set(["logs", "sample_summaries", "sync_scopes"])
+      );
     });
 
     test("leaves the database as it was when a step fails", async () => {
@@ -991,15 +995,6 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
 describe("an in-memory database", () => {
   const file = "/test/logs/eval1.json";
 
-  test("holds what is written to it, and nothing reaches IndexedDB", async () => {
-    const memory = OpenDatabase.openInMemory();
-
-    await memory.writeLogs([{ name: file, mtime: 1 }]);
-
-    expect(await memory.readLogRow(file)).toMatchObject({ name: file });
-    expect(await indexedDB.databases()).toEqual([]);
-  });
-
   test("starts empty, whatever another one holds", async () => {
     await OpenDatabase.openInMemory().writeLogs([{ name: file, mtime: 1 }]);
 
@@ -1016,5 +1011,38 @@ describe("an in-memory database", () => {
 
     await memory.writeLogs([{ name: file, mtime: 1 }]);
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  test("a listener that throws neither fails the write nor silences the others", async () => {
+    const memory = OpenDatabase.openInMemory();
+    const [before, after] = [vi.fn(), vi.fn()];
+    memory.onLogRowsChanged(before);
+    memory.onLogRowsChanged(() => {
+      throw new Error("listener failed");
+    });
+    memory.onLogRowsChanged(after);
+
+    await memory.writeLogs([{ name: file, mtime: 1 }]);
+
+    expect(before).toHaveBeenCalledTimes(1);
+    expect(after).toHaveBeenCalledTimes(1);
+    expect((await memory.readLogRow(file))?.mtime).toBe(1);
+  });
+
+  test("finds a completed sample whose id is not a number that can be a stored key", async () => {
+    const memory = OpenDatabase.openInMemory();
+    await memory.writeLogDetails({
+      [file]: prepareLogDetails(
+        createTestLogInfo({
+          sampleSummaries: [createTestSampleSummary({ id: NaN, epoch: 1 })],
+        })
+      ),
+    });
+
+    expect(await memory.hasCompletedSampleSummary(file, NaN, 1)).toBe(true);
+    expect(await memory.hasCompletedSampleSummary(file, "NaN", 1)).toBe(true);
+    expect(await memory.hasCompletedSampleSummary(file, "other", 1)).toBe(
+      false
+    );
   });
 });

@@ -120,9 +120,9 @@ export const readSamplesListing = async (
 ): Promise<SamplesListingRow[]> => {
   const db = currentDatabase();
   if (!db) {
-    // Db-less sessions: the sink's pushes are the only source — behave as a
-    // passive cache container (returning the current value, not []) so a
-    // mount-time fetch settling after a push can't clobber it.
+    // Before the database has opened the sink's pushes are the only source:
+    // behave as a passive cache container (returning the current value, not
+    // []) so a mount-time fetch settling after a push can't clobber it.
     return (
       queryClient.getQueryData<SamplesListingRow[]>(
         samplesListingKey(params)
