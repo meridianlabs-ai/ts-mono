@@ -13,7 +13,6 @@ import {
 } from "../client/utils/type-utils";
 import { queryClient } from "../state/queryClient";
 
-import { currentDatabase } from "./databaseInstance";
 import {
   logEntryKeyRoot,
   logRowsChanged,
@@ -66,7 +65,7 @@ const putLogs = (logDir: string, rows: Log[]): void => {
     return;
   }
   queryClient.setQueryData<Log[]>(logsKey(logDir), rows);
-  if (logsListingDatabase(logDir) === null) {
+  if (isCacheOnlyListingScope(logDir)) {
     logRowsChanged();
   }
 };
@@ -214,19 +213,6 @@ const cacheOnlyScopes = new Set<string>();
 export const isCacheOnlyListingScope = (logDir: string): boolean =>
   cacheOnlyScopes.has(scopePrefix(logDir));
 
-/**
- * Where listing queries for `logDir` read their rows — an explicit,
- * scope-level decision rather than a per-query fallback:
- *
- * - a database handle: the normal dir-mode path; IndexedDB holds the
- *   replicated rows and is the row source.
- * - null: the row list above is the row source. This serves the
- *   out-of-namespace degrade (listing persistence skipped — see
- *   `serveFromRowList`) and a list mounted before the database has opened.
- */
-export const logsListingDatabase = (logDir: string): OpenDatabase | null =>
-  isCacheOnlyListingScope(logDir) ? null : currentDatabase();
-
 const misnamedHandle = (
   logDir: string,
   handles: LogHandle[]
@@ -257,18 +243,15 @@ const resetRow = (row: Log): Log =>
     mtime: row.mtime,
   });
 
-// Null when there are no stored rows to take the listing from: no database,
-// a failed read-back, or a dir served from the row list (which takes its
-// listing even when the database refuses the cleanup).
+// Null when there are no stored rows to take the listing from: a failed
+// read-back, or a dir served from the row list (which takes its listing even
+// when the database refuses the cleanup).
 const commitListing = async (
-  db: OpenDatabase | null | undefined,
+  db: OpenDatabase,
   logDir: string,
   { deleted, invalidated, listing }: ListingChange,
   misnamed: LogHandle | undefined
 ): Promise<Log[] | null> => {
-  if (!db) {
-    return null;
-  }
   const scope = { prefix: logDir };
   const fromRowList = misnamed !== undefined || isCacheOnlyListingScope(logDir);
   const commit = db.applyListing(scope, {
@@ -303,7 +286,7 @@ const commitListing = async (
  * write the cache already has.
  */
 export const applyListing = async (
-  db: OpenDatabase | null | undefined,
+  db: OpenDatabase,
   logDir: string,
   change: ListingChange
 ): Promise<Log[]> => {
@@ -362,14 +345,12 @@ export const applyListing = async (
 // fire-and-forget call still reflects in the cache synchronously.
 
 export const writePreviews = async (
-  db: OpenDatabase | null | undefined,
+  db: OpenDatabase,
   logDir: string,
   previews: Record<string, LogPreview>
 ): Promise<void> => {
   mergePreviews(logDir, previews);
-  if (db) {
-    await db.writeLogPreviews(previews);
-  }
+  await db.writeLogPreviews(previews);
 };
 
 interface PreparedBatch {
@@ -408,7 +389,7 @@ const prepareBatch = (details: Record<string, LogDetails>): PreparedBatch => {
  * not be ingested (those logs stay at their current depth).
  */
 export const writeDetails = async (
-  db: OpenDatabase | null | undefined,
+  db: OpenDatabase,
   logDir: string,
   details: Record<string, LogDetails>
 ): Promise<Record<string, Error>> => {
@@ -426,34 +407,20 @@ export const writeDetails = async (
     logDir,
     Object.fromEntries(prepared.map(([name, file]) => [name, file.patch]))
   );
-  if (db) {
-    await db.writeLogDetails(Object.fromEntries(prepared));
-  }
+  await db.writeLogDetails(Object.fromEntries(prepared));
   return failures;
 };
 
 export const clearAll = async (
-  db: OpenDatabase | null | undefined,
+  db: OpenDatabase,
   logDir: string
 ): Promise<void> => {
   clearCache(logDir);
-  if (db) {
-    // The whole database, not just this scope: the button this backs says
-    // "Clear Local Database", and a scoped clear can't reach rows persisted
-    // under out-of-namespace names (see serveFromRowList). It's all a cache —
-    // other scopes re-sync on their next listing.
-    await db.clearAllData();
-  }
-};
-
-// A warm session coming online must refresh its listings: one mounted
-// before the db opened, or whose first read failed, settled empty, and a
-// no-change boot performs none of the writes that would otherwise refresh
-// it. Both row-seeding sink methods (full replace and single-row merge)
-// need this.
-const invalidateOnRowSeed = (): void => {
-  logRowsChanged();
-  sampleRowsChanged();
+  // The whole database, not just this scope: the button this backs says
+  // "Clear Local Database", and a scoped clear can't reach rows persisted
+  // under out-of-namespace names (see serveFromRowList). It's all a cache —
+  // other scopes re-sync on their next listing.
+  await db.clearAllData();
 };
 
 /**
@@ -462,17 +429,11 @@ const invalidateOnRowSeed = (): void => {
  * framework-free (it sees callbacks, not this react-query-backed module).
  */
 export const createLogsContentSink = (
-  db: OpenDatabase | null,
+  db: OpenDatabase,
   logDir: string
 ): LogsContentSink => ({
-  replaceRows: (rows) => {
-    setRows(logDir, rows);
-    invalidateOnRowSeed();
-  },
-  mergeRows: (patches) => {
-    mergeRows(logDir, patches);
-    invalidateOnRowSeed();
-  },
+  replaceRows: (rows) => setRows(logDir, rows),
+  mergeRows: (patches) => mergeRows(logDir, patches),
   setListing: (handles) => setListing(logDir, handles),
   mergePreviews: (previews) => mergePreviews(logDir, previews),
   applyListing: (change) => applyListing(db, logDir, change),

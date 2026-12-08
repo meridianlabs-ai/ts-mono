@@ -9,11 +9,7 @@ import { queryClient } from "../state/queryClient";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { sampleListingsSettled, sampleRowsChanged } from "./databaseListings";
-import {
-  applyListing,
-  createLogsContentSink,
-  writeDetails,
-} from "./logsContent";
+import { applyListing, writeDetails } from "./logsContent";
 import {
   readSamplesListing,
   samplesListingKey,
@@ -230,17 +226,12 @@ describe("a mounted sample list", () => {
   test("shows a session's stored samples when it was mounted before the database opened", async () => {
     await writeDetails(db, logDir, { [file]: details("s1", "s2") });
     await settled();
-    const stored = (await db.readLogs({ prefix: logDir })) ?? [];
     await releaseDatabase();
     queryClient.clear();
     const { counts, unmount } = mountListing();
-    await vi.waitFor(() => expect(counts).toEqual([0]));
 
     db = await acquireDatabase();
-    createLogsContentSink(db, logDir).replaceRows(stored);
-    await settled();
+    await vi.waitFor(() => expect(counts.at(-1)).toBe(2));
     unmount();
-
-    expect(counts.at(-1)).toBe(2);
   });
 });

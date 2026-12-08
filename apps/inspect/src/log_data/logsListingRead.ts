@@ -6,35 +6,27 @@ import {
 } from "@tsmono/util";
 
 import type { Log } from "../client/api/types";
-import { scopePrefix } from "../client/database";
 import {
   pageRows,
   type DatabaseListingPlan,
   type DatabaseListingResult,
 } from "../client/database/listing";
 
+import { sessionDatabase } from "./databaseInstance";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
-import {
-  getLogRows,
-  isCacheOnlyListingScope,
-  logsListingDatabase,
-} from "./logsContent";
+import { getLogRows, isCacheOnlyListingScope } from "./logsContent";
 
 const scanRows = async (logDir: string, prefix: string): Promise<Log[]> => {
-  const db = logsListingDatabase(logDir);
-  if (db) {
-    const logs = await db.readLogs({ prefix });
-    // Fails the query, which retries. Serving the row list here instead
-    // would show rows that no change signal for this dir refreshes.
-    if (logs === null) throw new Error(`Could not read the logs in ${prefix}`);
-    return logs;
-  }
   // An out-of-namespace scope's names never start with the scope prefix —
   // that mismatch is what degraded it (see `serveFromRowList`) — so filtering
   // would drop every row. Serve the whole listing; `toRow` owns membership.
   if (isCacheOnlyListingScope(logDir)) return getLogRows(logDir);
-  const scope = scopePrefix(prefix);
-  return getLogRows(logDir).filter((row) => row.name.startsWith(scope));
+  const db = await sessionDatabase();
+  const logs = await db.readLogs({ prefix });
+  // Fails the query, which retries. Serving the row list here instead
+  // would show rows that no change signal for this dir refreshes.
+  if (logs === null) throw new Error(`Could not read the logs in ${prefix}`);
+  return logs;
 };
 
 /**

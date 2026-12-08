@@ -14,6 +14,15 @@ let current: OpenDatabase | null = null;
 let stopListening: (() => void) | undefined;
 let opening: Promise<OpenDatabase> | null = null;
 
+const awaitedOpen = () => {
+  let announce: (db: OpenDatabase) => void = () => {};
+  const database = new Promise<OpenDatabase>((resolve) => {
+    announce = resolve;
+  });
+  return { database, announce };
+};
+let opened = awaitedOpen();
+
 /**
  * Open the app database once and share the handle; concurrent callers
  * coalesce onto the in-flight open, and a failed open clears it so the next
@@ -34,6 +43,7 @@ export async function acquireDatabase(
     (db) => {
       current = db;
       opening = null;
+      opened.announce(db);
       const stops = [
         db.onLogRowsChanged(logRowsChanged),
         db.onSampleSummariesChanged(sampleRowsChanged),
@@ -61,8 +71,12 @@ export async function acquireDatabase(
   return opening;
 }
 
-/** The shared open handle, or null before the first successful open. */
-export const currentDatabase = (): OpenDatabase | null => current;
+/**
+ * The session's database, once activation has opened it. Readers wait here
+ * and never open one themselves: only activation knows where the session's
+ * database lives. A failed open leaves them waiting for the retry.
+ */
+export const sessionDatabase = (): Promise<OpenDatabase> => opened.database;
 
 /**
  * Close and forget the shared handle, so the next `acquireDatabase` opens a
@@ -77,4 +91,5 @@ export const releaseDatabase = async (): Promise<void> => {
   db?.close();
   current = null;
   opening = null;
+  opened = awaitedOpen();
 };

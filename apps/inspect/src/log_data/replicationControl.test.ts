@@ -119,9 +119,10 @@ describe("fetch engine activation lifecycle", () => {
     expect(start).toHaveBeenCalledTimes(1);
     // Nothing from an earlier visit for the engine to read through to.
     expect(start.mock.calls[0]?.[0]).toMatchObject({ database: null });
-    const { currentDatabase } = await import("./databaseInstance");
+    const { sessionDatabase } = await import("./databaseInstance");
+    const stored = await sessionDatabase();
     await vi.waitFor(async () =>
-      expect(await currentDatabase()?.readLogRow("file.eval")).toMatchObject({
+      expect(await stored.readLogRow("file.eval")).toMatchObject({
         name: "file.eval",
         depth: "detailed",
       })

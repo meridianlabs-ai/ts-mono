@@ -19,7 +19,7 @@ import { OpenDatabase } from "../client/database/service";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
-import { applyListing, setRows } from "./logsContent";
+import { applyListing } from "./logsContent";
 import {
   readLogsListing,
   readLogsListingMatches,
@@ -42,12 +42,6 @@ const preview = (overrides: Partial<LogPreview>): LogPreview =>
     completed_at: "2024-01-01T01:00:00Z",
     ...overrides,
   });
-
-const testLogRow = (name: string): Log => ({
-  name,
-  task: "t",
-  depth: "previewed",
-});
 
 const getValue = (row: Log, column: string): unknown =>
   isRecord(row) ? row[column] : undefined;
@@ -142,23 +136,6 @@ describe("readLogsListing", () => {
       createListingPlan({ getValue, getComparator: () => undefined })
     );
     expect(all.total_count).toBe(2);
-  });
-
-  test("serves from the react-query cache when the session has no database", async () => {
-    setRows("/cache/logs", [
-      testLogRow("/cache/logs/a.json"),
-      testLogRow("/cache/logs-other/b.json"),
-    ]);
-    await releaseDatabase();
-
-    const result = await readLogsListing(
-      "/cache/logs",
-      "/cache/logs",
-      (log: LogListingRow) => log,
-      createListingPlan({ getValue, getComparator: () => undefined })
-    );
-    // Scoped by boundary-safe prefix: the sibling dir's row is excluded.
-    expect(result.items.map((row) => row.name)).toEqual(["/cache/logs/a.json"]);
   });
 
   test("serves every cache row for an out-of-namespace (cache-only) scope", async () => {

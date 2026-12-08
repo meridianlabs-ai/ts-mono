@@ -83,6 +83,6 @@ export const getSampleSummaries = async (
   logDir === undefined
     ? []
     : mergeSampleSummaries(
-        await readSettledSummaries(logDir, resolveLogKey(logDir, logFile)),
+        await readSettledSummaries(resolveLogKey(logDir, logFile)),
         getPendingSamples(logDir, logFile)?.samples ?? []
       );

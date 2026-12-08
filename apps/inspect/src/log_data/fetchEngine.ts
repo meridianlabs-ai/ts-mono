@@ -1101,7 +1101,7 @@ export class FetchEngine {
    * depth is read straight off the rows (no per-store probes). `rows` is
    * the just-activated row list when the listing was persisted; a
    * cache-only activation has no store to read depth from, so everything
-   * counts as missing (matching the db-less behavior before).
+   * counts as missing.
    */
   private missingAtDepth(
     full: LogHandle[],

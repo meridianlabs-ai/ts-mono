@@ -391,7 +391,9 @@ describe("useLogHeader", () => {
     );
     await waitFor(() => expect(result.current.loading).toBe(true));
 
-    await writeDetails(null, LOG_DIR, { [LOG_FILE]: details });
+    await writeDetails(await acquireDatabase(), LOG_DIR, {
+      [LOG_FILE]: details,
+    });
 
     // The cache holds the stored form: the payload's header + sample facts.
     await waitFor(() =>
@@ -404,7 +406,9 @@ describe("details sink per-entity pushes", () => {
   it("a background writeDetails for an unobserved log creates NO per-entity entry", async () => {
     const details = makeDetails("bg.eval");
 
-    await writeDetails(null, LOG_DIR, { "bg.eval": details });
+    await writeDetails(await acquireDatabase(), LOG_DIR, {
+      "bg.eval": details,
+    });
 
     expect(
       queryClient.getQueryCache().find({ queryKey: logKey(LOG_DIR, "bg.eval") })
@@ -421,7 +425,11 @@ describe("details sink per-entity pushes", () => {
     const row = detailedRow(LOG_FILE);
     queryClient.setQueryData(logKey(LOG_DIR, LOG_FILE), row);
 
-    await applyListing(null, LOG_DIR, listingChange({ deleted: [LOG_FILE] }));
+    await applyListing(
+      await acquireDatabase(),
+      LOG_DIR,
+      listingChange({ deleted: [LOG_FILE] })
+    );
 
     expect(
       queryClient.getQueryCache().find({ queryKey: logKey(LOG_DIR, LOG_FILE) })
