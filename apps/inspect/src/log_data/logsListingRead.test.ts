@@ -6,7 +6,7 @@
  */
 
 import Dexie from "dexie";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { Column } from "@tsmono/inspect-common/query";
 import { isRecord } from "@tsmono/util";
@@ -18,6 +18,7 @@ import { DB_NAME } from "../client/database/schema";
 import { OpenDatabase } from "../client/database/service";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
+import { fetchEngine } from "./fetchEngine";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
 import { applyListing } from "./logsContent";
 import {
@@ -256,6 +257,18 @@ describe("readLogsOverview", () => {
     expect(shown.fileCount).toBe(2);
     expect(shown.retriedCount).toBe(1);
     expect(shown.soleFileName).toBeUndefined();
+  });
+
+  test("says whether the session had synced when its scan began", async () => {
+    const view = { showRetriedLogs: false, isCandidate: () => true };
+    const synced = vi.spyOn(fetchEngine, "synced").mockReturnValue(false);
+
+    const beganBefore = readLogsOverview("/test/logs", view);
+    synced.mockReturnValue(true);
+
+    expect((await beganBefore).synced).toBe(false);
+    expect((await readLogsOverview("/test/logs", view)).synced).toBe(true);
+    synced.mockRestore();
   });
 });
 

@@ -247,7 +247,12 @@ whole dir's adds to the rows already held, since nothing stored says
 which ones it left out.
 
 A sync whose read-back succeeds also retries any list whose read had
-failed, since a sync that changes nothing commits nothing. Invalidating on each write instead
+failed, since a sync that changes nothing commits nothing. For the same
+reason a session's first sync signals the lists itself (`syncLogs`): an
+overview says whether its scan began after that sync
+(`LogsOverview.synced`), and the index route opens a dir's only log only
+from one that did, so rows an earlier session stored never choose it.
+Invalidating on each write instead
 cancels the in-flight read, and once a scan outlasts the gap between
 writes the list stands still for the whole backfill. With paging, an
 invalidation refetches **every loaded page**, so consider `maxPages`; the

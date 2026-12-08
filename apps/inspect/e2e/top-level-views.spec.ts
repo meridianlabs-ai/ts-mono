@@ -339,7 +339,7 @@ test.describe("One-log directory", () => {
     await page.goto("/");
   };
 
-  test("opening a one-log directory opens its log, on a first visit and a later one", async ({
+  test("a one-log directory opens its log on each visit, and its list once it has grown", async ({
     page,
     network,
   }) => {
@@ -350,24 +350,12 @@ test.describe("One-log directory", () => {
     await expect(page).toHaveURL(alphaLog);
 
     await reopen(page);
-    await expect(page).toHaveURL(alphaLog);
-  });
-
-  test("a directory that has grown past one log opens on its list", async ({
-    page,
-    network,
-  }) => {
-    setupLogListHandlers(network);
-    serveListing(network, LOG_FILES.slice(0, 1));
-    await page.goto("/");
     await expect(page).toHaveURL(alphaLog);
 
     serveListing(network, LOG_FILES.slice(0, 2));
     await reopen(page);
-
     await expect(gridCell(page, "task-beta")).toBeVisible();
     await expect(gridCell(page, "task-alpha")).toBeVisible();
-    await expect(page).not.toHaveURL(alphaLog);
   });
 });
 

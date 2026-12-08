@@ -256,6 +256,34 @@ describe("fetch engine activation lifecycle", () => {
     expect(start.mock.calls[0]?.[0]).toMatchObject({ logDir: "dirA" });
   });
 
+  test("a session's first sync has the lists read again, though it changed nothing", async () => {
+    const { activateFetchEngine, syncLogs, configFor } = await load();
+    const { QueryObserver } = await import("@tanstack/react-query");
+    const { queryClient } = await import("../state/queryClient");
+    const { databaseLogsListingKeyRoot, logListingsSettled } =
+      await import("./databaseListings");
+    const { readLogsOverview } = await import("./logsListingRead");
+    activateFetchEngine(configFor("dirA"));
+    const observer = new QueryObserver(queryClient, {
+      queryKey: [...databaseLogsListingKeyRoot, "overview"],
+      queryFn: () =>
+        readLogsOverview("dirA", {
+          showRetriedLogs: false,
+          isCandidate: () => true,
+        }),
+    });
+    const unmount = observer.subscribe(() => {});
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().data?.synced).toBe(false)
+    );
+
+    await syncLogs("dirA");
+    await logListingsSettled();
+    unmount();
+
+    expect(observer.getCurrentResult().data?.synced).toBe(true);
+  });
+
   test("acquisition after a final deactivation rejects instead of hanging", async () => {
     const { activateFetchEngine, deactivateFetchEngine, syncLogs, configFor } =
       await load();
