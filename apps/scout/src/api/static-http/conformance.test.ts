@@ -54,9 +54,8 @@ interface Disagreement {
   engine: string;
   reason: string;
   matches: (c: ConformanceCase) => boolean;
-  // What still has to agree: "sameRows" when only the order differs,
-  // "liveDropsRows" when live stops early and static must return the rest.
-  check?: "sameRows" | "liveDropsRows";
+  // What still has to agree: "sameRows" when only the order differs.
+  check?: "sameRows";
 }
 
 const filterOf = (c: ConformanceCase): ConditionModel | null | undefined =>
@@ -72,12 +71,6 @@ const comparison = (
     : undefined;
 };
 
-const sortOf = (c: ConformanceCase): OrderByModel | undefined => {
-  if ("distinct" in c) return undefined;
-  const orderBy = c.request.order_by;
-  return Array.isArray(orderBy) ? orderBy[0] : (orderBy ?? undefined);
-};
-
 const isLike = (operator: string | undefined): boolean =>
   operator?.includes("LIKE") ?? false;
 
@@ -89,23 +82,6 @@ const kDisagreements: Disagreement[] = [
     reason: "DuckDB sorts nulls last in distinct values",
     matches: (c) => "distinct" in c,
     check: "sameRows",
-  },
-  {
-    engine: "parquet",
-    reason: "live paging drops rows whose sort value is null",
-    matches: (c) => !("distinct" in c) && !!c.request.pagination && !!sortOf(c),
-    check: "liveDropsRows",
-  },
-  {
-    engine: "eval-logs",
-    reason: "live paging drops rows whose sort value is null",
-    matches: (c) =>
-      c.kind === "scans" &&
-      !("distinct" in c) &&
-      !!c.request.pagination &&
-      sortOf(c)?.column === "model" &&
-      sortOf(c)?.direction === "DESC",
-    check: "liveDropsRows",
   },
   {
     engine: "eval-logs",
@@ -229,26 +205,13 @@ const rowSet = (result: Expected | undefined): string[] =>
     .sort();
 
 // The part of a known difference that must still match live Scout, as
-// [static, live]. For "liveDropsRows", static returns every row (live's
-// total_count) and keeps the rows live did return in live's order.
+// [static, live].
 const agreement = (
   check: Disagreement["check"],
   got: Expected,
   want: Expected | undefined
-): [unknown, unknown] => {
-  if (check === "sameRows") return [rowSet(got), rowSet(want)];
-  if (check !== "liveDropsRows" || !("pages" in got) || !want) {
-    return [null, null];
-  }
-  if (!("pages" in want)) return [got, want];
-  const live = want.pages.flat();
-  const liveIds = new Set(live);
-  const all = got.pages.flat();
-  return [
-    { count: all.length, ids: all.filter((id) => liveIds.has(id)) },
-    { count: want.total_count, ids: live },
-  ];
-};
+): [unknown, unknown] =>
+  check === "sameRows" ? [rowSet(got), rowSet(want)] : [null, null];
 
 const isLogical = (op: unknown): op is LogicalOperatorModel =>
   op === "AND" || op === "OR" || op === "NOT";
