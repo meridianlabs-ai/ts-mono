@@ -1925,9 +1925,11 @@ export function buildTimeline(events: Event[]): Timeline {
 
     if (agentNode) {
       agentNode.name = "main";
+      // Results first, while every model call is still in its span's
+      // content: a result can reach only a call then wrapped as utility.
+      extractAgentResults(agentNode);
       wrapUtilityEvents(agentNode);
       classifyUtilityAgents(agentNode);
-      extractAgentResults(agentNode);
 
       // Prepend init span to agent content
       if (initSpanObj) {
@@ -1963,9 +1965,11 @@ export function buildTimeline(events: Event[]): Timeline {
     // No phase spans - treat entire tree as agent
     const agentRoot = buildAgentFromTree(tree);
     if (agentRoot) {
+      // Results first, while every model call is still in its span's
+      // content: a result can reach only a call then wrapped as utility.
+      extractAgentResults(agentRoot);
       wrapUtilityEvents(agentRoot);
       classifyUtilityAgents(agentRoot);
-      extractAgentResults(agentRoot);
       root = agentRoot;
     } else {
       // All content was empty — construct an empty root
