@@ -266,10 +266,11 @@ methods). It runs no listing sync, so nothing would tell it that a copy
 stored by an earlier visit had gone stale, or that it belonged to a
 different file opened under the same relative name. Both databases write
 through the record functions in `client/database/records.ts`, and
-`database.test.ts` runs against each. The one read that differs is the
-order of a file's samples: IndexedDB returns key order, and
-`MemoryDatabase` the log's own order, so that rereading what the sink has
-just pushed cannot change which scorer is met first (the default one).
+`database.test.ts` runs against each. What differs is how a file's samples
+read back: IndexedDB returns them in key order, one per key, and
+`MemoryDatabase` returns the log's own list unchanged, so that rereading
+what the sink has just pushed changes nothing on screen (the default
+scorer is the first one met).
 `MemoryDatabase` returns its stored records without copying them, so
 nothing may change a record in place. A single-file session's fetch engine
 is started without the database, having nothing from an earlier visit to

@@ -69,16 +69,6 @@ const now = (): string => new Date().toISOString();
 const compareText = (a: string, b: string): number =>
   a < b ? -1 : a > b ? 1 : 0;
 
-const keyOf = (
-  kind: "number" | "string",
-  id: string | number,
-  epoch: number
-): string => `${kind}:${id}:${epoch}`;
-
-// Keeps a number apart from its string form, as a stored key does.
-const sampleKey = (id: string | number, epoch: number): string =>
-  keyOf(typeof id === "number" ? "number" : "string", id, epoch);
-
 /**
  * The same database as the IndexedDB one, held in this page's memory. Reads
  * return the stored records themselves, not copies: nothing may change a
@@ -86,10 +76,7 @@ const sampleKey = (id: string | number, epoch: number): string =>
  */
 export class MemoryDatabase implements OpenDatabase {
   private readonly logs = new Map<string, LogRecord>();
-  private readonly summaries = new Map<
-    string,
-    Map<string, SampleSummaryRecord>
-  >();
+  private readonly summaries = new Map<string, SampleSummaryRecord[]>();
   private readonly scopes = new Map<string, SyncScopeRecord>();
   private readonly listeners: Record<Table, Set<() => void>> = {
     logs: new Set(),
@@ -210,20 +197,13 @@ export class MemoryDatabase implements OpenDatabase {
       this.merge(commit, detailPatches(details));
       for (const [filePath, prepared] of Object.entries(details)) {
         const records = summaryRecords(filePath, prepared, now());
-        // Kept in the log's own order, which is the order the sink has just
-        // shown them in: the default scorer is the first one met, and a
-        // reread must not change it.
+        // The log's own list, unkeyed and unsorted: the sink has just shown
+        // these rows, and rereading them must change nothing on screen (the
+        // default scorer is the first one met).
         commit.set(
           this.summaries,
           filePath,
-          records.length > 0
-            ? new Map(
-                records.map((record) => [
-                  sampleKey(record.id, record.epoch),
-                  record,
-                ])
-              )
-            : undefined,
+          records.length > 0 ? records : undefined,
           "sample_summaries"
         );
       }
@@ -238,7 +218,7 @@ export class MemoryDatabase implements OpenDatabase {
         ? [scope.file]
         : this.pathsUnder(this.summaries, scope.prefix);
     return Promise.resolve(
-      files.flatMap((file) => [...(this.summaries.get(file)?.values() ?? [])])
+      files.flatMap((file) => this.summaries.get(file) ?? [])
     );
   }
 
@@ -247,12 +227,14 @@ export class MemoryDatabase implements OpenDatabase {
     id: string | number,
     epoch: number
   ): Promise<boolean> {
-    const stored = this.summaries.get(filePath);
-    // Sample identity compares the string forms of ids, so a number and its
-    // text name the same sample.
+    // Sample identity compares the string forms of ids.
+    const text = String(id);
     return Promise.resolve(
-      [keyOf("number", id, epoch), keyOf("string", id, epoch)].some((key) =>
-        isCompleted(stored?.get(key))
+      (this.summaries.get(filePath) ?? []).some(
+        (record) =>
+          record.epoch === epoch &&
+          String(record.id) === text &&
+          isCompleted(record)
       )
     );
   }
@@ -369,7 +351,7 @@ export class MemoryDatabase implements OpenDatabase {
         detailed + depths.filter((depth) => depth === "previewed").length,
       logHeaders: detailed,
       sampleSummaries: this.pathsUnder(this.summaries, scope.prefix).reduce(
-        (count, path) => count + (this.summaries.get(path)?.size ?? 0),
+        (count, path) => count + (this.summaries.get(path)?.length ?? 0),
         0
       ),
     });

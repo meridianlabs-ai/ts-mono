@@ -1039,6 +1039,24 @@ describe("an in-memory database", () => {
     expect((await memory.readLogRow(file))?.mtime).toBe(1);
   });
 
+  test("keeps every sample a log lists, even two that share an id and epoch", async () => {
+    const memory = OpenDatabase.openInMemory();
+    const twice = [
+      createTestSampleSummary({ id: 1, epoch: 1, input: "first" }),
+      createTestSampleSummary({ id: 1, epoch: 1, input: "second" }),
+    ];
+    await memory.writeLogDetails({
+      [file]: prepareLogDetails(createTestLogInfo({ sampleSummaries: twice })),
+    });
+
+    const stored = await memory.readSampleSummaries({ file });
+
+    expect(stored.map((record) => record.summary.input)).toEqual([
+      "first",
+      "second",
+    ]);
+  });
+
   test("finds a completed sample whose id is not a number that can be a stored key", async () => {
     const memory = OpenDatabase.openInMemory();
     await memory.writeLogDetails({
