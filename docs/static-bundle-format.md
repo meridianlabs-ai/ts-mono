@@ -191,8 +191,9 @@ bundle can't match both. SQLite serves scans and transcripts read from
 eval logs; DuckDB serves transcript databases. Where they disagree:
 
 - **Null order.** SQLite, like this order, puts nulls first and numbers
-  before text. DuckDB puts nulls last in ascending order, and last in
-  distinct value lists.
+  before text. DuckDB listings also put nulls first in ascending order and
+  last in descending order, but DuckDB puts nulls last in distinct value
+  lists.
 - **Booleans.** SQLite stores them as `0` and `1`: its distinct values
   for a boolean column are `0`/`1`, and the text `"true"` doesn't equal
   a true cell. DuckDB and the viewer keep `true`/`false`.

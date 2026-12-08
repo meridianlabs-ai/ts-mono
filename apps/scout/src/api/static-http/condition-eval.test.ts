@@ -333,9 +333,8 @@ describe("applyOrderBy", () => {
     ).toEqual(["z", "\uFF5E", "\u{1F600}x"]);
   });
 
-  // SQLite's order, which serves scans and eval-log transcripts. DuckDB
-  // transcript databases put ASC nulls last instead (see "Filter semantics"
-  // in docs/static-bundle-format.md).
+  // Live Scout's listing order on both SQLite and DuckDB (see "Filter
+  // semantics" in docs/static-bundle-format.md).
   it("sorts multi-column with nulls first ascending and last descending", () => {
     const rows = [
       { a: 2, b: "x" },
