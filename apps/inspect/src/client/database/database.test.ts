@@ -412,7 +412,24 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
       expect(sub[0]?.summary.id).toBe(3);
     });
 
-    test("reads samples by file, then numeric ids before text ones, then epoch", async () => {
+    test("reads samples by file, and a file's samples in its database's order", async () => {
+      // Numeric ids before text ones, then epoch.
+      const keyOrder = [
+        ["a", 2, 1],
+        ["a", 2, 2],
+        ["a", 10, 1],
+        ["a", "a", 1],
+        ["a", "b", 1],
+        ["b", 1, 1],
+      ];
+      const logOrder = [
+        ["a", "b", 1],
+        ["a", 10, 1],
+        ["a", "a", 1],
+        ["a", 2, 2],
+        ["a", 2, 1],
+        ["b", 1, 1],
+      ];
       const sample = (id: string | number, epoch: number) =>
         createTestSampleSummary({ id, epoch });
       await writeLogDetails({
@@ -440,14 +457,7 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
           record.id,
           record.epoch,
         ])
-      ).toEqual([
-        ["a", 2, 1],
-        ["a", 2, 2],
-        ["a", 10, 1],
-        ["a", "a", 1],
-        ["a", "b", 1],
-        ["b", 1, 1],
-      ]);
+      ).toEqual(kind === "IndexedDB" ? keyOrder : logOrder);
     });
 
     test("keeps a numeric id apart from the same id as text", async () => {
@@ -455,8 +465,8 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
       await writeLogDetails({
         [file]: createTestLogInfo({
           sampleSummaries: [
-            createTestSampleSummary({ id: "1" }),
             createTestSampleSummary({ id: 1 }),
+            createTestSampleSummary({ id: "1" }),
           ],
         }),
       });
@@ -471,8 +481,8 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
       await writeLogDetails({
         [file]: createTestLogInfo({
           sampleSummaries: [
-            createTestSampleSummary({ id: Infinity }),
             createTestSampleSummary({ id: -Infinity }),
+            createTestSampleSummary({ id: Infinity }),
           ],
         }),
       });

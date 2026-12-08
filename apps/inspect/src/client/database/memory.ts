@@ -69,17 +69,6 @@ const now = (): string => new Date().toISOString();
 const compareText = (a: string, b: string): number =>
   a < b ? -1 : a > b ? 1 : 0;
 
-// IndexedDB's key order, which is what a read of the other database
-// returns: numbers before strings, then epoch.
-const bySampleKey = (a: SampleSummaryRecord, b: SampleSummaryRecord): number =>
-  (typeof a.id === "number"
-    ? typeof b.id === "number"
-      ? a.id - b.id
-      : -1
-    : typeof b.id === "number"
-      ? 1
-      : compareText(a.id, b.id)) || a.epoch - b.epoch;
-
 const keyOf = (
   kind: "number" | "string",
   id: string | number,
@@ -221,14 +210,18 @@ export class MemoryDatabase implements OpenDatabase {
       this.merge(commit, detailPatches(details));
       for (const [filePath, prepared] of Object.entries(details)) {
         const records = summaryRecords(filePath, prepared, now());
+        // Kept in the log's own order, which is the order the sink has just
+        // shown them in: the default scorer is the first one met, and a
+        // reread must not change it.
         commit.set(
           this.summaries,
           filePath,
           records.length > 0
             ? new Map(
-                records
-                  .sort(bySampleKey)
-                  .map((record) => [sampleKey(record.id, record.epoch), record])
+                records.map((record) => [
+                  sampleKey(record.id, record.epoch),
+                  record,
+                ])
               )
             : undefined,
           "sample_summaries"

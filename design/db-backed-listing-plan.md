@@ -23,7 +23,7 @@
 > - `readLogsListingMatches` — the find band's data-level backing (match
 >   ids in listing order under the same universe/filter/sort; a shared
 >   `LogsListingDescriptor` keeps it and the row query on one universe).
->   Folders/pending match locally; display *ordering* of matches still
+>   Folders/pending match locally; display _ordering_ of matches still
 >   comes from rendered rows and moves to the snapshot key list with
 >   pagination.
 > - Restore-by-offset (decided over restore-by-loaded-rows): resolve the
@@ -36,7 +36,7 @@
 >   key-list lookup on the snapshot (step 5 below), so re-derive from the
 >   snapshot service rather than restoring the scan version verbatim.
 >
-> Still open: chunked listing *ingestion* (the server listing lands in one
+> Still open: chunked listing _ingestion_ (the server listing lands in one
 > shot, so a cold first sync on a huge dir still waits on that fetch),
 > keys-first snapshots + `useInfiniteQuery` paging (phases below), the
 > samples listing (still the in-memory `useLogsListingQuery`), and the
@@ -50,7 +50,7 @@ which compiles it to SQL and returns one page plus a total count; inspect
 replicates data into IndexedDB but still reads **entire tables into memory**
 and filters/sorts/counts there. This plan moves that work into Dexie queries,
 adds infinite scrolling via react-query `useInfiniteQuery`, and keeps the API
-client interface unchanged (the query layer sits *above* the api, unlike
+client interface unchanged (the query layer sits _above_ the api, unlike
 scout's). Target UX: scout's transcripts page — cursor-paged rows, a filtered
 `total_count` in the footer, `keepPreviousData` across re-filters.
 
@@ -84,7 +84,7 @@ grid columns project stored values and must never re-derive:
   `PreparedLogDetails`.
 - Derivation lives in `apps/inspect/src/client/utils/derive.ts` under
   `DERIVE_VERSION`, folded into `DB_VERSION` (`SCHEMA_VERSION * 100 +
-  DERIVE_VERSION` in `client/database/schema.ts`) — any derivation change
+DERIVE_VERSION` in `client/database/schema.ts`) — any derivation change
   invalidates stored rows via the recreate-on-mismatch wipe.
 - Deliberately NOT stored: log-level context on sample rows (task / model /
   status / created). It would go stale when the log row changes tier
@@ -195,7 +195,7 @@ scope's PK range and sort in JS (fine under keys-first, since the scan
 happens once per snapshot, not per page).
 
 **Counts are O(n) no matter what.** `count()` is only index-fast on a pure
-range; any residual predicate scans. This is *why* keys-first: the one scan
+range; any residual predicate scans. This is _why_ keys-first: the one scan
 that orders also counts. The logs footer needs **two** counts
 (`filteredCount / itemCount`) — the unfiltered one is a cheap scoped
 `count()` on the `file_path` range.
@@ -266,12 +266,20 @@ methods). It runs no listing sync, so nothing would tell it that a copy
 stored by an earlier visit had gone stale, or that it belonged to a
 different file opened under the same relative name. Both databases write
 through the record functions in `client/database/records.ts`, and
-`database.test.ts` runs against each. `MemoryDatabase` returns its stored
-records without copying them, so nothing may change a record in place.
+`database.test.ts` runs against each. The one read that differs is the
+order of a file's samples: IndexedDB returns key order, and
+`MemoryDatabase` the log's own order, so that rereading what the sink has
+just pushed cannot change which scorer is met first (the default one).
+`MemoryDatabase` returns its stored records without copying them, so
+nothing may change a record in place. A single-file session's fetch engine
+is started without the database, having nothing from an earlier visit to
+read through to; the sink writes to it and the listings read it.
 With no listing sync to prune it, the in-memory database drops a log once
 the query cache holds neither that log's entry nor its sample list
 (`onLogLeftCache`), so a page that shows many logs in turn keeps only the
-recent ones.
+recent ones. A fetch that lands after both entries have gone is not pruned
+until the log is next shown and left: that takes a read outliving the
+cache's five-minute lifetime, and costs one log's rows.
 
 **Stable tiebreakers.** Every orderBy gets a forced final tiebreaker so
 order is total: `file_path` for logs, `[file_path, id, epoch]` for samples
@@ -284,7 +292,7 @@ explicit answer in phase 3:
   `FindBandUI` for a DB scan (it can reuse the snapshot's key list).
 - Sample prev/next navigation: `displayedSamples` in the store is fed from
   displayed rows; with paging, adjacency should come from the snapshot key
-  list (it *is* the adjacency list — scout needed a dedicated
+  list (it _is_ the adjacency list — scout needed a dedicated
   `useAdjacentTranscriptIds` server query for this).
 - Selected-row restore/scroll-to (`selectedRowId` in grid state): the row
   may not be in a loaded page — find its offset in the key list, fetch
