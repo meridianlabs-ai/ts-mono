@@ -262,6 +262,34 @@ describe("useLogHeader", () => {
     await waitFor(() => expect(result.current.error?.message).toBe("boom"));
   });
 
+  it("reports that the log was deleted while its header was loading", async () => {
+    const read = Promise.withResolvers<LogDetails>();
+    const get_log_details = vi.fn<ClientAPI["get_log_details"]>(
+      () => read.promise
+    );
+    await activate(testClientAPI({ get_log_details }));
+    const { result } = renderHook(
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
+      { wrapper }
+    );
+    await waitFor(() => expect(get_log_details).toHaveBeenCalled());
+
+    await fetchEngine.applyListing({
+      listing: [],
+      invalidated: [],
+      deleted: [LOG_FILE],
+      persistListing: true,
+    });
+
+    await waitFor(() =>
+      expect(result.current.error?.message).toBe(
+        `Log file deleted: ${LOG_FILE}`
+      )
+    );
+    // Free the engine's worker for the tests that follow.
+    read.resolve(makeDetails(LOG_FILE));
+  });
+
   it("demands exactly one engine fetch per (dir, file) mount", async () => {
     // Hold the network read, so re-renders land while the fetch is in flight
     // (a re-demand then would be a new engine request, not a cache hit).
