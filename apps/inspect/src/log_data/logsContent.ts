@@ -1,6 +1,5 @@
 import { LogHandle } from "@tsmono/inspect-common/types";
-import { useAsyncDataFromQuery } from "@tsmono/react/hooks";
-import { AsyncData, createLogger } from "@tsmono/util";
+import { createLogger } from "@tsmono/util";
 
 import { Log, LogDetails, LogPreview } from "../client/api/types";
 import { OpenDatabase, scopePrefix, StoredLog } from "../client/database";
@@ -443,12 +442,3 @@ export const createLogsContentSink = (
  */
 export const getLogRows = (logDir: string | undefined): Log[] =>
   logDir === undefined ? EMPTY_LOGS : currentLogs(logDir);
-
-// Callers pass a resolved dir (`useLogDir()`); the loader gate guarantees one
-// before any consumer of these mounts.
-export const useLogs = (logDir: string): AsyncData<Log[]> =>
-  useAsyncDataFromQuery({
-    queryKey: logsKey(logDir),
-    queryFn: () => currentLogs(logDir),
-    staleTime: Infinity,
-  });

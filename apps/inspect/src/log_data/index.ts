@@ -101,11 +101,13 @@ export {
   readLogsListing,
   readLogsListingMatches,
   readLogsOverview,
+  readLogsProgress,
   type LogsOverview,
   type LogsOverviewView,
+  type LogsProgress,
 } from "./logsListingRead";
 export { useLogHeader } from "./log";
-export { type LogListingRow, useLogListing } from "./logListing";
+export { type LogListingRow } from "./logListing";
 export { useRunningMetrics } from "./pendingSamples";
 export {
   type EvalSampleData,
@@ -148,7 +150,11 @@ export { useSampleMessages } from "./sampleMessages";
 export type { MessageRowsFeed } from "./messageRowsQuery";
 export { useChunkedSample, type ChunkedSampleData } from "./chunkedSampleQuery";
 export { useSampleSummaries } from "./sampleSummaries";
-export { type ScorerMap, scorerMetricKey, useScoreSchema } from "./scoreSchema";
+export {
+  type ScorerMap,
+  scorerMapsEqual,
+  scorerMetricKey,
+} from "./scoreSchema";
 export { FetchEngineController } from "./FetchEngineController";
 export { useDatabaseStats, useLastSyncedAt } from "./useFetchEngineStatus";
 export { useLogsSync } from "./useLogsSync";
