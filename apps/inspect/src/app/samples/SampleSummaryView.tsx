@@ -8,6 +8,7 @@ import { arrayToString } from "@tsmono/util";
 
 import { EvalSampleTarget } from "../../@types/extraInspect";
 import { SampleSummary } from "../../client/api/types";
+import { MessageBand } from "../../components/MessageBand";
 import { kScoreTypeOther } from "../../constants";
 import {
   resolveScorePanelView,
@@ -21,7 +22,7 @@ import { formatModelText } from "../../utils/evalModel";
 import { formatTime } from "../../utils/format";
 
 import { SamplesDescriptor } from "./descriptor/samplesDescriptor";
-import { SampleErrorView } from "./error/SampleErrorView";
+import { errorLine } from "./error/error";
 import { ScorePanel } from "./header-v2/ScorePanel";
 import { ScoreValueDisplay } from "./header-v2/ScoreValueDisplay";
 import styles from "./SampleSummaryView.module.css";
@@ -38,7 +39,7 @@ interface SampleSummaryViewProps {
   sample: SampleSummary;
   /**
    * Render only the meta line (id · task · epoch · …). The fields row,
-   * score panel, and error block are all hidden. The parent decides
+   * score panel, and error band are all hidden. The parent decides
    * when to flip this — typically driven by scroll/UI state.
    */
   collapsed?: boolean;
@@ -255,6 +256,15 @@ export const SampleSummaryView: FC<SampleSummaryViewProps> = ({
 
   return (
     <div id={`sample-heading-${parent_id}`} className={styles.root}>
+      {fields.error ? (
+        <MessageBand
+          id={`sample-error-${parent_id}`}
+          message={errorLine(fields.error)}
+          type={fields.cancelled ? "info" : "error"}
+          dismissible={false}
+          truncate
+        />
+      ) : null}
       <div
         className={clsx(
           styles.layout,
@@ -349,11 +359,6 @@ export const SampleSummaryView: FC<SampleSummaryViewProps> = ({
           </div>
         ) : null}
       </div>
-      {fields.error ? (
-        <div className={styles.errorBlock}>
-          <SampleErrorView message={fields.error} />
-        </div>
-      ) : null}
     </div>
   );
 };

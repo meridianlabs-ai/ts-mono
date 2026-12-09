@@ -11,6 +11,9 @@ interface MessageBandProps {
   id: string;
   message: string;
   type: "info" | "warning" | "error";
+  dismissible?: boolean;
+  /** Keep the message to one line, ending in an ellipsis. */
+  truncate?: boolean;
 }
 
 const typeStyles: Record<MessageBandProps["type"], string> = {
@@ -19,7 +22,13 @@ const typeStyles: Record<MessageBandProps["type"], string> = {
   error: styles.error,
 };
 
-export const MessageBand: FC<MessageBandProps> = ({ id, message, type }) => {
+export const MessageBand: FC<MessageBandProps> = ({
+  id,
+  message,
+  type,
+  dismissible = true,
+  truncate = false,
+}) => {
   const [visible, setVisible] = useMessageVisibility(id);
   const handleClick = useCallback(() => {
     setVisible(false);
@@ -30,15 +39,23 @@ export const MessageBand: FC<MessageBandProps> = ({ id, message, type }) => {
   return (
     <div className={clsx(styles.messageBand, typeStyles[type])}>
       <Icon name={logLevelIcon(type) ?? "info"} />
-      {message}
-      <button
-        type="button"
-        className={clsx("btn", styles.messageBandBtn, typeStyles[type])}
-        title="Close"
-        onClick={handleClick}
-      >
-        <Icon name="close" />
-      </button>
+      {truncate ? (
+        <span className={styles.truncate} title={message}>
+          {message}
+        </span>
+      ) : (
+        message
+      )}
+      {dismissible ? (
+        <button
+          type="button"
+          className={clsx("btn", styles.messageBandBtn, typeStyles[type])}
+          title="Close"
+          onClick={handleClick}
+        >
+          <Icon name="close" />
+        </button>
+      ) : null}
     </div>
   );
 };
