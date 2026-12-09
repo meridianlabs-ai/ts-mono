@@ -122,14 +122,13 @@ export const LogsPanel: FC<LogsPanelProps> = ({
     const folderItems: Array<FolderLogItem | PendingTaskItem> = (
       overview?.folders ?? []
     ).map((folder) => ({
-      id: folder.name,
-      name: folder.name,
+      id: folder,
+      name: folder,
       type: "folder",
       url: logsUrl(
-        join(folder.name, decodeURIComponent(currentDirRelative)),
+        join(folder, decodeURIComponent(currentDirRelative)),
         logDir
       ),
-      itemCount: folder.itemCount,
     }));
     return appendPendingItems(evalSet, new Set(overview?.taskIds), folderItems);
   }, [overview, evalSet, currentDir, logDir]);

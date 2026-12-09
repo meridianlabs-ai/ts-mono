@@ -205,17 +205,15 @@ describe("readLogsOverview", () => {
     expect(overview.startedCount).toBe(1);
     expect(overview.retriedCount).toBe(0);
     expect(overview.soleFileName).toBeUndefined();
-    expect(overview.folders).toEqual([{ name: "sub", itemCount: 2 }]);
+    expect(overview.folders).toEqual(["sub"]);
   });
 
-  test("folder counts don't bleed into prefix-sharing siblings or clip to a nested subtree", async () => {
+  test("lists each immediate subfolder once, wherever its logs sit", async () => {
     await databaseService.writeLogPreviews({
-      // "sub" is a name-prefix of "sub2": each must count only its own logs.
       "/test/logs/sub/nested/a.json": preview({ task_id: "t-a" }),
-      "/test/logs/sub/b.json": preview({ task_id: "t-b" }),
+      "/test/logs/sub/nested/b.json": preview({ task_id: "t-b" }),
+      // "sub" is a name-prefix of "sub2": they stay separate folders.
       "/test/logs/sub2/c.json": preview({ task_id: "t-c" }),
-      "/test/logs/sub2/d.json": preview({ task_id: "t-d" }),
-      "/test/logs/sub2/e.json": preview({ task_id: "t-e" }),
     });
 
     const overview = await readLogsOverview("/test/logs", {
@@ -224,15 +222,7 @@ describe("readLogsOverview", () => {
       isCandidate: directChildOf("/test/logs"),
     });
 
-    // "sub" counts its whole subtree even when first seen via the nested
-    // file; "sub2" isn't inflated by "sub" rows (nor vice versa).
-    const folders = [...overview.folders].sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
-    expect(folders).toEqual([
-      { name: "sub", itemCount: 2 },
-      { name: "sub2", itemCount: 3 },
-    ]);
+    expect([...overview.folders].sort()).toEqual(["sub", "sub2"]);
   });
 
   test("counts retried runs and applies retried-hiding to file facts", async () => {
