@@ -117,8 +117,9 @@ Caveat to inherit: **out-of-namespace scopes degrade to cache-only** —
 listing names don't live under the scope prefix. The degrade is now an
 explicit, session-sticky scope property (`isCacheOnlyListingScope`) driving
 `logsListingDatabase`, which reads listings from the react-query cache for
-such scopes (and db-less sessions) instead of the database. Single-file
-mode never mounts the log list, so it needs no listing path at all.
+such scopes (and before the database has opened) instead of the database.
+Single-file mode never mounts the log list, so it needs no listing path at
+all.
 
 ### FindBand consolidation (#415)
 
@@ -256,8 +257,30 @@ listener (`sampleRowsChanged`) that runs after every commit that wrote
 sample summaries, in any dir or tab. That read is not paged, so a tab on
 the samples page of a large dir rereads it while another tab backfills. The details sink still pushes an open log's rows into
 its file-scope entry before the header flips, so the running-to-complete
-handoff does not wait for a refetch. Sessions with no database have only
-those pushes.
+handoff does not wait for a refetch.
+
+**Every session has a database.** Dir mode opens the per-origin IndexedDB.
+A single-file session holds the same rows in memory
+(`OpenDatabase.openInMemory`, a hand-written `MemoryDatabase` with the same
+methods). It runs no listing sync, so nothing would tell it that a copy
+stored by an earlier visit had gone stale, or that it belonged to a
+different file opened under the same relative name. Both databases write
+through the record functions in `client/database/records.ts`, and
+`database.test.ts` runs against each. What differs is how a file's samples
+read back: IndexedDB returns them in key order, one per key, and
+`MemoryDatabase` returns the log's own list unchanged, so that rereading
+what the sink has just pushed changes nothing on screen (the default
+scorer is the first one met).
+`MemoryDatabase` returns its stored records without copying them, so
+nothing may change a record in place. A single-file session's fetch engine
+is started without the database, having nothing from an earlier visit to
+read through to; the sink writes to it and the listings read it.
+With no listing sync to prune it, the in-memory database drops a log once
+the query cache holds neither that log's entry nor its sample list
+(`onLogLeftCache`), so a page that shows many logs in turn keeps only the
+recent ones. A fetch that lands after both entries have gone is not pruned
+until the log is next shown and left: that takes a read outliving the
+cache's five-minute lifetime, and costs one log's rows.
 
 **Stable tiebreakers.** Every orderBy gets a forced final tiebreaker so
 order is total: `file_path` for logs, `[file_path, id, epoch]` for samples
@@ -308,9 +331,9 @@ which arrives with step 2's snapshots). Parity tests live in
    mirroring scout's hook (filter/orderBy/scope in the key, skipToken
    support, `keepPreviousData`); a samples sibling replaces
    `useSamplesListing`'s one-big-page mode (its paged param scaffolding
-   already exists). Db-less / out-of-namespace scopes fall back to the
-   in-memory `applyListingQuery` inside the same queryFn — the hook
-   contract doesn't change.
+   already exists). Out-of-namespace scopes, and any scope read before the
+   database has opened, fall back to the in-memory `applyListingQuery`
+   inside the same queryFn — the hook contract doesn't change.
 4. **Grid + pages**: port scout's `checkScrollNearEnd` into inspect's
    `DataGrid`, `pages.flatMap(p => p.items)` in `useLogListData` /
    `SamplesGrid`, footer counts from `total_count` + scoped `count()`,

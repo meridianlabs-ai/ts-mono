@@ -33,6 +33,9 @@ export const databaseLogsListingKey = (
 /** Every samples listing, for any log dir. */
 export const samplesListingKeyRoot = ["log_data", "samples"] as const;
 
+/** Every log's own entry, for any log dir. */
+export const logEntryKeyRoot = ["log_data", "log"] as const;
+
 /** The universe slot of a {@link databaseLogsListingKey} — for same-universe
  *  checks (placeholders) without hard-coding the key shape at call sites. */
 export const listingKeyUniverse = (queryKey: readonly unknown[]): unknown =>
@@ -124,6 +127,58 @@ export const sampleRowsChanged = (): void => {
 
 export const sampleListingsSettled = (): Promise<void> =>
   sampleListings.settled();
+
+const namesFile = (scope: unknown): scope is { file: string } =>
+  typeof scope === "object" &&
+  scope !== null &&
+  "file" in scope &&
+  typeof scope.file === "string";
+
+// The log whose stored content an entry shows: the log's own entry
+// (`logKey`) or its sample list (`samplesListingKey`). Both keys put the dir
+// third and the log fourth.
+const shownLog = (queryKey: unknown): string | undefined => {
+  if (!Array.isArray(queryKey)) {
+    return undefined;
+  }
+  const parts: unknown[] = queryKey;
+  const [root, kind, , subject] = parts;
+  if (root !== "log_data") {
+    return undefined;
+  }
+  if (kind === logEntryKeyRoot[1]) {
+    return typeof subject === "string" ? subject : undefined;
+  }
+  if (kind === samplesListingKeyRoot[1]) {
+    return namesFile(subject) ? subject.file : undefined;
+  }
+  return undefined;
+};
+
+/**
+ * Call `forget` with a log once the query cache has dropped the last entry
+ * that showed it. Returns the unsubscribe. Garbage collection never drops
+ * an entry on screen, so it never forgets a log in view.
+ */
+export const onLogLeftCache = (
+  forget: (logFile: string) => void
+): (() => void) => {
+  const cache = queryClient.getQueryCache();
+  return cache.subscribe((event) => {
+    if (event.type !== "removed") {
+      return;
+    }
+    // A cache event's query is untyped (`any`), its key with it.
+    const removedKey: unknown = event.query.queryKey;
+    const logFile = shownLog(removedKey);
+    if (
+      logFile !== undefined &&
+      !cache.getAll().some((query) => shownLog(query.queryKey) === logFile)
+    ) {
+      forget(logFile);
+    }
+  });
+};
 
 /** The database is readable: retry the mounted log lists whose read failed. */
 export const logRowsReadable = (): void => {

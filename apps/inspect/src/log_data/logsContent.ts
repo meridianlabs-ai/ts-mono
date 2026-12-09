@@ -15,6 +15,7 @@ import { queryClient } from "../state/queryClient";
 
 import { currentDatabase } from "./databaseInstance";
 import {
+  logEntryKeyRoot,
   logRowsChanged,
   logRowsReadable,
   sampleRowsChanged,
@@ -48,7 +49,7 @@ const EMPTY_LOGS: Log[] = [];
 export const logsKey = (logDir: string) =>
   ["log_data", "logs", logDir] as const;
 export const logKey = (logDir: string, name: string) =>
-  ["log_data", "log", logDir, name] as const;
+  [...logEntryKeyRoot, logDir, name] as const;
 
 const currentLogs = (logDir: string): Log[] =>
   queryClient.getQueryData<Log[]>(logsKey(logDir)) ?? EMPTY_LOGS;
@@ -90,9 +91,8 @@ const pushLog = (logDir: string, row: Log): void => {
 
 // ---------------------------------------------------------------------------
 // Cache-only primitives. Writing the cache without IndexedDB is allowed (the
-// invariant is db ⟹ cache, not the reverse): single-file mode and the
-// engine's seed/activate paths carry data that is either transient or
-// already persisted.
+// invariant is db ⟹ cache, not the reverse): the engine's seed/activate
+// paths carry data that is either transient or already persisted.
 // ---------------------------------------------------------------------------
 
 /** Replace the collection with `rows` (already-complete Log rows, e.g. read
@@ -178,7 +178,7 @@ export const mergePreviews = (
 const clearCache = (logDir: string): void => {
   putLogs(logDir, EMPTY_LOGS);
   // Per-entity keys are a prefix match, not a single collection.
-  queryClient.removeQueries({ queryKey: ["log_data", "log", logDir] });
+  queryClient.removeQueries({ queryKey: [...logEntryKeyRoot, logDir] });
   removeSamplesListings(logDir);
 };
 
@@ -222,8 +222,7 @@ export const isCacheOnlyListingScope = (logDir: string): boolean =>
  *   replicated rows and is the row source.
  * - null: the row list above is the row source. This serves the
  *   out-of-namespace degrade (listing persistence skipped — see
- *   `serveFromRowList`) and db-less sessions (the database failed to open;
- *   single-file mode renders no log list at all).
+ *   `serveFromRowList`) and a list mounted before the database has opened.
  */
 export const logsListingDatabase = (logDir: string): OpenDatabase | null =>
   isCacheOnlyListingScope(logDir) ? null : currentDatabase();
