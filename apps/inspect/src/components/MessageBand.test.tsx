@@ -6,6 +6,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -33,16 +34,12 @@ function LogView() {
   ) : null;
 }
 
-const open = (path: string) => {
+const open = (path: string, element: ReactNode = <LogView />) => {
   const router = createMemoryRouter(
     [
       {
         path: "*",
-        element: (
-          <CurrentSelectionProvider>
-            <LogView />
-          </CurrentSelectionProvider>
-        ),
+        element: <CurrentSelectionProvider>{element}</CurrentSelectionProvider>,
       },
     ],
     { initialEntries: [path] }
@@ -59,6 +56,28 @@ const open = (path: string) => {
 const isShown = () => screen.queryByText("Too large") !== null;
 
 describe("MessageBand", () => {
+  it("has no close button when it is not dismissible", () => {
+    open(
+      "/logs/a.eval",
+      <MessageBand
+        id="fixed"
+        message="Fixed"
+        type="error"
+        dismissible={false}
+      />
+    );
+    expect(screen.queryByText("Fixed")).not.toBeNull();
+    expect(screen.queryByTitle("Close")).toBeNull();
+  });
+
+  it("offers the whole of a truncated message as a tooltip", () => {
+    open(
+      "/logs/a.eval",
+      <MessageBand id="long" message="A long message" type="error" truncate />
+    );
+    expect(screen.getByText("A long message").title).toBe("A long message");
+  });
+
   it("keeps a dismissal to the log it was dismissed in", async () => {
     const go = open("/logs/a.eval");
     expect(isShown()).toBe(true);
