@@ -191,7 +191,7 @@ test("arrow keys step through the next scanner's results after switching", async
   await expect(page).toHaveURL(/a01/);
 });
 
-test("Enter on a focused column header sorts; Cmd/Ctrl+Enter, or Enter after stepping, opens the result", async ({
+test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter after a mouse sort, opens the result", async ({
   page,
   network,
 }) => {
@@ -199,33 +199,26 @@ test("Enter on a focused column header sorts; Cmd/Ctrl+Enter, or Enter after ste
   await page.goto(scanResultsRoute("alpha"));
   const selected = page.locator("[role=button][aria-current=true]");
   await expect(selected).toContainText("a01 explanation");
-  const firstRow = page.locator("[role=button][tabindex='0']").first();
-  await expect(firstRow).toContainText("a01 explanation");
+  const header = page.getByRole("button", { name: "Result", exact: true });
 
-  await page.getByRole("button", { name: "Result", exact: true }).focus();
-  // Neither arrow can move past the first result, so the header keeps focus.
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ControlOrMeta+ArrowUp");
+  const rows = page.locator("[role=button][tabindex='0']");
+  await header.focus();
   await page.keyboard.press("Enter");
-  await expect(firstRow).toContainText("a03 explanation");
+  // Sorted descending, the selection (a01) is the last result.
+  await expect(rows.last()).toContainText("a01 explanation");
   await expect(selected).toContainText("a01 explanation");
 
-  // A mouse click leaves focus on the header; stepping hands it to the pane.
-  const header = page.getByRole("button", { name: "Result", exact: true });
+  // A mouse sort hands focus to the list, so Enter opens the selected result.
   await header.click();
-  await expect(firstRow).toContainText("a01 explanation");
-  await page.keyboard.press("ArrowDown");
-  await expect(selected).toContainText("a02 explanation");
-  await expect(header.locator("../..")).toBeFocused();
+  await expect(rows.first()).toContainText("a01 explanation");
   await page.keyboard.press("Enter");
   await expect(selected).toHaveCount(0);
-  await expect(page).toHaveURL(/a02/);
+  await expect(page).toHaveURL(/a01/);
   await page.goBack();
 
-  // With the header focused after a sort click, Cmd/Ctrl+Enter still opens
-  // the selected result in a new tab.
-  await page.getByRole("button", { name: "Result", exact: true }).click();
+  // With the header focused, Cmd/Ctrl+Enter still opens it in a new tab.
+  await header.focus();
   const newTab = page.context().waitForEvent("page");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(await newTab).toHaveURL(/a02/);
+  await expect(await newTab).toHaveURL(/a01/);
 });

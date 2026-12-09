@@ -2,6 +2,4 @@
   height: 100%;
   width: 100%;
   overflow: auto;
-  /* Takes focus only to hand it on from a header; the selected row shows where you are. */
-  outline: none;
 }

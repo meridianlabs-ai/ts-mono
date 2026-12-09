@@ -170,9 +170,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
         const step = (identifier: string | undefined) => {
           if (!identifier) return;
           e.preventDefault();
-          if (identifier === selectedScanResult) return;
-          // Focus leaves a header clicked to sort for the pane, which keeps PageDown.
-          if (listButton) scroller?.focus({ preventScroll: true });
           setSelectedScanResult(identifier);
         };
         const jump = e.metaKey || e.ctrlKey;
@@ -277,13 +274,19 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   return (
     <div
       ref={setScroller}
-      // Focusable, to take focus back from a header button.
+      // Focusable, to take focus from a header button sorted with the mouse.
       tabIndex={-1}
       className={clsx(styles.container)}
       // Find reads this to keep matches out from under the sticky header.
       style={{ scrollPaddingTop: headerHeight }}
     >
-      <ScannerResultsHeader ref={headerRef} gridDescriptor={gridDescriptor} />
+      <ScannerResultsHeader
+        ref={headerRef}
+        gridDescriptor={gridDescriptor}
+        // As DataframeView: a mouse sort hands focus to the pane, so Enter
+        // still opens the selected result and PageDown scrolls the results.
+        onPointerSort={() => scroller?.focus({ preventScroll: true })}
+      />
       <LoadingBar loading={isLoading} />
       {noContentMessage && <NoContentsPanel text={noContentMessage} />}
       {scroller && !isLoading && filteredSummaries.length > 0 && (
