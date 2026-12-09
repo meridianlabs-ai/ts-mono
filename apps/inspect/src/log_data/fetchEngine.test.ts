@@ -470,20 +470,6 @@ describe("FetchEngine.ensure (detailed)", () => {
     expect(fake.detailCalls).toEqual([{ file: "a.eval", cached: false }]);
   });
 
-  it("resolves against the listing key when given a relative suffix", async () => {
-    const fake = createFakeApi();
-    const { engine } = await createEngine({
-      api: fake.api,
-      database: createFakeDb([listedRow(handle("dir/logs/a.eval", 5))]),
-    });
-
-    await engine.ensure("logs/a.eval", { depth: "detailed", priority: "user" });
-
-    expect(fake.detailCalls).toEqual([
-      { file: "dir/logs/a.eval", cached: false },
-    ]);
-  });
-
   it("user-priority fetches front-run queued background work", async () => {
     const fake = createFakeApi({ gated: true });
     const { engine } = await createEngine(

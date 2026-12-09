@@ -788,7 +788,7 @@ export class FetchEngine {
    * refresh. An active call sharing an in-flight passive fetch upgrades it.
    */
   public ensure(
-    logFile: string,
+    key: string,
     opts: {
       depth: LogDepth;
       priority: FetchPriority;
@@ -797,7 +797,6 @@ export class FetchEngine {
     }
   ): Promise<void> {
     this.requireDeps();
-    const key = this.resolveKey(logFile);
     if (opts.depth === "listed") {
       return Promise.resolve();
     }
@@ -1045,16 +1044,6 @@ export class FetchEngine {
       throw new Error("Fetch engine used before start()");
     }
     return this._deps;
-  }
-
-  /**
-   * Resolve a log file (which may be a suffix of a listed name) to the key
-   * the listing uses, falling back to the file itself when it isn't listed
-   * (e.g. single-file mode).
-   */
-  private resolveKey(logFile: string): string {
-    const match = this._handles.find((handle) => handle.name.endsWith(logFile));
-    return match?.name ?? logFile;
   }
 
   private processingChanged = (processing: boolean) => {
