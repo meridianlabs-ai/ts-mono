@@ -4,26 +4,20 @@ import { useAsyncDataFromQuery } from "@tsmono/react/hooks";
 import { AsyncData } from "@tsmono/util";
 
 import { EvalLogStatus } from "../@types/extraInspect";
-import {
-  Log,
-  LogHeader,
-  SampleDerived,
-  SampleSummary,
-} from "../client/api/types";
+import { Log, SampleDerived, SampleSummary } from "../client/api/types";
 import { SampleSummariesScope } from "../client/database";
-import { PreparedSampleSummary } from "../client/utils/type-utils";
 import { queryClient } from "../state/queryClient";
 
 import { sessionDatabase } from "./databaseInstance";
 import { samplesListingKeyRoot } from "./databaseListings";
 
 /**
- * The scoped samples read: sample summaries under a scope — one log file
- * (the log view's sample list) or a path prefix (samples mode) — each row
- * carrying its log's display context, joined here so consumers never join by
- * name. Db-backed queryFns, refetched after each commit that wrote sample
- * summaries (`sampleRowsChanged`; the ingestion sink also pushes observed
- * file scopes), `keepPreviousData` across refetches, GC-able when unobserved.
+ * The scoped samples read: sample summaries under a scope (samples mode
+ * reads a path prefix; an open log reads its own through `useStoredLog`),
+ * each row carrying its log's display context, joined here so consumers
+ * never join by name. Db-backed queryFns, refetched after each commit that
+ * wrote sample summaries (`sampleRowsChanged`), `keepPreviousData` across
+ * refetches, GC-able when unobserved.
  *
  * Paged queryFn shape from day one: `limit`/`cursor` participate in the query
  * key and read, so flipping the listing to pages is a queryFn swap, not a
@@ -65,16 +59,6 @@ export const samplesListingKey = (params: SamplesListingParams) =>
     params.cursor ?? null,
   ] as const;
 
-const logContext = (header: LogHeader | undefined): SamplesListingLogContext =>
-  header === undefined
-    ? {}
-    : {
-        created: header.eval.created,
-        task: header.eval.task,
-        model: header.eval.model,
-        status: header.status,
-      };
-
 const rowContext = (row: Log | undefined): SamplesListingLogContext =>
   row === undefined
     ? {}
@@ -84,20 +68,6 @@ const rowContext = (row: Log | undefined): SamplesListingLogContext =>
         model: row.model,
         status: row.status,
       };
-
-/** Assemble listing rows from a prepared payload's parts (the sink's push
- *  path — the db read below produces the same shape). */
-export const toSamplesListingRows = (
-  logFile: string,
-  header: LogHeader,
-  summaries: PreparedSampleSummary[]
-): SamplesListingRow[] =>
-  summaries.map(({ summary, derived }) => ({
-    logFile,
-    summary,
-    derived,
-    log: logContext(header),
-  }));
 
 const pageOf = (
   rows: SamplesListingRow[],
@@ -132,9 +102,9 @@ export const readSamplesListing = async (
 };
 
 /**
- * File scopes must use the LISTED name (the key the store and the sink's
- * pushes use) — callers with a route-form file resolve it first
- * (`resolveLogKey`). Prefix scopes are absolute paths.
+ * File scopes must use the LISTED name (the key the store uses) — callers
+ * with a route-form file resolve it first (`resolveLogKey`). Prefix scopes
+ * are absolute paths.
  */
 export const useSamplesListing = (
   params: SamplesListingParams
@@ -168,36 +138,6 @@ export const hasCompletedSettledSummary = async (
 ): Promise<boolean> => {
   const db = await sessionDatabase();
   return db.hasCompletedSampleSummary(logFile, id, epoch);
-};
-
-// ---------------------------------------------------------------------------
-// Sink integration (called by the logsContent seam at ingestion time).
-// ---------------------------------------------------------------------------
-
-/**
- * Push fresh rows into a file's observed default-page listing entry WITHOUT
- * creating one (same guard as the per-handle detail pushes). This keeps the
- * log view's running→complete handoff atomic: the status flip (header push)
- * and the settled rows land in the same update, so a sample that existed
- * only in the pending buffer never vanishes while an invalidation refetch is
- * in flight.
- *
- * `rows` replaces the entry outright — it must be every row for the file,
- * not a delta; use `mergeSampleSummaries` for partial/incremental updates.
- */
-export const pushFileSamples = async (
-  logDir: string,
-  logFile: string,
-  rows: SamplesListingRow[]
-): Promise<void> => {
-  const key = samplesListingKey({ logDir, scope: { file: logFile } });
-  if (!queryClient.getQueryState(key)) {
-    return;
-  }
-  // A mount-time fetch still in flight would commit over this push (it read
-  // the store before these rows existed) — cancel it first.
-  await queryClient.cancelQueries({ queryKey: key, exact: true });
-  queryClient.setQueryData<SamplesListingRow[]>(key, rows);
 };
 
 /** Drop every samples listing entry under the dir (clear-all path). */

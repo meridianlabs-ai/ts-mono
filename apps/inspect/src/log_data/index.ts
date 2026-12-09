@@ -47,10 +47,10 @@
 //                 error); what sample lists render. Belongs to a Log; lives
 //                 in its own store. Merged from the settled store and, while
 //                 running, the live stream — one list, assembly private.
-// - samples scope Which samples a read covers: one log file (the log view's
-//                 list) or a path prefix (samples mode). useSamplesListing
-//                 rows carry their log's display context — consumers never
-//                 join by name.
+// - samples scope Which samples a read covers: one log file or a path prefix
+//                 (samples mode). useSamplesListing rows carry their log's
+//                 display context — consumers never join by name. The log
+//                 view's list comes with its header, from the stored log.
 // - EvalSample    The complete sample: messages, events, scores. Large;
 //                 fetched on demand, cache-resident only while recently
 //                 viewed.

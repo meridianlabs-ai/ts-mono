@@ -4,7 +4,8 @@ import { useEffect, useMemo } from "react";
 import { useAsyncDataFromQuery } from "@tsmono/react/hooks";
 import { AsyncData, data as asyncData, loading } from "@tsmono/util";
 
-import { Log, LogHeader } from "../client/api/types";
+import { LogHeader } from "../client/api/types";
+import { StoredLog } from "../client/database";
 
 import { sessionDatabase } from "./databaseInstance";
 import { logKey, useLogs } from "./logsContent";
@@ -12,35 +13,31 @@ import { fetchLog } from "./replicationControl";
 import { useDetailsFetchError } from "./useFetchEngineStatus";
 
 /**
- * One log's entity row as a per-entity, db-backed cache entry. The `queryFn`
- * is the re-seed path only (an evicted/unmounted entry re-reads its
- * IndexedDB row on remount); the sink's guarded pushes own freshness while
- * the entry is observed. `key` must be the resolved row name; idles
- * (`skipToken`, reads as loading) without one.
+ * What the database holds for one log: its row and its sample summaries,
+ * read together, and read again after each commit that wrote a log row
+ * (`storedLogsChanged`). The details sink shows a fetch here ahead of its
+ * commit. `key` must be the listed name; idles (`skipToken`, reads as
+ * loading) without one.
  */
-const useLogRow = (
+export const useStoredLog = (
   logDir: string,
   key: string | undefined
-): AsyncData<Log | null> =>
+): AsyncData<StoredLog> =>
   useAsyncDataFromQuery({
     queryKey: logKey(logDir, key ?? ""),
-    // Returns null on a miss — react-query forbids undefined from a queryFn.
     queryFn:
       key === undefined
         ? skipToken
-        : async () => {
-            const db = await sessionDatabase();
-            return (await db.readLogRow(key)) ?? null;
-          },
+        : async () => (await sessionDatabase()).readLog(key),
     staleTime: Infinity,
     // A local read: react-query must not pause it while offline.
     networkMode: "always",
-    // default gcTime: eviction is desired — IndexedDB re-seeds on remount.
+    // default gcTime: eviction is desired — the database re-seeds on remount.
   });
 
 /**
  * One log at detailed depth: its header. `data(undefined)` when no file is
- * given (idle); `error` is a RETRIEVAL failure — the db re-seed read failing
+ * given (idle); `error` is a RETRIEVAL failure — the database read failing
  * or this session's fetch of the details failing (eval errors are inside
  * `data`). Mounting is demand: each (dir, file) requests detailed
  * depth from the engine, whose read-through resolves instantly on a cached
@@ -60,14 +57,14 @@ export const useLogHeader = (
 ): AsyncData<LogHeader | undefined> => {
   const demand = opts.demand;
   const logs = useLogs(logDir);
-  // The queryKey must use the resolved row name so it matches sink pushes;
-  // while the listing collection settles, the file itself is the fallback.
+  // The database stores a log under its listed name; while the listing
+  // collection settles, the file itself is the fallback.
   const listed =
     logFile === undefined
       ? undefined
       : logs.data?.find((row) => row.name.endsWith(logFile));
   const key = logFile === undefined ? undefined : (listed?.name ?? logFile);
-  const row = useLogRow(logDir, key);
+  const stored = useStoredLog(logDir, key);
   const fetchError = useDetailsFetchError(key);
   // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
@@ -85,18 +82,18 @@ export const useLogHeader = (
     if (logs.error) {
       return { loading: false, error: logs.error };
     }
-    if (row.error) {
-      return row;
+    if (stored.error) {
+      return { loading: false, error: stored.error };
     }
-    // The listing row covers a log whose own entry was evicted and whose
-    // stored row an in-memory database has since pruned.
-    const header = row.data?.header ?? listed?.header;
+    // Only from the stored log, never the listing's copy of the header: a
+    // status must not show before the samples stored with it.
+    const header = stored.data?.row?.header;
     if (header !== undefined) {
       return asyncData<LogHeader | undefined>(header);
     }
-    // While the row is still being read, a header may yet turn up.
-    return fetchError !== undefined && !row.loading
+    // While the log is still being read, a header may yet turn up.
+    return fetchError !== undefined && !stored.loading
       ? { loading: false, error: new Error(fetchError) }
       : loading;
-  }, [logs.error, row, listed, logFile, fetchError]);
+  }, [logs.error, stored, logFile, fetchError]);
 };

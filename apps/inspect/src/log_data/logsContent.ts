@@ -3,7 +3,7 @@ import { useAsyncDataFromQuery } from "@tsmono/react/hooks";
 import { AsyncData, createLogger } from "@tsmono/util";
 
 import { Log, LogDetails, LogPreview } from "../client/api/types";
-import { OpenDatabase, scopePrefix } from "../client/database";
+import { OpenDatabase, scopePrefix, StoredLog } from "../client/database";
 import {
   maxDepth,
   PreparedLogDetails,
@@ -17,21 +17,16 @@ import {
   logEntryKeyRoot,
   logRowsChanged,
   logRowsReadable,
-  sampleRowsChanged,
 } from "./databaseListings";
 import type { ListingChange, LogsContentSink } from "./fetchEngine";
-import {
-  pushFileSamples,
-  removeSamplesListings,
-  toSamplesListingRows,
-} from "./samplesListing";
+import { removeSamplesListings } from "./samplesListing";
 
 /**
  * The Log entity content backed by IndexedDB — one ordered row collection per
- * directory plus one per-entity key per log — mirrored into the react-query
- * cache so React consumers can subscribe. Depth is a column on the row; the
- * acquisition tiers exist only in how the write verbs below are named after
- * the payloads the engine fetches.
+ * directory — mirrored into the react-query cache so React consumers can
+ * subscribe. Depth is a column on the row; the acquisition tiers exist only
+ * in how the write verbs below are named after the payloads the engine
+ * fetches.
  *
  * The invariant for this module: IndexedDB is never written without the same
  * write landing in the cache. The `write*` / `apply*` / `clear*` seam below
@@ -53,10 +48,13 @@ export const logKey = (logDir: string, name: string) =>
 const currentLogs = (logDir: string): Log[] =>
   queryClient.getQueryData<Log[]>(logsKey(logDir)) ?? EMPTY_LOGS;
 
-// Every write of the row list goes through here. Where the log list is
-// served from it, this is the list's change signal; where the list reads
-// the database, the commit is.
-const putLogs = (logDir: string, rows: Log[]): void => {
+/**
+ * Replace the collection with `rows` (already-complete Log rows, e.g. read
+ * back from the store). Every write of the row list goes through here. Where
+ * the log list is served from it, this is the list's change signal; where
+ * the list reads the database, the commit is.
+ */
+export const setRows = (logDir: string, rows: Log[]): void => {
   const current = currentLogs(logDir);
   if (
     rows.length === current.length &&
@@ -75,33 +73,11 @@ const newRow = (handle: LogHandle): Log => ({
   depth: "listed",
 });
 
-/**
- * Push a fresh row to a log's per-entity entry WITHOUT creating one: a bulk
- * backfill writing `setQueryData` unconditionally would materialize every
- * row in memory, defeating GC. Unobserved / evicted keys re-seed from
- * IndexedDB via the entry's `queryFn` on next mount.
- */
-const pushLog = (logDir: string, row: Log): void => {
-  const key = logKey(logDir, row.name);
-  if (queryClient.getQueryState(key)) {
-    queryClient.setQueryData<Log>(key, row);
-  }
-};
-
 // ---------------------------------------------------------------------------
 // Cache-only primitives. Writing the cache without IndexedDB is allowed (the
 // invariant is db ⟹ cache, not the reverse): the engine's seed/activate
 // paths carry data that is either transient or already persisted.
 // ---------------------------------------------------------------------------
-
-/** Replace the collection with `rows` (already-complete Log rows, e.g. read
- *  back from the store) and refresh their observed per-entity entries. */
-export const setRows = (logDir: string, rows: Log[]): void => {
-  putLogs(logDir, rows);
-  for (const row of rows) {
-    pushLog(logDir, row);
-  }
-};
 
 /**
  * Activate a listing (cache-only): known files keep their depth/content and
@@ -119,8 +95,14 @@ export const setListing = (logDir: string, handles: LogHandle[]): void => {
   );
 };
 
+const patched = (row: Log, patch: Partial<Log>): Log => ({
+  ...row,
+  ...patch,
+  depth: maxDepth(row.depth, patch.depth ?? row.depth),
+});
+
 /** Merge per-file row patches into the collection (appending rows for
- *  unknown files) and refresh observed per-entity entries. Depth ratchets. */
+ *  unknown files). Depth ratchets. */
 const mergePatches = (
   logDir: string,
   patches: Record<string, Partial<Log>>
@@ -133,23 +115,14 @@ const mergePatches = (
       return row;
     }
     seen.add(row.name);
-    return {
-      ...row,
-      ...patch,
-      depth: maxDepth(row.depth, patch.depth ?? row.depth),
-    };
+    return patched(row, patch);
   });
   for (const [name, patch] of Object.entries(patches)) {
     if (!seen.has(name)) {
       next.push({ ...newRow({ name }), ...patch });
     }
   }
-  putLogs(logDir, next);
-  for (const row of next) {
-    if (row.name in patches) {
-      pushLog(logDir, row);
-    }
-  }
+  setRows(logDir, next);
 };
 
 /** Upsert `patches` into the collection by name (new names are appended) —
@@ -175,7 +148,7 @@ export const mergePreviews = (
 };
 
 const clearCache = (logDir: string): void => {
-  putLogs(logDir, EMPTY_LOGS);
+  setRows(logDir, EMPTY_LOGS);
   // Per-entity keys are a prefix match, not a single collection.
   queryClient.removeQueries({ queryKey: [...logEntryKeyRoot, logDir] });
   removeSamplesListings(logDir);
@@ -263,11 +236,6 @@ const commitListing = async (
         log.warn(`Could not apply the listing change under ${logDir}`, error)
       )
     : commit);
-  if (invalidated.length > 0) {
-    // A reset that deletes no stored summaries commits no change to them,
-    // yet a file's list can hold rows a failed details write never stored.
-    sampleRowsChanged();
-  }
   // Read back after the commit, not inside it: lists wait on that commit.
   return fromRowList ? null : db.readLogs(scope);
 };
@@ -378,14 +346,35 @@ const prepareBatch = (details: Record<string, LogDetails>): PreparedBatch => {
 };
 
 /**
+ * Show a log's fetched details in its open entry (`useStoredLog`) ahead of
+ * their commit, WITHOUT creating one: an open log must not wait behind a
+ * backfill's writes. Header and samples land in one update, and the commit
+ * reads the entry again from the database.
+ */
+const showFetched = async (
+  logDir: string,
+  name: string,
+  { patch, summaries }: PreparedLogDetails
+): Promise<void> => {
+  const key = logKey(logDir, name);
+  if (!queryClient.getQueryState(key)) {
+    return;
+  }
+  // A read still in flight began before these details and would land over
+  // them.
+  await queryClient.cancelQueries({ queryKey: key, exact: true });
+  queryClient.setQueryData<StoredLog>(key, (shown) => ({
+    row: patched(shown?.row ?? newRow({ name }), patch),
+    summaries: summaries.map((prepared) => prepared.summary),
+  }));
+};
+
+/**
  * Details INGESTION: normalize each transport payload into the entity
  * stores — the detailed tier onto the log row, sample summaries into their
- * own store. Cache updates land synchronously; samples rows land BEFORE the
- * row merge (the status flip is what drops a running log's pending-buffer
- * rows, so a render between the two updates must already have the settled
- * rows). Persistence is one transaction per call; its commit is what
- * refreshes the other samples listings. Resolves to the payloads that could
- * not be ingested (those logs stay at their current depth).
+ * own store. Persistence is one transaction per call; its commit is what
+ * refreshes the samples listings. Resolves to the payloads that could not be
+ * ingested (those logs stay at their current depth).
  */
 export const writeDetails = async (
   db: OpenDatabase,
@@ -394,13 +383,7 @@ export const writeDetails = async (
 ): Promise<Record<string, Error>> => {
   const { prepared, failures } = prepareBatch(details);
   await Promise.all(
-    prepared.map(([name, file]) =>
-      pushFileSamples(
-        logDir,
-        name,
-        toSamplesListingRows(name, file.header, file.summaries)
-      )
-    )
+    prepared.map(([name, file]) => showFetched(logDir, name, file))
   );
   mergePatches(
     logDir,

@@ -112,6 +112,7 @@ const listingRefetcher = (keyRoot: QueryKey): SerialRefetcher =>
 
 const logListings = listingRefetcher(databaseLogsListingKeyRoot);
 const sampleListings = listingRefetcher(samplesListingKeyRoot);
+const logEntries = listingRefetcher(logEntryKeyRoot);
 
 /** The rows the log list reads have changed. */
 export const logRowsChanged = (): void => {
@@ -128,31 +129,24 @@ export const sampleRowsChanged = (): void => {
 export const sampleListingsSettled = (): Promise<void> =>
   sampleListings.settled();
 
-const namesFile = (scope: unknown): scope is { file: string } =>
-  typeof scope === "object" &&
-  scope !== null &&
-  "file" in scope &&
-  typeof scope.file === "string";
+/** A stored log's row or its sample summaries have changed. */
+export const storedLogsChanged = (): void => {
+  logEntries.changed();
+};
 
-// The log whose stored content an entry shows: the log's own entry
-// (`logKey`) or its sample list (`samplesListingKey`). Both keys put the dir
-// third and the log fourth.
+// The log whose stored content an entry shows (`logKey`, which puts the dir
+// third and the log fourth).
 const shownLog = (queryKey: unknown): string | undefined => {
   if (!Array.isArray(queryKey)) {
     return undefined;
   }
   const parts: unknown[] = queryKey;
   const [root, kind, , subject] = parts;
-  if (root !== "log_data") {
-    return undefined;
-  }
-  if (kind === logEntryKeyRoot[1]) {
-    return typeof subject === "string" ? subject : undefined;
-  }
-  if (kind === samplesListingKeyRoot[1]) {
-    return namesFile(subject) ? subject.file : undefined;
-  }
-  return undefined;
+  return root === logEntryKeyRoot[0] &&
+    kind === logEntryKeyRoot[1] &&
+    typeof subject === "string"
+    ? subject
+    : undefined;
 };
 
 /**
