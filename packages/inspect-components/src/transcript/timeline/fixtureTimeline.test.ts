@@ -351,8 +351,7 @@ function modelEvents(events: JsonEvent[]): JsonEvent[] {
 }
 
 function cloneEvents(events: JsonEvent[]): JsonEvent[] {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a JSON round trip of the fixture's own events
-  return JSON.parse(JSON.stringify(events)) as JsonEvent[];
+  return structuredClone(events);
 }
 
 /**
@@ -410,108 +409,16 @@ function originVariants(fixture: FixtureData): {
   };
 }
 
-const isOriginUtilityWrapper = (span: TimelineSpan): boolean => {
-  const wrapped = span.content[0];
-  return (
-    span.utility &&
-    span.name === "utility" &&
-    span.content.length === 1 &&
-    wrapped?.type === "event" &&
-    span.id === `utility-origin-${wrapped.event.uuid}`
-  );
-};
-
-/**
- * A span's tree, events by uuid; with `unwrap`, each call a wrapper for its
- * "utility" origin holds is in the wrapper's place.
- */
-function tree(span: TimelineSpan, unwrap: boolean): unknown {
+/** A span's tree, events by uuid. */
+function tree(span: TimelineSpan): unknown {
   const { content, branches, ...facts } = span;
   return {
     facts,
-    content: content.flatMap((item): unknown[] => {
-      if (item.type === "event") {
-        return [item.event.uuid];
-      }
-      return unwrap && isOriginUtilityWrapper(item)
-        ? getDirectEventUuids(item)
-        : [tree(item, unwrap)];
-    }),
-    branches: branches.map((branch) => tree(branch, unwrap)),
+    content: content.map((item) =>
+      item.type === "event" ? item.event.uuid : tree(item)
+    ),
+    branches: branches.map(tree),
   };
-}
-
-/**
- * Each scannable span's level, as Inspect Scout's llm_scanner(depth=) and
- * Inspect Sentinel's as_scanner(depth=) count them: a span that is not
- * utility and holds a model event of its own counts a level.
- */
-function scanLevels(span: TimelineSpan, level = 0): Record<string, number> {
-  const levels: Record<string, number> = {};
-  let next = level;
-  if (
-    !span.utility &&
-    span.content.some(
-      (item) => item.type === "event" && item.event.event === "model"
-    )
-  ) {
-    next += 1;
-    levels[span.id] = next;
-  }
-  for (const item of span.content) {
-    if (item.type === "span") {
-      Object.assign(levels, scanLevels(item, next));
-    }
-  }
-  for (const branch of span.branches) {
-    Object.assign(levels, scanLevels(branch, 0));
-  }
-  return levels;
-}
-
-/**
- * For each span of the tree a scan reads, the model calls Inspect Scout's
- * llm_scanner takes its conversation from: the last before each compaction
- * and the end, and the first after each compaction.
- */
-function callsRead(span: TimelineSpan): Record<string, string[]> {
-  const read: Record<string, string[]> = {};
-  if (!span.utility) {
-    const calls: string[] = [];
-    let last: string | null = null;
-    let compacted = false;
-    for (const item of span.content) {
-      if (item.type !== "event") {
-        continue;
-      }
-      if (item.event.event === "model") {
-        last = item.event.uuid ?? "";
-        if (compacted) {
-          calls.push(`after ${last}`);
-          compacted = false;
-        }
-      } else if (item.event.event === "compaction") {
-        compacted = true;
-        if (last !== null) {
-          calls.push(last);
-          last = null;
-        }
-      }
-    }
-    if (last !== null) {
-      calls.push(last);
-    }
-    read[span.id] = calls;
-  }
-  for (const item of span.content) {
-    if (item.type === "span") {
-      Object.assign(read, callsRead(item));
-    }
-  }
-  for (const branch of span.branches) {
-    Object.assign(read, callsRead(branch));
-  }
-  return read;
 }
 
 function eventsFromJson(data: FixtureData): Event[] {
@@ -860,13 +767,10 @@ describe.runIf(FIXTURES_AVAILABLE)("buildTimeline (JSON fixtures)", () => {
     }
   );
 
-  // a bridged agent classifies its own requests, so the classification must
-  // not reach past the call it is on: every other span and event of the
-  // tree, the levels depth-limited scans count, and the calls a scan reads
-  // each span's conversation from, are those of the same events recorded as
-  // "agent"
+  // Python's timeline_build gives a call recorded as "utility" the rules of
+  // one recorded as "agent", since scans and replay read its tree
   it.each(fixtures)(
-    "recording calls as utility changes only their wrappers: %s",
+    "recording calls as utility does not change the timeline: %s",
     (fixtureName) => {
       const fixture = loadFixture(fixtureName);
       const { base, variants } = originVariants(fixture);
@@ -875,13 +779,7 @@ describe.runIf(FIXTURES_AVAILABLE)("buildTimeline (JSON fixtures)", () => {
       );
       for (const [name, events] of variants) {
         const timeline = buildTimeline(eventsFromJson({ ...fixture, events }));
-        expect(tree(timeline.root, true), name).toEqual(
-          tree(asAgent.root, false)
-        );
-        expect(scanLevels(timeline.root), name).toEqual(
-          scanLevels(asAgent.root)
-        );
-        expect(callsRead(timeline.root), name).toEqual(callsRead(asAgent.root));
+        expect(tree(timeline.root), name).toEqual(tree(asAgent.root));
       }
     }
   );

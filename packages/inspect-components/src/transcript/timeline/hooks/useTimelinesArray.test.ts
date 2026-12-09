@@ -405,4 +405,38 @@ describe("useTimelinesArray", () => {
     expect(eventUuids(result.current[0]!)).toEqual(["a-1"]);
     expect(eventUuids(result.current[1]!)).toEqual(["b-1"]);
   });
+
+  it("shows calls recorded as utility as utility spans, in built and stored timelines", () => {
+    const utility = testModelEvent({
+      uuid: "u-1",
+      origin: "utility",
+      timestamp: new Date(1705312801000).toISOString(),
+      working_start: 1,
+    });
+    const events = [
+      makeModelEvent("a-1", 0),
+      utility,
+      makeModelEvent("a-2", 2),
+    ];
+    const spanIds = (timeline: Timeline | undefined) =>
+      timeline?.root.content.map((item) => item.type === "span" && item.id);
+
+    const built = renderHook(() => useTimelinesArray(events));
+    expect(spanIds(built.result.current[0])).toEqual([
+      false,
+      "utility-origin-u-1",
+      false,
+    ]);
+
+    const stored = renderHook(() =>
+      useTimelinesArray(events, [
+        makeServerTimeline("A", ["a-1", "u-1", "a-2"]),
+      ])
+    );
+    expect(spanIds(stored.result.current[0])).toEqual([
+      false,
+      "utility-origin-u-1",
+      false,
+    ]);
+  });
 });

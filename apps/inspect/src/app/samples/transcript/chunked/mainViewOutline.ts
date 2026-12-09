@@ -29,6 +29,7 @@ import {
   kSandboxSignalName,
   parseSelection,
   spanHasBranches,
+  wrapUtilityRequests,
   type EventNode,
   type TimelineSpan,
 } from "@tsmono/inspect-components/transcript";
@@ -105,7 +106,9 @@ export const legacyOutlineNodes = (
   );
   // useTranscriptTimeline / useTimelinesArray
   const corrected = correctRetryTimestamps(eventsForTimeline);
-  const timeline = filterEmptyBranches(buildTimeline(corrected));
+  const timeline = filterEmptyBranches(
+    wrapUtilityRequests(buildTimeline(corrected))
+  );
   // useTimelineConfig: showBranches' unset default = branches present
   const showBranches = spanHasBranches(timeline.root);
   const rows = computeFlatSwimlaneRows(timeline.root, {
