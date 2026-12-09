@@ -106,7 +106,6 @@ export {
 } from "./logsListingRead";
 export { useLogHeader } from "./log";
 export { type LogListingRow, useLogListing } from "./logListing";
-export { resolveLogKey } from "./logsContent";
 export { useRunningMetrics } from "./pendingSamples";
 export {
   type EvalSampleData,

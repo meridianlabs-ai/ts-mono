@@ -452,19 +452,3 @@ export const useLogs = (logDir: string): AsyncData<Log[]> =>
     queryFn: () => currentLogs(logDir),
     staleTime: Infinity,
   });
-
-/**
- * Resolve a log file (which may be a relative name or an absolute path) to the
- * key it is stored under in the per-directory collections — the matching
- * row name, falling back to the file itself when no row is present yet
- * (e.g. single-file mode before the listing is seeded). Both readers and the
- * opened-log writers route through this so the opened log lands on the same key
- * the listing uses.
- */
-export const resolveLogKey = (
-  logDir: string | undefined,
-  logFile: string
-): string => {
-  const match = getLogRows(logDir).find((row) => row.name.endsWith(logFile));
-  return match?.name ?? logFile;
-};
