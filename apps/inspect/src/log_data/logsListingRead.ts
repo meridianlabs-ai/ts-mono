@@ -223,44 +223,23 @@ export const readLogsOverview = async (
   };
 };
 
-/** How far the runs under a directory have got. See {@link readLogsProgress}. */
-export interface LogsProgress {
-  fileCount: number;
-  /** Among `fileCount`, logs whose run has ended. */
-  completedCount: number;
-  /** Distinct task_ids among those logs. */
-  taskIds: string[];
-  /** Retried runs under the directory, hidden or not: whether to offer the
-   *  "Show Retried Logs" toggle. */
-  retriedCount: number;
-}
+/** What the samples page needs of a log: where it is, whether its run has
+ *  ended, and whether a newer run replaced it. */
+export type LogProgress = Pick<
+  LogListingRow,
+  "name" | "task_id" | "status" | "retried"
+>;
 
 /**
- * The samples page's progress: the logs under `dir`, with retried runs left
- * out unless they are shown. Like `readLogsListing`, not gated on sync state.
+ * Every log in `logDir`, cut down to what the samples page reads, so the
+ * page holds no headers. Like `readLogsListing`, not gated on sync state.
  */
 export const readLogsProgress = async (
-  logDir: string,
-  dir: string,
-  showRetriedLogs: boolean
-): Promise<LogsProgress> => {
-  const taskIds = new Set<string>();
-  let fileCount = 0;
-  let completedCount = 0;
-  let retriedCount = 0;
-  for (const log of computeLogsWithRetried(await scanRows(logDir, dir))) {
-    if (log.retried) {
-      retriedCount += 1;
-      if (!showRetriedLogs) continue;
-    }
-    fileCount += 1;
-    if (log.task_id) taskIds.add(log.task_id);
-    if (log.status !== undefined && log.status !== "started") {
-      completedCount += 1;
-    }
-  }
-  return { fileCount, completedCount, taskIds: [...taskIds], retriedCount };
-};
+  logDir: string
+): Promise<LogProgress[]> =>
+  computeLogsWithRetried(await scanRows(logDir, logDir)).map(
+    ({ name, task_id, status, retried }) => ({ name, task_id, status, retried })
+  );
 
 /**
  * Ids of the rows whose searchable text contains `term`

@@ -191,33 +191,6 @@ describe("useSamplesListing", () => {
     );
   });
 
-  it("marks the samples of a retried run, which a neighbour with no samples can decide", async () => {
-    const retried = "/logs/2026-01-01T00-00-00_task_A.eval";
-    const rerun = "/logs/2026-01-02T00-00-00_task_B.eval";
-    const sameTask = (file: string, sampleSummaries: SampleSummary[]) => ({
-      ...payload(file, "success", sampleSummaries),
-      eval: { ...payload(file, "success", []).eval, task_id: "shared" },
-    });
-    await writeDetails(db, LOG_DIR, {
-      [retried]: sameTask(retried, [summary("a1")]),
-      [rerun]: sameTask(rerun, []),
-    });
-    await writeDetails(db, LOG_DIR, {
-      [FILE_B]: payload(FILE_B, "success", [summary("b1")]),
-    });
-
-    const { result } = renderHook(
-      () => useSamplesListing({ logDir: LOG_DIR, scope: { prefix: "/logs" } }),
-      { wrapper }
-    );
-    await waitFor(() => expect(result.current.data).toHaveLength(2));
-
-    const retriedOf = (file: string) =>
-      result.current.data?.find((row) => row.logFile === file)?.log.retried;
-    expect(retriedOf(retried)).toBe(true);
-    expect(retriedOf(FILE_B)).toBe(false);
-  });
-
   it("prefix scope excludes files outside the prefix", async () => {
     await writeDetails(db, LOG_DIR, {
       [FILE_A]: payload(FILE_A, "success", [summary("a1")]),

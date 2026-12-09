@@ -40,7 +40,7 @@ import type { LogsListingDescriptor } from "./listing/useLogsListingQuery";
 import { FolderLogItem, PendingTaskItem } from "./LogItem";
 import { LogListFooter } from "./LogListFooter";
 import styles from "./LogsPanel.module.css";
-import { useLogsOverview } from "./useLogsOverview";
+import { useLogDataColumns, useLogsOverview } from "./useLogsOverview";
 
 export type LogsPanelMode = "logs" | "tasks";
 
@@ -99,7 +99,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
     (log: LogListingRow) => fileLogIdentity(log.name, itemView) !== undefined,
     [itemView]
   );
-  const overviewQuery = useLogsOverview({
+  const overviewScope = {
     logDir,
     universe,
     view: {
@@ -107,8 +107,10 @@ export const LogsPanel: FC<LogsPanelProps> = ({
       showRetriedLogs,
       isCandidate,
     },
-  });
+  };
+  const overviewQuery = useLogsOverview(overviewScope);
   const overview = overviewQuery.data;
+  const dataColumns = useLogDataColumns(overviewScope);
 
   const busy = sync.busy;
   // The navbar bar tracks the sync round-trip only — engine background
@@ -156,7 +158,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
     getComparator,
     getFilterType,
     accessorsKey,
-  } = useLogListColumns(mode, overview, scoresViewMode);
+  } = useLogListColumns(mode, dataColumns, scoresViewMode);
 
   const toRow = useCallback(
     (log: LogListingRow) => {
@@ -356,7 +358,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
               mode={mode}
               busy={listBusy}
               listing={listing}
-              dataColumns={overview}
+              dataColumns={dataColumns}
             />
           </div>
           <LogListFooter

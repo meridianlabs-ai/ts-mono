@@ -104,7 +104,7 @@ export {
   readLogsProgress,
   type LogsOverview,
   type LogsOverviewView,
-  type LogsProgress,
+  type LogProgress,
 } from "./logsListingRead";
 export { useLogHeader } from "./log";
 export { type LogListingRow } from "./logListing";

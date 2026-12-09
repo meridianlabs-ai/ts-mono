@@ -4,27 +4,18 @@ import { AsyncData } from "@tsmono/util";
 import {
   databaseLogsListingKeyRoot,
   readLogsProgress,
-  type LogsProgress,
+  type LogProgress,
 } from "../../log_data";
 
 /**
- * How far the runs under `dir` have got (see `readLogsProgress`). Keyed
- * under the listing root so the listing's change listener refreshes it.
+ * The logs of `logDir` as the samples page reads them (see
+ * `readLogsProgress`). Keyed under the listing root so the listing's change
+ * listener refreshes it.
  */
-export const useLogsProgress = (
-  logDir: string,
-  dir: string,
-  showRetriedLogs: boolean
-): AsyncData<LogsProgress> =>
+export const useLogsProgress = (logDir: string): AsyncData<LogProgress[]> =>
   useAsyncDataFromQuery({
-    queryKey: [
-      ...databaseLogsListingKeyRoot,
-      "progress",
-      logDir,
-      dir,
-      showRetriedLogs,
-    ],
-    queryFn: () => readLogsProgress(logDir, dir, showRetriedLogs),
+    queryKey: [...databaseLogsListingKeyRoot, "progress", logDir],
+    queryFn: () => readLogsProgress(logDir),
     staleTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

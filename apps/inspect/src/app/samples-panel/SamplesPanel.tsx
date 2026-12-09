@@ -15,9 +15,11 @@ import { ErrorPanel, LoadingBar, ProgressBar } from "@tsmono/react/components";
 import { join } from "@tsmono/util";
 
 import { useLogDir } from "../../app_config";
+import { scopePrefix } from "../../client/database";
 import {
   useLogsSync,
   useSamplesListing,
+  type LogProgress,
   type SamplesListingRow,
 } from "../../log_data";
 import { highlightSample } from "../../state/actions";
@@ -66,6 +68,7 @@ const completedAtTime = (row: SampleRow): number => {
 };
 
 const kNoSamplesRows: SamplesListingRow[] = [];
+const kNoLogRows: LogProgress[] = [];
 
 export const SamplesPanel: FC = () => {
   const { samplesPath } = useSamplesRouteParams();
@@ -116,17 +119,42 @@ export const SamplesPanel: FC = () => {
   const scopedSamples = samplesListing.data ?? kNoSamplesRows;
 
   const evalSet = useEvalSet(samplesPath || "").data;
-  const logsProgress = useLogsProgress(logDir, currentDir, showRetriedLogs);
+  const logsProgress = useLogsProgress(logDir);
+  const logFiles = logsProgress.data ?? kNoLogRows;
   const error = listing.error ?? samplesListing.error ?? logsProgress.error;
-  const progress = logsProgress.data;
 
-  const taskIdsWithLogs = new Set(progress?.taskIds);
-  const totalTaskCount =
-    (progress?.fileCount ?? 0) +
-    (evalSet?.tasks ?? []).filter((task) => !taskIdsWithLogs.has(task.task_id))
-      .length;
-  const completedTaskCount = progress?.completedCount ?? 0;
-  const hasRetriedLogs = (progress?.retriedCount ?? 0) > 0;
+  const currentDirLogFiles = useMemo(() => {
+    const files = [];
+    for (const logFile of logFiles) {
+      const inCurrentDir = logFile.name.startsWith(scopePrefix(currentDir));
+      const skipped = !showRetriedLogs && logFile.retried;
+      if (inCurrentDir && !skipped) {
+        files.push(logFile);
+      }
+    }
+    return files;
+  }, [currentDir, logFiles, showRetriedLogs]);
+
+  const totalTaskCount = useMemo(() => {
+    const currentDirTaskIds = new Set(currentDirLogFiles.map((f) => f.task_id));
+    let count = currentDirLogFiles.length;
+    for (const task of evalSet?.tasks || []) {
+      if (!currentDirTaskIds.has(task.task_id)) {
+        count++;
+      }
+    }
+    return count;
+  }, [currentDirLogFiles, evalSet]);
+
+  const completedTaskCount = useMemo(() => {
+    let count = 0;
+    for (const logFile of currentDirLogFiles) {
+      if (logFile.status !== undefined && logFile.status !== "started") {
+        count++;
+      }
+    }
+    return count;
+  }, [currentDirLogFiles]);
 
   // Build the superset of columns.
   const allColumns = useMemo(
@@ -269,15 +297,25 @@ export const SamplesPanel: FC = () => {
 
   // Transform the scoped samples into flat grid rows, pre-sorted by
   // completion time (descending) since interactive sorting is deferred.
-  const sampleRows = useMemo(() => {
+  const [sampleRows, hasRetriedLogs] = useMemo(() => {
     let displayIndex = 1;
+
+    const anyLogInCurrentDirCouldBeSkipped = currentDirLogFiles.some(
+      (log) => log.retried
+    );
+    const logInCurrentDirByName = currentDirLogFiles.reduce(
+      (acc: Record<string, LogProgress>, log) => {
+        acc[log.name] = log;
+        return acc;
+      },
+      {}
+    );
 
     // A projection: sample-intrinsic derived values come off the listing row
     // (attached at ingestion by `deriveSampleFields`); log-level context is
     // the subsystem's read-time join.
-    const _sampleRows: SampleRow[] = scopedSamples
-      .filter(({ log }) => showRetriedLogs || !log.retried)
-      .map(({ logFile, summary: sample, derived, log }) => {
+    const allRows: SampleRow[] = scopedSamples.map(
+      ({ logFile, summary: sample, derived, log }) => {
         const row: SampleRow = {
           logFile,
           sampleId: sample.id,
@@ -305,15 +343,23 @@ export const SamplesPanel: FC = () => {
           }
         }
         return row;
-      });
+      }
+    );
+
+    const _sampleRows = allRows.filter(
+      (row) => row.logFile in logInCurrentDirByName
+    );
     // Sort by completion time descending, then assign the display index so
     // the `#` column matches the rendered order.
     _sampleRows.sort((a, b) => completedAtTime(b) - completedAtTime(a));
     for (const row of _sampleRows) {
       row.displayIndex = displayIndex++;
     }
-    return _sampleRows;
-  }, [scopedSamples, showRetriedLogs]);
+    const _hasRetriedLogs =
+      _sampleRows.length < allRows.length || anyLogInCurrentDirCouldBeSkipped;
+
+    return [_sampleRows, _hasRetriedLogs];
+  }, [scopedSamples, currentDirLogFiles]);
 
   const { getSampleDetailUrl, navigateToSampleDetail } =
     useSamplesGridNavigationAction();

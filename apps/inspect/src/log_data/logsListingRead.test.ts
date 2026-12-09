@@ -344,7 +344,7 @@ describe("readLogsProgress", () => {
     await Dexie.delete(DB_NAME);
   });
 
-  test("counts the logs under the dir, the ended ones and their tasks", async () => {
+  test("gives each log's place, run state and task, without its header", async () => {
     await applyListing(
       databaseService,
       "/test/logs",
@@ -352,48 +352,51 @@ describe("readLogsProgress", () => {
         listing: [{ name: "/test/logs/sub/listed.eval", task_id: "t-l" }],
       })
     );
+    await writeDetails(databaseService, "/test/logs", {
+      "/test/logs/top.eval": testLogDetails(),
+    });
     await databaseService.writeLogPreviews({
       "/test/logs/sub/running.eval": preview({
         task_id: "t-r",
         status: "started",
       }),
-      "/test/logs/sub/nested/done.eval": preview({ task_id: "t-d" }),
-      "/test/logs/sub/failed.eval": preview({
-        task_id: "t-f",
-        status: "error",
-      }),
-      "/test/logs/top.eval": preview({ task_id: "t-top" }),
-      // "sub" is a name-prefix of "sub2".
-      "/test/logs/sub2/other.eval": preview({ task_id: "t-o" }),
     });
 
-    const progress = await readLogsProgress(
-      "/test/logs",
-      "/test/logs/sub",
-      false
-    );
+    const progress = await readLogsProgress("/test/logs");
 
-    expect(progress.fileCount).toBe(4);
-    expect(progress.completedCount).toBe(2);
-    expect(progress.taskIds.sort()).toEqual(["t-d", "t-f", "t-l", "t-r"]);
-    expect(progress.retriedCount).toBe(0);
+    expect([...progress].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      {
+        name: "/test/logs/sub/listed.eval",
+        task_id: "t-l",
+        status: undefined,
+        retried: false,
+      },
+      {
+        name: "/test/logs/sub/running.eval",
+        task_id: "t-r",
+        status: "started",
+        retried: false,
+      },
+      {
+        name: "/test/logs/top.eval",
+        task_id: testLogDetails().eval.task_id,
+        status: "success",
+        retried: false,
+      },
+    ]);
   });
 
-  test("leaves retried runs out unless they are shown, and counts them either way", async () => {
+  test("marks the older run of a task as retried", async () => {
     await databaseService.writeLogPreviews({
       "/test/logs/2024-01-01_task.eval": preview({ task_id: "shared" }),
       "/test/logs/2024-01-02_task.eval": preview({ task_id: "shared" }),
     });
 
-    const hidden = await readLogsProgress("/test/logs", "/test/logs", false);
-    expect(hidden.fileCount).toBe(1);
-    expect(hidden.completedCount).toBe(1);
-    expect(hidden.retriedCount).toBe(1);
+    const progress = await readLogsProgress("/test/logs");
 
-    const shown = await readLogsProgress("/test/logs", "/test/logs", true);
-    expect(shown.fileCount).toBe(2);
-    expect(shown.completedCount).toBe(2);
-    expect(shown.retriedCount).toBe(1);
+    expect(
+      progress.filter((log) => log.retried).map((log) => log.name)
+    ).toEqual(["/test/logs/2024-01-01_task.eval"]);
   });
 });
 

@@ -91,8 +91,8 @@ and open logs read the database, and its change signals
   (`log_data/logsListingRead.ts`) — the listing reads, database scans the
   list pages run as queryFns: one `LogListingRow` (the Log entity row +
   retried marking) per file, the page's aggregates and column facts, and the
-  samples page's task counts. Refetched after each commit that changed a log
-  row.
+  per-log run state the samples page counts and filters by. Refetched after
+  each commit that changed a log row.
 - `useSamplesListing({logDir, scope, …})` (`log_data/samplesListing.ts`) —
   sample summaries under a scope (one file, or a path prefix), each row
   carrying its log's display context. Db-backed queryFns, refetched after
