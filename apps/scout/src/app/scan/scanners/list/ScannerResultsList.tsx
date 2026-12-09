@@ -277,7 +277,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   return (
     <div
       ref={setScroller}
-      // Focusable, to take focus from a header button sorted with the mouse.
+      // Focusable, to take focus from a sort header after a mouse sort or a step.
       tabIndex={-1}
       className={clsx(styles.container)}
       // Find reads this to keep matches out from under the sticky header.

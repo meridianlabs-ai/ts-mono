@@ -220,7 +220,9 @@ test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter 
   await header.focus();
   const newTab = page.context().waitForEvent("page");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(await newTab).toHaveURL(/a01/);
+  const opened = await newTab;
+  await expect(opened).toHaveURL(/a01/);
+  await opened.close();
 
   // Stepping off a keyboard-focused header hands Enter back to the list.
   await header.focus();
@@ -228,4 +230,6 @@ test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter 
   await expect(selected).toContainText("a02 explanation");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/a02/);
+  // Let the mocked result page load before the mocks go away.
+  await expect(page.getByText("a02 explanation")).toBeVisible();
 });
