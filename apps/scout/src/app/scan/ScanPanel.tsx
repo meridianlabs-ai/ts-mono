@@ -2,13 +2,11 @@ import clsx from "clsx";
 import React from "react";
 
 import { ErrorPanel, LoadingBar } from "@tsmono/react/components";
-import { useDocumentTitle, useMirrorToStore } from "@tsmono/react/hooks";
+import { useDocumentTitle } from "@tsmono/react/hooks";
 
 import { useScannerParam } from "../../router/useScannerParam";
-import { useStore } from "../../state/store";
 import { ScansNavbar } from "../components/ScansNavbar";
 import { useSelectedScan } from "../hooks/useSelectedScan";
-import { useSelectedScanner } from "../hooks/useSelectedScanner";
 import { useAppConfig } from "../server/useAppConfig";
 import { getScanDisplayName } from "../utils/scan";
 import { useScansDir } from "../utils/useScansDir";
@@ -29,10 +27,6 @@ export const ScanPanel: React.FC = () => {
   useDocumentTitle(getScanDisplayName(selectedScan, scansDir), "Scans");
 
   useScannerParam();
-  // The scanner shown by default goes in the store too, so switching away from
-  // it is a change the store sees (and clears the selected result for).
-  const setSelectedScanner = useStore((state) => state.setSelectedScanner);
-  useMirrorToStore(useSelectedScanner().data, setSelectedScanner);
   return (
     <div className={clsx(styles.root)}>
       <ScansNavbar

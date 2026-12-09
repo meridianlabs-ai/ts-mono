@@ -184,9 +184,14 @@ test("arrow keys step through the next scanner's results after switching", async
 
   await page.getByText("alpha", { exact: true }).click();
   await expect(selected).toContainText("a01 explanation");
+
+  // With the clicked scanner focused, Enter opens the selected result.
+  await page.keyboard.press("Enter");
+  await expect(selected).toHaveCount(0);
+  await expect(page).toHaveURL(/a01/);
 });
 
-test("Enter on a focused column header sorts; after stepping it opens the result", async ({
+test("Enter on a focused column header sorts; Cmd/Ctrl+Enter, or Enter after stepping, opens the result", async ({
   page,
   network,
 }) => {
@@ -221,22 +226,4 @@ test("Enter on a focused column header sorts; after stepping it opens the result
   const newTab = page.context().waitForEvent("page");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(await newTab).toHaveURL(/a02/);
-});
-
-test("Enter after clicking a scanner opens the selected result", async ({
-  page,
-  network,
-}) => {
-  mockScanners(
-    network,
-    { alpha: resultRows("a"), beta: resultRows("b") },
-    messageInput
-  );
-  await page.goto(scanResultsRoute("alpha"));
-  const selected = page.locator("[role=button][aria-current=true]");
-  await page.getByText("beta", { exact: true }).click();
-  await expect(selected).toContainText("b01 explanation");
-  await page.keyboard.press("Enter");
-  await expect(selected).toHaveCount(0);
-  await expect(page).toHaveURL(/b01/);
 });

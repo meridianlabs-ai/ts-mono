@@ -22,7 +22,7 @@ export interface ScanSlice {
   dataframeFilterColumns?: string[];
 
   setSelectedScanner: (scanner: string) => void;
-  setSelectedScanResult: (result: string) => void;
+  setSelectedScanResult: (result: string | undefined) => void;
   clearScanState: () => void;
 
   setSelectedResultsView: (view: string) => void;
@@ -49,17 +49,10 @@ export const createScanSlice: StoreSlice<ScanSlice> = (set) => ({
 
   setSelectedScanner: (scanner: string) => {
     set((state) => {
-      // A result belongs to its scanner; the list then selects the new one's first.
-      if (
-        state.selectedScanner !== undefined &&
-        state.selectedScanner !== scanner
-      ) {
-        state.selectedScanResult = undefined;
-      }
       state.selectedScanner = scanner;
     });
   },
-  setSelectedScanResult: (result: string) =>
+  setSelectedScanResult: (result: string | undefined) =>
     set((state) => {
       state.selectedScanResult = result;
     }),
