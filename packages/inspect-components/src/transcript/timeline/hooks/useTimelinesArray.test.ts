@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  testAnchorEvent,
   testAssistantMessage,
   testChatCompletionChoice,
   testModelEvent,
@@ -12,6 +13,7 @@ import {
   testSpanEndEvent,
   testTimelineEvent,
   testTimelineSpan,
+  testToolEvent,
 } from "@tsmono/inspect-common/testing";
 import type {
   Event,
@@ -21,7 +23,7 @@ import type {
 
 import { findTimelineIndexForEvent } from "../../findTimelineForDeepLink";
 import type { Timeline, TimelineSpan } from "../core";
-import { TimelineEvent } from "../core";
+import { spliceToTimeline, TimelineEvent } from "../core";
 
 import { useTimelinesArray } from "./useTimelinesArray";
 
@@ -438,5 +440,51 @@ describe("useTimelinesArray", () => {
       "utility-origin-u-1",
       false,
     ]);
+  });
+
+  it("gives a wrapped timeline whose branch view keeps the span's last call", () => {
+    const at = (seconds: number) => ({
+      timestamp: new Date(1705312800000 + seconds * 1000).toISOString(),
+      working_start: seconds,
+    });
+    const events: Event[] = [
+      testModelEvent({ uuid: "u-1", origin: "utility", ...at(0) }),
+      testAnchorEvent({ uuid: "fork", anchor_id: "A1", ...at(1) }),
+      makeModelEvent("a-1", 2),
+      testToolEvent({ uuid: "t-1", ...at(3) }),
+    ];
+    const stored: ServerTimeline = {
+      name: "A",
+      description: "",
+      root: testTimelineSpan({
+        id: "root",
+        name: "root",
+        content: ["u-1", "fork", "a-1"].map((event) =>
+          testTimelineEvent({ event })
+        ),
+        branches: [
+          testTimelineSpan({
+            id: "branch",
+            name: "branch",
+            branched_from: "A1",
+            content: [testTimelineEvent({ event: "t-1" })],
+          }),
+        ],
+      }),
+    };
+
+    const { result } = renderHook(() => useTimelinesArray(events, [stored]));
+    const root = result.current[0]!.root;
+    expect(root.content.map((item) => item.type)).toEqual([
+      "span",
+      "event",
+      "event",
+    ]);
+    const spliced = spliceToTimeline(root, root.branches[0]!);
+    expect(
+      spliced?.root.content.map((item) =>
+        item.type === "event" ? item.event.uuid : item.id
+      )
+    ).toEqual(["u-1", "fork", "t-1"]);
   });
 });
