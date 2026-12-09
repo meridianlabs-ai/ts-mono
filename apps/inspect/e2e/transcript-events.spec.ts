@@ -4,11 +4,15 @@
  * These tests verify that each event type renders correctly in the
  * transcript panel.
  */
+import type { Page } from "@playwright/test";
 import { http, HttpResponse } from "msw";
 
 import {
   testInfoEvent,
   testSandboxEvent,
+  testSentinelEvent,
+  testSpanBeginEvent,
+  testSpanEndEvent,
 } from "@tsmono/inspect-common/testing";
 import type {
   ChatMessage,
@@ -17,6 +21,7 @@ import type {
   ModelEvent,
   ModelOutput,
   ScoreEvent,
+  SentinelEvent,
   SpanBeginEvent,
   SpanEndEvent,
   ToolEvent,
@@ -438,6 +443,149 @@ function createSpanEnd(id: string, timestamp: string): SpanEndEvent {
 function inSpan(event: ModelEvent, spanId: string): ModelEvent {
   return { ...event, span_id: spanId };
 }
+
+// ---------------------------------------------------------------------------
+// A generate's sentinel steps render inside its model event
+// ---------------------------------------------------------------------------
+
+const sentinelEvent = (
+  uuid: string,
+  stage: "model_input" | "model_output",
+  generate: string,
+  overrides: Partial<SentinelEvent> = {}
+): SentinelEvent =>
+  testSentinelEvent({
+    uuid,
+    stage,
+    step_id: generate,
+    factory: "threshold",
+    function: stage === "model_input" ? "before_generate" : "after_generate",
+    timestamp: "2025-01-15T10:00:00Z",
+    working_time: 1.2,
+    ...overrides,
+  });
+
+/** An in-process sentinel records each step in its own span. */
+const sentinelSpan = (id: string, events: Events): Events => [
+  testSpanBeginEvent({
+    uuid: `${id}-begin`,
+    id,
+    name: "sentinel",
+    type: "sentinel",
+    timestamp: "2025-01-15T10:00:00Z",
+  }),
+  ...events.map((event) => ({ ...event, span_id: id })),
+  testSpanEndEvent({
+    uuid: `${id}-end`,
+    id,
+    timestamp: "2025-01-15T10:00:01Z",
+  }),
+];
+
+test.describe("a model call's sentinel steps", () => {
+  const panel = (page: Page, uuid: string) =>
+    page.locator(`#event-panel-${uuid}`);
+  /** The rows of steps that render outside any model or tool event. */
+  const sentinelRows = (page: Page) =>
+    page.locator(".text-style-label").filter({ hasText: /^Sentinel( \(|$)/ });
+
+  test("steps recorded around the call show above and below its messages; one with no model call keeps its own row", async ({
+    page,
+    network,
+  }) => {
+    await openTranscript(page, network, [
+      ...sentinelSpan("sentinel-in", [
+        sentinelEvent("s-in", "model_input", "gen-1", {
+          explanation: "The request stays inside the task.",
+        }),
+      ]),
+      createModelEvent({ uuid: "gen-1", content: "The first reply." }),
+      ...sentinelSpan("sentinel-out", [
+        sentinelEvent("s-out-monitor", "model_output", "gen-1", {
+          path: "monitor",
+          factory: "llm_suspicion",
+          kind: "observation",
+          suspicion: 0.2,
+          action: null,
+        }),
+        sentinelEvent("s-out", "model_output", "gen-1", {
+          explanation: "The reply is on task.",
+        }),
+      ]),
+      createModelEvent({ uuid: "gen-2", content: "The second reply." }),
+      // This step stopped its generate before the model was called.
+      ...sentinelSpan("sentinel-in-3", [
+        sentinelEvent("s-in-3", "model_input", "gen-3", {
+          action: "terminate",
+          explanation: "The request leaves the task.",
+        }),
+      ]),
+    ]);
+
+    const first = panel(page, "gen-1");
+    await expect(first.getByText("The first reply.")).toBeVisible();
+    await expect(
+      first.getByText("The request stays inside the task.")
+    ).toBeVisible();
+    // A quiet step of several checks names its monitors' scores.
+    await expect(first.getByText("llm_suspicion 0.2")).toBeVisible();
+    await expect(first.getByText("Proceeded")).toHaveCount(2);
+    const top = async (text: string) =>
+      (await first.getByText(text).boundingBox())?.y ?? NaN;
+    expect(await top("The request stays inside the task.")).toBeLessThan(
+      await top("The first reply.")
+    );
+    expect(await top("The first reply.")).toBeLessThan(
+      await top("llm_suspicion 0.2")
+    );
+
+    // The output step opens to its checks, inside the model event.
+    await first.getByRole("button", { name: "2 checks" }).click();
+    await expect(first.getByText("(top)")).toBeVisible();
+
+    // The next call has no steps, and only the step with no model call
+    // keeps a row of its own.
+    await expect(panel(page, "gen-2").getByText("Proceeded")).toHaveCount(0);
+    await expect(sentinelRows(page)).toHaveCount(1);
+    await expect(page.getByText("The request leaves the task.")).toBeVisible();
+    await expect(page.getByText("Terminated")).toBeVisible();
+  });
+
+  test("a retried generate's steps show inside the attempt the transcript keeps", async ({
+    page,
+    network,
+  }) => {
+    await openTranscript(page, network, [
+      ...sentinelSpan("sentinel-in", [
+        sentinelEvent("s-in", "model_input", "gen-1", {
+          explanation: "The request stays inside the task.",
+        }),
+      ]),
+      createModelEvent({ uuid: "gen-1", error: "Overloaded" }),
+      {
+        ...createModelEvent({ uuid: "gen-1-retry", content: "The reply." }),
+        timestamp: "2025-01-15T10:00:04Z",
+      },
+      ...sentinelSpan("sentinel-out", [
+        sentinelEvent("s-out", "model_output", "gen-1", {
+          action: "terminate",
+          explanation: "The reply leaks the credentials file.",
+        }),
+      ]),
+    ]);
+
+    const kept = panel(page, "gen-1-retry");
+    await expect(kept.getByText("The reply.", { exact: true })).toBeVisible();
+    await expect(
+      kept.getByText("The request stays inside the task.")
+    ).toBeVisible();
+    await expect(kept.getByText("Terminated")).toBeVisible();
+    await expect(
+      kept.getByText("The reply leaks the credentials file.")
+    ).toBeVisible();
+    await expect(sentinelRows(page)).toHaveCount(0);
+  });
+});
 
 test.describe("sandbox groups", () => {
   test("an expanded sandbox group stays the one expanded when a filter hides events before it", async ({

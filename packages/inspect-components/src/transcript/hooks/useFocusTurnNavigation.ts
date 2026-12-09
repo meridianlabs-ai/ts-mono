@@ -4,10 +4,12 @@ import type { VirtualListHandle } from "@tsmono/react/virtual";
 
 import type { TurnInfo } from "../outline/tree-visitors";
 import { flatTree } from "../transform/flatten";
+import { followRedirects } from "../transform/redirects";
 import { pairToolApprovals } from "../transform/toolApprovals";
 import {
   pairToolSentinels,
   treeRecordsExecutionIds,
+  type RetryAttempts,
 } from "../transform/toolSentinels";
 import {
   anchorIndexForTurn,
@@ -78,11 +80,12 @@ export interface FocusTurnNavigation {
   listHandle: RefObject<VirtualListHandle | null>;
   /** The focused turn's events (model + its tools), fully expanded. */
   slice: EventNode[];
-  /** The slice's approvals and sentinel steps, which render inside their tools rather than as rows of the slice, and how they paired. */
+  /** The slice's approvals and sentinel steps, which render inside their tools and model calls rather than as rows of the slice, and how they paired. */
   checks: Pick<
     EventNodeContext,
     | "toolApprovals"
     | "toolSentinels"
+    | "modelSentinels"
     | "standaloneSentinels"
     | "recordsExecutionIds"
   >;
@@ -143,6 +146,9 @@ export function useFocusTurnNavigation(
     /** The sample's log records `execution_id` (`useEventNodes`); unset,
      *  the lane's nodes decide. */
     recordsExecutionIds?: boolean;
+    /** The lane's retry attempts (`useEventNodes`), which tie a retried
+     *  generate's sentinel steps to the model event that stands for it. */
+    retryAttempts?: RetryAttempts;
   }
 ): FocusTurnNavigation {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -157,6 +163,18 @@ export function useFocusTurnNavigation(
     [eventNodes, flat, defaultCollapsedIds]
   );
 
+  // Paired over the whole lane: the slice drops span markers, and with them
+  // the sentinel spans that tie monitor model calls to their step.
+  const recordsExecutions =
+    options?.recordsExecutionIds ?? treeRecordsExecutionIds(flat);
+  const retryAttempts = options?.retryAttempts;
+  const pairing = useMemo(
+    () => ({
+      ...pairToolApprovals(flat, recordsExecutions),
+      ...pairToolSentinels(flat, recordsExecutions, retryAttempts),
+    }),
+    [flat, recordsExecutions, retryAttempts]
+  );
   // Resolve a tool/sandbox target to its enclosing turn's model anchor, so
   // the focus page always shows the WHOLE turn, never a bare tool slice.
   const resolvedEventId = useMemo(() => {
@@ -168,25 +186,21 @@ export function useFocusTurnNavigation(
     // sample) defaults to the first turn anchor, so the page loads the first
     // turn instead of rendering nothing.
     if (!eventId) return anchorIds[0] ?? null;
-    return resolveEventTurnAnchor(flat, eventId) ?? eventId;
-  }, [eventId, anchorIds, flat, options?.following]);
+    // A check with no row of its own shows inside its host, which can sit in
+    // another turn (a generate's input step is recorded before its model call).
+    const shownId = followRedirects(eventId, [
+      pairing.approvalScrollRedirects,
+      pairing.sentinelScrollRedirects,
+    ]);
+    return resolveEventTurnAnchor(flat, shownId) ?? shownId;
+  }, [eventId, anchorIds, flat, options?.following, pairing]);
 
-  // Paired over the whole lane: the slice drops span markers, and with them
-  // the sentinel spans that tie monitor model calls to their step.
-  const recordsExecutions =
-    options?.recordsExecutionIds ?? treeRecordsExecutionIds(flat);
-  const pairing = useMemo(
-    () => ({
-      ...pairToolApprovals(flat, recordsExecutions),
-      ...pairToolSentinels(flat, recordsExecutions),
-    }),
-    [flat, recordsExecutions]
-  );
   const { slice, checks } = useMemo(() => {
     const {
       toolApprovals,
       hiddenApprovalIds,
       toolSentinels,
+      modelSentinels,
       standaloneSentinels,
       hiddenSentinelIds,
     } = pairing;
@@ -202,6 +216,7 @@ export function useFocusTurnNavigation(
       checks: {
         toolApprovals,
         toolSentinels,
+        modelSentinels,
         standaloneSentinels,
         recordsExecutionIds: recordsExecutions,
       },

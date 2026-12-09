@@ -135,6 +135,42 @@ describe("useFocusTurnNavigation — follow latest (running samples)", () => {
   });
 });
 
+describe("useFocusTurnNavigation — a generate's sentinel steps", () => {
+  const generate = (id: string): EventNode =>
+    new EventNode(id, testModelEvent({ uuid: id }), 0);
+  const inputStep = (id: string, generateId: string): EventNode =>
+    new EventNode(
+      id,
+      testSentinelEvent({ stage: "model_input", step_id: generateId }),
+      0
+    );
+
+  it("shows an input step recorded before its model call in that call's turn", () => {
+    const nodes = [generate("m1"), inputStep("s-in", "m2"), generate("m2")];
+    const first = renderHook(() =>
+      useFocusTurnNavigation(nodes, "m1", "Summary", vi.fn(), null)
+    );
+    expect(first.result.current.slice.map((n) => n.id)).toEqual(["m1"]);
+    const second = renderHook(() =>
+      useFocusTurnNavigation(nodes, "m2", "Summary", vi.fn(), null)
+    );
+    expect(second.result.current.slice.map((n) => n.id)).toEqual(["m2"]);
+    expect(second.result.current.checks.modelSentinels?.has("m2")).toBe(true);
+  });
+
+  it.each([
+    ["after an earlier turn", [generate("m1")]],
+    ["before the first turn", []],
+  ])("focuses the turn that shows a step linked to by id, %s", (_, earlier) => {
+    const nodes = [...earlier, inputStep("s-in", "m2"), generate("m2")];
+    const { result } = renderHook(() =>
+      useFocusTurnNavigation(nodes, "s-in", "Summary", vi.fn(), null)
+    );
+    expect(result.current.resolvedEventId).toBe("m2");
+    expect(result.current.slice.map((n) => n.id)).toEqual(["m2"]);
+  });
+});
+
 describe("useFocusTurnNavigation — tool checks", () => {
   it("pairs approvals and keeps a span-hosted sentinel step in the slice", () => {
     const span = new EventNode(
