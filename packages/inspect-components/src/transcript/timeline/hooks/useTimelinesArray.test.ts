@@ -411,7 +411,8 @@ describe("useTimelinesArray", () => {
   it("shows calls recorded as utility as utility spans, in built and stored timelines", () => {
     const utility = testModelEvent({
       uuid: "u-1",
-      origin: "utility",
+      origin: "agent",
+      utility: true,
       timestamp: new Date(1705312801000).toISOString(),
       working_start: 1,
     });
@@ -426,7 +427,7 @@ describe("useTimelinesArray", () => {
     const built = renderHook(() => useTimelinesArray(events));
     expect(spanIds(built.result.current[0])).toEqual([
       false,
-      "utility-origin-u-1",
+      "utility-request-u-1",
       false,
     ]);
 
@@ -437,7 +438,7 @@ describe("useTimelinesArray", () => {
     );
     expect(spanIds(stored.result.current[0])).toEqual([
       false,
-      "utility-origin-u-1",
+      "utility-request-u-1",
       false,
     ]);
   });
@@ -448,7 +449,7 @@ describe("useTimelinesArray", () => {
       working_start: seconds,
     });
     const events: Event[] = [
-      testModelEvent({ uuid: "u-1", origin: "utility", ...at(0) }),
+      testModelEvent({ uuid: "u-1", origin: "agent", utility: true, ...at(0) }),
       testAnchorEvent({ uuid: "fork", anchor_id: "A1", ...at(1) }),
       makeModelEvent("a-1", 2),
       testToolEvent({ uuid: "t-1", ...at(3) }),

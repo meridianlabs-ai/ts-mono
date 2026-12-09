@@ -2959,6 +2959,9 @@ export interface components {
         /**
          * ModelConfig
          * @description Model config.
+         *
+         *     Serialized forms (eval logs, `model_dump()`) have credentials in `config`,
+         *     `base_url` and `args` redacted; the object itself keeps them.
          */
         ModelConfig: {
             /** Args */
@@ -3029,6 +3032,8 @@ export interface components {
             traceback?: string | null;
             /** Traceback Ansi */
             traceback_ansi?: string | null;
+            /** Utility */
+            utility?: boolean | null;
             /** Uuid */
             uuid?: string | null;
             /** Working Start */

@@ -343,84 +343,6 @@ function recordedAsAgent(events: JsonEvent[]): JsonEvent[] {
   }));
 }
 
-function modelEvents(events: JsonEvent[]): JsonEvent[] {
-  return events.flatMap((event) => [
-    ...(event.event === "model" ? [event] : []),
-    ...modelEvents(event.events ?? []),
-  ]);
-}
-
-function cloneEvents(events: JsonEvent[]): JsonEvent[] {
-  return structuredClone(events);
-}
-
-/**
- * A fixture's events with no call recorded as "utility", and variants
- * recording some of its agent calls as "utility": every agent call, every
- * agent call that makes no tool call, and each agent call alone. A fixture
- * that records no origin is read with every call recorded as "agent".
- */
-function originVariants(fixture: FixtureData): {
-  base: JsonEvent[];
-  variants: [string, JsonEvent[]][];
-} {
-  const base = cloneEvents(
-    withoutOrigin(fixture.events)
-      ? recordedAsAgent(fixture.events)
-      : fixture.events
-  );
-  for (const event of modelEvents(base)) {
-    if (event.origin === "utility") {
-      event.origin = "agent";
-    }
-  }
-  const calls = modelEvents(base);
-  const agent = calls.flatMap((event, index) =>
-    event.origin === "agent" ? [index] : []
-  );
-  const variant = (indexes: number[]): JsonEvent[] => {
-    const events = cloneEvents(base);
-    const found = modelEvents(events);
-    for (const index of indexes) {
-      const event = found[index];
-      if (event) {
-        event.origin = "utility";
-      }
-    }
-    return events;
-  };
-  const callsTools = (event: JsonEvent | undefined): boolean =>
-    (event?.output?.choices ?? []).some(
-      (choice) => (choice.message.tool_calls?.length ?? 0) > 0
-    );
-  return {
-    base,
-    variants: [
-      ["every call", variant(agent)],
-      [
-        "every call without tool calls",
-        variant(agent.filter((index) => !callsTools(calls[index]))),
-      ],
-      ...agent.map((index): [string, JsonEvent[]] => [
-        `call ${calls[index]?.uuid ?? index}`,
-        variant([index]),
-      ]),
-    ],
-  };
-}
-
-/** A span's tree, events by uuid. */
-function tree(span: TimelineSpan): unknown {
-  const { content, branches, ...facts } = span;
-  return {
-    facts,
-    content: content.map((item) =>
-      item.type === "event" ? item.event.uuid : tree(item)
-    ),
-    branches: branches.map(tree),
-  };
-}
-
 function eventsFromJson(data: FixtureData): Event[] {
   return data.events
     .map((e) => createEvent(e))
@@ -764,23 +686,6 @@ describe.runIf(FIXTURES_AVAILABLE)("buildTimeline (JSON fixtures)", () => {
       });
       const result = buildTimeline(events);
       assertTimelineMatches(result, fixture.expected);
-    }
-  );
-
-  // Python's timeline_build gives a call recorded as "utility" the rules of
-  // one recorded as "agent", since scans and replay read its tree
-  it.each(fixtures)(
-    "recording calls as utility does not change the timeline: %s",
-    (fixtureName) => {
-      const fixture = loadFixture(fixtureName);
-      const { base, variants } = originVariants(fixture);
-      const asAgent = buildTimeline(
-        eventsFromJson({ ...fixture, events: base })
-      );
-      for (const [name, events] of variants) {
-        const timeline = buildTimeline(eventsFromJson({ ...fixture, events }));
-        expect(tree(timeline.root), name).toEqual(tree(asAgent.root));
-      }
     }
   );
 

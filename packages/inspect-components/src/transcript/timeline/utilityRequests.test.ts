@@ -25,7 +25,11 @@ import {
   type Timeline,
 } from "./core";
 
-type Origin = ModelEvent["origin"];
+/** A call's origin, or "utility" for an agent turn recorded with `utility` set. */
+type Kind = ModelEvent["origin"];
+
+const recorded = (kind: Kind): Partial<ModelEvent> =>
+  kind === "utility" ? { origin: "agent", utility: true } : { origin: kind };
 
 const text = testAssistantMessage({ content: "A summary." });
 const callsTool = testAssistantMessage({
@@ -48,13 +52,13 @@ const usesServerTool = testAssistantMessage({
 
 function call(
   uuid: string,
-  origin: Origin,
+  kind: Kind,
   ...messages: ChatMessageAssistant[]
 ): TimelineEvent {
   return new TimelineEvent(
     testModelEvent({
       uuid,
-      origin,
+      ...recorded(kind),
       output: testModelOutput({
         choices: (messages.length > 0 ? messages : [text]).map((message) =>
           testChatCompletionChoice({ message })
@@ -92,7 +96,7 @@ function shape(node: TimelineSpan): unknown[] {
 }
 
 describe("wrapUtilityRequests", () => {
-  it("shows a call recorded as utility that used no tool as a utility span", () => {
+  it("shows an agent turn recorded as utility that used no tool as a utility span", () => {
     const root = span("main", [
       call("m1", "agent", callsTool),
       call("u1", "utility"),
@@ -101,7 +105,7 @@ describe("wrapUtilityRequests", () => {
     const shown = wrapUtilityRequests(timeline(root)).root;
     expect(shape(shown)).toEqual([
       "m1",
-      ["utility-origin-u1", true, ["u1"]],
+      ["utility-request-u1", true, ["u1"]],
       "m2",
     ]);
     const [, wrapper] = shown.content;
@@ -126,22 +130,26 @@ describe("wrapUtilityRequests", () => {
     ]);
   });
 
-  it("leaves calls of other origins and the given timeline as they are", () => {
+  it("leaves other calls and the given timeline as they are", () => {
     const root = span("main", [
       call("m1", "agent"),
       call("n1", null),
       call("u1", "utility"),
       call("s1", "scorer"),
+      new TimelineEvent(
+        testModelEvent({ uuid: "f1", origin: "agent", utility: false })
+      ),
     ]);
     const given = timeline(root);
     const shown = wrapUtilityRequests(given);
     expect(shape(shown.root)).toEqual([
       "m1",
       "n1",
-      ["utility-origin-u1", true, ["u1"]],
+      ["utility-request-u1", true, ["u1"]],
       "s1",
+      "f1",
     ]);
-    expect(shape(given.root)).toEqual(["m1", "n1", "u1", "s1"]);
+    expect(shape(given.root)).toEqual(["m1", "n1", "u1", "s1", "f1"]);
     expect(shown).toMatchObject({ name: "Default", description: "" });
   });
 
@@ -152,7 +160,7 @@ describe("wrapUtilityRequests", () => {
     ]);
     expect(shape(wrapUtilityRequests(timeline(root)).root)).toEqual([
       "m1",
-      ["child", false, [["utility-origin-u1", true, ["u1"]], "u2"]],
+      ["child", false, [["utility-request-u1", true, ["u1"]], "u2"]],
     ]);
   });
 
@@ -175,11 +183,11 @@ describe("wrapUtilityRequests", () => {
     const shown = wrapUtilityRequests(timeline(root)).root;
     expect(shape(shown)).toEqual([
       "m1",
-      ["child", false, ["c1", ["utility-origin-u1", true, ["u1"]]]],
+      ["child", false, ["c1", ["utility-request-u1", true, ["u1"]]]],
       ["helper", true, ["h1", "u2"]],
     ]);
     expect(shown.branches.map(shape)).toEqual([
-      [["utility-origin-u3", true, ["u3"]], "b1"],
+      [["utility-request-u3", true, ["u3"]], "b1"],
     ]);
   });
 
@@ -193,18 +201,23 @@ describe("wrapUtilityRequests", () => {
     expect(shape(wrapUtilityRequests(once).root)).toEqual(shape(once.root));
   });
 
-  it("is not applied by buildTimeline, which matches Python's timeline_build", () => {
+  it("is not applied by buildTimeline, which does not read the classification", () => {
     const events: Event[] = [
       testSpanBeginEvent({ id: "main", name: "main", type: "agent" }),
       testModelEvent({ uuid: "m1", span_id: "main", origin: "agent" }),
-      testModelEvent({ uuid: "u1", span_id: "main", origin: "utility" }),
+      testModelEvent({
+        uuid: "u1",
+        span_id: "main",
+        origin: "agent",
+        utility: true,
+      }),
       testModelEvent({ uuid: "m2", span_id: "main", origin: "agent" }),
       testSpanEndEvent({ id: "main" }),
     ];
     const built = buildTimeline(events);
     expect(shape(built.root)).toEqual([["main", false, ["m1", "u1", "m2"]]]);
     expect(shape(wrapUtilityRequests(built).root)).toEqual([
-      ["main", false, ["m1", ["utility-origin-u1", true, ["u1"]], "m2"]],
+      ["main", false, ["m1", ["utility-request-u1", true, ["u1"]], "m2"]],
     ]);
   });
 
@@ -213,13 +226,13 @@ describe("wrapUtilityRequests", () => {
       "wraps a call of the branch",
       ["m1", "anchor", "m2"],
       ["u1", "b1"],
-      ["m1", "a1", ["utility-origin-u1", true, ["u1"]], "b1"],
+      ["m1", "a1", ["utility-request-u1", true, ["u1"]], "b1"],
     ],
     [
       "rewraps a call shown wrapped before the fork",
       ["m1", "u0", "anchor", "m2"],
       ["b1"],
-      ["m1", ["utility-origin-u0", true, ["u0"]], "a1", "b1"],
+      ["m1", ["utility-request-u0", true, ["u0"]], "a1", "b1"],
     ],
     [
       "keeps the last call when the spliced span would show none",

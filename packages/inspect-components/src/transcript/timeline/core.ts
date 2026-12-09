@@ -1425,8 +1425,7 @@ function hasToolCalls(event: ModelEvent): boolean {
  * A call whose recorded `origin` is not "agent" is utility and never sets
  * the primary prompt. A call recorded as "agent" goes through the rules
  * above, as a call with no `origin` does, since a bridged agent's warm-ups
- * and helper calls are recorded as "agent". So does a call recorded as
- * "utility" (mayBeTurn).
+ * and helper calls are recorded as "agent".
  *
  * Operates recursively on the entire span tree.
  */
@@ -1510,19 +1509,9 @@ function isAgentTurn(origin: string | null | undefined): boolean {
   return origin === "agent";
 }
 
-/**
- * An agent turn by its recorded origin, or a call that records none.
- *
- * A call recorded as "utility" is judged as one recorded as "agent", which
- * it was before bridged requests recorded that origin, so buildTimeline
- * matches Python's timeline_build. wrapUtilityRequests shows it as utility.
- */
+/** An agent turn by its recorded origin, or a call that records none. */
 function mayBeTurn(event: ModelEvent): boolean {
-  return (
-    event.origin == null ||
-    event.origin === "utility" ||
-    isAgentTurn(event.origin)
-  );
+  return event.origin == null || isAgentTurn(event.origin);
 }
 
 /**
@@ -1543,15 +1532,15 @@ function acts(event: ModelEvent): boolean {
 }
 
 /**
- * A timeline with each model call recorded as "utility" that used no tool
- * shown as a utility span, for display.
+ * A timeline with each agent turn recorded with `utility` set that used no
+ * tool shown as a utility span, for display.
  *
  * A bridged agent classifies a request as utility (a summary, a title). The
  * classification comes from the request, which the sandbox can shape, so a
  * call that acts is not hidden by it, and a span whose every model call
- * would be hidden keeps its last. Python's timeline_build does not wrap
- * these calls, since scans and replay read its tree, so this also applies to
- * the timelines a log stores.
+ * would be hidden keeps its last. Neither timeline builder reads the
+ * classification, since scans and replay read Python's tree, so this also
+ * applies to the timelines a log stores.
  */
 export function wrapUtilityRequests(timeline: Timeline): Timeline {
   return { ...timeline, root: wrapUtilityRequestsIn(timeline.root) };
@@ -1572,10 +1561,10 @@ function unwrapUtilityRequest(
   const [wrapped] = item.content;
   return wrapped?.type === "event" &&
     wrapped.event.event === "model" &&
-    wrapped.event.origin === "utility" &&
+    wrapped.event.utility === true &&
     wrapped.event.uuid != null &&
     wrapped.event.span_id !== item.id &&
-    item.id === `utility-origin-${wrapped.event.uuid}`
+    item.id === `utility-request-${wrapped.event.uuid}`
     ? [wrapped]
     : [item];
 }
@@ -1587,7 +1576,7 @@ function wrapUtilityRequestsIn(span: TimelineSpan): TimelineSpan {
   const hides = (item: TimelineEvent | TimelineSpan): item is TimelineEvent =>
     item.type === "event" &&
     item.event.event === "model" &&
-    item.event.origin === "utility" &&
+    item.event.utility === true &&
     !acts(item.event);
   const calls = span.content.flatMap((item, index) =>
     item.type === "event" && item.event.event === "model" ? [index] : []
@@ -1606,7 +1595,7 @@ function wrapUtilityRequestsIn(span: TimelineSpan): TimelineSpan {
       return item;
     }
     return createTimelineSpan(
-      `utility-origin-${item.event.uuid ?? `${span.id}-${index}`}`,
+      `utility-request-${item.event.uuid ?? `${span.id}-${index}`}`,
       "utility",
       "agent",
       [item],
