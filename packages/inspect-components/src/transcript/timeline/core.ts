@@ -1578,12 +1578,11 @@ function isUtilityWrapper(span: TimelineSpan): boolean {
  * one recorded as "agent", so recording that origin changes nothing in the
  * tree but the wrapper around the call.
  *
- * A call is not wrapped where it is the last model call here of the span it
- * was recorded in, or the last before a compaction or the end of this span's
- * content (lastCalls). Scanners read a span through those calls: depth-limited
- * scans count the spans that hold model calls, and Inspect Scout's llm_scanner
- * reads a span's conversation from the last call of each compaction region.
- * So they count the same levels and read the same calls as with those calls
+ * A call is not wrapped where scans read this span through it
+ * (callsScansRead). Depth-limited scans count the spans that hold model
+ * calls, and Inspect Scout's llm_scanner reads a span's conversation from the
+ * last call of each compaction region and the first after a trim. So they
+ * count the same levels and read the same messages as with those calls
  * recorded as "agent".
  *
  * Operates recursively on the entire span tree.
@@ -1595,13 +1594,13 @@ function wrapOriginUtilityEvents(span: TimelineSpan): void {
   );
   const wraps = (event: ModelEvent) =>
     event.origin === "utility" && !acts(event);
-  const last = lastCalls(span);
+  const read = callsScansRead(span);
   span.content = span.content.map((item, index) => {
     if (
       item.type === "event" &&
       item.event.event === "model" &&
       wraps(item.event) &&
-      !last.has(index)
+      !read.has(index)
     ) {
       const wrapper = createTimelineSpan(
         `utility-origin-${item.event.uuid ?? `${span.id}-${index}`}`,
@@ -1623,32 +1622,41 @@ function wrapOriginUtilityEvents(span: TimelineSpan): void {
 }
 
 /**
- * Indexes in a span's content of its last model calls: of each recorded
- * span, and before each compaction and the end.
+ * Indexes in a span's content of the model calls scans read it through: the
+ * last call of each recorded span, the last before each compaction and the
+ * end, and the first after each compaction, whose input shows what a trim
+ * dropped.
  */
-function lastCalls(span: TimelineSpan): Set<number> {
+function callsScansRead(span: TimelineSpan): Set<number> {
   const ofRecorded = new Map<string | null, number>();
-  const last = new Set<number>();
-  let open: number | null = null;
+  const read = new Set<number>();
+  let last: number | null = null;
+  let compacted = false;
   for (const [index, item] of span.content.entries()) {
     if (item.type !== "event") {
       continue;
     }
     if (item.event.event === "model") {
       ofRecorded.set(item.event.span_id ?? null, index);
-      open = index;
-    } else if (item.event.event === "compaction" && open !== null) {
-      last.add(open);
-      open = null;
+      last = index;
+      if (compacted) {
+        read.add(index);
+        compacted = false;
+      }
+    } else if (item.event.event === "compaction") {
+      compacted = true;
+      if (last !== null) {
+        read.add(last);
+      }
     }
   }
-  if (open !== null) {
-    last.add(open);
+  if (last !== null) {
+    read.add(last);
   }
   for (const index of ofRecorded.values()) {
-    last.add(index);
+    read.add(index);
   }
-  return last;
+  return read;
 }
 
 function isWarmupCall(event: ModelEvent): boolean {

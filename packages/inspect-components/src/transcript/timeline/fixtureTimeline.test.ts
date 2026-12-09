@@ -472,26 +472,34 @@ function scanLevels(span: TimelineSpan, level = 0): Record<string, number> {
 /**
  * For each span of the tree a scan reads, the model calls Inspect Scout's
  * llm_scanner takes its conversation from: the last before each compaction
- * and the end.
+ * and the end, and the first after each compaction.
  */
 function callsRead(span: TimelineSpan): Record<string, string[]> {
   const read: Record<string, string[]> = {};
   if (!span.utility) {
     const calls: string[] = [];
-    let open: string | null = null;
+    let last: string | null = null;
+    let compacted = false;
     for (const item of span.content) {
       if (item.type !== "event") {
         continue;
       }
       if (item.event.event === "model") {
-        open = item.event.uuid ?? "";
-      } else if (item.event.event === "compaction" && open !== null) {
-        calls.push(open);
-        open = null;
+        last = item.event.uuid ?? "";
+        if (compacted) {
+          calls.push(`after ${last}`);
+          compacted = false;
+        }
+      } else if (item.event.event === "compaction") {
+        compacted = true;
+        if (last !== null) {
+          calls.push(last);
+          last = null;
+        }
       }
     }
-    if (open !== null) {
-      calls.push(open);
+    if (last !== null) {
+      calls.push(last);
     }
     read[span.id] = calls;
   }
