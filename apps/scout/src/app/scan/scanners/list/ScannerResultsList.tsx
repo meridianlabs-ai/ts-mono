@@ -170,6 +170,9 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
         const step = (identifier: string | undefined) => {
           if (!identifier) return;
           e.preventDefault();
+          if (identifier === selectedScanResult) return;
+          // Stepping off a header hands focus to the pane, so Enter opens the result.
+          if (listButton) scroller?.focus({ preventScroll: true });
           setSelectedScanResult(identifier);
         };
         const jump = e.metaKey || e.ctrlKey;
@@ -283,8 +286,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
       <ScannerResultsHeader
         ref={headerRef}
         gridDescriptor={gridDescriptor}
-        // As DataframeView: a mouse sort hands focus to the pane, so Enter
-        // still opens the selected result and PageDown scrolls the results.
+        // As DataframeView, a mouse sort hands focus to the pane for Enter and PageDown.
         onPointerSort={() => scroller?.focus({ preventScroll: true })}
       />
       <LoadingBar loading={isLoading} />

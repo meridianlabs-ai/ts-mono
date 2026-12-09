@@ -185,13 +185,13 @@ test("arrow keys step through the next scanner's results after switching", async
   await page.getByText("alpha", { exact: true }).click();
   await expect(selected).toContainText("a01 explanation");
 
-  // With the clicked scanner focused, Enter opens the selected result.
+  // Only the list's own buttons keep Enter; this one opens the result, as on main.
   await page.keyboard.press("Enter");
   await expect(selected).toHaveCount(0);
   await expect(page).toHaveURL(/a01/);
 });
 
-test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter after a mouse sort, opens the result", async ({
+test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter after a mouse sort or a step, opens the result", async ({
   page,
   network,
 }) => {
@@ -201,7 +201,7 @@ test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter 
   await expect(selected).toContainText("a01 explanation");
   const header = page.getByRole("button", { name: "Result", exact: true });
 
-  const rows = page.locator("[role=button][tabindex='0']");
+  const rows = page.getByRole("button", { name: /explanation/ });
   await header.focus();
   await page.keyboard.press("Enter");
   // Sorted descending, the selection (a01) is the last result.
@@ -221,4 +221,11 @@ test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter 
   const newTab = page.context().waitForEvent("page");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(await newTab).toHaveURL(/a01/);
+
+  // Stepping off a keyboard-focused header hands Enter back to the list.
+  await header.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("a02 explanation");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/a02/);
 });
