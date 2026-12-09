@@ -21,7 +21,11 @@ import {
   useTimelinesArray,
   useTranscriptTimeline,
 } from "@tsmono/inspect-components/transcript";
-import { useAfterEveryRender, useEventListener } from "@tsmono/react/hooks";
+import {
+  useAfterEveryRender,
+  useEventListener,
+  useMountEffect,
+} from "@tsmono/react/hooks";
 
 import {
   defaultCollapsedSpanIds,
@@ -47,6 +51,8 @@ interface ChunkedTranscriptPanelProps {
   scrollRef: RefObject<HTMLDivElement | null>;
   offsetTop?: number;
   chunked: ChunkedSample;
+  /** Event ordinal to open at: a resolved `?event=` link. */
+  initialOrdinal?: number;
 }
 
 /**
@@ -68,6 +74,7 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
   scrollRef,
   offsetTop,
   chunked,
+  initialOrdinal,
 }) => {
   // Opted out of the compiler; the react-hooks/incompatible-library disable in this file says why.
   "use no memo";
@@ -260,7 +267,9 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
     if (anchor === undefined || scrollTop === undefined) {
       return;
     }
-    const index = rows.rowIndexForOrdinal(anchor.ordinal);
+    const index = anchor.exact
+      ? rows.rowIndexShowing(anchor.ordinal)
+      : rows.rowIndexForOrdinal(anchor.ordinal);
     anchorRef.current = { ...anchor, index };
     const target = anchoredScrollTop(index);
     const heldAt = heldAtRef.current;
@@ -288,13 +297,18 @@ export const ChunkedTranscriptPanel: FC<ChunkedTranscriptPanelProps> = ({
 
   const jumpToOrdinal = useCallback(
     (ordinal: number) => {
-      const index = rows.rowIndexForOrdinal(ordinal);
-      anchorRef.current = { ordinal, index, offset: 0 };
+      const index = rows.rowIndexShowing(ordinal);
+      anchorRef.current = { ordinal, index, offset: 0, exact: true };
       heldAtRef.current = virtualizer.getOffsetForIndex(index, "start")?.[0];
       virtualizer.scrollToIndex(index, { align: "start" });
     },
     [virtualizer, rows]
   );
+  useMountEffect(() => {
+    if (initialOrdinal !== undefined) {
+      jumpToOrdinal(initialOrdinal);
+    }
+  });
 
   // Swimlane selection: scroll the body to the selected span's begin
   // ordinal (the body always renders the full raw tree — see docstring).

@@ -23,7 +23,7 @@ const placeholder = (globalIndex: number, estOrdinal: number): RowSlot => ({
   estOrdinal,
 });
 
-const jump = { ordinal: 81, index: 40, offset: 0 };
+const jump = { ordinal: 81, index: 40, offset: 0, exact: true };
 
 describe("anchorAfterScroll", () => {
   it("anchors on the loaded row at the top", () => {
@@ -31,18 +31,19 @@ describe("anchorAfterScroll", () => {
       ordinal: 10,
       index: 5,
       offset: 30,
+      exact: false,
     });
   });
 
   it("anchors on a placeholder's estimated ordinal", () => {
     expect(
       anchorAfterScroll(
-        { ordinal: 2, index: 1, offset: 0 },
+        { ordinal: 2, index: 1, offset: 0, exact: true },
         false,
         placeholder(40, 80),
         12
       )
-    ).toEqual({ ordinal: 80, index: 40, offset: 12 });
+    ).toEqual({ ordinal: 80, index: 40, offset: 12, exact: false });
   });
 
   it("keeps a jump's exact ordinal while the view is held on its placeholder", () => {
@@ -61,7 +62,7 @@ describe("anchorAfterScroll", () => {
 
   it("anchors on a later row the view is a fraction of a pixel short of", () => {
     expect(anchorAfterScroll(undefined, false, loadedRow(5, 10), -0.5)).toEqual(
-      { ordinal: 10, index: 5, offset: -0.5 }
+      { ordinal: 10, index: 5, offset: -0.5, exact: false }
     );
   });
 
@@ -70,6 +71,7 @@ describe("anchorAfterScroll", () => {
       ordinal: 86,
       index: 43,
       offset: 7,
+      exact: false,
     });
   });
 });
@@ -78,7 +80,7 @@ describe("anchorScrollTop", () => {
   it("returns to the same point within the anchor's row", () => {
     expect(
       anchorScrollTop(
-        { ordinal: 80, index: 47, offset: 12 },
+        { ordinal: 80, index: 47, offset: 12, exact: true },
         { start: 3100, size: 400 },
         9000
       )
@@ -88,7 +90,7 @@ describe("anchorScrollTop", () => {
   it("stays inside a row shorter than the offset, as a placeholder is", () => {
     expect(
       anchorScrollTop(
-        { ordinal: 80, index: 47, offset: 3000 },
+        { ordinal: 80, index: 47, offset: 3000, exact: true },
         { start: 3100, size: 64 },
         9000
       )

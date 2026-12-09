@@ -148,6 +148,7 @@ export { useMessagesExport } from "./messagesExport";
 export { messagesFromEvents } from "./messagesFromEvents";
 export { useSampleMessages } from "./sampleMessages";
 export type { MessageRowsFeed } from "./messageRowsQuery";
+export { useChunkedEventOrdinal } from "./chunkedEventLink";
 export { useChunkedSample, type ChunkedSampleData } from "./chunkedSampleQuery";
 export { useSampleSummaries } from "./sampleSummaries";
 export { type ScorerMap, scorerMetricKey, useScoreSchema } from "./scoreSchema";

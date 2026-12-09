@@ -1,7 +1,8 @@
 /**
- * Chunked-sample transcript e2e tests: scrolling a transcript whose rows load
- * a chunk at a time, read through the zip. Row accounting and the
- * scroll-anchor rules are unit-tested beside the data layer and the panel.
+ * Chunked-sample transcript e2e tests: scrolling and event links in a
+ * transcript whose rows load a chunk at a time, read through the zip. Row
+ * accounting, the scroll-anchor rules and event-link lookup are unit-tested
+ * beside the data layer and the panel.
  */
 
 import { expect, test } from "./fixtures/app";
@@ -25,9 +26,22 @@ const agentTranscript = "/#/logs/solo-agent.eval/samples/sample/1/1/transcript";
 // The tool calls of the sample's last third.
 const lateToolCall = /read_email|browse_products_online|send_email/;
 
+// Its events carry uuids, and its last event, the score, is unloaded when the sample opens.
+const scoredFixture = {
+  path: new URL(
+    "../src/log_data/chunked/fixtures/logs/chunked/ais-decoder.eval",
+    import.meta.url
+  ),
+  logFile: "ais-decoder.eval",
+  preview: { task: "ais-decoder", model: "openai/gpt-5.4", status: "success" },
+};
+const eventUrl = (id: string, logFile = scoredFixture.logFile) =>
+  `/#/logs/${logFile}/samples/sample/1/1/transcript?event=${id}`;
+
 // Real time: nothing in the DOM says a newly revealed chunk has loaded.
 const WHEEL_NOTCH_MS = 100;
 const ROWS_SETTLE_MS = 1000;
+const SLOW_STEP_MS = 40;
 
 const topEdge = (element: Element) => element.getBoundingClientRect().top;
 
@@ -213,4 +227,141 @@ test("a chunked transcript keeps its place when the event filter changes", async
 
   const moved = (await modelCall.evaluate(topEdge)) - before;
   expect(Math.abs(moved)).toBeLessThan(5);
+});
+
+test("an event link opens a chunked transcript at that event", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [scoredFixture]);
+  // The second model call's text starts just under the sticky chrome: a row either way leaves this window.
+  await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
+  const secondCall = page.getByText("map the workspace structure");
+  await expect(secondCall).toBeVisible();
+  await page.waitForTimeout(ROWS_SETTLE_MS);
+  const secondCallTop = await secondCall.evaluate(topEdge);
+  expect(secondCallTop).toBeGreaterThan(100);
+  expect(secondCallTop).toBeLessThan(350);
+
+  // The score event, in a chunk the first link never loaded.
+  const scoreEvent = eventUrl("2wynLrmrqu2Au35zaCNVZL");
+  const score = page.getByRole("tab", { name: "Explanation" });
+  await page.goto(scoreEvent);
+  await expect(score).toBeInViewport();
+
+  // A link into a collapsed span lands on the span: this one holds whole chunks, and rows follow it.
+  await page.goto(eventUrl(""));
+  await page.getByRole("button", { name: "Collapse agent: codex_cli" }).click();
+  await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
+  const collapsedAgent = page.getByRole("button", {
+    name: "Expand agent: codex_cli",
+  });
+  // A row lower and it is under the sticky chrome, with the next span on top.
+  await expect
+    .poll(() => collapsedAgent.evaluate(topEdge))
+    .toBeGreaterThan(120);
+  await expect(secondCall).toHaveCount(0);
+  await collapsedAgent.click();
+
+  // A link can name a span, as agent-card results do: here the scorer's.
+  await page.goto(eventUrl("T55VCXdGEsMYKAMf887ZKh"));
+  await expect(score).not.toBeInViewport();
+  await page.goto(eventUrl("3WdKiUsdRYdyZDQyzBzwa8"));
+  await expect(score).toBeInViewport();
+});
+
+test("an event link lands on a row that had no placeholder, with every event type shown", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [scoredFixture]);
+  await page.goto(eventUrl(""));
+  await expect(page.getByText("solver: inspect_swe/codex_cli")).toBeVisible();
+  await page.getByRole("button", { name: /Events:/ }).click();
+  for (const hiddenByDefault of [
+    "Anchor",
+    "Branch",
+    "Checkpoint",
+    "Sample Init",
+    "Sandbox",
+    "State",
+    "Store",
+  ]) {
+    await page
+      .getByRole("checkbox", { name: hiddenByDefault, exact: true })
+      .click();
+  }
+  await page.keyboard.press("Escape");
+
+  // The last logger event's chunk is estimated at no rows, and rows above it resize as they load.
+  await page.goto(eventUrl("FSQLSzTAygNhTah2RZzWUd"));
+  const lastWarning = page.getByText(/Exiting span created/).last();
+  await expect(lastWarning).toBeVisible();
+  await page.waitForTimeout(ROWS_SETTLE_MS);
+  const lastWarningTop = await lastWarning.evaluate(topEdge);
+  expect(lastWarningTop).toBeGreaterThan(100);
+  expect(lastWarningTop).toBeLessThan(350);
+});
+
+test("slow wheel scrolling passes sandbox runs that overlap", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [scoredFixture]);
+  await page.goto(eventUrl(""));
+  await expect(page.getByText("solver: inspect_swe/codex_cli")).toBeVisible();
+  await page.getByRole("button", { name: /Events:/ }).click();
+  await page.getByRole("checkbox", { name: "Sandbox", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Model", exact: true }).click();
+  await page.keyboard.press("Escape");
+
+  // With model events hidden, this run gets a second row inside its own extent.
+  const longRun = page.getByText("26 sandbox events");
+  await expect(longRun).toBeVisible();
+  await longRun.hover();
+  for (let step = 0; step < 90; step++) {
+    await page.mouse.wheel(0, 10);
+    await page.waitForTimeout(SLOW_STEP_MS);
+  }
+
+  await expect(longRun).not.toBeInViewport();
+});
+
+test("an event link lands in another open log that has the same sample and event", async ({
+  page,
+  network,
+}) => {
+  const copy = { ...scoredFixture, logFile: "ais-decoder-copy.eval" };
+  serveEvalFiles(network, [scoredFixture, copy]);
+  const scoreEvent = "2wynLrmrqu2Au35zaCNVZL";
+  const score = page.getByRole("tab", { name: "Explanation" });
+  // Open both first: a log still loading remounts the transcript by itself.
+  await page.goto(eventUrl(scoreEvent, copy.logFile));
+  await expect(score).toBeInViewport();
+  await page.goto(eventUrl(scoreEvent));
+  await expect(score).toBeInViewport();
+  await score.hover();
+  await page.mouse.wheel(0, -100_000);
+  await expect(score).not.toBeInViewport();
+
+  await page.goto(eventUrl(scoreEvent, copy.logFile));
+  await expect(score).toBeInViewport();
+});
+
+test("an event link to a missing event says so, and an empty one is no link", async ({
+  page,
+  network,
+}) => {
+  serveEvalFiles(network, [scoredFixture]);
+  await page.goto(eventUrl("no-such-event"));
+
+  const notFound = page.getByText("Event not found in this sample.");
+  const firstSolver = page.getByText("solver: inspect_swe/codex_cli");
+  await expect(notFound).toBeVisible();
+  await expect(firstSolver).toBeInViewport();
+
+  // An empty param is no link.
+  await page.goto(eventUrl(""));
+  await expect(firstSolver).toBeInViewport();
+  await expect(notFound).toHaveCount(0);
 });
