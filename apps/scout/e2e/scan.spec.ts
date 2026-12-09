@@ -165,10 +165,15 @@ test("arrow keys step through the next scanner's results after switching", async
     { alpha: resultRows("a"), beta: resultRows("b") },
     messageInput
   );
-  await page.goto(scanResultsRoute("alpha"));
+  // No ?scanner=, so the first scanner shows by default.
+  await page.goto(scanResultsRoute("alpha").replace(/\?.*$/, ""));
   const selected = page.locator("[role=button][aria-current=true]");
   await expect(selected).toContainText("a01 explanation");
   await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("a02 explanation");
+
+  // Clicking the scanner already shown keeps the selection.
+  await page.getByText("alpha", { exact: true }).click();
   await expect(selected).toContainText("a02 explanation");
 
   await page.getByText("beta", { exact: true }).click();
@@ -177,7 +182,7 @@ test("arrow keys step through the next scanner's results after switching", async
   await expect(selected).toContainText("b02 explanation");
 });
 
-test("Enter on a column header sorts instead of opening the result", async ({
+test("Enter on a focused column header sorts; after stepping it opens the result", async ({
   page,
   network,
 }) => {
@@ -189,6 +194,8 @@ test("Enter on a column header sorts instead of opening the result", async ({
   await expect(firstRow).toContainText("a01 explanation");
 
   await page.getByRole("button", { name: "Result", exact: true }).focus();
+  // ArrowUp can't move past the first result, so the header keeps focus.
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
   await expect(firstRow).toContainText("a03 explanation");
   await expect(selected).toContainText("a01 explanation");
@@ -201,4 +208,22 @@ test("Enter on a column header sorts instead of opening the result", async ({
   await page.keyboard.press("Enter");
   await expect(selected).toHaveCount(0);
   await expect(page).toHaveURL(/a02/);
+});
+
+test("Enter after clicking a scanner opens the selected result", async ({
+  page,
+  network,
+}) => {
+  mockScanners(
+    network,
+    { alpha: resultRows("a"), beta: resultRows("b") },
+    messageInput
+  );
+  await page.goto(scanResultsRoute("alpha"));
+  const selected = page.locator("[role=button][aria-current=true]");
+  await page.getByText("beta", { exact: true }).click();
+  await expect(selected).toContainText("b01 explanation");
+  await page.keyboard.press("Enter");
+  await expect(selected).toHaveCount(0);
+  await expect(page).toHaveURL(/b01/);
 });

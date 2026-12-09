@@ -210,28 +210,6 @@ describe("scan results list state", () => {
   });
 });
 
-describe("selected scan result", () => {
-  it("clears when a different scanner is selected", () => {
-    const store = createStore(apiScoutServer());
-    store.getState().setSelectedScanner("alpha");
-    store.getState().setSelectedScanResult("r1");
-
-    store.getState().setSelectedScanner("beta");
-
-    expect(store.getState().selectedScanResult).toBeUndefined();
-  });
-
-  it("stays when the same scanner is selected again", () => {
-    const store = createStore(apiScoutServer());
-    store.getState().setSelectedScanner("alpha");
-    store.getState().setSelectedScanResult("r1");
-
-    store.getState().setSelectedScanner("alpha");
-
-    expect(store.getState().selectedScanResult).toBe("r1");
-  });
-});
-
 describe("transcript collapse scopes", () => {
   it("keeps only the most recently written scopes", () => {
     const store = createStore(apiScoutServer());
