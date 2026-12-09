@@ -26,7 +26,11 @@ import { SampleLimitEventView } from "./SampleLimitEventView";
 import { SandboxEventView } from "./SandboxEventView";
 import { ScoreEditEventView } from "./ScoreEditEventView";
 import { ScoreEventView } from "./ScoreEventView";
-import { SentinelEventView, SentinelStepRow } from "./SentinelEventView";
+import {
+  SentinelEventView,
+  SentinelInset,
+  SentinelStepRow,
+} from "./SentinelEventView";
 import { SpanEventView } from "./SpanEventView";
 import { StateEventView } from "./state/StateEventView";
 import { SubtaskEventView } from "./SubtaskEventView";
@@ -121,7 +125,10 @@ const RenderedEventNodeInner: FC<RenderedEventNodeProps> = ({
         />
       );
 
-    case "model":
+    case "model": {
+      // The generate's sentinel steps render inside its panel, as a tool
+      // call's do inside the tool's.
+      const sentinels = context?.modelSentinels?.get(node.id);
       return (
         <ModelEventView
           eventNode={eventNodeOf(node, "model")}
@@ -129,8 +136,27 @@ const RenderedEventNodeInner: FC<RenderedEventNodeProps> = ({
           className={className}
           context={context}
           eventCallbacks={eventCallbacks}
+          beforeSummary={
+            sentinels?.before ? (
+              <SentinelInset
+                step={sentinels.before}
+                region="input"
+                context={context}
+              />
+            ) : undefined
+          }
+          afterSummary={
+            sentinels?.after ? (
+              <SentinelInset
+                step={sentinels.after}
+                region="output"
+                context={context}
+              />
+            ) : undefined
+          }
         />
       );
+    }
 
     case "score":
       return (

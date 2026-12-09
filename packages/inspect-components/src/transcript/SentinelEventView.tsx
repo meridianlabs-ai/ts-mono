@@ -33,7 +33,7 @@ import {
 import {
   buildLoneSentinelStep,
   isUnknownStatusVerdict,
-  sentinelStageLabels,
+  sentinelStageNames,
   sortedScores,
   topScore,
   unjudgedReasonText,
@@ -55,6 +55,8 @@ interface SentinelInsetProps {
   judgedReplaced?: boolean;
   /** False where the step's time is already in the title around the inset. */
   showTime?: boolean;
+  /** False where the step's stage is already named around the inset; otherwise the open inset names it. */
+  showStage?: boolean;
 }
 
 /**
@@ -68,6 +70,7 @@ export const SentinelInset: FC<SentinelInsetProps> = ({
   judged,
   judgedReplaced,
   showTime = true,
+  showStage = true,
 }) => {
   const [collapsed, setCollapsed] = useCollapsedState(
     `${step.id}-sentinel-checks`,
@@ -104,6 +107,11 @@ export const SentinelInset: FC<SentinelInsetProps> = ({
         flagged={step.audit}
         failed={single ? 0 : step.failed}
         clampReason={collapsed}
+        stage={
+          showStage && (trimmed || !collapsed)
+            ? sentinelStageNames[step.stage]
+            : undefined
+        }
         time={
           duration
             ? `${unjudged ? "stopped after" : "judged in"} ${duration}`
@@ -690,11 +698,12 @@ export const SentinelStepRow: FC<SentinelStepRowProps> = ({
           region="output"
           context={context}
           showTime={false}
+          showStage={false}
         />
       }
     >
-      <span className="text-style-secondary">
-        {sentinelStageLabels[step.stage]}
+      <span className={clsx("text-style-secondary", checkClasses.mono)}>
+        {sentinelStageNames[step.stage]}
       </span>
     </EventRow>
   );

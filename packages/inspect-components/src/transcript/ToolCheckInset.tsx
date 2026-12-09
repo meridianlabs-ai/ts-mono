@@ -66,6 +66,8 @@ interface CheckSummaryProps {
   toggle?: CheckToggle;
   /** Clamps a long reason to two lines while the detail holding it in full is closed. */
   clampReason?: boolean;
+  /** The name of the stage the checks judged ("BeforeGenerate"), beside the time. */
+  stage?: string;
   /** How long the checks took, with its label ("judged in 3.1s"). */
   time?: string;
   /** The exact start and finish behind `time`. */
@@ -90,6 +92,7 @@ export const CheckSummary: FC<CheckSummaryProps> = ({
   failed,
   toggle,
   clampReason,
+  stage,
   time,
   timeTitle,
 }) => {
@@ -148,8 +151,11 @@ export const CheckSummary: FC<CheckSummaryProps> = ({
           ) : null}
         </div>
       ) : null}
-      {flagged || failed || toggle || time ? (
+      {flagged || failed || toggle || time || stage ? (
         <span className={styles.trailing}>
+          {stage ? (
+            <span className={clsx(styles.time, styles.mono)}>{stage}</span>
+          ) : null}
           {time ? (
             <span className={styles.time} title={timeTitle}>
               {time}

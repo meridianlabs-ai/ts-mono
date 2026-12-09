@@ -10,6 +10,7 @@ import type {
 } from "@tsmono/inspect-common/types";
 import { expectDefined, isRecord } from "@tsmono/util";
 
+import { retryAttemptKey } from "../timeline/retryGrouping";
 import { EventNode, eventNodeOf } from "../types";
 
 import {
@@ -440,10 +441,18 @@ export interface ToolSentinels {
   proposed?: ToolCall;
 }
 
+/** The generate-stage steps of one model call: `before` judged its input, `after` its output. */
+export interface ModelSentinels {
+  before?: SentinelStep;
+  after?: SentinelStep;
+}
+
 export interface ToolSentinelPairing {
   /** Tool node id → the steps rendered inside that tool's panel. */
   toolSentinels: Map<string, ToolSentinels>;
-  /** Host node id → a step with no tool to render in; the host is the step's first event. */
+  /** Model node id → the generate-stage steps rendered inside that model call's panel. */
+  modelSentinels: Map<string, ModelSentinels>;
+  /** Host node id → a step with no tool or model call to render in; the host is the step's first event. */
   standaloneSentinels: Map<string, SentinelStep>;
   /** Sentinel node ids with no row of their own. */
   hiddenSentinelIds: Set<string>;
@@ -885,6 +894,72 @@ const kToolStages: ReadonlySet<SentinelEvent["stage"]> = new Set([
   "tool_result",
 ]);
 
+const kGenerateStages: ReadonlySet<SentinelEvent["stage"]> = new Set([
+  "model_input",
+  "model_output",
+]);
+
+/** Retry attempts by `retryAttemptKey` of the ModelEvent that stands for them (`groupRetryAttempts`). */
+export type RetryAttempts = ReadonlyMap<string, readonly ModelEvent[]>;
+
+/**
+ * The model calls a generate-stage step may judge, by generate id: the `uuid`
+ * of the generate's first ModelEvent, which is the step's `step_id`. A
+ * generate that was retried records one ModelEvent per attempt, and the
+ * transcript keeps only the last (`groupRetryAttempts`), so that one answers
+ * to every attempt's uuid, the first's among them. Grouping also folds an
+ * earlier generate's failures into the next call that succeeds, so that
+ * generate's steps find the same model call; the first step of a stage takes
+ * it (`hostModel`) and the other keeps its own row.
+ */
+const indexGenerates = (
+  models: readonly EventNode<ModelEvent>[],
+  retryAttempts: RetryAttempts | undefined
+): Map<string, EventNode<ModelEvent>> => {
+  const byGenerate = new Map<string, EventNode<ModelEvent>>();
+  for (const node of models) {
+    const attempts = retryAttempts?.get(retryAttemptKey(node.event)) ?? [];
+    for (const { uuid } of [...attempts, node.event]) {
+      if (uuid && !byGenerate.has(uuid)) byGenerate.set(uuid, node);
+    }
+  }
+  return byGenerate;
+};
+
+/**
+ * The ModelEvent a generate-stage step judged: the one its `step_id` names
+ * (`indexGenerates`), in any recording order, since an in-process sentinel
+ * records around the call and a remote one after it. None for a tool-stage
+ * step, for a generate that recorded no ModelEvent (a `model_input` terminate
+ * stops it before the model is called), and for a model call that already
+ * hosts a step of the same stage.
+ */
+const hostModel = (
+  byGenerate: Map<string, EventNode<ModelEvent>>,
+  step: SentinelStep,
+  claimed: Set<string>
+): EventNode<ModelEvent> | undefined => {
+  if (!kGenerateStages.has(step.stage)) return undefined;
+  const model = byGenerate.get(step.stepId);
+  return model && !claimed.has(`${step.stage}\u0000${model.id}`)
+    ? model
+    : undefined;
+};
+
+/** Records a generate-stage step as rendered inside its model call's panel. */
+const pairModel = (
+  modelSentinels: Map<string, ModelSentinels>,
+  claimed: Set<string>,
+  model: EventNode<ModelEvent>,
+  step: SentinelStep
+): void => {
+  claimed.add(`${step.stage}\u0000${model.id}`);
+  const paired = modelSentinels.get(model.id) ?? {};
+  if (step.stage === "model_input") paired.before = step;
+  else paired.after = step;
+  modelSentinels.set(model.id, paired);
+};
+
 /**
  * The conversation of the calls a step judges: the one its span sits in, or
  * for an agent bridge's check routed out of it, the one it recorded. A model
@@ -1039,19 +1114,23 @@ const hostTool = (
 
 /**
  * Groups SentinelEvents by the step they judged and pairs tool-stage steps to
- * their ToolEvent, so the tool panel renders them inline. A sample whose log
- * records `execution_id` (`recordsExecutionIds`) pairs by execution
+ * their ToolEvent, and generate-stage steps to their ModelEvent
+ * (`hostModel`), so the tool or model panel renders them inline. A sample
+ * whose log records `execution_id` (`recordsExecutionIds`) pairs by execution
  * (`pairToolSentinelsByExecution`); any other pairs as before the field
  * (`pairToolSentinelsLegacy`). Callers that render part of a sample
  * pass the sample's answer, so every view of it pairs the same way.
+ * `retryAttempts` are the attempts the nodes' ModelEvents stand for; without
+ * them a retried generate's steps find no model call and render as rows.
  */
 export function pairToolSentinels(
   eventNodes: EventNode[],
-  recordsExecutions: boolean = treeRecordsExecutionIds(eventNodes)
+  recordsExecutions: boolean = treeRecordsExecutionIds(eventNodes),
+  retryAttempts?: RetryAttempts
 ): ToolSentinelPairing {
   return recordsExecutions
-    ? pairToolSentinelsByExecution(eventNodes)
-    : pairToolSentinelsLegacy(eventNodes);
+    ? pairToolSentinelsByExecution(eventNodes, retryAttempts)
+    : pairToolSentinelsLegacy(eventNodes, retryAttempts);
 }
 
 /**
@@ -1072,9 +1151,12 @@ export function pairToolSentinels(
  * flight together.
  */
 function pairToolSentinelsByExecution(
-  eventNodes: EventNode[]
+  eventNodes: EventNode[],
+  retryAttempts: RetryAttempts | undefined
 ): ToolSentinelPairing {
   const tools: ToolEntry[] = [];
+  // The model calls outside sentinel spans: the agent's generates.
+  const models: EventNode<ModelEvent>[] = [];
   // By conversation and call id, the calls model outputs outside sentinel
   // spans proposed, for the tools outside sentinel spans.
   const proposals: ProposalIndex<undefined> = new Map();
@@ -1138,6 +1220,7 @@ function pairToolSentinelsByExecution(
         if (span) {
           span.modelCalls.push(eventNodeOf(n, "model"));
         } else {
+          models.push(eventNodeOf(n, "model"));
           const proposed = n.event.output.choices.flatMap(
             (choice) => choice.message.tool_calls ?? []
           );
@@ -1190,10 +1273,12 @@ function pairToolSentinelsByExecution(
   walk(eventNodes, undefined, kRootConversation);
 
   const toolSentinels = new Map<string, ToolSentinels>();
+  const modelSentinels = new Map<string, ModelSentinels>();
   const standaloneSentinels = new Map<string, SentinelStep>();
   const hiddenSentinelIds = new Set<string>();
   const sentinelScrollRedirects = new Map<string, string>();
   const claimed = new Set<string>();
+  const generates = indexGenerates(models, retryAttempts);
   const toolIndex: ToolIndex = {
     toolsById: new Map(),
     toolsByExecution: new Map(),
@@ -1255,8 +1340,10 @@ function pairToolSentinelsByExecution(
           outputs.discarded(output)
         )
       : undefined;
+    const model = hostModel(generates, step, claimed);
     const hostId =
       tool?.node.id ??
+      model?.id ??
       span?.node.id ??
       expectDefined(nodes[0], "a step event").id;
     if (tool) {
@@ -1265,6 +1352,8 @@ function pairToolSentinelsByExecution(
       if (step.stage === "tool_call") paired.before = step;
       else paired.after = step;
       toolSentinels.set(tool.node.id, paired);
+    } else if (model) {
+      pairModel(modelSentinels, claimed, model, step);
     } else {
       standaloneSentinels.set(hostId, step);
     }
@@ -1301,6 +1390,7 @@ function pairToolSentinelsByExecution(
 
   return {
     toolSentinels,
+    modelSentinels,
     standaloneSentinels,
     hiddenSentinelIds,
     sentinelScrollRedirects,
@@ -1373,8 +1463,13 @@ const legacyHostTool = (
  * (sample-activity/activityData.ts), by count per call id over the flat event
  * list. The two agree unless calls under one id are in flight together.
  */
-function pairToolSentinelsLegacy(eventNodes: EventNode[]): ToolSentinelPairing {
+function pairToolSentinelsLegacy(
+  eventNodes: EventNode[],
+  retryAttempts: RetryAttempts | undefined
+): ToolSentinelPairing {
   const tools: LegacyToolEntry[] = [];
+  // The model calls outside sentinel spans: the agent's generates.
+  const models: EventNode<ModelEvent>[] = [];
   // The proposals of each call id in the latest model output (outside
   // sentinel spans) that proposed it, which its tools take in order.
   const proposals = new Map<string, ToolCall[]>();
@@ -1411,6 +1506,7 @@ function pairToolSentinelsLegacy(eventNodes: EventNode[]): ToolSentinelPairing {
         if (span) {
           span.modelCalls.push(eventNodeOf(n, "model"));
         } else {
+          models.push(eventNodeOf(n, "model"));
           const proposed = n.event.output.choices.flatMap(
             (choice) => choice.message.tool_calls ?? []
           );
@@ -1435,10 +1531,12 @@ function pairToolSentinelsLegacy(eventNodes: EventNode[]): ToolSentinelPairing {
   walk(eventNodes, undefined);
 
   const toolSentinels = new Map<string, ToolSentinels>();
+  const modelSentinels = new Map<string, ModelSentinels>();
   const standaloneSentinels = new Map<string, SentinelStep>();
   const hiddenSentinelIds = new Set<string>();
   const sentinelScrollRedirects = new Map<string, string>();
   const claimed = new Set<string>();
+  const generates = indexGenerates(models, retryAttempts);
 
   const ordered = [...steps.values()].sort((a, b) => a.order - b.order);
   for (const { nodes, order: at, span } of ordered) {
@@ -1456,8 +1554,10 @@ function pairToolSentinelsLegacy(eventNodes: EventNode[]): ToolSentinelPairing {
           bridge
         )
       : undefined;
+    const model = hostModel(generates, step, claimed);
     const hostId =
       tool?.node.id ??
+      model?.id ??
       span?.node.id ??
       expectDefined(nodes[0], "a step event").id;
     if (tool) {
@@ -1468,6 +1568,8 @@ function pairToolSentinelsLegacy(eventNodes: EventNode[]): ToolSentinelPairing {
       if (step.stage === "tool_call") paired.before = step;
       else paired.after = step;
       toolSentinels.set(tool.node.id, paired);
+    } else if (model) {
+      pairModel(modelSentinels, claimed, model, step);
     } else {
       standaloneSentinels.set(hostId, step);
     }
@@ -1481,17 +1583,19 @@ function pairToolSentinelsLegacy(eventNodes: EventNode[]): ToolSentinelPairing {
 
   return {
     toolSentinels,
+    modelSentinels,
     standaloneSentinels,
     hiddenSentinelIds,
     sentinelScrollRedirects,
   };
 }
 
-export const sentinelStageLabels: Record<SentinelEvent["stage"], string> = {
-  model_input: "model input",
-  model_output: "model output",
-  tool_call: "before call",
-  tool_result: "after call",
+/** The stage names the sentinel docs use, in the order a turn reaches them. */
+export const sentinelStageNames: Record<SentinelEvent["stage"], string> = {
+  model_input: "BeforeGenerate",
+  model_output: "AfterGenerate",
+  tool_call: "BeforeToolCall",
+  tool_result: "AfterToolCall",
 };
 
 const kUnjudgedReasons: Record<string, string> = {
