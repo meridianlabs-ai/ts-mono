@@ -15,6 +15,7 @@ import { queryClient } from "../state/queryClient";
 
 import {
   applyListing,
+  clearAll,
   createLogsContentSink,
   logKey,
   readUnstoredListing,
@@ -181,6 +182,14 @@ describe("applyListing", () => {
       await applyListing(db, logDir, listingChange());
 
       expect(await names(logDir)).toEqual([first, second]);
+    });
+
+    test("clearing the local data empties the listing until the next sync", async () => {
+      const logDir = await listTwo();
+
+      await clearAll(db, logDir);
+
+      expect(await names(logDir)).toEqual([]);
     });
 
     test("a complete listing drops the rows it does not name", async () => {

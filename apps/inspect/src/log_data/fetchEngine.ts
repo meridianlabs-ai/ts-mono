@@ -15,13 +15,13 @@ import { WorkPriority, WorkQueue, WorkResult } from "../utils/workQueue";
 /**
  * The one place backend log-list data (details, previews) is fetched.
  *
- * Owns the priority work queues, the local database (engine-private: sole
- * reader; writes go through the sink so the db ⟹ cache invariant holds), and
- * per-item completion promises. Producers (replication discovery, polling)
- * enqueue work; consumers await `fetch()` promises or read the react-query
- * collections the sink feeds. Priority is an argument, not an architecture.
+ * Owns the priority work queues and per-item completion promises, and reads
+ * the local database to decide what to fetch; every write goes through the
+ * sink. Producers (replication discovery, polling) enqueue work; consumers
+ * await `fetch()` promises or read the database the sink writes. Priority is
+ * an argument, not an architecture.
  *
- * Framework-free by design: `api`, `database`, and the cache sink are injected
+ * Framework-free by design: `api`, `database`, and the sink are injected
  * at the composition root; the engine never imports react-query or zustand.
  * Mode-independent: alive in dir mode (with the replication producer) and
  * single-file mode (no producer) alike.
@@ -756,11 +756,11 @@ export class FetchEngine {
    * and priority; consumers never name payloads.
    *
    * `previewed`: an enqueue-or-bump of the cheap projection, fire-and-forget
-   * (the promise resolves at enqueue; hooks read the result off the cache).
+   * (the promise resolves at enqueue; hooks read the result off the database).
    * `listed` resolves immediately — listing discovery owns that tier.
    *
    * `detailed`: read-through — a cached row for a completed log resolves
-   * immediately (seeding the cache) and a fresh read is scheduled in the
+   * immediately and a fresh read is scheduled in the
    * background; a cached *running* log is only provisional, so the promise
    * waits for the fresh read. `opts.fresh` skips the immediate cache
    * resolution outright (the caller knows the cached row is stale, e.g.

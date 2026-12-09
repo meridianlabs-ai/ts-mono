@@ -21,8 +21,9 @@
 > - `readLogsOverview` — folders, pending anti-join `taskIds`,
 >   progress/footer counts, retried presence, sole-file redirect, and the
 >   column facts (`scorers`, `hasSampleLimits`) from the same scan.
-> - `readLogsProgress` — the samples page's task counts and retried
->   presence.
+> - `readLogsProgress` — each log's name, task, status and retried mark,
+>   without its header: what the samples page counts tasks from and filters
+>   its rows by.
 > - `readLogsListingMatches` — the find band's data-level backing (match
 >   ids in listing order under the same universe/filter/sort; a shared
 >   `LogsListingDescriptor` keeps it and the row query on one universe).

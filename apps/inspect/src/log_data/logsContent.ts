@@ -249,6 +249,12 @@ export const clearAll = async (
   db: OpenDatabase,
   logDir: string
 ): Promise<void> => {
+  // Nothing stored backs these files once the database is empty; the next
+  // sync lists them again.
+  const prefix = scopePrefix(logDir);
+  if (unstoredListings.has(prefix)) {
+    unstoredListings.set(prefix, []);
+  }
   // Per-entity keys are a prefix match, not a single collection.
   queryClient.removeQueries({ queryKey: [...logEntryKeyRoot, logDir] });
   removeSamplesListings(logDir);
