@@ -20,6 +20,7 @@ export {
   type Outline,
   type OutlineNode,
   type Timeline,
+  wrapUtilityRequests,
 } from "./core";
 
 export {

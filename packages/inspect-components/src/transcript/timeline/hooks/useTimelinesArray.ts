@@ -21,6 +21,7 @@ import {
   filterEmptyBranches,
   TimelineEvent,
   TimelineSpan,
+  wrapUtilityRequests,
 } from "../core";
 
 // =============================================================================
@@ -349,7 +350,7 @@ export function useTimelinesArray(
     [convertedTimelines, events, builtTimeline]
   );
   const resolved = useMemo(
-    () => withOrphans ?? [builtTimeline],
+    () => (withOrphans ?? [builtTimeline]).map(wrapUtilityRequests),
     [withOrphans, builtTimeline]
   );
   return useMemo(
