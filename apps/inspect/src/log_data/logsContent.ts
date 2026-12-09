@@ -17,6 +17,7 @@ import {
   logEntryKeyRoot,
   logRowsChanged,
   logRowsReadable,
+  storedLogsChanged,
 } from "./databaseListings";
 import type { ListingChange, LogsContentSink } from "./fetchEngine";
 import { removeSamplesListings } from "./samplesListing";
@@ -345,12 +346,9 @@ const prepareBatch = (details: Record<string, LogDetails>): PreparedBatch => {
   return { prepared, failures };
 };
 
-/**
- * Show a log's fetched details in its open entry (`useStoredLog`) ahead of
- * their commit, WITHOUT creating one: an open log must not wait behind a
- * backfill's writes. Header and samples land in one update, and the commit
- * reads the entry again from the database.
- */
+// Ahead of the commit, so an open log does not wait behind a backfill's
+// writes. Only into an entry that exists: a backfill must not create one
+// per log.
 const showFetched = async (
   logDir: string,
   name: string,
@@ -374,7 +372,7 @@ const showFetched = async (
  * stores — the detailed tier onto the log row, sample summaries into their
  * own store. Persistence is one transaction per call; its commit is what
  * refreshes the samples listings. Resolves to the payloads that could not be
- * ingested (those logs stay at their current depth).
+ * ingested or stored (those logs stay at their current depth).
  */
 export const writeDetails = async (
   db: OpenDatabase,
@@ -389,7 +387,17 @@ export const writeDetails = async (
     logDir,
     Object.fromEntries(prepared.map(([name, file]) => [name, file.patch]))
   );
-  await db.writeLogDetails(Object.fromEntries(prepared));
+  try {
+    await db.writeLogDetails(Object.fromEntries(prepared));
+  } catch (error) {
+    // Nothing was stored: open logs go back to what the database holds, and
+    // each log reports why it has nothing newer.
+    storedLogsChanged();
+    const failure = error instanceof Error ? error : new Error(String(error));
+    for (const [name] of prepared) {
+      failures[name] = failure;
+    }
+  }
   return failures;
 };
 

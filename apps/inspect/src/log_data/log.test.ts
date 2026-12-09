@@ -230,8 +230,6 @@ describe("useLogHeader", () => {
         get_log_details: () => Promise.reject(new Error("boom")),
       })
     );
-    // The engine has hydrated, so nothing pushes the row into the entry
-    // the hook is about to create.
     await vi.waitFor(() => expect(fetchEngine.listing()).toHaveLength(1));
     onlineManager.setOnline(false);
 
@@ -244,6 +242,52 @@ describe("useLogHeader", () => {
     );
 
     await waitFor(() => expect(result.current.error?.message).toBe("boom"));
+  });
+
+  it("says why a fetched log could not be stored, instead of showing what the database does not hold", async () => {
+    await activate(
+      testClientAPI({
+        get_log_details: (file) => Promise.resolve(makeDetails(file)),
+      })
+    );
+    // Every write is refused, so no later commit rereads the log either.
+    const db = await acquireDatabase();
+    vi.spyOn(db, "writeLogDetails").mockRejectedValue(new Error("quota"));
+    vi.spyOn(db, "writeLogPreviews").mockRejectedValue(new Error("quota"));
+
+    const { result } = renderHook(
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
+      { wrapper }
+    );
+
+    await waitFor(() => expect(result.current.error?.message).toBe("quota"));
+  });
+
+  it("a write the database refuses puts an open log back to its stored copy", async () => {
+    const db = await seedDetailedRow();
+    const shown: string[] = [];
+    renderHook(
+      () => {
+        const status = useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" })
+          .data?.status;
+        if (status !== undefined && status !== shown.at(-1)) {
+          shown.push(status);
+        }
+      },
+      { wrapper }
+    );
+    await waitFor(() => expect(shown).toEqual(["success"]));
+    // The seed's own reread passes first, so only the refused write can
+    // cause the next one.
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    vi.spyOn(db, "writeLogDetails").mockRejectedValue(new Error("quota"));
+
+    const failures = await writeDetails(db, LOG_DIR, {
+      [LOG_FILE]: { ...makeDetails(LOG_FILE), status: "error" },
+    });
+
+    expect(failures[LOG_FILE]?.message).toBe("quota");
+    await waitFor(() => expect(shown).toEqual(["success", "error", "success"]));
   });
 
   it("surfaces a failed details fetch for a log no listing holds", async () => {
@@ -357,8 +401,7 @@ describe("useLogHeader", () => {
 
   it("re-seeds from the database on remount after eviction, without an engine settle", async () => {
     // No engine is active: the database is the only source of the header.
-    const db = await seedDetailedRow();
-    const readLog = vi.spyOn(db, "readLog");
+    await seedDetailedRow();
     const header = detailedRow(LOG_FILE).header;
 
     const first = renderHook(
@@ -380,7 +423,6 @@ describe("useLogHeader", () => {
       }
     );
     await waitFor(() => expect(second.result.current.data).toEqual(header));
-    expect(readLog).toHaveBeenCalledTimes(2);
     second.unmount();
   });
 

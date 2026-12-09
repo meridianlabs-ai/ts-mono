@@ -5,26 +5,26 @@ import { AsyncData } from "@tsmono/util";
 
 import { EvalLogStatus } from "../@types/extraInspect";
 import { Log, SampleDerived, SampleSummary } from "../client/api/types";
-import { SampleSummariesScope } from "../client/database";
+import { LogScope } from "../client/database";
 import { queryClient } from "../state/queryClient";
 
 import { sessionDatabase } from "./databaseInstance";
 import { samplesListingKeyRoot } from "./databaseListings";
 
 /**
- * The scoped samples read: sample summaries under a scope (samples mode
- * reads a path prefix; an open log reads its own through `useStoredLog`),
- * each row carrying its log's display context, joined here so consumers
- * never join by name. Db-backed queryFns, refetched after each commit that
- * wrote sample summaries (`sampleRowsChanged`), `keepPreviousData` across
- * refetches, GC-able when unobserved.
+ * The scoped samples read: the sample summaries under a path prefix (an
+ * open log reads its own through `useStoredLog`), each row carrying its
+ * log's display context, joined here so consumers never join by name.
+ * Db-backed queryFns, refetched after each commit that wrote sample
+ * summaries (`sampleRowsChanged`), `keepPreviousData` across refetches,
+ * GC-able when unobserved.
  *
  * Paged queryFn shape from day one: `limit`/`cursor` participate in the query
  * key and read, so flipping the listing to pages is a queryFn swap, not a
  * contract change. Phase-2 consumers read one big page.
  */
 
-export type SamplesScope = SampleSummariesScope;
+export type SamplesScope = LogScope;
 
 export interface SamplesListingLogContext {
   created?: string;
@@ -101,11 +101,6 @@ export const readSamplesListing = async (
   );
 };
 
-/**
- * File scopes must use the LISTED name (the key the store uses) — callers
- * with a route-form file resolve it first (`resolveLogKey`). Prefix scopes
- * are absolute paths.
- */
 export const useSamplesListing = (
   params: SamplesListingParams
 ): AsyncData<SamplesListingRow[]> =>

@@ -271,7 +271,8 @@ shows without the samples stored with it. The details sink still shows a
 fetch in that entry ahead of its commit (`showFetched` in
 `logsContent.ts`): without it a log opened during a backfill waits behind
 the backfill's writes, 0.4 to 2.3 s on a dir of 8,000-sample logs where
-the push shows it in 0.3 to 0.75 s.
+the push shows it in 0.3 to 0.75 s. A write the database refuses puts the
+entry back to the stored copy and becomes that log's fetch error.
 
 **Every session has a database.** Dir mode opens the per-origin IndexedDB.
 A single-file session holds the same rows in memory
