@@ -469,6 +469,43 @@ function scanLevels(span: TimelineSpan, level = 0): Record<string, number> {
   return levels;
 }
 
+/**
+ * For each span of the tree a scan reads, the model calls Inspect Scout's
+ * llm_scanner takes its conversation from: the last before each compaction
+ * and the end.
+ */
+function callsRead(span: TimelineSpan): Record<string, string[]> {
+  const read: Record<string, string[]> = {};
+  if (!span.utility) {
+    const calls: string[] = [];
+    let open: string | null = null;
+    for (const item of span.content) {
+      if (item.type !== "event") {
+        continue;
+      }
+      if (item.event.event === "model") {
+        open = item.event.uuid ?? "";
+      } else if (item.event.event === "compaction" && open !== null) {
+        calls.push(open);
+        open = null;
+      }
+    }
+    if (open !== null) {
+      calls.push(open);
+    }
+    read[span.id] = calls;
+  }
+  for (const item of span.content) {
+    if (item.type === "span") {
+      Object.assign(read, callsRead(item));
+    }
+  }
+  for (const branch of span.branches) {
+    Object.assign(read, callsRead(branch));
+  }
+  return read;
+}
+
 function eventsFromJson(data: FixtureData): Event[] {
   return data.events
     .map((e) => createEvent(e))
@@ -817,8 +854,9 @@ describe.runIf(FIXTURES_AVAILABLE)("buildTimeline (JSON fixtures)", () => {
 
   // a bridged agent classifies its own requests, so the classification must
   // not reach past the call it is on: every other span and event of the
-  // tree, and the levels depth-limited scans count, are those of the same
-  // events recorded as "agent"
+  // tree, the levels depth-limited scans count, and the calls a scan reads
+  // each span's conversation from, are those of the same events recorded as
+  // "agent"
   it.each(fixtures)(
     "recording calls as utility changes only their wrappers: %s",
     (fixtureName) => {
@@ -835,6 +873,7 @@ describe.runIf(FIXTURES_AVAILABLE)("buildTimeline (JSON fixtures)", () => {
         expect(scanLevels(timeline.root), name).toEqual(
           scanLevels(asAgent.root)
         );
+        expect(callsRead(timeline.root), name).toEqual(callsRead(asAgent.root));
       }
     }
   );

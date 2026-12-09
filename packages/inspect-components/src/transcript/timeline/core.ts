@@ -1578,12 +1578,13 @@ function isUtilityWrapper(span: TimelineSpan): boolean {
  * one recorded as "agent", so recording that origin changes nothing in the
  * tree but the wrapper around the call.
  *
- * A call is wrapped only where another model call recorded in its span
- * stays in this span's content. Where every such call is a utility request
- * there is no trajectory for them to be subordinate to, and the span keeps
- * them: a span holds model calls of its own exactly where it would with
- * those calls recorded as "agent", so depth-limited scans count the same
- * levels.
+ * A call is not wrapped where it is the last model call here of the span it
+ * was recorded in, or the last before a compaction or the end of this span's
+ * content (lastCalls). Scanners read a span through those calls: depth-limited
+ * scans count the spans that hold model calls, and Inspect Scout's llm_scanner
+ * reads a span's conversation from the last call of each compaction region.
+ * So they count the same levels and read the same calls as with those calls
+ * recorded as "agent".
  *
  * Operates recursively on the entire span tree.
  */
@@ -1594,22 +1595,13 @@ function wrapOriginUtilityEvents(span: TimelineSpan): void {
   );
   const wraps = (event: ModelEvent) =>
     event.origin === "utility" && !acts(event);
-  const stay = new Set<string | null | undefined>();
-  for (const item of span.content) {
-    if (
-      item.type === "event" &&
-      item.event.event === "model" &&
-      !wraps(item.event)
-    ) {
-      stay.add(item.event.span_id ?? null);
-    }
-  }
+  const last = lastCalls(span);
   span.content = span.content.map((item, index) => {
     if (
       item.type === "event" &&
       item.event.event === "model" &&
       wraps(item.event) &&
-      stay.has(item.event.span_id ?? null)
+      !last.has(index)
     ) {
       const wrapper = createTimelineSpan(
         `utility-origin-${item.event.uuid ?? `${span.id}-${index}`}`,
@@ -1628,6 +1620,35 @@ function wrapOriginUtilityEvents(span: TimelineSpan): void {
   for (const branch of span.branches) {
     wrapOriginUtilityEvents(branch);
   }
+}
+
+/**
+ * Indexes in a span's content of its last model calls: of each recorded
+ * span, and before each compaction and the end.
+ */
+function lastCalls(span: TimelineSpan): Set<number> {
+  const ofRecorded = new Map<string | null, number>();
+  const last = new Set<number>();
+  let open: number | null = null;
+  for (const [index, item] of span.content.entries()) {
+    if (item.type !== "event") {
+      continue;
+    }
+    if (item.event.event === "model") {
+      ofRecorded.set(item.event.span_id ?? null, index);
+      open = index;
+    } else if (item.event.event === "compaction" && open !== null) {
+      last.add(open);
+      open = null;
+    }
+  }
+  if (open !== null) {
+    last.add(open);
+  }
+  for (const index of ofRecorded.values()) {
+    last.add(index);
+  }
+  return last;
 }
 
 function isWarmupCall(event: ModelEvent): boolean {
