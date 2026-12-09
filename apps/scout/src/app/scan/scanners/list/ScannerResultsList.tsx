@@ -171,9 +171,8 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           if (!identifier) return;
           e.preventDefault();
           if (identifier === selectedScanResult) return;
-          // Moving the selection takes focus off a header clicked to sort, so
-          // it doesn't take the Enter that opens the result.
-          listButton?.blur();
+          // Focus leaves a header clicked to sort for the pane, which keeps PageDown.
+          if (listButton) scroller?.focus({ preventScroll: true });
           setSelectedScanResult(identifier);
         };
         const jump = e.metaKey || e.ctrlKey;
@@ -278,6 +277,8 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   return (
     <div
       ref={setScroller}
+      // Focusable, to take focus back from a header button.
+      tabIndex={-1}
       className={clsx(styles.container)}
       // Find reads this to keep matches out from under the sticky header.
       style={{ scrollPaddingTop: headerHeight }}

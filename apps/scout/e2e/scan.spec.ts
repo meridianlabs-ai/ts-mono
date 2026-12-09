@@ -210,11 +210,13 @@ test("Enter on a focused column header sorts; Cmd/Ctrl+Enter, or Enter after ste
   await expect(firstRow).toContainText("a03 explanation");
   await expect(selected).toContainText("a01 explanation");
 
-  // A mouse click leaves focus on the header; stepping hands it back to the list.
-  await page.getByRole("button", { name: "Result", exact: true }).click();
+  // A mouse click leaves focus on the header; stepping hands it to the pane.
+  const header = page.getByRole("button", { name: "Result", exact: true });
+  await header.click();
   await expect(firstRow).toContainText("a01 explanation");
   await page.keyboard.press("ArrowDown");
   await expect(selected).toContainText("a02 explanation");
+  await expect(header.locator("../..")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(selected).toHaveCount(0);
   await expect(page).toHaveURL(/a02/);
