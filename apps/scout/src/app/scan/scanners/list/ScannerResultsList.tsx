@@ -1,10 +1,15 @@
 import { ColumnTable } from "arquero";
 import clsx from "clsx";
-import { FC, useCallback, useEffect, useMemo, useRef } from "react";
+import { FC, ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { LoadingBar, NoContentsPanel } from "@tsmono/react/components";
-import { useEventListener, useMirrorToStore } from "@tsmono/react/hooks";
+import {
+  useElementHeight,
+  useEventListener,
+  useMirrorToStore,
+  useRevealSelection,
+} from "@tsmono/react/hooks";
 import { openRouteInNewTab } from "@tsmono/react/routing";
 import { VirtualList } from "@tsmono/react/virtual";
 import type { VirtualListHandle } from "@tsmono/react/virtual";
@@ -62,7 +67,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     useScanResultSummaries(columnTable);
 
   // Options / State
-  const listHandle = useRef<VirtualListHandle | null>(null);
   const selectedScanResult = useStore((state) => state.selectedScanResult);
   const selectedFilter = useStore((state) => state.selectedFilter);
   const groupResultsBy = useStore((state) => state.groupResultsBy);
@@ -221,35 +225,15 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     setSelectedScanResult
   );
 
-  const selectedItemIndex = useMemo(() => {
-    if (selectedScanResult) {
-      const selectedIndex = rows.findIndex(
-        (row) =>
-          !isResultGroupHeader(row) && row.identifier === selectedScanResult
-      );
-      if (selectedIndex >= 0) {
-        return selectedIndex;
-      }
-    }
-    return undefined;
-  }, [selectedScanResult, rows]);
-
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    const id = setTimeout(() => {
-      listHandle.current?.scrollToIndex({
-        index: selectedItemIndex ?? 0,
-        align: "center",
-        behavior: "auto",
-      });
-    }, 5);
-    return () => clearTimeout(id);
-  }, [selectedItemIndex]);
-
   const renderRow = useCallback(
     (index: number, entry: ScanResultSummary | ResultGroupHeader) => {
       if (isResultGroupHeader(entry)) {
-        return <ScannerResultsGroup group={entry.label} />;
+        return (
+          <ScannerResultsGroup
+            group={entry.label}
+            minWidth={gridDescriptor.gridStyle.minWidth}
+          />
+        );
       }
 
       return (
@@ -292,34 +276,124 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     noContentMessage = "No scan results match the current filter.";
   }
 
+  // An element, not a ref, so the list mounts knowing its scroller.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const headerHeight = useElementHeight(headerRef);
+  // A new sort, grouping, filter or search reveals the selection again.
+  const view = JSON.stringify([
+    sortResults,
+    groupResultsBy,
+    selectedFilter,
+    scansSearchText,
+  ]);
+
   return (
-    <div className={clsx(styles.container)}>
-      <ScannerResultsHeader gridDescriptor={gridDescriptor} />
+    <div
+      ref={setScroller}
+      className={clsx(styles.container)}
+      // Find reads this to keep matches out from under the sticky header.
+      style={{ scrollPaddingTop: headerHeight }}
+    >
+      <ScannerResultsHeader ref={headerRef} gridDescriptor={gridDescriptor} />
       <LoadingBar loading={isLoading} />
       {noContentMessage && <NoContentsPanel text={noContentMessage} />}
-      {!isLoading && filteredSummaries.length > 0 && (
-        <VirtualList<ScanResultSummary | ResultGroupHeader>
-          persistenceKey={id}
-          ref={listHandle}
-          data={rows}
+      {scroller && !isLoading && filteredSummaries.length > 0 && (
+        <ResultsVirtualList
+          id={id}
+          rows={rows}
+          selectedId={selectedScanResult}
+          view={view}
+          scroller={scroller}
+          headerHeight={headerHeight}
           renderRow={renderRow}
           itemSearchText={itemSearchText}
-          smoothScroll={false}
         />
       )}
     </div>
   );
 };
 
+type ResultsRow = ScanResultSummary | ResultGroupHeader;
+
+const isResult = (row: ResultsRow): row is ScanResultSummary =>
+  !isResultGroupHeader(row);
+
+// Mounts with the VirtualList, so each mount (StrictMode's too) reveals again.
+const ResultsVirtualList: FC<{
+  id: string;
+  rows: ResultsRow[];
+  selectedId: string | undefined;
+  view: string;
+  scroller: HTMLDivElement;
+  headerHeight: number;
+  renderRow: (index: number, row: ResultsRow) => ReactNode;
+  itemSearchText: (row: ResultsRow) => string | string[];
+}> = ({
+  id,
+  rows,
+  selectedId,
+  view,
+  scroller,
+  headerHeight,
+  renderRow,
+  itemSearchText,
+}) => {
+  const listHandle = useRef<VirtualListHandle | null>(null);
+  const shown = rows.some(
+    (row) => isResult(row) && row.identifier === selectedId
+  );
+  // A hidden selection shows the first result, keyed on the view so a refresh can't jump.
+  const target = shown ? selectedId : rows.find(isResult)?.identifier;
+  const revealKey = `${shown ? selectedId : ""}\n${view}`;
+  useRevealSelection(
+    target && revealKey,
+    rows,
+    (row) =>
+      isResult(row) && row.identifier === target ? revealKey : undefined,
+    (index) =>
+      listHandle.current?.scrollToIndex(
+        // The first result goes to the very top, its group header with it.
+        index === rows.findIndex(isResult)
+          ? { index: 0, align: "start", behavior: "auto" }
+          : { index, align: "auto", behavior: "auto" }
+      )
+  );
+  return (
+    <VirtualList<ResultsRow>
+      persistenceKey={id}
+      // The mount reveal always places the list, so a saved offset would go unused.
+      persistScroll={false}
+      ref={listHandle}
+      scrollRef={scroller}
+      embedded
+      scrollPaddingStart={headerHeight}
+      data={rows}
+      renderRow={renderRow}
+      itemSearchText={itemSearchText}
+      smoothScroll={false}
+    />
+  );
+};
+
+// The Result column's share of a narrow pane before it scrolls sideways.
+const kResultMinPx = 200;
+
 const optimalColumnLayout = (
   scannerSummaries: ScanResultSummary[]
 ): GridDescriptor => {
   const columns: string[] = [];
   const gridColParts: string[] = [];
+  // Shared by the header and every row, so a narrow pane can't size them apart.
+  let minWidthPx = kResultMinPx;
+  const track = (minPx: number, fr: string) => {
+    minWidthPx += minPx;
+    gridColParts.push(`minmax(${minPx}px, ${fr})`);
+  };
 
   // The explanation column, if any explanations exist
   columns.push("result");
-  gridColParts.push("10fr");
+  gridColParts.push(`minmax(${kResultMinPx}px, 10fr)`);
 
   // The label column, if any labels exist
   const hasLabel = scannerSummaries.some((s) => !!s.label);
@@ -329,9 +403,7 @@ const optimalColumnLayout = (
     const maxlabelLen = scannerSummaries.reduce((max, s) => {
       return Math.max(max, s.label ? s.label.length : 0);
     }, 0);
-    gridColParts.push(
-      `minmax(${Math.min(Math.max(maxlabelLen * 5, 75), 250)}px, 1fr)`
-    );
+    track(Math.min(Math.max(maxlabelLen * 5, 75), 250), "1fr");
   }
 
   // The value column
@@ -352,8 +424,9 @@ const optimalColumnLayout = (
         return Math.max(max, valStr.length);
       }, 0);
 
-      gridColParts.push(
-        `minmax(${Math.min(Math.max((maxKeyLen + maxValueLen) * 10, 135), 200)}px, 4fr)`
+      track(
+        Math.min(Math.max((maxKeyLen + maxValueLen) * 10, 135), 200),
+        "4fr"
       );
     } else {
       gridColParts.push("3fr");
@@ -373,9 +446,7 @@ const optimalColumnLayout = (
         return Math.max(max, valStr.length);
       }
     }, 0);
-    gridColParts.push(
-      `minmax(${Math.min(Math.max(maxValueLen * 4, 50), 300)}px, 1fr)`
-    );
+    track(Math.min(Math.max(maxValueLen * 4, 50), 300), "1fr");
   }
 
   const hasValidations = scannerSummaries.some(
@@ -383,7 +454,7 @@ const optimalColumnLayout = (
   );
   if (hasValidations) {
     columns.push("validations");
-    gridColParts.push("minmax(80px, 1fr)");
+    track(80, "1fr");
   }
 
   const hasErrors = scannerSummaries.some((s) => !!s.scanError);
@@ -393,9 +464,7 @@ const optimalColumnLayout = (
     }, 0);
 
     columns.push("error");
-    gridColParts.push(
-      `minmax(${Math.min(Math.max(maxErrorLen * 4, 50), 250)}px, 1fr)`
-    );
+    track(Math.min(Math.max(maxErrorLen * 4, 50), 250), "1fr");
   }
 
   // Special case - if there is only an id and value column, divide space evenly
@@ -409,6 +478,8 @@ const optimalColumnLayout = (
       gridTemplateColumns: gridColParts.join(" "),
       display: "grid",
       columnGap: "1rem",
+      // Plus the 1rem gaps and the 1rem padding each side.
+      minWidth: `calc(${minWidthPx}px + ${columns.length + 1}rem)`,
     },
     columns,
   };

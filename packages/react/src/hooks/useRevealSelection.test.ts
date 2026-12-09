@@ -66,6 +66,15 @@ describe("useRevealSelection", () => {
     expect(keyOf).toHaveBeenCalled();
   });
 
+  it("reveals again after StrictMode's simulated remount", () => {
+    // The remount cancels a list's in-flight scroll, so the reveal must rerun.
+    const reveal = vi.fn<(index: number) => void>();
+    renderHook(() => useRevealSelection("b", ["a", "b"], (r) => r, reveal), {
+      reactStrictMode: true,
+    });
+    expect(reveal).toHaveBeenCalledTimes(2);
+  });
+
   it("doesn't look the row up again once the selection is revealed", () => {
     const { keyOf, rerender } = setup("b", ["a", "b"]);
     keyOf.mockClear();

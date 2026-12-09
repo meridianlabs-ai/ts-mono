@@ -26,6 +26,11 @@ function scrollAncestors(node: Node): Scroller[] {
   return scrollers;
 }
 
+// scroll-padding-top marks chrome over a scroller's top, like a sticky header.
+const visibleTop = (el: HTMLElement): number =>
+  el.getBoundingClientRect().top +
+  (parseFloat(getComputedStyle(el).scrollPaddingTop) || 0);
+
 /** The vertical band of the window through which a range can be seen: the
  *  overlap of its vertical scroll ancestors' boxes and the window. */
 function viewBand(range: Range): { top: number; bottom: number } {
@@ -33,9 +38,8 @@ function viewBand(range: Range): { top: number; bottom: number } {
   let bottom = window.innerHeight;
   for (const { el, y } of scrollAncestors(range.startContainer)) {
     if (!y) continue;
-    const box = el.getBoundingClientRect();
-    top = Math.max(top, box.top);
-    bottom = Math.min(bottom, box.bottom);
+    top = Math.max(top, visibleTop(el));
+    bottom = Math.min(bottom, el.getBoundingClientRect().bottom);
   }
   return { top, bottom };
 }
@@ -60,10 +64,11 @@ export function scrollRangeIntoView(range: Range): void {
   for (const { el, x, y } of scrollAncestors(range.startContainer)) {
     const rect = range.getBoundingClientRect();
     const box = el.getBoundingClientRect();
+    const top = visibleTop(el);
     const options: ScrollToOptions = {};
-    if (y && (rect.top < box.top || rect.bottom > box.bottom)) {
+    if (y && (rect.top < top || rect.bottom > box.bottom)) {
       options.top =
-        el.scrollTop + rect.top - box.top - (box.height - rect.height) / 2;
+        el.scrollTop + rect.top - top - (box.bottom - top - rect.height) / 2;
     }
     if (x && (rect.left < box.left || rect.right > box.right)) {
       options.left =

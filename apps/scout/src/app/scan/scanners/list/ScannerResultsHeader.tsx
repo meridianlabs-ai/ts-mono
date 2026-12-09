@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FC, MouseEvent, useCallback } from "react";
+import { FC, MouseEvent, Ref, useCallback } from "react";
 
 import { Icon } from "@tsmono/react/icons";
 
@@ -10,9 +10,11 @@ import { GridDescriptor } from "./ScannerResultsList";
 
 interface ScannerResultsHeaderProps {
   gridDescriptor: GridDescriptor;
+  ref?: Ref<HTMLDivElement>;
 }
 export const ScannerResultsHeader: FC<ScannerResultsHeaderProps> = ({
   gridDescriptor,
+  ref,
 }) => {
   // Column information
   const hasLabel = gridDescriptor.columns.includes("label");
@@ -21,6 +23,7 @@ export const ScannerResultsHeader: FC<ScannerResultsHeaderProps> = ({
 
   return (
     <div
+      ref={ref}
       style={gridDescriptor.gridStyle}
       className={clsx(
         styles.header,

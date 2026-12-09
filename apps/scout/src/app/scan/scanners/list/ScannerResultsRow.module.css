@@ -2,6 +2,8 @@
   border-bottom: solid 1px var(--bs-border-color);
   padding: 0.5rem 1rem 1rem 1rem;
   max-height: 200px;
+  /* A row's content mustn't widen the list: it'd snap sideways as the row unmounts. */
+  overflow-x: clip;
 }
 
 .row.noExplanation {
@@ -22,7 +24,9 @@
 
 .result {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  /* Its content mustn't size the column, or the row drifts from the header. */
+  min-width: 0;
+  grid-template-columns: minmax(0, max-content) 1fr;
   grid-template-rows: auto auto;
   column-gap: 0.5rem;
   row-gap: 0.5rem;
@@ -30,6 +34,9 @@
 }
 
 .id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .label {

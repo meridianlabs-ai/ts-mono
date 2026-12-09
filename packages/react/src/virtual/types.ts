@@ -15,7 +15,7 @@ export interface VirtualListStateSnapshot {
 export interface VirtualListHandle {
   scrollToIndex(opts: {
     index: number;
-    align?: "start" | "center" | "end";
+    align?: "start" | "center" | "end" | "auto";
     behavior?: "auto" | "smooth";
     onDone?: () => void;
     /** Called instead of onDone when a newer scroll or unmount takes over. */
