@@ -11,7 +11,7 @@ import { queryClient } from "../state/queryClient";
 
 import { FetchEngine } from "./fetchEngine";
 import { syncListing } from "./listingSync";
-import { createLogsContentSink, getLogRows, writeDetails } from "./logsContent";
+import { createLogsContentSink } from "./logsContent";
 import { testClientAPI, testLogDetails, testLogPreview } from "./testFixtures";
 
 const details = (name: string) =>
@@ -56,34 +56,6 @@ afterEach(async () => {
 });
 
 describe("FetchEngine against the real sink", () => {
-  test("a cache hit on one log does not drop the rest of the listing", async () => {
-    const logDir = "/logs";
-    const fileA = "/logs/a.eval";
-    const fileB = "/logs/b.eval";
-    await writeDetails(db, logDir, {
-      [fileA]: details(fileA),
-      [fileB]: details(fileB),
-    });
-    queryClient.clear();
-
-    await engine.start({
-      api: testClientAPI({
-        get_log_details: () => Promise.resolve(details(fileA)),
-      }),
-      database: db,
-      sink: createLogsContentSink(db, logDir),
-      logDir,
-    });
-
-    expect(getLogRows(logDir).map((row) => row.name)).toEqual([fileA, fileB]);
-
-    // A completed header is already persisted, so this resolves through the
-    // cache-hit path rather than waiting for the background details refresh.
-    await engine.ensure(fileA, { depth: "detailed", priority: "user" });
-
-    expect(getLogRows(logDir).map((row) => row.name)).toEqual([fileA, fileB]);
-  });
-
   test("a log moved while the viewer was closed is reconciled by the next session's first sync", async () => {
     const logDir = "/logs";
     // A listing names each task from the file name; the header's task
@@ -118,7 +90,8 @@ describe("FetchEngine against the real sink", () => {
 
     const expected = ["/logs/a.eval", "/logs/archive/b.eval"];
     expect(
-      getLogRows(logDir)
+      engine
+        .listing()
         .map((row) => row.name)
         .sort()
     ).toEqual(expected);
@@ -218,7 +191,6 @@ describe("FetchEngine against the real sink", () => {
     await vi.waitFor(() => expect(reads).toHaveLength(2));
     await pause();
     expect((await db.readLogRow(name))?.header).toBeUndefined();
-    expect(getLogRows(logDir)[0]?.header).toBeUndefined();
 
     reads[1]?.finish();
     await vi.waitFor(async () =>
@@ -226,7 +198,6 @@ describe("FetchEngine against the real sink", () => {
         `${name}@20`
       )
     );
-    expect(getLogRows(logDir)[0]?.header?.eval.eval_id).toBe(`${name}@20`);
   });
 
   test("a file added mid-session leaves the other logs' header task alone", async () => {
@@ -250,9 +221,6 @@ describe("FetchEngine against the real sink", () => {
     await syncListing(api, engine);
 
     expect((await db.readLogRow(kept.name))?.task).toBe(headerTask);
-    expect(getLogRows(logDir).find((row) => row.name === kept.name)?.task).toBe(
-      headerTask
-    );
   });
 
   test("an older details read that settles last does not replace a newer one", async () => {

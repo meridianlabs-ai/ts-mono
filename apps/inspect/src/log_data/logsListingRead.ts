@@ -16,18 +16,18 @@ import {
 import { sessionDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
-import { getLogRows, isCacheOnlyListingScope } from "./logsContent";
+import { readUnstoredListing } from "./logsContent";
 import { computeScorerMap, type ScorerMap } from "./scoreSchema";
 
 const scanRows = async (logDir: string, prefix: string): Promise<Log[]> => {
-  // An out-of-namespace scope's names never start with the scope prefix —
-  // that mismatch is what degraded it (see `serveFromRowList`) — so filtering
-  // would drop every row. Serve the whole listing; `toRow` owns membership.
-  if (isCacheOnlyListingScope(logDir)) return getLogRows(logDir);
   const db = await sessionDatabase();
+  // An out-of-namespace listing's names never start with the scope prefix,
+  // so filtering by it would drop every row. Serve the whole listing;
+  // `toRow` owns membership.
+  const unstored = await readUnstoredListing(db, logDir);
+  if (unstored) return unstored;
   const logs = await db.readLogs({ prefix });
-  // Fails the query, which retries. Serving the row list here instead
-  // would show rows that no change signal for this dir refreshes.
+  // Fails the query, which retries.
   if (logs === null) throw new Error(`Could not read the logs in ${prefix}`);
   return logs;
 };

@@ -77,8 +77,8 @@
 // - passive read  Subscribe to cached data without independently inducing a
 //                 fetch (usePassiveEvalSampleData); a not-resident value
 //                 reads as loading — only a writer landing data settles it.
-// - clear         Destroy the local replica — IndexedDB and the cached
-//                 collections — then request a listing re-sync so mounted
+// - clear         Destroy the local replica — IndexedDB and the queries
+//                 read from it — then request a listing re-sync so mounted
 //                 panels re-acquire. DbStats (useDatabaseStats) counts what
 //                 the replica holds.
 //
