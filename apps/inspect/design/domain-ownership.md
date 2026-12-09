@@ -69,9 +69,9 @@ depth), and sample-level
 the freshness mechanism behind them**: poll cadence, enablement mechanics,
 etag threading, engine activation. Mode-independent: alive in dir mode and
 single-file mode alike (the discovery interior is dormant in single-file
-mode). Output flows through the `logsContent` sink into the react-query
-cache, pairing each persistence write with its cache write so the db ⟹ cache
-invariant holds.
+mode). Output flows through the `logsContent` sink into the database. Lists
+and open logs read the database, and its change signals
+(`log_data/databaseListings.ts`) refetch them after each commit.
 
 **Surface** — param-driven data hooks, keyed on explicit
 `(logDir, logFile, …)` arguments and selection-ignorant:
@@ -87,10 +87,12 @@ invariant holds.
   re-syncs on host `refresh-evals` events and periodically).
   `imperativeLogData.invalidateLogListing()` is the invalidation counterpart for
   external freshness events.
-- `useLogListing(logDir)` (`log_data/logListing.ts`) — the listing read: one
-  `LogListingRow` (the Log entity row + retried marking) per file, content
-  filling in as depth increases. Retried dedup and the flush-burst
-  `useDeferredValue` damping are subsystem-private.
+- `readLogsListing` / `readLogsOverview` / `readLogsProgress`
+  (`log_data/logsListingRead.ts`) — the listing reads, database scans the
+  list pages run as queryFns: one `LogListingRow` (the Log entity row +
+  retried marking) per file, the page's aggregates and column facts, and the
+  samples page's task counts. Refetched after each commit that changed a log
+  row.
 - `useSamplesListing({logDir, scope, …})` (`log_data/samplesListing.ts`) —
   sample summaries under a scope (one file, or a path prefix), each row
   carrying its log's display context. Db-backed queryFns, refetched after
@@ -99,8 +101,6 @@ invariant holds.
   live sample-summary list for a log. That the list is assembled from two
   sources (the settled summaries store + the pending buffer) with dedup
   and streaming-path normalization is subsystem-private.
-- `useScoreSchema(logDir, scopePrefix?)` (`log_data/scoreSchema.ts`) — the
-  scorer/metric column discovery for a scope, content-stabilized.
 - `useRunningMetrics(logDir, logFile)` (`log_data/pendingSamples.ts`) — a
   running eval's live metrics. That they travel in the pending-samples
   buffer is subsystem-private.
@@ -211,12 +211,11 @@ from acquisition (engine status flows through its own external store).
 
 - **React-query cache** — the server-data medium: handles, previews, details,
   EvalSamples, running-sample streams, pending samples, flow, eval-set,
-  versions; never in zustand. The log-list
-  collections are fed by acquisition through its sink and read by the UI —
-  two-sided cache entries, so the _medium_ belongs to neither. The accessor
-  code over those entries (`log_data/logsContent.ts` — the sink implementation
-  and the read hooks) lives in acquisition as its output port; consumers read
-  the hooks off the barrel.
+  versions; never in zustand. What acquisition stores comes back through
+  database-backed queries (the list scans, the samples listings, the per-log
+  entry), so the _medium_ belongs to neither side. `log_data/logsContent.ts`
+  is the sink implementation, the only caller of the database's mutators;
+  consumers read the hooks off the barrel.
 - **Loading / error status** — derivations of `AsyncData`, never imperatively
   set. Log-open path: the selected-log query (`LogViewLayout` error panel +
   activity, `ApplicationNavbar` via `useSelectedLogLoading`). Listing path: the
@@ -246,13 +245,13 @@ Lifecycle controllers     AppConfigGate, FetchEngineController,
        │                  effects; no fetching)
        ▼
 Server-data medium        react-query cache ←─ acquisition sink; queries:
-       │                  logs collection, per-entity log, samples listings,
+       │                  log list scans, per-entity log, samples listings,
        │                  sample, running-sample, pending samples,
        │                  logs-sync, client-events, flow, eval-set
        ▼
-Log-data acquisition      surface: data hooks (useLogsSync / useLogListing /
+Log-data acquisition      surface: data hooks (useLogsSync /
        │                  useLog / useSamplesListing / useSampleSummaries /
-       │                  useScoreSchema / useRunningMetrics /
+       │                  useRunningMetrics /
        │                  useEvalSampleData / usePassiveEvalSampleData /
        │                  useDatabaseStats) ·
        │                  imperativeLogData (invalidateLogDetail /
@@ -305,9 +304,9 @@ App configuration         surface: useAppConfig / useLogDir / getAppConfig
 
 ## Boundaries (outside acquisition, by design)
 
-- **Listing reads** — the log-list UI reads the passive `logsContent`
-  collections and filters/sorts client-side. Serving the listing from a
-  server-side query (and retiring the collections as the read path) is a
-  possible future step; the sink is the only coupling that would move.
+- **Listing reads** — the log-list UI runs acquisition's database scans
+  (`log_data/logsListingRead.ts`) as queryFns, which filter and sort there.
+  Serving the listing from a server-side query is a possible future step;
+  those scans are the only coupling that would move.
 - **Active selection** — derived from the router at the UI boundary; acquisition
   receives explicit log/sample parameters and never reads routing or zustand.

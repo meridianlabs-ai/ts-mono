@@ -82,25 +82,15 @@ interface ClaimStamp {
 }
 
 /**
- * The cache write surface the engine writes results through — the
- * `logsContent` seam bound to a log dir (and its database) at the composition
- * root. `write*`/`apply*`/`clear*` persist to the database and mirror into
- * the cache; `replace*`/`set*`/`merge*` are cache-only (for data that is
- * transient or already persisted). `writeDetails` takes transport payloads —
- * the sink normalizes them into the entity stores; the engine never learns
- * about the split, only which payloads could not be ingested.
+ * The write surface the engine writes results through — the `logsContent`
+ * seam bound to a log dir (and its database) at the composition root.
+ * `writeDetails` takes transport payloads — the sink normalizes them into
+ * the entity stores; the engine never learns about the split, only which
+ * payloads could not be ingested.
  */
 export interface LogsContentSink {
-  /** Replaces the directory's full row list — `rows` must be the complete
-   *  current set, not one row or a delta. */
-  replaceRows(rows: Log[]): void;
-  /** Upserts by name into the row list — known names are patched in place,
-   *  unknown names are appended. */
-  mergeRows(patches: Record<string, Partial<Log>>): void;
-  setListing(handles: LogHandle[]): void;
-  mergePreviews(previews: Record<string, LogPreview>): void;
   /** Applies a listing sync (deletes, resets and the listing) as one
-   *  commit, and resolves to the full row list. */
+   *  commit, and resolves to the dir's rows. */
   applyListing(change: ListingChange): Promise<Log[]>;
   writePreviews(previews: Record<string, LogPreview>): Promise<void>;
   writeDetails(
@@ -157,11 +147,10 @@ export interface ListingChange {
 
 /**
  * A replication discovery result. `persistListing` applies the change to the
- * database in one commit and re-reads the full list; otherwise the listing
- * is activated cache-only, and the sink is not told of its `deleted` or
- * `invalidated` (the one caller passes none). Static listings use the
- * cache-only path when unchanged and persist when manifest membership
- * changes.
+ * database in one commit and re-reads the full list; otherwise the engine
+ * takes the listing as given, and the sink is not told of its `deleted` or
+ * `invalidated` (the one caller passes none). Static listings skip the
+ * commit when unchanged and persist when manifest membership changes.
  */
 export interface ListingUpdate extends ListingChange {
   persistListing: boolean;
@@ -290,8 +279,8 @@ const toError = (error: unknown): Error =>
 export class FetchEngine {
   private _deps: FetchEngineDeps | undefined = undefined;
 
-  // The current listing, mirroring what the sink last activated. The engine's
-  // own copy so key resolution and diffing need no cache/db round-trip.
+  // The current listing: what start() read, then what each sync returned. The
+  // engine's own copy, so diffing a poll needs no database read.
   private _handles: LogHandle[] = [];
 
   private readonly _queue: WorkQueue<LogWork, LogWorkValue>;
@@ -664,19 +653,15 @@ export class FetchEngine {
         this._pendingFetches.delete(name);
         if (deps) {
           // Someone is waiting on this, so land it now rather than in the
-          // next batched flush; repaint the listing preview from the fresh
-          // status (a log cached as "started" may have since finished) —
-          // immediate cache-only repaint, ahead of the throttled persist above.
-          // The waiter resolves ahead of ingestion; a payload that then fails
-          // to ingest surfaces as a details fetch error, not a rejection.
-          this.ensureListed(name);
+          // next batched flush. The waiter resolves ahead of ingestion; a
+          // payload that then fails to ingest surfaces as a details fetch
+          // error, not a rejection.
           void deps.sink
             .writeDetails({ [name]: detail })
             .then((failures) =>
               this.recordIngestFailures(deps, failures, claims)
             )
             .catch(() => {});
-          deps.sink.mergePreviews({ [name]: preview });
           this._activeSettles.delete(name);
         }
         waiter.resolve();
@@ -691,8 +676,8 @@ export class FetchEngine {
   }
 
   /**
-   * Inject dependencies and hydrate the cache from the database (a cache-only
-   * seed of already-persisted rows — the read side of the read-through cache).
+   * Inject dependencies and take the stored rows as the listing, so the first
+   * sync diffs against what an earlier visit left.
    * Restartable: a prior session's state is discarded first.
    */
   public async start(deps: FetchEngineDeps): Promise<void> {
@@ -713,7 +698,6 @@ export class FetchEngine {
     if (!rows) {
       return;
     }
-    deps.sink.replaceRows(rows);
     this._handles = rows;
 
     // No fence needed past this point: updateDbStats reads live `this._deps`,
@@ -761,7 +745,7 @@ export class FetchEngine {
     return this._status.lastSyncedAt !== undefined;
   }
 
-  /** The current listing (what the sink last activated). */
+  /** The current listing (what start() read, then what each sync returned). */
   public listing(): LogHandle[] {
     return this._handles;
   }
@@ -857,8 +841,6 @@ export class FetchEngine {
       return;
     }
     if (cached?.header !== undefined && cached.status !== "started") {
-      this.ensureListed(key);
-      deps.sink.mergeRows({ [cached.name]: cached });
       this._pendingFetches.delete(key);
       // Consult `_activeSettles` live (not a `passive` flag captured at call
       // start) so an active fetch that joined this same pending fetch while
@@ -876,19 +858,6 @@ export class FetchEngine {
     }
     this._freshDetails.add(key);
     this._queue.enqueue([detailsWork({ name: key })], toWorkPriority(priority));
-  }
-
-  /**
-   * A successfully fetched log must appear in the listing even when no
-   * discovery produced it (single-file mode; a deep link ahead of the first
-   * sync) — seed a bare cache-only handle for it. Discovery later replaces
-   * the listing wholesale, so the seed never leaks into the database.
-   */
-  private ensureListed(key: string): void {
-    if (!this._handles.some((handle) => handle.name === key)) {
-      this._handles = [...this._handles, { name: key }];
-      this._deps?.sink.setListing(this._handles);
-    }
   }
 
   /**
@@ -967,7 +936,6 @@ export class FetchEngine {
       }
       full = rows;
     } else {
-      deps.sink.setListing(update.listing);
       full = update.listing;
     }
     this._handles = full;
@@ -1088,9 +1056,8 @@ export class FetchEngine {
   /**
    * Which listed files still need their content backfilled at each tier —
    * depth is read straight off the rows (no per-store probes). `rows` is
-   * the just-activated row list when the listing was persisted; a
-   * cache-only activation has no store to read depth from, so everything
-   * counts as missing.
+   * what the sync's commit read back; a listing taken as given has none, so
+   * everything counts as missing.
    */
   private missingAtDepth(
     full: LogHandle[],

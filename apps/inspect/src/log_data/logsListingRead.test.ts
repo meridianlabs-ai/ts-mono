@@ -150,11 +150,10 @@ describe("readLogsListing", () => {
     expect(all.total_count).toBe(2);
   });
 
-  test("serves every cache row for an out-of-namespace (cache-only) scope", async () => {
+  test("serves every row of a listing whose names are outside the dir", async () => {
     // An older view server can report an aliased local path as log_dir while
-    // the listing names are file:// URIs; applyListing degrades the scope to
-    // cache-only. Those names never match the scope prefix, so the cache
-    // read must not prefix-filter them away.
+    // the listing names are file:// URIs. Those names never match the scope
+    // prefix, so a prefix read of the dir would find none of them.
     await applyListing(
       databaseService,
       "/alias/logs",
@@ -359,7 +358,10 @@ describe("readLogsProgress", () => {
         status: "started",
       }),
       "/test/logs/sub/nested/done.eval": preview({ task_id: "t-d" }),
-      "/test/logs/sub/failed.eval": preview({ task_id: "t-f", status: "error" }),
+      "/test/logs/sub/failed.eval": preview({
+        task_id: "t-f",
+        status: "error",
+      }),
       "/test/logs/top.eval": preview({ task_id: "t-top" }),
       // "sub" is a name-prefix of "sub2".
       "/test/logs/sub2/other.eval": preview({ task_id: "t-o" }),
