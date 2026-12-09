@@ -6,16 +6,14 @@ import {
   ExtendedColumnDef,
   type PickerColumn,
 } from "@tsmono/inspect-components/dataGrid";
+import { useStableValue } from "@tsmono/react/hooks";
 import { Icon, IconName } from "@tsmono/react/icons";
 import { basename, formatNumber, formatPrettyDecimal } from "@tsmono/util";
 
-import { useLogDir } from "../../../../app_config";
-import { scopePrefix } from "../../../../client/database";
 import { kModelNone } from "../../../../constants";
 import {
-  useLogListing,
-  useScoreSchema,
-  type LogListingRow,
+  scorerMapsEqual,
+  type LogsOverview,
   type ScorerMap,
 } from "../../../../log_data";
 import { useStore } from "../../../../state/store";
@@ -36,7 +34,9 @@ type LogListColumn = ExtendedColumnDef<LogListRow>;
 const EmptyCell = () => <div>-</div>;
 
 const kNoScorerMap: ScorerMap = {};
-const kNoListingRows: LogListingRow[] = [];
+
+/** The columns that depend on what the scope's logs hold. */
+export type LogDataColumns = Pick<LogsOverview, "scorers" | "hasSampleLimits">;
 
 const displayModelRoles = (row: LogListRow | undefined): [string, string][] => {
   if (!row) return [];
@@ -74,11 +74,11 @@ const matchesViewMode = (field: string, viewMode: ScoresViewMode): boolean => {
 export const useLogListColumns = (
   mode: LogListMode = "logs",
   /**
-   * When set, scorer columns are computed only from logs under this
-   * directory. Used by the folder view so descending into a subfolder
-   * recomputes the Metrics list to match the contents of that folder.
+   * From the scope's overview, so descending into a subfolder recomputes
+   * the Metrics list to match that folder. Undefined while it loads: there
+   * are simply no scorer columns yet.
    */
-  scopeDir?: string,
+  dataColumns: LogDataColumns | undefined,
   /**
    * View mode for scorer columns:
    *   - "by-metric" (default): one synthetic column per unique metric name,
@@ -116,11 +116,13 @@ export const useLogListColumns = (
   const setColumnVisibility = useStore(
     (state) => state.logsActions.setLogsColumnVisibility
   );
-  const logDir = useLogDir();
-  // Settled schema only: column defs are decorative config — while the
-  // listing loads there are simply no scorer columns yet, and listing errors
-  // render in LogsPanel's error surface.
-  const scorerMap = useScoreSchema(logDir, scopeDir).data ?? kNoScorerMap;
+  // The overview is read again after every commit while a directory loads,
+  // but the scorer columns it implies almost never change: column defs are
+  // keyed on this map, so it keeps its reference while its content holds.
+  const scorerMap = useStableValue(
+    dataColumns?.scorers ?? kNoScorerMap,
+    scorerMapsEqual
+  );
 
   const allColumns = useMemo((): LogListColumn[] => {
     const baseColumns: LogListColumn[] = [
@@ -754,15 +756,7 @@ export const useLogListColumns = (
 
   // Auto-promote `sampleLimits` to default-visible when any in-scope log
   // has a sample that ended with a limit (an ingestion-derived header fact).
-  const listingRows = useLogListing(logDir).data ?? kNoListingRows;
-  const hasSampleLimits = useMemo(() => {
-    const prefix = scopeDir ? scopePrefix(scopeDir) : undefined;
-    return listingRows.some(
-      (row) =>
-        (!prefix || row.name.startsWith(prefix)) &&
-        (row.header?.sampleLimits.length ?? 0) > 0
-    );
-  }, [listingRows, scopeDir]);
+  const hasSampleLimits = dataColumns?.hasSampleLimits ?? false;
 
   // Default hidden columns per mode
   const defaultHiddenFields = useMemo(() => {

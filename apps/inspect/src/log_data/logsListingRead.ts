@@ -6,6 +6,7 @@ import {
 } from "@tsmono/util";
 
 import type { Log } from "../client/api/types";
+import { scopePrefix } from "../client/database";
 import {
   pageRows,
   type DatabaseListingPlan,
@@ -16,6 +17,7 @@ import { sessionDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
 import { getLogRows, isCacheOnlyListingScope } from "./logsContent";
+import { computeScorerMap, type ScorerMap } from "./scoreSchema";
 
 const scanRows = async (logDir: string, prefix: string): Promise<Log[]> => {
   // An out-of-namespace scope's names never start with the scope prefix —
@@ -108,6 +110,11 @@ export interface LogsOverview {
   /** Whether this session had synced the listing when the scan began. Until
    *  it has, the rows are the ones an earlier session stored. */
   synced: boolean;
+  /** The (scorer, metric) pairs the logs report: the score columns the list
+   *  offers. Folder mode counts the logs under `folderDir` only. */
+  scorers: ScorerMap;
+  /** Whether one of those logs has a sample that ended at a limit. */
+  hasSampleLimits: boolean;
 }
 
 /** Immediate subdirectories of `currentDir` with per-folder log counts. */
@@ -163,7 +170,8 @@ const deriveFolders = (
 /**
  * One scan of `logDir`'s rows producing the page-level aggregates: pending
  * anti-join input, progress/footer counts, retried presence, the sole-file
- * redirect target, and folder summaries. These are the derivations that
+ * redirect target, folder summaries, and the columns that depend on what the
+ * logs hold. These are the derivations that
  * would otherwise force the full row list into memory beside the row query;
  * keeping them behind one read means pagination only changes this module.
  * Like `readLogsListing`, deliberately not gated on sync state.
@@ -193,6 +201,12 @@ export const readLogsOverview = async (
     if (log.status === "started") startedCount += 1;
   }
 
+  const folderPrefix =
+    view.folderDir === undefined ? undefined : scopePrefix(view.folderDir);
+  const columnLogs =
+    folderPrefix === undefined
+      ? scanned
+      : scanned.filter((log) => log.name.startsWith(folderPrefix));
   return {
     taskIds: [...taskIds],
     fileCount,
@@ -202,7 +216,50 @@ export const readLogsOverview = async (
     folders:
       view.folderDir === undefined ? [] : deriveFolders(rows, view.folderDir),
     synced,
+    scorers: computeScorerMap(columnLogs),
+    hasSampleLimits: columnLogs.some(
+      (log) => (log.header?.sampleLimits.length ?? 0) > 0
+    ),
   };
+};
+
+/** How far the runs under a directory have got. See {@link readLogsProgress}. */
+export interface LogsProgress {
+  fileCount: number;
+  /** Among `fileCount`, logs whose run has ended. */
+  completedCount: number;
+  /** Distinct task_ids among those logs. */
+  taskIds: string[];
+  /** Retried runs under the directory, hidden or not: whether to offer the
+   *  "Show Retried Logs" toggle. */
+  retriedCount: number;
+}
+
+/**
+ * The samples page's progress: the logs under `dir`, with retried runs left
+ * out unless they are shown. Like `readLogsListing`, not gated on sync state.
+ */
+export const readLogsProgress = async (
+  logDir: string,
+  dir: string,
+  showRetriedLogs: boolean
+): Promise<LogsProgress> => {
+  const taskIds = new Set<string>();
+  let fileCount = 0;
+  let completedCount = 0;
+  let retriedCount = 0;
+  for (const log of computeLogsWithRetried(await scanRows(logDir, dir))) {
+    if (log.retried) {
+      retriedCount += 1;
+      if (!showRetriedLogs) continue;
+    }
+    fileCount += 1;
+    if (log.task_id) taskIds.add(log.task_id);
+    if (log.status !== undefined && log.status !== "started") {
+      completedCount += 1;
+    }
+  }
+  return { fileCount, completedCount, taskIds: [...taskIds], retriedCount };
 };
 
 /**

@@ -35,6 +35,7 @@ import {
 
 import {
   useLogListColumns,
+  type LogDataColumns,
   type LogListMode,
   type ScoresViewMode,
 } from "./columns/hooks";
@@ -56,7 +57,6 @@ interface LogListGridProps {
    *  ones rather than re-deriving them. */
   filter?: Condition;
   orderBy?: OrderByModel[];
-  currentPath?: string;
   // Identifies the data scope of the current view (mode + directory).
   // LogsPanel keys this component on it, so switching scope (folder/tasks)
   // gets a fresh grid: scroll, selection, and find state reset together.
@@ -70,6 +70,9 @@ interface LogListGridProps {
    *  match query against the same universe (so matches cover rows beyond
    *  the loaded page once the listing paginates). */
   listing: LogsListingDescriptor<LogListRow>;
+  /** The scope's data-dependent columns, from the same overview LogsPanel
+   *  builds its picker from. */
+  dataColumns: LogDataColumns | undefined;
 }
 
 export const LogListGrid: FC<LogListGridProps> = ({
@@ -79,18 +82,16 @@ export const LogListGrid: FC<LogListGridProps> = ({
   columnFilters,
   filter,
   orderBy,
-  currentPath,
   scopeKey,
   mode = "logs",
   busy,
   listing,
+  dataColumns,
 }) => {
   const { gridStateByScope, patchGridState } = useLogsListing();
 
   const navigate = useNavigate();
 
-  // Scope the column list to the current folder's logs in folder (logs) mode.
-  const scopeDir = mode === "logs" ? currentPath : undefined;
   // Read the same shared view-mode property LogsPanel writes to, so the
   // grid's column set always matches the picker's current selection.
   const [scoresViewMode] = useProperty<ScoresViewMode>(
@@ -105,7 +106,7 @@ export const LogListGrid: FC<LogListGridProps> = ({
     getComparator,
     getFilterType,
     accessorsKey,
-  } = useLogListColumns(mode, scopeDir, scoresViewMode);
+  } = useLogListColumns(mode, dataColumns, scoresViewMode);
 
   const handleRowActivate = useCallback(
     (row: LogListRow) => {

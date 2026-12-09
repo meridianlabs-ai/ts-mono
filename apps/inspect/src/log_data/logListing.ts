@@ -1,21 +1,5 @@
-import { useDeferredValue } from "react";
-
-import { useMapAsyncData } from "@tsmono/react/hooks";
-import { AsyncData } from "@tsmono/util";
-
 import { EvalLogStatus } from "../@types/extraInspect";
 import { Log } from "../client/api/types";
-
-import { useLogs } from "./logsContent";
-
-/**
- * The listing read: one row per log file in the directory — the Log entity
- * row with retried runs marked. Content fills in as depth increases; that
- * the tiers are fetched separately is not observable here beyond attribute
- * columns being briefly undefined. Lives here (not in state/) so the
- * paged-listing migration can swap its internals (whole-dir read → paged
- * Dexie query) without touching consumers.
- */
 
 const isActiveStatus = (status: EvalLogStatus | undefined) =>
   status === "started" || status === "success";
@@ -23,8 +7,6 @@ const isActiveStatus = (status: EvalLogStatus | undefined) =>
 export type LogListingRow = Log & { retried?: boolean };
 
 /**
- * Pure dedup logic for {@link useLogListing}.
- *
  * Groups logs by (parent directory, task_id) so that logs sharing a task_id
  * across different folders (e.g. copied log directories under a shared parent)
  * are not treated as retries of each other. Within each group, logs whose
@@ -69,14 +51,4 @@ export const computeLogsWithRetried = (logs: Log[]): LogListingRow[] => {
         retried: log.task_id ? true : undefined,
       }
   );
-};
-
-export const useLogListing = (logDir: string): AsyncData<LogListingRow[]> => {
-  const logs = useLogs(logDir);
-  // Deferred so the burst of row flushes during initial sync can't block
-  // click/scroll input — the listing renders from the prior rows and
-  // catches up when the main thread is idle.
-  const deferredLogs = useDeferredValue(logs);
-
-  return useMapAsyncData(deferredLogs, computeLogsWithRetried);
 };

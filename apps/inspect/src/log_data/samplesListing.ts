@@ -4,12 +4,13 @@ import { useAsyncDataFromQuery } from "@tsmono/react/hooks";
 import { AsyncData } from "@tsmono/util";
 
 import { EvalLogStatus } from "../@types/extraInspect";
-import { Log, SampleDerived, SampleSummary } from "../client/api/types";
+import { SampleDerived, SampleSummary } from "../client/api/types";
 import { LogScope } from "../client/database";
 import { queryClient } from "../state/queryClient";
 
 import { sessionDatabase } from "./databaseInstance";
 import { samplesListingKeyRoot } from "./databaseListings";
+import { computeLogsWithRetried, LogListingRow } from "./logListing";
 
 /**
  * The scoped samples read: the sample summaries under a path prefix (an
@@ -31,6 +32,8 @@ export interface SamplesListingLogContext {
   task?: string;
   model?: string;
   status?: EvalLogStatus;
+  /** A newer run of the same task sits beside this log. */
+  retried?: boolean;
 }
 
 export interface SamplesListingRow {
@@ -59,15 +62,13 @@ export const samplesListingKey = (params: SamplesListingParams) =>
     params.cursor ?? null,
   ] as const;
 
-const rowContext = (row: Log | undefined): SamplesListingLogContext =>
-  row === undefined
-    ? {}
-    : {
-        created: row.header?.eval.created,
-        task: row.task ?? undefined,
-        model: row.model,
-        status: row.status,
-      };
+const rowContext = (row: LogListingRow): SamplesListingLogContext => ({
+  created: row.header?.eval.created,
+  task: row.task ?? undefined,
+  model: row.model,
+  status: row.status,
+  retried: row.retried,
+});
 
 const pageOf = (
   rows: SamplesListingRow[],
@@ -87,9 +88,15 @@ export const readSamplesListing = async (
 ): Promise<SamplesListingRow[]> => {
   const db = await sessionDatabase();
   const records = await db.readSampleSummaries(params.scope);
-  const files = [...new Set(records.map((record) => record.file_path))];
-  const rows = await db.readLogRows(files);
-  const contexts = new Map(files.map((file) => [file, rowContext(rows[file])]));
+  // Every log under the prefix, not only those with samples: which runs
+  // were retried depends on their neighbours.
+  const logs = await db.readLogs(params.scope);
+  if (logs === null) {
+    throw new Error(`Could not read the logs in ${params.scope.prefix}`);
+  }
+  const contexts = new Map(
+    computeLogsWithRetried(logs).map((row) => [row.name, rowContext(row)])
+  );
   return pageOf(
     records.map((record) => ({
       logFile: record.file_path,

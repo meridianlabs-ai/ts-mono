@@ -9,6 +9,11 @@ import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { Column } from "@tsmono/inspect-common/query";
+import {
+  testEvalMetric,
+  testEvalResults,
+  testEvalScore,
+} from "@tsmono/inspect-common/testing";
 import { isRecord } from "@tsmono/util";
 
 import { applyListingQuery } from "../app/log-list/listing/applyListingQuery";
@@ -20,13 +25,19 @@ import { OpenDatabase } from "../client/database/service";
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
-import { applyListing } from "./logsContent";
+import { applyListing, writeDetails } from "./logsContent";
 import {
   readLogsListing,
   readLogsListingMatches,
   readLogsOverview,
+  readLogsProgress,
 } from "./logsListingRead";
-import { listingChange, testLogPreview } from "./testFixtures";
+import {
+  listingChange,
+  testLogDetails,
+  testLogPreview,
+  testSampleSummary,
+} from "./testFixtures";
 
 const preview = (overrides: Partial<LogPreview>): LogPreview =>
   testLogPreview({
@@ -260,6 +271,56 @@ describe("readLogsOverview", () => {
     expect(shown.soleFileName).toBeUndefined();
   });
 
+  const scoredBy = (scorer: string, limit?: "token") =>
+    testLogDetails({
+      results: testEvalResults({
+        scores: [
+          testEvalScore({
+            name: scorer,
+            metrics: { accuracy: testEvalMetric({ name: "accuracy" }) },
+          }),
+        ],
+      }),
+      sampleSummaries: [testSampleSummary({ limit })],
+    });
+
+  test("reports the score columns and sample limits of the whole dir", async () => {
+    await writeDetails(databaseService, "/test/logs", {
+      "/test/logs/a.eval": scoredBy("match"),
+      "/test/logs/sub/b.eval": scoredBy("includes", "token"),
+      "/other/c.eval": scoredBy("elsewhere"),
+    });
+
+    const overview = await readLogsOverview("/test/logs", {
+      showRetriedLogs: false,
+      isCandidate: () => true,
+    });
+
+    expect(Object.keys(overview.scorers).sort()).toEqual([
+      "includes/accuracy",
+      "match/accuracy",
+    ]);
+    expect(overview.hasSampleLimits).toBe(true);
+  });
+
+  test("folder mode reports the columns of the logs under the folder only", async () => {
+    await writeDetails(databaseService, "/test/logs", {
+      "/test/logs/a.eval": scoredBy("match", "token"),
+      "/test/logs/sub/nested/b.eval": scoredBy("includes"),
+      // "sub" is a name-prefix of "sub2".
+      "/test/logs/sub2/c.eval": scoredBy("sibling", "token"),
+    });
+
+    const overview = await readLogsOverview("/test/logs", {
+      folderDir: "/test/logs/sub",
+      showRetriedLogs: false,
+      isCandidate: directChildOf("/test/logs/sub"),
+    });
+
+    expect(Object.keys(overview.scorers)).toEqual(["includes/accuracy"]);
+    expect(overview.hasSampleLimits).toBe(false);
+  });
+
   test("says whether the session had synced when its scan began", async () => {
     const view = { showRetriedLogs: false, isCandidate: () => true };
     const synced = vi.spyOn(fetchEngine, "synced").mockReturnValue(false);
@@ -269,6 +330,68 @@ describe("readLogsOverview", () => {
 
     expect((await beganBefore).synced).toBe(false);
     expect((await readLogsOverview("/test/logs", view)).synced).toBe(true);
+  });
+});
+
+describe("readLogsProgress", () => {
+  let databaseService: OpenDatabase;
+
+  beforeEach(async () => {
+    databaseService = await acquireDatabase();
+  });
+
+  afterEach(async () => {
+    await releaseDatabase();
+    await Dexie.delete(DB_NAME);
+  });
+
+  test("counts the logs under the dir, the ended ones and their tasks", async () => {
+    await applyListing(
+      databaseService,
+      "/test/logs",
+      listingChange({
+        listing: [{ name: "/test/logs/sub/listed.eval", task_id: "t-l" }],
+      })
+    );
+    await databaseService.writeLogPreviews({
+      "/test/logs/sub/running.eval": preview({
+        task_id: "t-r",
+        status: "started",
+      }),
+      "/test/logs/sub/nested/done.eval": preview({ task_id: "t-d" }),
+      "/test/logs/sub/failed.eval": preview({ task_id: "t-f", status: "error" }),
+      "/test/logs/top.eval": preview({ task_id: "t-top" }),
+      // "sub" is a name-prefix of "sub2".
+      "/test/logs/sub2/other.eval": preview({ task_id: "t-o" }),
+    });
+
+    const progress = await readLogsProgress(
+      "/test/logs",
+      "/test/logs/sub",
+      false
+    );
+
+    expect(progress.fileCount).toBe(4);
+    expect(progress.completedCount).toBe(2);
+    expect(progress.taskIds.sort()).toEqual(["t-d", "t-f", "t-l", "t-r"]);
+    expect(progress.retriedCount).toBe(0);
+  });
+
+  test("leaves retried runs out unless they are shown, and counts them either way", async () => {
+    await databaseService.writeLogPreviews({
+      "/test/logs/2024-01-01_task.eval": preview({ task_id: "shared" }),
+      "/test/logs/2024-01-02_task.eval": preview({ task_id: "shared" }),
+    });
+
+    const hidden = await readLogsProgress("/test/logs", "/test/logs", false);
+    expect(hidden.fileCount).toBe(1);
+    expect(hidden.completedCount).toBe(1);
+    expect(hidden.retriedCount).toBe(1);
+
+    const shown = await readLogsProgress("/test/logs", "/test/logs", true);
+    expect(shown.fileCount).toBe(2);
+    expect(shown.completedCount).toBe(2);
+    expect(shown.retriedCount).toBe(1);
   });
 });
 
