@@ -20,10 +20,12 @@ describe("modelCallAddsNoTurn", () => {
     }
   });
 
-  it("is false for an agent turn, a call with a message, or no origin", () => {
-    expect(
-      modelCallAddsNoTurn(testModelEvent({ origin: "agent", output: empty }))
-    ).toBe(false);
+  it("is false for an agent turn, a utility request, a call with a message, or no origin", () => {
+    for (const origin of ["agent", "utility"]) {
+      expect(
+        modelCallAddsNoTurn(testModelEvent({ origin, output: empty }))
+      ).toBe(false);
+    }
     expect(modelCallAddsNoTurn(testModelEvent({ output: empty }))).toBe(false);
     expect(
       modelCallAddsNoTurn(

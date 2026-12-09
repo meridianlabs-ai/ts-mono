@@ -343,6 +343,132 @@ function recordedAsAgent(events: JsonEvent[]): JsonEvent[] {
   }));
 }
 
+function modelEvents(events: JsonEvent[]): JsonEvent[] {
+  return events.flatMap((event) => [
+    ...(event.event === "model" ? [event] : []),
+    ...modelEvents(event.events ?? []),
+  ]);
+}
+
+function cloneEvents(events: JsonEvent[]): JsonEvent[] {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a JSON round trip of the fixture's own events
+  return JSON.parse(JSON.stringify(events)) as JsonEvent[];
+}
+
+/**
+ * A fixture's events with no call recorded as "utility", and variants
+ * recording some of its agent calls as "utility": every agent call, every
+ * agent call that makes no tool call, and each agent call alone. A fixture
+ * that records no origin is read with every call recorded as "agent".
+ */
+function originVariants(fixture: FixtureData): {
+  base: JsonEvent[];
+  variants: [string, JsonEvent[]][];
+} {
+  const base = cloneEvents(
+    withoutOrigin(fixture.events)
+      ? recordedAsAgent(fixture.events)
+      : fixture.events
+  );
+  for (const event of modelEvents(base)) {
+    if (event.origin === "utility") {
+      event.origin = "agent";
+    }
+  }
+  const calls = modelEvents(base);
+  const agent = calls.flatMap((event, index) =>
+    event.origin === "agent" ? [index] : []
+  );
+  const variant = (indexes: number[]): JsonEvent[] => {
+    const events = cloneEvents(base);
+    const found = modelEvents(events);
+    for (const index of indexes) {
+      const event = found[index];
+      if (event) {
+        event.origin = "utility";
+      }
+    }
+    return events;
+  };
+  const callsTools = (event: JsonEvent | undefined): boolean =>
+    (event?.output?.choices ?? []).some(
+      (choice) => (choice.message.tool_calls?.length ?? 0) > 0
+    );
+  return {
+    base,
+    variants: [
+      ["every call", variant(agent)],
+      [
+        "every call without tool calls",
+        variant(agent.filter((index) => !callsTools(calls[index]))),
+      ],
+      ...agent.map((index): [string, JsonEvent[]] => [
+        `call ${calls[index]?.uuid ?? index}`,
+        variant([index]),
+      ]),
+    ],
+  };
+}
+
+const isOriginUtilityWrapper = (span: TimelineSpan): boolean => {
+  const wrapped = span.content[0];
+  return (
+    span.utility &&
+    span.name === "utility" &&
+    span.content.length === 1 &&
+    wrapped?.type === "event" &&
+    span.id === `utility-origin-${wrapped.event.uuid}`
+  );
+};
+
+/**
+ * A span's tree, events by uuid; with `unwrap`, each call a wrapper for its
+ * "utility" origin holds is in the wrapper's place.
+ */
+function tree(span: TimelineSpan, unwrap: boolean): unknown {
+  const { content, branches, ...facts } = span;
+  return {
+    facts,
+    content: content.flatMap((item): unknown[] => {
+      if (item.type === "event") {
+        return [item.event.uuid];
+      }
+      return unwrap && isOriginUtilityWrapper(item)
+        ? getDirectEventUuids(item)
+        : [tree(item, unwrap)];
+    }),
+    branches: branches.map((branch) => tree(branch, unwrap)),
+  };
+}
+
+/**
+ * Each scannable span's level, as Inspect Scout's llm_scanner(depth=) and
+ * Inspect Sentinel's as_scanner(depth=) count them: a span that is not
+ * utility and holds a model event of its own counts a level.
+ */
+function scanLevels(span: TimelineSpan, level = 0): Record<string, number> {
+  const levels: Record<string, number> = {};
+  let next = level;
+  if (
+    !span.utility &&
+    span.content.some(
+      (item) => item.type === "event" && item.event.event === "model"
+    )
+  ) {
+    next += 1;
+    levels[span.id] = next;
+  }
+  for (const item of span.content) {
+    if (item.type === "span") {
+      Object.assign(levels, scanLevels(item, next));
+    }
+  }
+  for (const branch of span.branches) {
+    Object.assign(levels, scanLevels(branch, 0));
+  }
+  return levels;
+}
+
 function eventsFromJson(data: FixtureData): Event[] {
   return data.events
     .map((e) => createEvent(e))
@@ -686,6 +812,30 @@ describe.runIf(FIXTURES_AVAILABLE)("buildTimeline (JSON fixtures)", () => {
       });
       const result = buildTimeline(events);
       assertTimelineMatches(result, fixture.expected);
+    }
+  );
+
+  // a bridged agent classifies its own requests, so the classification must
+  // not reach past the call it is on: every other span and event of the
+  // tree, and the levels depth-limited scans count, are those of the same
+  // events recorded as "agent"
+  it.each(fixtures)(
+    "recording calls as utility changes only their wrappers: %s",
+    (fixtureName) => {
+      const fixture = loadFixture(fixtureName);
+      const { base, variants } = originVariants(fixture);
+      const asAgent = buildTimeline(
+        eventsFromJson({ ...fixture, events: base })
+      );
+      for (const [name, events] of variants) {
+        const timeline = buildTimeline(eventsFromJson({ ...fixture, events }));
+        expect(tree(timeline.root, true), name).toEqual(
+          tree(asAgent.root, false)
+        );
+        expect(scanLevels(timeline.root), name).toEqual(
+          scanLevels(asAgent.root)
+        );
+      }
     }
   );
 

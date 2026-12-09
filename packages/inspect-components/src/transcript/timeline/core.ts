@@ -1406,23 +1406,6 @@ function hasToolCalls(event: ModelEvent): boolean {
 }
 
 /**
- * Whether a model call used a tool: a tool call, or a provider-side tool
- * use (web search, code execution, remote MCP) recorded in its content, in
- * any of its choices.
- */
-function acts(event: ModelEvent): boolean {
-  return event.output.choices.some(({ message }) => {
-    if ((message.tool_calls?.length ?? 0) > 0) {
-      return true;
-    }
-    const content = message.content;
-    return (
-      Array.isArray(content) && content.some((part) => part.type === "tool_use")
-    );
-  });
-}
-
-/**
  * Wrap foreign-prompt model calls as synthetic utility spans.
  *
  * Within bridge-based agent spans (e.g. Claude Code), short extraction
@@ -1440,8 +1423,8 @@ function acts(event: ModelEvent): boolean {
  * A call whose recorded `origin` is not "agent" is utility and never sets
  * the primary prompt. A call recorded as "agent" goes through the rules
  * above, as a call with no `origin` does, since a bridged agent's warm-ups
- * and helper calls are recorded as "agent". So does a "utility" call that
- * uses a tool (mayBeTurn).
+ * and helper calls are recorded as "agent". So does a call recorded as
+ * "utility" (mayBeTurn), which wrapOriginUtilityEvents wraps later.
  *
  * Operates recursively on the entire span tree.
  */
@@ -1528,16 +1511,123 @@ function isAgentTurn(origin: string | null | undefined): boolean {
 /**
  * An agent turn by its recorded origin, or a call that records none.
  *
- * A "utility" call that uses a tool (acts) may be a turn too: its
- * classification comes from the bridged request, which the sandbox can
- * shape, so it is judged as an "agent" call would be rather than hiding a
- * call that acts.
+ * A call recorded as "utility" is judged as one recorded as "agent": before
+ * bridged requests recorded that origin it was "agent", and
+ * wrapOriginUtilityEvents wraps it afterwards.
  */
 function mayBeTurn(event: ModelEvent): boolean {
-  if (event.origin === "utility") {
-    return acts(event);
+  return (
+    event.origin == null ||
+    event.origin === "utility" ||
+    isAgentTurn(event.origin)
+  );
+}
+
+/**
+ * Whether a model call used a tool: a tool call, or a provider-side tool
+ * use (web search, code execution, remote MCP) recorded in its content, in
+ * any of its choices.
+ */
+function acts(event: ModelEvent): boolean {
+  return event.output.choices.some(({ message }) => {
+    if ((message.tool_calls?.length ?? 0) > 0) {
+      return true;
+    }
+    const content = message.content;
+    return (
+      Array.isArray(content) && content.some((part) => part.type === "tool_use")
+    );
+  });
+}
+
+/**
+ * Whether `span` is a span the timeline made to hold one utility call of
+ * the agent span it sits in, rather than an agent span of the log: its id is
+ * made from the call's uuid, and the call was recorded outside a span with
+ * that id.
+ */
+function isUtilityWrapper(span: TimelineSpan): boolean {
+  const wrapped = span.content[0];
+  if (
+    !span.utility ||
+    span.name !== "utility" ||
+    !span.id.startsWith("utility-") ||
+    span.content.length !== 1 ||
+    wrapped?.type !== "event"
+  ) {
+    return false;
   }
-  return event.origin == null || isAgentTurn(event.origin);
+  const { uuid, span_id } = wrapped.event;
+  return (
+    span_id !== span.id &&
+    (uuid == null ||
+      span.id === `utility-${uuid}` ||
+      span.id === `utility-origin-${uuid}`)
+  );
+}
+
+/**
+ * Wrap each call recorded as "utility" that used no tool as a synthetic
+ * utility span.
+ *
+ * A bridged agent classifies a request as utility (a summary, a title). The
+ * classification comes from the request, which the sandbox can shape, so a
+ * call that acts is not hidden by it. Runs after every other pass, on the
+ * calls still in their span's content: one that wrapUtilityEvents wrapped
+ * keeps that wrapper. Every pass before it gives such a call the rules of
+ * one recorded as "agent", so recording that origin changes nothing in the
+ * tree but the wrapper around the call.
+ *
+ * A call is wrapped only where another model call recorded in its span
+ * stays in this span's content. Where every such call is a utility request
+ * there is no trajectory for them to be subordinate to, and the span keeps
+ * them: a span holds model calls of its own exactly where it would with
+ * those calls recorded as "agent", so depth-limited scans count the same
+ * levels.
+ *
+ * Operates recursively on the entire span tree.
+ */
+function wrapOriginUtilityEvents(span: TimelineSpan): void {
+  const originalSpans = span.content.filter(
+    (item): item is TimelineSpan =>
+      item.type === "span" && !isUtilityWrapper(item)
+  );
+  const wraps = (event: ModelEvent) =>
+    event.origin === "utility" && !acts(event);
+  const stay = new Set<string | null | undefined>();
+  for (const item of span.content) {
+    if (
+      item.type === "event" &&
+      item.event.event === "model" &&
+      !wraps(item.event)
+    ) {
+      stay.add(item.event.span_id ?? null);
+    }
+  }
+  span.content = span.content.map((item, index) => {
+    if (
+      item.type === "event" &&
+      item.event.event === "model" &&
+      wraps(item.event) &&
+      stay.has(item.event.span_id ?? null)
+    ) {
+      const wrapper = createTimelineSpan(
+        `utility-origin-${item.event.uuid ?? `${span.id}-${index}`}`,
+        "utility",
+        "agent",
+        [item]
+      );
+      wrapper.utility = true;
+      return wrapper;
+    }
+    return item;
+  });
+  for (const item of originalSpans) {
+    wrapOriginUtilityEvents(item);
+  }
+  for (const branch of span.branches) {
+    wrapOriginUtilityEvents(branch);
+  }
 }
 
 function isWarmupCall(event: ModelEvent): boolean {
@@ -1565,9 +1655,6 @@ function isWarmupCall(event: ModelEvent): boolean {
 /**
  * Extract the normalized system prompt from the first ModelEvent in span's
  * direct content (see getSystemPromptForEvent).
- *
- * A span whose only model calls are wrapped "utility" calls
- * (wrapsUtilityCall) takes the prompt of the first of them.
  */
 function getSystemPrompt(span: TimelineSpan): string | null {
   for (const item of span.content) {
@@ -1575,43 +1662,7 @@ function getSystemPrompt(span: TimelineSpan): string | null {
       return getSystemPromptForEvent(item.event);
     }
   }
-  for (const item of span.content) {
-    if (item.type === "span" && wrapsUtilityCall(item)) {
-      const wrapped = item.content[0];
-      if (wrapped?.type === "event" && wrapped.event.event === "model") {
-        return getSystemPromptForEvent(wrapped.event);
-      }
-    }
-  }
   return null; // No ModelEvent found
-}
-
-/**
- * Whether `span` is the span wrapUtilityEvents made to hold one call of its
- * agent that is recorded as "utility", rather than an agent span of the log:
- * its id is made from the call's uuid, and the call was recorded outside a
- * span with that id.
- *
- * Such a call was made in the agent holding the wrapper. The agent's
- * classification counts it as one of the agent's own model calls, so
- * wrapping it changes neither whether the agent is a single turn nor
- * whether it is a pure grouping span.
- */
-function wrapsUtilityCall(span: TimelineSpan): boolean {
-  const wrapped = span.content[0];
-  if (
-    !span.utility ||
-    span.name !== "utility" ||
-    !span.id.startsWith("utility-") ||
-    span.content.length !== 1 ||
-    wrapped?.type !== "event" ||
-    wrapped.event.event !== "model" ||
-    wrapped.event.origin !== "utility"
-  ) {
-    return false;
-  }
-  const { uuid, span_id } = wrapped.event;
-  return span_id !== span.id && (uuid == null || span.id === `utility-${uuid}`);
 }
 
 /**
@@ -1619,10 +1670,6 @@ function wrapsUtilityCall(span: TimelineSpan): boolean {
  *
  * A single turn is 1 ModelEvent with no ToolEvents.
  * A single tool-calling turn is 2 ModelEvents with a ToolEvent between them.
- *
- * A call recorded as "utility" that wrapUtilityEvents wrapped counts as a
- * model event of the agent: it was made there, and wrapping it must not
- * turn the agent's other calls into a single turn.
  */
 function isSingleTurn(span: TimelineSpan): boolean {
   // Collect direct events (not child spans) with their types
@@ -1634,8 +1681,6 @@ function isSingleTurn(span: TimelineSpan): boolean {
       } else if (item.event.event === "tool") {
         directEvents.push("tool");
       }
-    } else if (wrapsUtilityCall(item)) {
-      directEvents.push("model");
     }
   }
 
@@ -1709,10 +1754,8 @@ function classifyUtilityAgents(
   // Recurse into child spans. Pure grouping spans (no direct model events)
   // inherit from the parent, mirroring the prompt inheritance.
   const effectivePrompt = agentSystemPrompt ?? parentSystemPrompt;
-  const hasModelEvents = node.content.some((item) =>
-    item.type === "event"
-      ? item.event.event === "model"
-      : wrapsUtilityCall(item)
+  const hasModelEvents = node.content.some(
+    (item) => item.type === "event" && item.event.event === "model"
   );
   const effectiveHasLoop = hasModelEvents
     ? hasAgenticLoop(node)
@@ -2003,6 +2046,7 @@ export function buildTimeline(events: Event[]): Timeline {
       extractAgentResults(agentNode);
       wrapUtilityEvents(agentNode);
       classifyUtilityAgents(agentNode);
+      wrapOriginUtilityEvents(agentNode);
 
       // Prepend init span to agent content
       if (initSpanObj) {
@@ -2043,6 +2087,7 @@ export function buildTimeline(events: Event[]): Timeline {
       extractAgentResults(agentRoot);
       wrapUtilityEvents(agentRoot);
       classifyUtilityAgents(agentRoot);
+      wrapOriginUtilityEvents(agentRoot);
       root = agentRoot;
     } else {
       // All content was empty — construct an empty root
