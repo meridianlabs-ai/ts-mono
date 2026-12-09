@@ -7,6 +7,7 @@ import type { ScansResponse, Status } from "../src/types/api-types";
 import { expect, test } from "./fixtures/app";
 import {
   createScanResultRow,
+  mockScanners,
   mockScanResults,
   scanResultsRoute,
 } from "./fixtures/scan-results";
@@ -142,4 +143,62 @@ test("arrow keys step through a grouped results list in its shown order", async 
     (columnHeader?.y ?? 0) + (columnHeader?.height ?? 0) - 1
   );
   expect(groupHeader?.y).toBeLessThan((await selected.boundingBox())?.y ?? 0);
+});
+
+const resultRows = (prefix: string) =>
+  [1, 2, 3].map((n) =>
+    createScanResultRow(`${prefix}0${n}`, {
+      transcript_source_id: `${prefix}0${n}`,
+    })
+  );
+const messageInput = {
+  input_type: "message" as const,
+  input: { id: "m-1", role: "user" as const, content: "hi" },
+};
+
+test("arrow keys step through the next scanner's results after switching", async ({
+  page,
+  network,
+}) => {
+  mockScanners(
+    network,
+    { alpha: resultRows("a"), beta: resultRows("b") },
+    messageInput
+  );
+  await page.goto(scanResultsRoute("alpha"));
+  const selected = page.locator("[role=button][aria-current=true]");
+  await expect(selected).toContainText("a01 explanation");
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("a02 explanation");
+
+  await page.getByText("beta", { exact: true }).click();
+  await expect(selected).toContainText("b01 explanation");
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("b02 explanation");
+});
+
+test("Enter on a column header sorts instead of opening the result", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(network, "alpha", resultRows("a"), messageInput);
+  await page.goto(scanResultsRoute("alpha"));
+  const selected = page.locator("[role=button][aria-current=true]");
+  await expect(selected).toContainText("a01 explanation");
+  const firstRow = page.locator("[role=button][tabindex='0']").first();
+  await expect(firstRow).toContainText("a01 explanation");
+
+  await page.getByRole("button", { name: "Result", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(firstRow).toContainText("a03 explanation");
+  await expect(selected).toContainText("a01 explanation");
+
+  // A mouse click leaves focus on the header; stepping hands it back to the list.
+  await page.getByRole("button", { name: "Result", exact: true }).click();
+  await expect(firstRow).toContainText("a01 explanation");
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("a02 explanation");
+  await page.keyboard.press("Enter");
+  await expect(selected).toHaveCount(0);
+  await expect(page).toHaveURL(/a02/);
 });

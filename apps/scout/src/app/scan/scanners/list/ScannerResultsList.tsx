@@ -178,6 +178,14 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           activeElement.tagName === "SELECT");
 
       if (!isInputFocused) {
+        // Stepping through results hands focus back to the list, so a button
+        // clicked earlier doesn't take the next Enter.
+        if (
+          (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+          isButtonOrLink(activeElement)
+        ) {
+          activeElement.blur();
+        }
         // Navigation shortcuts (only when not in an input field)
         if (e.key === "ArrowUp") {
           if (e.metaKey || e.ctrlKey) {
@@ -209,6 +217,8 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
             handleNext();
           }
         } else if (e.key === "Enter") {
+          // A focused button or link (a column header's sort) acts on Enter itself.
+          if (isButtonOrLink(activeElement)) return;
           e.preventDefault();
           handleEnter(e.metaKey || e.ctrlKey);
         }
@@ -378,6 +388,11 @@ const ResultsVirtualList: FC<{
 
 // The Result column's share of a narrow pane before it scrolls sideways.
 const kResultMinPx = 200;
+
+const isButtonOrLink = (
+  el: Element | null
+): el is HTMLButtonElement | HTMLAnchorElement =>
+  el instanceof HTMLButtonElement || el instanceof HTMLAnchorElement;
 
 const optimalColumnLayout = (
   scannerSummaries: ScanResultSummary[]
