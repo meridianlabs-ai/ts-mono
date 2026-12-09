@@ -196,7 +196,8 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
                 : undefined
           );
         } else if (e.key === "Enter") {
-          if (listButton) return;
+          // Cmd/Ctrl+Enter still opens the result in a new tab.
+          if (listButton && !(e.metaKey || e.ctrlKey)) return;
           e.preventDefault();
           handleEnter(e.metaKey || e.ctrlKey);
         }
@@ -206,10 +207,8 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     { capture: true }
   );
 
-  // A selection from another scanner (after a switch) gives way to this one's
-  // first result; one hidden by a filter or search stays.
   useMirrorToStore(
-    scannerSummaries.some((s) => s.identifier === selectedScanResult)
+    selectedScanResult
       ? undefined
       : filteredSummaries[0]?.identifier || undefined,
     setSelectedScanResult

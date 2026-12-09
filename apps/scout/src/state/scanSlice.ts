@@ -49,6 +49,13 @@ export const createScanSlice: StoreSlice<ScanSlice> = (set) => ({
 
   setSelectedScanner: (scanner: string) => {
     set((state) => {
+      // A result belongs to its scanner; the list then selects the new one's first.
+      if (
+        state.selectedScanner !== undefined &&
+        state.selectedScanner !== scanner
+      ) {
+        state.selectedScanResult = undefined;
+      }
       state.selectedScanner = scanner;
     });
   },

@@ -172,14 +172,18 @@ test("arrow keys step through the next scanner's results after switching", async
   await page.keyboard.press("ArrowDown");
   await expect(selected).toContainText("a02 explanation");
 
-  // Clicking the scanner already shown keeps the selection.
-  await page.getByText("alpha", { exact: true }).click();
-  await expect(selected).toContainText("a02 explanation");
-
+  // Switching from the scanner shown by default selects the new one's first.
   await page.getByText("beta", { exact: true }).click();
   await expect(selected).toContainText("b01 explanation");
   await page.keyboard.press("ArrowDown");
   await expect(selected).toContainText("b02 explanation");
+
+  // Clicking the scanner already shown keeps the selection.
+  await page.getByText("beta", { exact: true }).click();
+  await expect(selected).toContainText("b02 explanation");
+
+  await page.getByText("alpha", { exact: true }).click();
+  await expect(selected).toContainText("a01 explanation");
 });
 
 test("Enter on a focused column header sorts; after stepping it opens the result", async ({
@@ -194,8 +198,9 @@ test("Enter on a focused column header sorts; after stepping it opens the result
   await expect(firstRow).toContainText("a01 explanation");
 
   await page.getByRole("button", { name: "Result", exact: true }).focus();
-  // ArrowUp can't move past the first result, so the header keeps focus.
+  // Neither arrow can move past the first result, so the header keeps focus.
   await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ControlOrMeta+ArrowUp");
   await page.keyboard.press("Enter");
   await expect(firstRow).toContainText("a03 explanation");
   await expect(selected).toContainText("a01 explanation");
@@ -208,6 +213,14 @@ test("Enter on a focused column header sorts; after stepping it opens the result
   await page.keyboard.press("Enter");
   await expect(selected).toHaveCount(0);
   await expect(page).toHaveURL(/a02/);
+  await page.goBack();
+
+  // With the header focused after a sort click, Cmd/Ctrl+Enter still opens
+  // the selected result in a new tab.
+  await page.getByRole("button", { name: "Result", exact: true }).click();
+  const newTab = page.context().waitForEvent("page");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(await newTab).toHaveURL(/a02/);
 });
 
 test("Enter after clicking a scanner opens the selected result", async ({
