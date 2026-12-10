@@ -9,7 +9,7 @@
  */
 import type { NetworkFixture } from "@msw/playwright";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 
 import { expect, test } from "./fixtures/app";
 import {
@@ -21,6 +21,13 @@ import {
 } from "./fixtures/log-list-scenario";
 import { serveEvalLog } from "./fixtures/serve-log";
 import { createEvalLog, createEvalSample } from "./fixtures/test-data";
+
+declare global {
+  interface Window {
+    /** Whether the index route showed a grid row during this page load. */
+    __indexShowedRow?: boolean;
+  }
+}
 
 test.describe("Top-level views", () => {
   test("Samples view hides the Cost column until it is picked", async ({
@@ -324,13 +331,29 @@ test.describe("Keyboard navigation", () => {
 test.describe("One-log directory", () => {
   const alphaLog = /#\/tasks\/.*task-alpha_abc123/;
 
-  const serveListing = (network: NetworkFixture, files: typeof LOG_FILES) => {
+  const serveListing = (
+    network: NetworkFixture,
+    files: typeof LOG_FILES,
+    delayMs = 0
+  ) => {
     network.use(
-      http.get("*/api/log-files*", () =>
-        HttpResponse.json({ files, response_type: "full" })
-      )
+      http.get("*/api/log-files*", async () => {
+        await delay(delayMs);
+        return HttpResponse.json({ files, response_type: "full" });
+      })
     );
   };
+
+  // The redirect unmounts the list, so a row it showed first is gone before
+  // a test could look for it. Record it as it mounts instead.
+  const recordIndexRows = (page: Page) =>
+    page.addInitScript(() => {
+      new MutationObserver(() => {
+        window.__indexShowedRow ||=
+          !location.hash.includes("/tasks/") &&
+          document.querySelector('[role="gridcell"]') !== null;
+      }).observe(document, { childList: true, subtree: true });
+    });
 
   // A new page load in the same browser profile, so the stored rows of the
   // visit before it are there when it starts.
@@ -339,18 +362,24 @@ test.describe("One-log directory", () => {
     await page.goto("/");
   };
 
-  test("a one-log directory opens its log on each visit, and its list once it has grown", async ({
+  test("a one-log directory opens its log on each visit, skips its stored row on a return visit, and shows its list once it has grown", async ({
     page,
     network,
   }) => {
     setupLogListHandlers(network);
     serveListing(network, LOG_FILES.slice(0, 1));
+    await recordIndexRows(page);
 
     await page.goto("/");
     await expect(page).toHaveURL(alphaLog);
 
+    // The stored row is readable long before this listing returns.
+    serveListing(network, LOG_FILES.slice(0, 1), 300);
     await reopen(page);
     await expect(page).toHaveURL(alphaLog);
+    expect(await page.evaluate(() => window.__indexShowedRow ?? false)).toBe(
+      false
+    );
 
     serveListing(network, LOG_FILES.slice(0, 2));
     await reopen(page);
