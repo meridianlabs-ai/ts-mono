@@ -156,7 +156,7 @@ const messageInput = {
   input: { id: "m-1", role: "user" as const, content: "hi" },
 };
 
-test("arrow keys step through the next scanner's results after switching", async ({
+test("a scanner switched in the sidebar or the URL selects its first result", async ({
   page,
   network,
 }) => {
@@ -185,6 +185,16 @@ test("arrow keys step through the next scanner's results after switching", async
   await page.getByText("alpha", { exact: true }).click();
   await expect(selected).toContainText("a01 explanation");
 
+  // A scanner changed through the URL, or back to it, does the same.
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("a02 explanation");
+  await page.goto(scanResultsRoute("beta"));
+  await expect(selected).toContainText("b01 explanation");
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("b02 explanation");
+  await page.goBack();
+  await expect(selected).toContainText("a01 explanation");
+
   // Only the list's own buttons keep Enter; this one opens the result, as on main.
   await page.keyboard.press("Enter");
   await expect(selected).toHaveCount(0);
@@ -204,9 +214,9 @@ test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter 
   const rows = page.getByRole("button", { name: /explanation/ });
   await header.focus();
   await page.keyboard.press("Enter");
-  // Sorted descending, the selection (a01) is the last result.
   await expect(rows.last()).toContainText("a01 explanation");
-  await expect(selected).toContainText("a01 explanation");
+  // Nothing was picked, so the selection is the new first result.
+  await expect(selected).toContainText("a03 explanation");
 
   // A mouse sort hands focus to the list, so Enter opens the selected result.
   await header.click();
@@ -232,4 +242,26 @@ test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter 
   await expect(page).toHaveURL(/a02/);
   // Let the mocked result page load before the mocks go away.
   await expect(page.getByText("a02 explanation")).toBeVisible();
+});
+
+test("while a search hides the selection, the first shown result is selected and Enter opens it", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(network, "alpha", resultRows("a"), messageInput);
+  await page.goto(scanResultsRoute("alpha"));
+  const selected = page.locator("[role=button][aria-current=true]");
+  await expect(selected).toContainText("a01 explanation");
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("a02 explanation");
+
+  const search = page.getByPlaceholder("Search");
+  await search.fill("a03");
+  // The list ignores keys while the search box has focus.
+  await search.blur();
+  await expect(selected).toContainText("a03 explanation");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/a03/);
+  // Let the mocked result page load before the mocks go away.
+  await expect(page.getByText("a03 explanation")).toBeVisible();
 });

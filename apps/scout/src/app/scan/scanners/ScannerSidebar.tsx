@@ -47,26 +47,15 @@ const ScanResultsRow: FC<{ index: number; entry: ScanResultsOutlineEntry }> = ({
 }) => {
   const { data: selectedScanner } = useSelectedScanner();
   const setSelectedScanner = useStore((state) => state.setSelectedScanner);
-  const setSelectedScanResult = useStore(
-    (state) => state.setSelectedScanResult
-  );
   const [searchParams, setSearchParams] = useSearchParams();
   const handleClick = useCallback(
     (title: string) => {
-      // A result belongs to its scanner; the list then selects the new one's first.
-      if (title !== selectedScanner) setSelectedScanResult(undefined);
       setSelectedScanner(title);
       setSearchParams(updateScannerParam(searchParams, title), {
         replace: true,
       });
     },
-    [
-      selectedScanner,
-      setSelectedScanner,
-      setSelectedScanResult,
-      searchParams,
-      setSearchParams,
-    ]
+    [setSelectedScanner, searchParams, setSearchParams]
   );
 
   return (
