@@ -15,6 +15,7 @@ checklist behind. Git history keeps the original.
 - [VirtualList: scaled scrolling, live-follow, restoration](design/virtual-list.md) (packages/react)
 - [ZIP reader resource bounds](apps/inspect/design/zip-reader.md) (inspect)
 - [Scanner view glob matching](docs/scanner-view-globs.md) (scout)
+- [Static bundle format](docs/static-bundle-format.md) (scout static bundles; contract with the bundler)
 - [DB-backed listing queries](design/db-backed-listing-plan.md) (inspect; in-progress plan)
 - [Remaining effect debt](apps/inspect/design/useeffect-audit.md) (inspect)
 - [Frontend testing: integration tests + MSW](apps/scout/design/front-end-testing.md) (scout)
@@ -178,7 +179,8 @@ caught locally. If you changed code, also run `pnpm test`, and run
     `useRafThrottle`; one-time mount setup/teardown → `useMountEffect`;
     unmount-only cleanup → `useUnmount`; "mirror the latest value into a
     ref" → `useLatestRef`; "remember a route param / derived value in an
-    external store" → `useMirrorToStore`; "keep a search param in step with
+    external store" → `useMirrorToStore`; "scroll a list to its selected
+    row once it exists" → `useRevealSelection`; "keep a search param in step with
     app-owned state so links reproduce it" → `useSearchParamSync`; element
     size → `useResizeObserver` / `useElementHeight`; document title → `useDocumentTitle`; debounce →
     `useDebouncedCallback`; scroll tracking → `useScrollDirection` /
@@ -263,6 +265,11 @@ test only when it would catch a plausible future regression.
 
 ## Pull Requests
 
+- **Tests run.** Before opening any PR, run the tests that cover your
+  change. CI runs every suite here; `.github/workflows/ci.yaml` defines
+  what it runs. The PR description must name the runs you did locally
+  and give their results. A PR without that statement is not ready for
+  review.
 - For changes that affect UI appearance (styles, layout, theming, CSS
   refactors), include before/after screenshots in the PR description —
   both light and dark themes when the change touches themed surfaces.

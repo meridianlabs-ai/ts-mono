@@ -382,3 +382,18 @@ const maybeSerializeValue = (
   // Convert complex types (arrays, objects) to JSON strings
   return JSON5.stringify(value);
 };
+
+// The scan and scanner a dataframe table was fetched for, so a derivation can
+// tell a refetch of the same results from another scanner's.
+const tableSources = new WeakMap<ColumnTable, string>();
+
+export const withTableSource = (
+  table: ColumnTable,
+  source: string
+): ColumnTable => {
+  tableSources.set(table, source);
+  return table;
+};
+
+export const tableSource = (table: ColumnTable): string | undefined =>
+  tableSources.get(table);

@@ -15,6 +15,7 @@ import {
   SampleDataResponse,
   SampleSummary,
 } from "../client/api/types";
+import { SampleNotFoundError } from "../client/remote/remoteLogFile";
 import { deriveSampleFields } from "../client/utils/derive";
 import { queryClient } from "../state/queryClient";
 
@@ -26,7 +27,6 @@ import {
   shouldStreamRunningSample,
   streamRunningSampleTick,
 } from "./runningSampleQuery";
-import { SampleNotFoundError } from "./sampleFetch";
 import { sampleQueryKey } from "./sampleQuery";
 import { samplesListingKey, SamplesListingRow } from "./samplesListing";
 import { testClientAPI, testSampleSummary } from "./testFixtures";

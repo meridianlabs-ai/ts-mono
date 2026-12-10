@@ -51,6 +51,7 @@ export const syncListing = async (
         listing: serverLogs.files,
         invalidated: serverLogs.files.map((file) => file.name),
         deleted,
+        complete: true,
         persistListing: true,
         epoch,
       });
@@ -109,6 +110,7 @@ export const syncListing = async (
     listing: updatedLogs,
     invalidated,
     deleted,
+    complete,
     persistListing: true,
     epoch,
   });

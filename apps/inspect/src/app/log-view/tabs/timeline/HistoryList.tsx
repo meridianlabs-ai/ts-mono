@@ -6,7 +6,6 @@ import {
   ReactNode,
   RefObject,
   useDeferredValue,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -17,6 +16,7 @@ import {
   fmtDayClock,
   kConnectionReasonLabel,
 } from "@tsmono/inspect-components/usage";
+import { useRevealSelection } from "@tsmono/react/hooks";
 import { Icon, IconName } from "@tsmono/react/icons";
 
 import styles from "./HistoryList.module.css";
@@ -171,26 +171,10 @@ export const HistoryList: FC<HistoryListProps> = ({
     scrollMargin,
   });
 
-  // Scroll to the selection when it changes (marker click → its row); a
-  // ref guards re-scrolls when only the row's position changes (sort flip,
-  // filter edit).
-  const scrolledKey = useRef<string | null>(null);
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (selectedEventKey === null) {
-      scrolledKey.current = null;
-      return;
-    }
-    if (scrolledKey.current === selectedEventKey) return;
-    const index = ordered.findIndex((row) => rowKey(row) === selectedEventKey);
-    // Mark handled only after the row is found: the render right after a
-    // marker click can still filter by the stale deferred search, and the
-    // scroll must land once the row reappears.
-    if (index >= 0) {
-      scrolledKey.current = selectedEventKey;
-      virtualizer.scrollToIndex(index, { align: "auto" });
-    }
-  }, [selectedEventKey, ordered, virtualizer]);
+  // A marker click's row can show up a render late, once the deferred search catches up.
+  useRevealSelection(selectedEventKey, ordered, rowKey, (index) =>
+    virtualizer.scrollToIndex(index, { align: "auto" })
+  );
 
   const openLink = (sample: {
     id: string | number;

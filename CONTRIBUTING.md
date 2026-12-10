@@ -31,9 +31,15 @@ pnpm test
 ```
 
 CI also runs `pnpm build` and the Playwright e2e suites.
+[`.github/workflows/ci.yaml`](.github/workflows/ci.yaml) defines every
+suite CI runs.
 [docs/scripts.md](docs/scripts.md) explains how workspace scripts are
 organized. If you work on ts-mono through a parent repo's submodule
 checkout, the submodule guide covers that flow too.
+
+Every PR must name the test runs you did locally to cover your change
+and give their results. A PR without that statement is not ready for
+review.
 
 ## Using AI tools
 

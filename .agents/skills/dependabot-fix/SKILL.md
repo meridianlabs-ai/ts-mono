@@ -115,7 +115,8 @@ per-alert PRs; the override edits all land in the same two files
 (pnpm-workspace.yaml + lockfile) anyway, and one PR keeps review/CI cost flat.
 Commit message: concise list of packages bumped and
 alert numbers. PR body (and each continuation comment): one line per alert
-(number, package, severity).
+(number, package, severity), then the step 4 commands you ran
+(`pnpm check && pnpm build && pnpm test`) and their results.
 Never write alert numbers as `#N` in PR titles/bodies/comments — GitHub autolinks
 that to PR/issue N. Write "dependabot alert N", ideally linked to
 `https://github.com/meridianlabs-ai/ts-mono/security/dependabot/N`.

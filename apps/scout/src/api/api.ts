@@ -135,6 +135,13 @@ export interface ScoutApiV2 {
 
   storage: ClientStorage;
   capability: "scans" | "workbench";
+
+  /**
+   * True when running against a static bundle (no backend). Mutation methods
+   * reject with StaticBundleError; topic updates fire once, then never. UI surfaces
+   * should disable scan/config/validation editing.
+   */
+  readOnly: boolean;
 }
 
 export const NoPersistence: ClientStorage = {

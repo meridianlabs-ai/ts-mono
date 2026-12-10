@@ -113,7 +113,7 @@ Indexes currently declared (`schema.ts`):
   `summary.completed_at`
 
 Caveat to inherit: **out-of-namespace scopes degrade to cache-only** —
-`namesInScope()` in `log_data/logsContent.ts` skips listing persistence when
+`applyListing()` in `log_data/logsContent.ts` skips listing persistence when
 listing names don't live under the scope prefix. The degrade is now an
 explicit, session-sticky scope property (`isCacheOnlyListingScope`) driving
 `logsListingDatabase`, which reads listings from the react-query cache for
@@ -227,12 +227,25 @@ dir, so a tab showing another dir rescans while this one backfills). Where
 the list is served from the in-memory row list, it runs when that list
 changes. It refetches one at a time, at most one start per
 500 ms, and a change that lands during a refetch starts another when it
-finishes. Each refetch starts 100 ms after the change that asked for it:
-a sync that replaces a file deletes and inserts in separate commits, and
-a read between the two counts one log too few. The lead is a guard, not a
-guarantee, until the reconcile is one transaction. A sync whose read-back
-succeeds also retries any list whose read had failed, since a sync that
-changes nothing commits nothing. Invalidating on each write instead
+finishes. Each refetch starts 100 ms after the change that asked for it,
+so the signals one write raises (its commit, the row list, a reset's
+signal by hand) are read once. A listing sync applies its deletes, resets
+and listing in one commit (`OpenDatabase.applyListing`). The in-memory
+row list resets the changed files before that commit, as it always has,
+and takes the deletes and the listing in one write after it. So no read
+of either sees the files a sync deletes gone before the ones it adds are
+there, and a sync whose commit fails changes neither's membership. The
+index route opens a dir's only log, so a count of one too few is not
+harmless.
+
+A dir served from the row list is the exception on a failed commit: the
+database is not its listing's source, so a refused commit is logged and
+the row list still takes the change. There a listing that is not the
+whole dir's adds to the rows already held, since nothing stored says
+which ones it left out.
+
+A sync whose read-back succeeds also retries any list whose read had
+failed, since a sync that changes nothing commits nothing. Invalidating on each write instead
 cancels the in-flight read, and once a scan outlasts the gap between
 writes the list stands still for the whole backfill. With paging, an
 invalidation refetches **every loaded page**, so consider `maxPages`; the

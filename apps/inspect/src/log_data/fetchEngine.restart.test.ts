@@ -19,14 +19,12 @@ const createSink = () => {
     mergeRows: () => {},
     setListing: () => {},
     mergePreviews: () => {},
-    writeListing: () => Promise.resolve([]),
+    applyListing: () => Promise.resolve([]),
     writePreviews: () => Promise.resolve(),
     writeDetails: (details) => {
       detailWrites.push(...Object.keys(details));
       return Promise.resolve({});
     },
-    resetDepth: () => Promise.resolve(),
-    clearFile: () => Promise.resolve(),
     clearAll: () => Promise.resolve(),
   };
   return { sink, detailWrites };

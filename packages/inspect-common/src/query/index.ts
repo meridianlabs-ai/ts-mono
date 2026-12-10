@@ -17,6 +17,7 @@
 // Core classes
 export { Column } from "./column";
 export { ConditionBuilder } from "./conditionBuilder";
+export { likeToRegExp } from "./like";
 
 // Types
 export type {

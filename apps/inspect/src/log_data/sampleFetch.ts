@@ -3,24 +3,12 @@ import { EvalSample } from "@tsmono/inspect-common/types";
 import { expandEvents } from "@tsmono/inspect-common/utils";
 
 import { ClientAPI, SampleSummary } from "../client/api/types";
+import { SampleNotFoundError } from "../client/remote/remoteLogFile";
 import {
   resolveEventAttachments,
   resolveInputAttachments,
   resolveMessageAttachments,
 } from "../utils/attachments";
-
-/**
- * The backend has no EvalSample for the sample (e.g. a running sample whose buffer
- * was flushed but whose log hasn't landed yet). A typed error rather than an
- * `undefined` return so react-query queryFns can call `fetchSample` directly;
- * callers that want the error-summary fallback catch this specifically.
- */
-export class SampleNotFoundError extends Error {
-  constructor(logFile: string, id: string | number, epoch: number) {
-    super(`Sample ${id}/${epoch} not found in ${logFile}`);
-    this.name = "SampleNotFoundError";
-  }
-}
 
 /**
  * Accepts raw sample JSON of any vintage and produces a fully-resolved
@@ -55,7 +43,9 @@ export const resolveSample = (raw: unknown): EvalSample => {
 /**
  * Fetch a completed sample's EvalSample and normalize it (legacy-shape migration,
  * pool-ref expansion, attachment resolution). Throws `SampleNotFoundError`
- * when the backend has no EvalSample for the sample.
+ * rather than returning `undefined` when the backend has no EvalSample (e.g. a
+ * running sample whose buffer was flushed before its log landed), so
+ * react-query queryFns can call it directly.
  */
 export const fetchSample = async (
   api: ClientAPI,

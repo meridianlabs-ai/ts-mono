@@ -2,6 +2,7 @@ import { queryOptions, skipToken } from "@tanstack/react-query";
 import { ColumnTable } from "arquero";
 
 import { ScanResultData, ScanResultSummary } from "../types";
+import { tableSource } from "../utils/arrow";
 import { rowsWhere } from "../utils/arrowCells";
 import {
   parseScanResultData,
@@ -50,19 +51,40 @@ const logged = async <T>(what: string, parse: Promise<T>): Promise<T> => {
   }
 };
 
+// A scans-topic update refetches a dataframe as a new table. Until it parses,
+// keep showing the previous parse when it came from the same scan and scanner
+// (and row), never another's. Keys are [name, source, table, ...rest].
+const keepPreviousFromSameSource =
+  (source: string | null, rest: readonly unknown[] = []) =>
+  <T>(
+    previous: T | undefined,
+    previousQuery?: { queryKey: readonly unknown[] }
+  ): T | undefined =>
+    source !== null &&
+    previousQuery?.queryKey[1] === source &&
+    rest.every((part, i) => previousQuery.queryKey[3 + i] === part)
+      ? previous
+      : undefined;
+
+const sourceOf = (columnTable: ColumnTable | undefined): string | null =>
+  columnTable ? (tableSource(columnTable) ?? null) : null;
+
 export const scanResultSummariesQuery = (
   columnTable: ColumnTable | undefined
-) =>
-  queryOptions({
+) => {
+  const source = sourceOf(columnTable);
+  return queryOptions({
     queryKey: columnTable
-      ? (["scanResultSummaries", tableKey(columnTable)] as const)
+      ? (["scanResultSummaries", source, tableKey(columnTable)] as const)
       : kSkipped,
     queryFn: columnTable
       ? (): Promise<ScanResultSummary[]> =>
           logged("scan result summaries", parseScanResultSummaries(columnTable))
       : skipToken,
+    placeholderData: keepPreviousFromSameSource(source),
     ...kDerivation,
   });
+};
 
 const filterScanResultRow = (
   columnTable: ColumnTable,
@@ -87,14 +109,17 @@ export const scanResultDataQuery = (
 ) => {
   const input =
     columnTable && rowIdentifier ? { columnTable, rowIdentifier } : undefined;
+  const source = sourceOf(columnTable);
   return queryOptions({
     queryKey: input
       ? ([
           "scanResultData",
+          source,
           tableKey(input.columnTable),
           input.rowIdentifier,
         ] as const)
       : kSkipped,
+    placeholderData: keepPreviousFromSameSource(source, [rowIdentifier]),
     queryFn: input
       ? async (): Promise<ScanResultData | null> => {
           const filtered = filterScanResultRow(
