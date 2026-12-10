@@ -17,10 +17,9 @@ import { join } from "@tsmono/util";
 import { useLogDir } from "../../app_config";
 import { scopePrefix } from "../../client/database";
 import {
-  LogListingRow,
-  useLogListing,
   useLogsSync,
   useSamplesListing,
+  type LogProgress,
   type SamplesListingRow,
 } from "../../log_data";
 import { highlightSample } from "../../state/actions";
@@ -45,6 +44,7 @@ import { SampleRow } from "../shared/samples-grid/types";
 import { useSampleGridState } from "../shared/samples-grid/useSampleGridState";
 
 import styles from "./SamplesPanel.module.css";
+import { useLogsProgress } from "./useLogsProgress";
 
 // Cross-log default: most-recently-completed first (matches the prior AG view).
 const kSamplesPanelDefaultSorting: SortingState = [
@@ -68,7 +68,7 @@ const completedAtTime = (row: SampleRow): number => {
 };
 
 const kNoSamplesRows: SamplesListingRow[] = [];
-const kNoLogRows: LogListingRow[] = [];
+const kNoLogRows: LogProgress[] = [];
 
 export const SamplesPanel: FC = () => {
   const { samplesPath } = useSamplesRouteParams();
@@ -116,12 +116,17 @@ export const SamplesPanel: FC = () => {
     logDir,
     scope: { prefix: currentDir },
   });
-  const scopedSamples = samplesListing.data ?? kNoSamplesRows;
 
   const evalSet = useEvalSet(samplesPath || "").data;
-  const logListing = useLogListing(logDir);
-  const logFiles = logListing.data ?? kNoLogRows;
-  const error = listing.error ?? samplesListing.error ?? logListing.error;
+  const logsProgress = useLogsProgress(logDir);
+  const logFiles = logsProgress.data ?? kNoLogRows;
+  // A sample shows only when its log is in that list, so until the list is
+  // read there is nothing to show.
+  const scopedSamples =
+    logsProgress.data === undefined
+      ? kNoSamplesRows
+      : (samplesListing.data ?? kNoSamplesRows);
+  const error = listing.error ?? samplesListing.error ?? logsProgress.error;
 
   const currentDirLogFiles = useMemo(() => {
     const files = [];
@@ -304,7 +309,7 @@ export const SamplesPanel: FC = () => {
       (log) => log.retried
     );
     const logInCurrentDirByName = currentDirLogFiles.reduce(
-      (acc: Record<string, LogListingRow>, log) => {
+      (acc: Record<string, LogProgress>, log) => {
         acc[log.name] = log;
         return acc;
       },
@@ -415,7 +420,8 @@ export const SamplesPanel: FC = () => {
   );
 
   const isEmptyAndLoading =
-    sampleRows.length === 0 && (listing.busy || samplesListing.loading);
+    sampleRows.length === 0 &&
+    (listing.busy || samplesListing.loading || logsProgress.loading);
 
   return (
     <div className={clsx(styles.panel)}>

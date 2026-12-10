@@ -1,35 +1,29 @@
 /**
- * Tests for the logsContent IndexedDB + cache seam (fake-indexeddb, like
+ * Tests for the logsContent write seam (fake-indexeddb, like
  * database.test.ts).
  */
+import { QueryObserver } from "@tanstack/react-query";
 import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { testEvalSpec } from "@tsmono/inspect-common/testing";
 
 import { testLogDetails, testSampleSummary } from "../client/api/testClientApi";
-import { Log } from "../client/api/types";
 import { DB_NAME } from "../client/database/schema";
 import { OpenDatabase } from "../client/database/service";
 import { normalizeEvalHeader } from "../client/utils/normalize";
 import { queryClient } from "../state/queryClient";
 
+import { databaseLogsListingKey, logListingsSettled } from "./databaseListings";
 import {
   applyListing,
-  getLogRows,
+  clearAll,
+  createLogsContentSink,
   logKey,
-  logsKey,
-  mergeRows,
-  setRows,
+  readUnstoredListing,
   writeDetails,
-  writePreviews,
 } from "./logsContent";
 import { listingChange, testLogPreview } from "./testFixtures";
-
-const row = (name: string): Log => ({
-  name,
-  depth: "listed",
-});
 
 describe("applyListing", () => {
   let db: OpenDatabase;
@@ -45,6 +39,9 @@ describe("applyListing", () => {
     vi.restoreAllMocks();
   });
 
+  const names = async (logDir: string) =>
+    (await readUnstoredListing(db, logDir))?.map((row) => row.name);
+
   test("persists and reads back rows in the dir's namespace", async () => {
     const rows = await applyListing(
       db,
@@ -57,7 +54,7 @@ describe("applyListing", () => {
     expect((await db.getSyncScope("file:///logs"))?.last_synced).toBeDefined();
   });
 
-  test("degrades to cache-only when names are outside the dir's namespace", async () => {
+  test("keeps a listing out of the database when its names are outside the dir's namespace", async () => {
     // An older view server: aliased-path log_dir, file:// URI names.
     const rows = await applyListing(
       db,
@@ -65,8 +62,8 @@ describe("applyListing", () => {
       listingChange({ listing: [{ name: "file:///home/me/logs/a.eval" }] })
     );
 
-    // The listing still lands (cache) instead of being blanked by an empty
-    // scoped read-back...
+    // The listing still lands instead of being blanked by an empty scoped
+    // read-back...
     expect(rows.map((row) => row.name)).toEqual([
       "file:///home/me/logs/a.eval",
     ]);
@@ -75,28 +72,68 @@ describe("applyListing", () => {
     expect(await db.getSyncScope("~/logs")).toBeUndefined();
   });
 
+  test("an unstored listing has its lists read again when a poll changes it, and not otherwise", async () => {
+    let reads = 0;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: databaseLogsListingKey("~/logs", "accessors"),
+      queryFn: () => Promise.resolve(++reads),
+    });
+    const unmount = observer.subscribe(() => undefined);
+    const name = "file:///home/me/logs/a.eval";
+    const listing = [{ name, mtime: 1 }];
+    await applyListing(db, "~/logs", listingChange({ listing }));
+    await logListingsSettled();
+    const readsAfterListing = reads;
+
+    await applyListing(db, "~/logs", listingChange({ listing }));
+    await applyListing(db, "~/logs", listingChange({ complete: false }));
+    await logListingsSettled();
+
+    expect(reads).toBe(readsAfterListing);
+
+    await applyListing(
+      db,
+      "~/logs",
+      listingChange({ listing: [{ name, mtime: 2 }] })
+    );
+    await logListingsSettled();
+
+    expect(reads).toBe(readsAfterListing + 1);
+    unmount();
+  });
+
   test.each([
-    ["persisted", "file:///logs", "file:///logs/a.eval"],
-    ["cache-only", "~/logs", "file:///home/me/logs/a.eval"],
+    ["a stored", "file:///logs", "file:///logs/a.eval"],
+    ["an unstored", "~/logs", "file:///home/me/logs/a.eval"],
   ])(
-    "a %s listing does not replace the task a log's header supplied",
+    "%s listing gives a row its mtime and keeps the task the log's header supplied",
     async (_, logDir, name) => {
       const listed = { name, mtime: 1, task: "from-file-name" };
       await applyListing(db, logDir, listingChange({ listing: [listed] }));
       await writeDetails(db, logDir, { [name]: testLogDetails() });
-      const headerTask = testLogDetails().eval.task;
-      expect(getLogRows(logDir)[0]?.task).toBe(headerTask);
 
       const rows = await applyListing(
         db,
         logDir,
-        listingChange({ listing: [listed] })
+        listingChange({ listing: [{ ...listed, mtime: 2 }] })
       );
 
-      expect(rows[0]?.task).toBe(headerTask);
-      expect(getLogRows(logDir)[0]?.task).toBe(headerTask);
+      expect(rows[0]?.mtime).toBe(2);
+      expect(rows[0]?.task).toBe(testLogDetails().eval.task);
     }
   );
+
+  test("fails the sync when the committed rows cannot be read back", async () => {
+    vi.spyOn(db, "readLogs").mockResolvedValueOnce(null);
+
+    await expect(
+      applyListing(
+        db,
+        "file:///logs",
+        listingChange({ listing: [{ name: "file:///logs/a.eval" }] })
+      )
+    ).rejects.toThrow("Could not read the logs in file:///logs");
+  });
 
   test("keeps a deleted file's row and entry when the commit fails", async () => {
     const logDir = "file:///logs";
@@ -106,7 +143,7 @@ describe("applyListing", () => {
       [gone]: testLogDetails(),
       [changed]: testLogDetails(),
     });
-    queryClient.setQueryData(logKey(logDir, gone), getLogRows(logDir)[0]);
+    queryClient.setQueryData(logKey(logDir, gone), await db.readLog(gone));
     vi.spyOn(db, "applyListing").mockRejectedValueOnce(new Error("quota"));
 
     await expect(
@@ -117,15 +154,11 @@ describe("applyListing", () => {
       })
     ).rejects.toThrow("quota");
 
-    // The changed file's content is stale either way, so its reset stands.
-    expect(getLogRows(logDir).map((row) => [row.name, row.depth])).toEqual([
-      [gone, "detailed"],
-      [changed, "listed"],
-    ]);
+    expect((await db.readLogRow(gone))?.depth).toBe("detailed");
     expect(queryClient.getQueryData(logKey(logDir, gone))).toBeDefined();
   });
 
-  test("a dir served from the row list gets its listing even when the database cleanup fails", async () => {
+  test("a dir whose listing is not stored gets it even when the database cleanup fails", async () => {
     const logDir = `~/logs-${crypto.randomUUID()}`;
     const name = "file:///home/me/logs/a.eval";
     vi.spyOn(db, "applyListing").mockRejectedValueOnce(new Error("quota"));
@@ -137,10 +170,10 @@ describe("applyListing", () => {
     });
 
     expect(rows.map((row) => row.name)).toEqual([name]);
-    expect(getLogRows(logDir).map((row) => row.name)).toEqual([name]);
+    expect(await names(logDir)).toEqual([name]);
   });
 
-  test("a dir already served from the row list takes its listing from the sync, not from a database that refused it", async () => {
+  test("a dir whose listing is not stored takes it from the sync, not from a database that refused it", async () => {
     const logDir = `~/logs-${crypto.randomUUID()}`;
     const old = "file:///home/me/logs/a.eval";
     const added = `${logDir}/b.eval`;
@@ -154,44 +187,10 @@ describe("applyListing", () => {
     );
 
     expect(rows.map((row) => row.name)).toEqual([added]);
-    expect(getLogRows(logDir).map((row) => row.name)).toEqual([added]);
+    expect(await names(logDir)).toEqual([added]);
   });
 
-  test("publishes the row list once, never with the deletes alone", async () => {
-    const logDir = "file:///logs";
-    const gone = "file:///logs/gone.eval";
-    const kept = "file:///logs/kept.eval";
-    await applyListing(
-      db,
-      logDir,
-      listingChange({ listing: [{ name: kept }, { name: gone }] })
-    );
-    const counts: number[] = [];
-    const rowList = JSON.stringify(logsKey(logDir));
-    const stop = queryClient.getQueryCache().subscribe((event) => {
-      if (
-        event.type === "updated" &&
-        event.action.type === "success" &&
-        JSON.stringify(event.query.queryKey) === rowList
-      ) {
-        counts.push(getLogRows(logDir).length);
-      }
-    });
-
-    await applyListing(
-      db,
-      logDir,
-      listingChange({
-        deleted: [gone],
-        listing: [{ name: "file:///logs/added.eval" }],
-      })
-    );
-    stop();
-
-    expect(counts).toEqual([2]);
-  });
-
-  describe("in a dir served from the row list", () => {
+  describe("in a dir whose listing is not stored", () => {
     const first = "file:///home/me/logs/a.eval";
     const second = "file:///home/me/logs/b.eval";
     const listTwo = async () => {
@@ -203,8 +202,6 @@ describe("applyListing", () => {
       );
       return logDir;
     };
-    const names = (logDir: string) => getLogRows(logDir).map((row) => row.name);
-
     test.each([
       ["that commits", false],
       ["the database refuses", true],
@@ -216,7 +213,15 @@ describe("applyListing", () => {
 
       await applyListing(db, logDir, listingChange());
 
-      expect(names(logDir)).toEqual([first, second]);
+      expect(await names(logDir)).toEqual([first, second]);
+    });
+
+    test("clearing the local data empties the listing until the next sync", async () => {
+      const logDir = await listTwo();
+
+      await clearAll(db, logDir);
+
+      expect(await names(logDir)).toEqual([]);
     });
 
     test("a complete listing drops the rows it does not name", async () => {
@@ -229,7 +234,7 @@ describe("applyListing", () => {
         listingChange({ listing: [{ name: third }], complete: true })
       );
 
-      expect(names(logDir)).toEqual([third]);
+      expect(await names(logDir)).toEqual([third]);
     });
 
     test("a listing of only the new file keeps the others", async () => {
@@ -242,7 +247,7 @@ describe("applyListing", () => {
         listingChange({ listing: [{ name: third }] })
       );
 
-      expect(names(logDir)).toEqual([third, first, second]);
+      expect(await names(logDir)).toEqual([third, first, second]);
     });
   });
 
@@ -262,7 +267,11 @@ describe("applyListing", () => {
     });
 
     expect(
-      getLogRows(logDir).map((row) => [row.name, row.depth, !!row.header])
+      (await db.readLogs({ prefix: logDir }))?.map((row) => [
+        row.name,
+        row.depth,
+        !!row.header,
+      ])
     ).toEqual([[changed, "listed", false]]);
   });
 
@@ -270,8 +279,8 @@ describe("applyListing", () => {
     [
       "a preview",
       "previewed",
-      (logDir: string, name: string) =>
-        writePreviews(db, logDir, { [name]: testLogPreview() }),
+      (_logDir: string, name: string) =>
+        db.writeLogPreviews({ [name]: testLogPreview() }),
     ],
     [
       "details",
@@ -282,18 +291,15 @@ describe("applyListing", () => {
         }),
     ],
   ] as const)(
-    "keeps %s that lands for a changed file while the change commits, in both stores",
+    "keeps %s that lands for a changed file while the change commits",
     async (_, depth, write) => {
       const logDir = "file:///logs";
       const name = "file:///logs/a.eval";
       await writeDetails(db, logDir, { [name]: testLogDetails() });
       let landed: Promise<unknown> | undefined;
       const readLogs = db.readLogs.bind(db);
-      vi.spyOn(db, "readLogs").mockImplementationOnce(async (scope) => {
+      vi.spyOn(db, "readLogs").mockImplementationOnce((scope) => {
         landed = write(logDir, name);
-        await vi.waitFor(() =>
-          expect(getLogRows(logDir)[0]?.depth).toBe(depth)
-        );
         return readLogs(scope);
       });
 
@@ -304,17 +310,16 @@ describe("applyListing", () => {
       });
       await landed;
 
-      const cached = getLogRows(logDir)[0];
-      expect([cached?.depth, cached?.mtime]).toEqual([depth, 2]);
+      const stored = await db.readLogRow(name);
+      expect([stored?.depth, stored?.mtime]).toEqual([depth, 2]);
       // The header that was there before the change is gone either way.
-      expect(cached?.header?.status).toBe(
+      expect(stored?.header?.status).toBe(
         depth === "detailed" ? "error" : undefined
       );
-      expect((await db.readLogRow(name))?.depth).toBe(depth);
     }
   );
 
-  test("keeps details written for a changed file while the commit is in flight, in both stores", async () => {
+  test("keeps details written for a changed file while the commit is in flight", async () => {
     const logDir = "file:///logs";
     const name = "file:///logs/a.eval";
     await writeDetails(db, logDir, { [name]: testLogDetails() });
@@ -329,11 +334,6 @@ describe("applyListing", () => {
     });
     await Promise.all([applied, written]);
 
-    const cached = getLogRows(logDir)[0];
-    expect([cached?.depth, cached?.header?.status]).toEqual([
-      "detailed",
-      "error",
-    ]);
     const stored = await db.readLogRow(name);
     expect([stored?.depth, stored?.header?.status]).toEqual([
       "detailed",
@@ -341,7 +341,7 @@ describe("applyListing", () => {
     ]);
   });
 
-  test("keeps a details write that lands in the cache after the read-back", async () => {
+  test("keeps a details write that lands after the read-back, with the listing's identity", async () => {
     const logDir = "file:///logs";
     const name = "file:///logs/a.eval";
     await applyListing(
@@ -349,32 +349,21 @@ describe("applyListing", () => {
       logDir,
       listingChange({ listing: [{ name, mtime: 1 }] })
     );
-    // A details flush merges into the cache between the listing's read-back
-    // and its cache write; its transaction commits after the read.
     let details: Promise<unknown> | undefined;
     const readLogs = db.readLogs.bind(db);
     vi.spyOn(db, "readLogs").mockImplementationOnce(async (scope) => {
       const rows = await readLogs(scope);
       details = writeDetails(db, logDir, { [name]: testLogDetails() });
-      await vi.waitFor(() =>
-        expect(getLogRows(logDir)[0]?.depth).toBe("detailed")
-      );
       return rows;
     });
 
-    const rows = await applyListing(
+    await applyListing(
       db,
       logDir,
       listingChange({ listing: [{ name, mtime: 2 }] })
     );
     await details;
 
-    expect(rows.map((row) => [row.depth, row.mtime])).toEqual([
-      ["detailed", 2],
-    ]);
-    expect(
-      getLogRows(logDir).map((row) => [row.depth, row.mtime, !!row.header])
-    ).toEqual([["detailed", 2, true]]);
     expect(await db.readLogRow(name)).toMatchObject({
       depth: "detailed",
       mtime: 2,
@@ -382,7 +371,7 @@ describe("applyListing", () => {
   });
 });
 
-describe("writeDetails", () => {
+describe("the keyed writes", () => {
   let db: OpenDatabase;
 
   beforeEach(async () => {
@@ -394,6 +383,16 @@ describe("writeDetails", () => {
     db.close();
     await Dexie.delete(DB_NAME);
     vi.restoreAllMocks();
+  });
+
+  test("the sink stores the previews the engine hands it", async () => {
+    const name = "file:///logs/a.eval";
+
+    await createLogsContentSink(db, "file:///logs").writePreviews({
+      [name]: testLogPreview(),
+    });
+
+    expect((await db.readLogRow(name))?.depth).toBe("previewed");
   });
 
   test("a payload whose derivation throws is skipped and reported without taking the rest of the batch with it", async () => {
@@ -421,35 +420,5 @@ describe("writeDetails", () => {
     ).toHaveLength(1);
     expect(Object.keys(failures)).toEqual(["file:///logs/bad.eval"]);
     expect(logError).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("mergeRows", () => {
-  afterEach(() => {
-    queryClient.clear();
-  });
-
-  // Regression for the beginFetch cache-hit path calling seedRows([cached])
-  // (a full-collection replace) instead of a merge — one hit collapsed the
-  // whole directory listing down to that one row.
-  test("upserts one row without dropping the rest of the collection", () => {
-    setRows("/logs", [row("/logs/a.eval"), row("/logs/b.eval")]);
-
-    mergeRows("/logs", { "/logs/a.eval": { status: "success" } });
-
-    const rows = getLogRows("/logs");
-    expect(rows.map((r) => r.name)).toEqual(["/logs/a.eval", "/logs/b.eval"]);
-    expect(rows.find((r) => r.name === "/logs/a.eval")?.status).toBe("success");
-  });
-
-  test("appends a row for a name outside the current collection", () => {
-    setRows("/logs", [row("/logs/a.eval")]);
-
-    mergeRows("/logs", { "/logs/b.eval": { status: "success" } });
-
-    expect(getLogRows("/logs").map((r) => r.name)).toEqual([
-      "/logs/a.eval",
-      "/logs/b.eval",
-    ]);
   });
 });

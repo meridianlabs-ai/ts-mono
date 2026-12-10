@@ -12,15 +12,54 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { http, HttpResponse } from "msw";
 
 import { expect, test } from "./fixtures/app";
+import { pathParam } from "./fixtures/handlers";
 import {
   columnHeader,
   gridCell,
+  LOG_DIR,
   LOG_FILES,
   segmentLink,
   setupLogListHandlers,
 } from "./fixtures/log-list-scenario";
 import { serveEvalLog } from "./fixtures/serve-log";
 import { createEvalLog, createEvalSample } from "./fixtures/test-data";
+
+// A finished run with one sample, and a rerun of its task that is still
+// running with none finished, so nothing rewrites the stored sample rows.
+const rerunScenario = (() => {
+  const handle = (file: string, mtime: number) => ({
+    name: `${LOG_DIR}/${file}`,
+    task: "task-x",
+    task_id: "tx",
+    mtime,
+  });
+  const firstHandle = handle("2025-01-01T00-00-00_task-x_aaa.json", 1000);
+  const rerunHandle = handle("2025-01-02T00-00-00_task-x_bbb.json", 2000);
+  const spec = { task: "task-x", task_id: "tx" };
+  const firstLog = createEvalLog({
+    samples: [
+      createEvalSample({
+        id: 1,
+        epoch: 1,
+        messages: [
+          { role: "user", content: "Input of the first run", source: "input" },
+        ],
+      }),
+    ],
+    eval: spec,
+  });
+  const rerunLog = {
+    ...createEvalLog({ samples: [], eval: spec }),
+    status: "started" as const,
+  };
+  const logOf = (file: string) =>
+    file === firstHandle.name ? firstLog : rerunLog;
+  const headerOf = (file: string) => {
+    const { samples: _samples, ...header } = logOf(file);
+    return header;
+  };
+  return { firstHandle, rerunHandle, logOf, headerOf };
+})();
 
 test.describe("Top-level views", () => {
   test("Samples view hides the Cost column until it is picked", async ({
@@ -36,6 +75,46 @@ test.describe("Top-level views", () => {
     await page.getByRole("button", { name: "Columns" }).click();
     await page.getByRole("checkbox", { name: "Cost" }).check();
     await expect(columnHeader(page, "Cost")).toBeVisible();
+  });
+
+  test("Samples view drops a run's samples once a rerun of its task is listed", async ({
+    page,
+    network,
+  }) => {
+    let files = [rerunScenario.firstHandle];
+    const events: string[] = [];
+    setupLogListHandlers(network);
+    network.use(
+      http.get("*/api/events*", () => HttpResponse.json(events.splice(0))),
+      http.get("*/api/log-files*", () =>
+        HttpResponse.json({ files, response_type: "full" })
+      ),
+      http.get("*/api/log-headers*", ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams
+            .getAll("file")
+            .map(rerunScenario.headerOf)
+        )
+      ),
+      http.get("*/api/logs/:file", ({ params }) =>
+        HttpResponse.json(
+          rerunScenario.logOf(decodeURIComponent(pathParam(params.file)))
+        )
+      )
+    );
+
+    await page.goto("/#/samples");
+    const firstRunSample = page
+      .getByRole("gridcell")
+      .filter({ hasText: "Input of the first run" });
+    await expect(firstRunSample).toBeVisible();
+
+    files = [rerunScenario.rerunHandle, ...files];
+    events.push("refresh-evals");
+    await expect(
+      page.getByRole("button", { name: "Show Retried Logs" })
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(firstRunSample).toHaveCount(0);
   });
 
   test("can switch between all three views", async ({ page, network }) => {

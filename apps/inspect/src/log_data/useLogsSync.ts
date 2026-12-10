@@ -65,8 +65,8 @@ export interface ListingStatus {
 
 /**
  * Sync the log listing for a mounted panel and report its status (nothing
- * sets a busy flag imperatively). The listing data itself flows through the
- * logsContent collections via the engine's sink — subscribing triggers
+ * sets a busy flag imperatively). The listing data itself flows into the
+ * database through the engine's sink — subscribing triggers
  * discovery; the returned status is the one loading/busy/error signal for
  * listing surfaces. Keyed by the panel's path scope so navigating between
  * folders re-syncs. No-ops in single-file mode.

@@ -10,7 +10,6 @@ import {
 import { SampleSummary } from "../client/api/types";
 
 import { useStoredLog } from "./log";
-import { resolveLogKey } from "./logsContent";
 import { getPendingSamples, usePendingSamples } from "./pendingSamples";
 import { readSettledSummaries } from "./samplesListing";
 
@@ -59,10 +58,7 @@ export const useSampleSummaries = (
   logDir: string,
   logFile: string | undefined
 ): AsyncData<SampleSummary[]> => {
-  const stored = useStoredLog(
-    logDir,
-    logFile === undefined ? undefined : resolveLogKey(logDir, logFile)
-  );
+  const stored = useStoredLog(logDir, logFile);
   const pending = usePendingSamples(logDir, logFile);
   return useMemo(
     () =>
@@ -89,6 +85,6 @@ export const getSampleSummaries = async (
   logDir === undefined
     ? []
     : mergeSampleSummaries(
-        await readSettledSummaries(resolveLogKey(logDir, logFile)),
+        await readSettledSummaries(logFile),
         getPendingSamples(logDir, logFile)?.samples ?? []
       );

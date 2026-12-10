@@ -6,6 +6,7 @@ import {
 } from "@tsmono/util";
 
 import type { Log } from "../client/api/types";
+import { scopePrefix } from "../client/database";
 import {
   pageRows,
   type DatabaseListingPlan,
@@ -15,17 +16,18 @@ import {
 import { sessionDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
-import { getLogRows, isCacheOnlyListingScope } from "./logsContent";
+import { readUnstoredListing } from "./logsContent";
+import { computeScorerMap, type ScorerMap } from "./scoreSchema";
 
 const scanRows = async (logDir: string, prefix: string): Promise<Log[]> => {
-  // An out-of-namespace scope's names never start with the scope prefix —
-  // that mismatch is what degraded it (see `serveFromRowList`) — so filtering
-  // would drop every row. Serve the whole listing; `toRow` owns membership.
-  if (isCacheOnlyListingScope(logDir)) return getLogRows(logDir);
   const db = await sessionDatabase();
+  // An out-of-namespace listing's names never start with the scope prefix,
+  // so filtering by it would drop every row. Serve the whole listing;
+  // `toRow` owns membership.
+  const unstored = await readUnstoredListing(db, logDir);
+  if (unstored) return unstored;
   const logs = await db.readLogs({ prefix });
-  // Fails the query, which retries. Serving the row list here instead
-  // would show rows that no change signal for this dir refreshes.
+  // Fails the query, which retries.
   if (logs === null) throw new Error(`Could not read the logs in ${prefix}`);
   return logs;
 };
@@ -108,6 +110,11 @@ export interface LogsOverview {
   /** Whether this session had synced the listing when the scan began. Until
    *  it has, the rows are the ones an earlier session stored. */
   synced: boolean;
+  /** The (scorer, metric) pairs the logs report: the score columns the list
+   *  offers. Folder mode counts the logs under `folderDir` only. */
+  scorers: ScorerMap;
+  /** Whether one of those logs has a sample that ended at a limit. */
+  hasSampleLimits: boolean;
 }
 
 /** Immediate subdirectories of `currentDir` with per-folder log counts. */
@@ -163,7 +170,8 @@ const deriveFolders = (
 /**
  * One scan of `logDir`'s rows producing the page-level aggregates: pending
  * anti-join input, progress/footer counts, retried presence, the sole-file
- * redirect target, and folder summaries. These are the derivations that
+ * redirect target, folder summaries, and the columns that depend on what the
+ * logs hold. These are the derivations that
  * would otherwise force the full row list into memory beside the row query;
  * keeping them behind one read means pagination only changes this module.
  * Like `readLogsListing`, deliberately not gated on sync state.
@@ -193,6 +201,12 @@ export const readLogsOverview = async (
     if (log.status === "started") startedCount += 1;
   }
 
+  const folderPrefix =
+    view.folderDir === undefined ? undefined : scopePrefix(view.folderDir);
+  const columnLogs =
+    folderPrefix === undefined
+      ? scanned
+      : scanned.filter((log) => log.name.startsWith(folderPrefix));
   return {
     taskIds: [...taskIds],
     fileCount,
@@ -202,8 +216,30 @@ export const readLogsOverview = async (
     folders:
       view.folderDir === undefined ? [] : deriveFolders(rows, view.folderDir),
     synced,
+    scorers: computeScorerMap(columnLogs),
+    hasSampleLimits: columnLogs.some(
+      (log) => (log.header?.sampleLimits.length ?? 0) > 0
+    ),
   };
 };
+
+/** What the samples page needs of a log: where it is, whether its run has
+ *  ended, and whether a newer run replaced it. */
+export type LogProgress = Pick<
+  LogListingRow,
+  "name" | "task_id" | "status" | "retried"
+>;
+
+/**
+ * Every log in `logDir`, cut down to what the samples page reads, so the
+ * page holds no headers. Like `readLogsListing`, not gated on sync state.
+ */
+export const readLogsProgress = async (
+  logDir: string
+): Promise<LogProgress[]> =>
+  computeLogsWithRetried(await scanRows(logDir, logDir)).map(
+    ({ name, task_id, status, retried }) => ({ name, task_id, status, retried })
+  );
 
 /**
  * Ids of the rows whose searchable text contains `term`

@@ -40,7 +40,7 @@ import type { LogsListingDescriptor } from "./listing/useLogsListingQuery";
 import { FolderLogItem, PendingTaskItem } from "./LogItem";
 import { LogListFooter } from "./LogListFooter";
 import styles from "./LogsPanel.module.css";
-import { useLogsOverview } from "./useLogsOverview";
+import { useLogDataColumns, useLogsOverview } from "./useLogsOverview";
 
 export type LogsPanelMode = "logs" | "tasks";
 
@@ -99,7 +99,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
     (log: LogListingRow) => fileLogIdentity(log.name, itemView) !== undefined,
     [itemView]
   );
-  const overviewQuery = useLogsOverview({
+  const overviewScope = {
     logDir,
     universe,
     view: {
@@ -107,8 +107,10 @@ export const LogsPanel: FC<LogsPanelProps> = ({
       showRetriedLogs,
       isCandidate,
     },
-  });
+  };
+  const overviewQuery = useLogsOverview(overviewScope);
   const overview = overviewQuery.data;
+  const dataColumns = useLogDataColumns(overviewScope);
 
   const busy = sync.busy;
   // The navbar bar tracks the sync round-trip only — engine background
@@ -136,11 +138,6 @@ export const LogsPanel: FC<LogsPanelProps> = ({
 
   const hasRetriedLogs = (overview?.retriedCount ?? 0) > 0;
 
-  // In the folder view, scope the Metrics list to logs under the current
-  // directory so descending into a subfolder shows only that folder's metrics.
-  // The flat tasks view shows columns across the whole set.
-  const scopeDir = mode === "logs" ? currentDir : undefined;
-
   // Shared view-mode state for the scorer columns. The same useProperty
   // scope/key is read by LogListGrid so the grid and popover stay in sync,
   // and by persisting via useProperty the choice survives reloads.
@@ -161,7 +158,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
     getComparator,
     getFilterType,
     accessorsKey,
-  } = useLogListColumns(mode, scopeDir, scoresViewMode);
+  } = useLogListColumns(mode, dataColumns, scoresViewMode);
 
   const toRow = useCallback(
     (log: LogListingRow) => {
@@ -177,7 +174,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
     () => ({
       logDir,
       // Match the row universe: folder mode lists the current directory, the
-      // flat tasks view lists the whole log dir (like `scopeDir` above) — a
+      // flat tasks view lists the whole log dir (like the overview) — a
       // narrower scan prefix would silently drop matching rows outside it.
       prefix: mode === "logs" ? currentDir : logDir,
       universe,
@@ -357,11 +354,11 @@ export const LogsPanel: FC<LogsPanelProps> = ({
               columnFilters={listData.columnFilters}
               filter={listData.filter}
               orderBy={listData.orderBy}
-              currentPath={currentDir}
               scopeKey={scopeKey}
               mode={mode}
               busy={listBusy}
               listing={listing}
+              dataColumns={dataColumns}
             />
           </div>
           <LogListFooter
