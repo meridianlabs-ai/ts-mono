@@ -6,7 +6,7 @@ import { AsyncData, data as asyncData, loading } from "@tsmono/util";
 
 import { Log, LogHeader } from "../client/api/types";
 
-import { currentDatabase } from "./databaseInstance";
+import { sessionDatabase } from "./databaseInstance";
 import { logKey, useLogs } from "./logsContent";
 import { fetchLog } from "./replicationControl";
 import { useDetailsFetchError } from "./useFetchEngineStatus";
@@ -29,8 +29,8 @@ const useLogRow = (
       key === undefined
         ? skipToken
         : async () => {
-            const db = currentDatabase();
-            return (db ? await db.readLogRow(key) : null) ?? null;
+            const db = await sessionDatabase();
+            return (await db.readLogRow(key)) ?? null;
           },
     staleTime: Infinity,
     // A local read: react-query must not pause it while offline.
@@ -88,8 +88,8 @@ export const useLogHeader = (
     if (row.error) {
       return row;
     }
-    // The listing row covers a log whose own entry was evicted and that the
-    // database does not hold: not open yet, or in memory and pruned.
+    // The listing row covers a log whose own entry was evicted and whose
+    // stored row an in-memory database has since pruned.
     const header = row.data?.header ?? listed?.header;
     if (header !== undefined) {
       return asyncData<LogHeader | undefined>(header);

@@ -18,6 +18,7 @@ import {
   applyListing,
   createLogsContentSink,
   logsKey,
+  mergePreviews,
   setListing,
   writePreviews,
 } from "./logsContent";
@@ -365,15 +366,11 @@ describe("a mounted log list", () => {
   });
 
   test("shows a session's stored rows when it was mounted before the database opened", async () => {
-    const stored = (await db.readLogs({ prefix: logDir })) ?? [];
     await releaseDatabase();
     queryClient.removeQueries({ queryKey: logsKey(logDir) });
     const { rows, unmount } = mountListing();
-    await vi.waitFor(() => expect(rows).toEqual([0]));
-    await settled();
 
     db = await acquireDatabase();
-    createLogsContentSink(db, logDir).replaceRows(stored);
 
     await vi.waitFor(() => expect(rows.at(-1)).toBe(names.length));
     unmount();
@@ -395,7 +392,8 @@ describe("a mounted log list", () => {
     test("shows a preview merged into the row list", async () => {
       const { previewed, unmount } = await mountMemoryListing();
 
-      await writePreviews(null, memoryDir, { [memoryFile]: testLogPreview() });
+      // The cache alone: no commit follows to refresh the list.
+      mergePreviews(memoryDir, { [memoryFile]: testLogPreview() });
 
       await vi.waitFor(() => expect(previewed.at(-1)).toBe(1));
       unmount();
@@ -405,7 +403,7 @@ describe("a mounted log list", () => {
       const { rows, unmount } = await mountMemoryListing();
 
       await applyListing(
-        null,
+        db,
         memoryDir,
         listingChange({ deleted: [memoryFile] })
       );

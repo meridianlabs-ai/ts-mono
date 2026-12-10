@@ -6,7 +6,7 @@
  */
 
 import Dexie from "dexie";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { Column } from "@tsmono/inspect-common/query";
 import { isRecord } from "@tsmono/util";
@@ -18,8 +18,9 @@ import { DB_NAME } from "../client/database/schema";
 import { OpenDatabase } from "../client/database/service";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
+import { fetchEngine } from "./fetchEngine";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
-import { applyListing, setRows } from "./logsContent";
+import { applyListing } from "./logsContent";
 import {
   readLogsListing,
   readLogsListingMatches,
@@ -42,12 +43,6 @@ const preview = (overrides: Partial<LogPreview>): LogPreview =>
     completed_at: "2024-01-01T01:00:00Z",
     ...overrides,
   });
-
-const testLogRow = (name: string): Log => ({
-  name,
-  task: "t",
-  depth: "previewed",
-});
 
 const getValue = (row: Log, column: string): unknown =>
   isRecord(row) ? row[column] : undefined;
@@ -144,23 +139,6 @@ describe("readLogsListing", () => {
     expect(all.total_count).toBe(2);
   });
 
-  test("serves from the react-query cache when the session has no database", async () => {
-    setRows("/cache/logs", [
-      testLogRow("/cache/logs/a.json"),
-      testLogRow("/cache/logs-other/b.json"),
-    ]);
-    await releaseDatabase();
-
-    const result = await readLogsListing(
-      "/cache/logs",
-      "/cache/logs",
-      (log: LogListingRow) => log,
-      createListingPlan({ getValue, getComparator: () => undefined })
-    );
-    // Scoped by boundary-safe prefix: the sibling dir's row is excluded.
-    expect(result.items.map((row) => row.name)).toEqual(["/cache/logs/a.json"]);
-  });
-
   test("serves every cache row for an out-of-namespace (cache-only) scope", async () => {
     // An older view server can report an aliased local path as log_dir while
     // the listing names are file:// URIs; applyListing degrades the scope to
@@ -198,6 +176,7 @@ describe("readLogsOverview", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await releaseDatabase();
     await Dexie.delete(DB_NAME);
   });
@@ -279,6 +258,17 @@ describe("readLogsOverview", () => {
     expect(shown.fileCount).toBe(2);
     expect(shown.retriedCount).toBe(1);
     expect(shown.soleFileName).toBeUndefined();
+  });
+
+  test("says whether the session had synced when its scan began", async () => {
+    const view = { showRetriedLogs: false, isCandidate: () => true };
+    const synced = vi.spyOn(fetchEngine, "synced").mockReturnValue(false);
+
+    const beganBefore = readLogsOverview("/test/logs", view);
+    synced.mockReturnValue(true);
+
+    expect((await beganBefore).synced).toBe(false);
+    expect((await readLogsOverview("/test/logs", view)).synced).toBe(true);
   });
 });
 

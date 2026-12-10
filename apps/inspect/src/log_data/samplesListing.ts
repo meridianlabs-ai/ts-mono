@@ -4,7 +4,6 @@ import { useAsyncDataFromQuery } from "@tsmono/react/hooks";
 import { AsyncData } from "@tsmono/util";
 
 import { EvalLogStatus } from "../@types/extraInspect";
-import { sampleIdsEqual } from "../app/shared/sample";
 import {
   Log,
   LogHeader,
@@ -15,7 +14,7 @@ import { SampleSummariesScope } from "../client/database";
 import { PreparedSampleSummary } from "../client/utils/type-utils";
 import { queryClient } from "../state/queryClient";
 
-import { currentDatabase } from "./databaseInstance";
+import { sessionDatabase } from "./databaseInstance";
 import { samplesListingKeyRoot } from "./databaseListings";
 
 /**
@@ -53,8 +52,6 @@ export interface SamplesListingParams {
   limit?: number;
   cursor?: string;
 }
-
-const EMPTY_ROWS: SamplesListingRow[] = [];
 
 /** The whole key family for a dir. */
 export const samplesListingDirKey = (logDir: string) =>
@@ -118,17 +115,7 @@ const pageOf = (
 export const readSamplesListing = async (
   params: SamplesListingParams
 ): Promise<SamplesListingRow[]> => {
-  const db = currentDatabase();
-  if (!db) {
-    // Before the database has opened the sink's pushes are the only source:
-    // behave as a passive cache container (returning the current value, not
-    // []) so a mount-time fetch settling after a push can't clobber it.
-    return (
-      queryClient.getQueryData<SamplesListingRow[]>(
-        samplesListingKey(params)
-      ) ?? EMPTY_ROWS
-    );
-  }
+  const db = await sessionDatabase();
   const records = await db.readSampleSummaries(params.scope);
   const files = [...new Set(records.map((record) => record.file_path))];
   const rows = await db.readLogRows(files);
@@ -162,44 +149,25 @@ export const useSamplesListing = (
 /**
  * Non-React snapshot of a file's settled summaries (no pending merge) — for
  * the running-sample tick/finalize decisions. `logFile` must be the listed
- * name. Reads the store; falls back to the observed file-scope cache entry
- * before the database has opened.
+ * name.
  */
 export const readSettledSummaries = async (
-  logDir: string,
   logFile: string
 ): Promise<SampleSummary[]> => {
-  const scope: SamplesScope = { file: logFile };
-  const db = currentDatabase();
-  if (db) {
-    const records = await db.readSampleSummaries(scope);
-    return records.map((record) => record.summary);
-  }
-  const cached = queryClient.getQueryData<SamplesListingRow[]>(
-    samplesListingKey({ logDir, scope })
-  );
-  return cached?.map((row) => row.summary) ?? [];
+  const db = await sessionDatabase();
+  const records = await db.readSampleSummaries({ file: logFile });
+  return records.map((record) => record.summary);
 };
 
 /** Whether one settled sample is complete, without materializing its file's
- *  full summary list when IndexedDB is available. */
+ *  full summary list. */
 export const hasCompletedSettledSummary = async (
-  logDir: string,
   logFile: string,
   id: string | number,
   epoch: number
 ): Promise<boolean> => {
-  const db = currentDatabase();
-  if (db) {
-    return db.hasCompletedSampleSummary(logFile, id, epoch);
-  }
-  const summaries = await readSettledSummaries(logDir, logFile);
-  return summaries.some(
-    (summary) =>
-      sampleIdsEqual(summary.id, id) &&
-      summary.epoch === epoch &&
-      summary.completed !== false
-  );
+  const db = await sessionDatabase();
+  return db.hasCompletedSampleSummary(logFile, id, epoch);
 };
 
 // ---------------------------------------------------------------------------
@@ -212,8 +180,7 @@ export const hasCompletedSettledSummary = async (
  * log view's running→complete handoff atomic: the status flip (header push)
  * and the settled rows land in the same update, so a sample that existed
  * only in the pending buffer never vanishes while an invalidation refetch is
- * in flight. Before the database has opened this push is the only source of
- * settled rows.
+ * in flight.
  *
  * `rows` replaces the entry outright — it must be every row for the file,
  * not a delta; use `mergeSampleSummaries` for partial/incremental updates.

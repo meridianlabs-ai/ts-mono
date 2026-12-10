@@ -113,7 +113,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
   const busy = sync.busy;
   // The navbar bar tracks the sync round-trip only — engine background
   // fetching (`busy`) stays in the footer/overlay indications.
-  const navbarLoading = sync.loading || overviewQuery.loading;
+  const navbarLoading = sync.loading;
 
   // Presentation items with no database record: folders (pinned) and the
   // eval set's not-yet-run tasks. File rows come from the listing query.
@@ -271,7 +271,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
 
   // Single-log workspaces skip the pointless one-row list. `replace` keeps
   // this page out of history so back from the log doesn't bounce forward
-  // again. Deliberately not gated on sync settling — see the audit doc.
+  // again.
   const soleItemUrl = soleItemRedirectUrl(overview, logItems, itemView);
   if (maybeShowSingleLog && soleItemUrl) {
     return <Navigate to={soleItemUrl} replace />;
@@ -392,9 +392,11 @@ const soleItemRedirectUrl = (
   logItems: Array<FolderLogItem | PendingTaskItem>,
   itemView: FileLogItemView
 ): string | undefined => {
-  if ((overview?.fileCount ?? 0) + logItems.length !== 1) return undefined;
+  // Rows an earlier session stored don't say what the dir holds now.
+  if (!overview?.synced) return undefined;
+  if (overview.fileCount + logItems.length !== 1) return undefined;
   if (logItems.length === 1) return logItems[0]?.url;
-  return overview?.soleFileName !== undefined
+  return overview.soleFileName !== undefined
     ? fileLogIdentity(overview.soleFileName, itemView)?.url
     : undefined;
 };

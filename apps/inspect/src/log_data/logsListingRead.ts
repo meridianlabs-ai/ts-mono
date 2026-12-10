@@ -6,35 +6,28 @@ import {
 } from "@tsmono/util";
 
 import type { Log } from "../client/api/types";
-import { scopePrefix } from "../client/database";
 import {
   pageRows,
   type DatabaseListingPlan,
   type DatabaseListingResult,
 } from "../client/database/listing";
 
+import { sessionDatabase } from "./databaseInstance";
+import { fetchEngine } from "./fetchEngine";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
-import {
-  getLogRows,
-  isCacheOnlyListingScope,
-  logsListingDatabase,
-} from "./logsContent";
+import { getLogRows, isCacheOnlyListingScope } from "./logsContent";
 
 const scanRows = async (logDir: string, prefix: string): Promise<Log[]> => {
-  const db = logsListingDatabase(logDir);
-  if (db) {
-    const logs = await db.readLogs({ prefix });
-    // Fails the query, which retries. Serving the row list here instead
-    // would show rows that no change signal for this dir refreshes.
-    if (logs === null) throw new Error(`Could not read the logs in ${prefix}`);
-    return logs;
-  }
   // An out-of-namespace scope's names never start with the scope prefix —
   // that mismatch is what degraded it (see `serveFromRowList`) — so filtering
   // would drop every row. Serve the whole listing; `toRow` owns membership.
   if (isCacheOnlyListingScope(logDir)) return getLogRows(logDir);
-  const scope = scopePrefix(prefix);
-  return getLogRows(logDir).filter((row) => row.name.startsWith(scope));
+  const db = await sessionDatabase();
+  const logs = await db.readLogs({ prefix });
+  // Fails the query, which retries. Serving the row list here instead
+  // would show rows that no change signal for this dir refreshes.
+  if (logs === null) throw new Error(`Could not read the logs in ${prefix}`);
+  return logs;
 };
 
 /**
@@ -112,6 +105,9 @@ export interface LogsOverview {
   soleFileName: string | undefined;
   /** Folder-mode: the current directory's immediate subdirectories. */
   folders: { name: string; itemCount: number }[];
+  /** Whether this session had synced the listing when the scan began. Until
+   *  it has, the rows are the ones an earlier session stored. */
+  synced: boolean;
 }
 
 /** Immediate subdirectories of `currentDir` with per-folder log counts. */
@@ -176,6 +172,7 @@ export const readLogsOverview = async (
   logDir: string,
   view: LogsOverviewView
 ): Promise<LogsOverview> => {
+  const synced = fetchEngine.synced();
   const scanned = await scanRows(logDir, logDir);
   const rows = computeLogsWithRetried(scanned);
 
@@ -204,6 +201,7 @@ export const readLogsOverview = async (
     soleFileName,
     folders:
       view.folderDir === undefined ? [] : deriveFolders(rows, view.folderDir),
+    synced,
   };
 };
 

@@ -6,7 +6,7 @@
 > row-universe membership), and runs the plan; the grid no longer queries a
 > memory-resident row list, and the synchronous in-memory fallback is gone.
 > Where rows come from is an explicit scope-level dispatch
-> (`logsListingDatabase`: a database, or null for the row list), the
+> (`isCacheOnlyListingScope`: the row list, or else the database), the
 > `last_synced` gate is removed (reads serve warm/partial data; a change listener streams updates
 > in, see "Refetching during replication" below), and pending tasks merge
 > into the page as a sorted overlay
@@ -115,11 +115,12 @@ Indexes currently declared (`schema.ts`):
 Caveat to inherit: **out-of-namespace scopes degrade to cache-only** —
 `applyListing()` in `log_data/logsContent.ts` skips listing persistence when
 listing names don't live under the scope prefix. The degrade is now an
-explicit, session-sticky scope property (`isCacheOnlyListingScope`) driving
-`logsListingDatabase`, which reads listings from the react-query cache for
-such scopes (and before the database has opened) instead of the database.
-Single-file mode never mounts the log list, so it needs no listing path at
-all.
+explicit, session-sticky scope property (`isCacheOnlyListingScope`):
+listings for such scopes read the react-query cache instead of the
+database. Every other read waits for the session's database
+(`sessionDatabase`), so a list mounted before the database has opened
+shows its stored rows as soon as it has. Single-file mode never mounts the
+log list, so it needs no listing path at all.
 
 ### FindBand consolidation (#415)
 
@@ -246,7 +247,12 @@ whole dir's adds to the rows already held, since nothing stored says
 which ones it left out.
 
 A sync whose read-back succeeds also retries any list whose read had
-failed, since a sync that changes nothing commits nothing. Invalidating on each write instead
+failed, since a sync that changes nothing commits nothing. For the same
+reason a session's first sync signals the lists itself (`syncLogs`): an
+overview says whether its scan began after that sync
+(`LogsOverview.synced`), and the index route opens a dir's only log only
+from one that did, so rows an earlier session stored never choose it.
+Invalidating on each write instead
 cancels the in-flight read, and once a scan outlasts the gap between
 writes the list stands still for the whole backfill. With paging, an
 invalidation refetches **every loaded page**, so consider `maxPages`; the
@@ -331,9 +337,9 @@ which arrives with step 2's snapshots). Parity tests live in
    mirroring scout's hook (filter/orderBy/scope in the key, skipToken
    support, `keepPreviousData`); a samples sibling replaces
    `useSamplesListing`'s one-big-page mode (its paged param scaffolding
-   already exists). Out-of-namespace scopes, and any scope read before the
-   database has opened, fall back to the in-memory `applyListingQuery`
-   inside the same queryFn — the hook contract doesn't change.
+   already exists). Out-of-namespace scopes fall back to the in-memory
+   `applyListingQuery` inside the same queryFn — the hook contract doesn't
+   change.
 4. **Grid + pages**: port scout's `checkScrollNearEnd` into inspect's
    `DataGrid`, `pages.flatMap(p => p.items)` in `useLogListData` /
    `SamplesGrid`, footer counts from `total_count` + scoped `count()`,

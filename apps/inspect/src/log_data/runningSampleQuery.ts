@@ -140,7 +140,6 @@ const hasCompletedLogSummary = (
   handle: SampleHandle
 ): Promise<boolean> =>
   hasCompletedSettledSummary(
-    logDir,
     resolveLogKey(logDir, handle.logFile),
     handle.id,
     handle.epoch

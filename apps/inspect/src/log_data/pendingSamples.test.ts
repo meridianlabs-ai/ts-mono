@@ -11,6 +11,7 @@ import {
 } from "../client/api/types";
 import { queryClient } from "../state/queryClient";
 
+import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
 import { createLogsContentSink } from "./logsContent";
 import {
@@ -127,7 +128,10 @@ describe("fetchPendingSamples", () => {
     await fetchEngine.start({
       api,
       database: null,
-      sink: createLogsContentSink(null, LOG_DIR),
+      sink: createLogsContentSink(
+        await acquireDatabase({ inMemory: true }),
+        LOG_DIR
+      ),
       logDir: LOG_DIR,
     });
     return {
@@ -140,8 +144,9 @@ describe("fetchPendingSamples", () => {
     };
   };
 
-  afterEach(() => {
+  afterEach(async () => {
     fetchEngine.stop();
+    await releaseDatabase();
     queryClient.clear();
     vi.restoreAllMocks();
   });

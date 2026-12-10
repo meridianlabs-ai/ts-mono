@@ -206,19 +206,4 @@ describe("useSamplesListing", () => {
     await waitFor(() => expect(result.current.data).toHaveLength(1));
     expect(result.current.data?.[0]?.logFile).toBe(FILE_B);
   });
-
-  it("db-less ingestion (cache-only writes) still serves an observed file scope", async () => {
-    await releaseDatabase();
-
-    const { result } = renderHook(
-      () => useSamplesListing({ logDir: LOG_DIR, scope: { file: FILE_A } }),
-      { wrapper }
-    );
-
-    await writeDetails(null, LOG_DIR, {
-      [FILE_A]: payload(FILE_A, "success", [summary("s1")]),
-    });
-    await waitFor(() => expect(result.current.data).toHaveLength(1));
-    expect(result.current.data?.[0]?.summary.id).toBe("s1");
-  });
 });
