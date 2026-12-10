@@ -172,6 +172,13 @@ test("a scanner switched in the sidebar or the URL shows the picked result, or e
   await page.keyboard.press("ArrowDown");
   await expect(selected).toContainText("a02 explanation");
 
+  // Back to the URL without ?scanner= shows the default scanner, not the last
+  // one shown, with its pick.
+  await page.goto(scanResultsRoute("beta"));
+  await expect(selected).toContainText("b01 explanation");
+  await page.goBack();
+  await expect(selected).toContainText("a02 explanation");
+
   // The picked result (a02) isn't beta's, so beta shows its first.
   await page.getByText("beta", { exact: true }).click();
   await expect(selected).toContainText("b01 explanation");
