@@ -47,7 +47,8 @@ const columnFacts = ({
 /**
  * The column facts of the same read. Unlike the overview, these stay at the
  * last scope's values while the next scope is read, so a score column, and
- * a sort on it, stays mounted across the change.
+ * a sort on it, stays mounted for as long as the panel does. A panel mounted
+ * on a scope it has not read has nothing to hold.
  */
 export const useLogDataColumns = (
   params: UseLogsOverviewParams
