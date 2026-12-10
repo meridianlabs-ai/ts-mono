@@ -22,7 +22,6 @@ import {
   transcriptRoute,
   updateValidationParam,
 } from "../../router/url";
-import { useScannerParam } from "../../router/useScannerParam";
 import { useScanRoute } from "../../router/useScanRoute";
 import { useStore } from "../../state/store";
 import { ScansNavbar } from "../components/ScansNavbar";
@@ -125,7 +124,6 @@ export const ScannerResultPanel: FC = () => {
   const { loading: scanLoading, data: selectedScan } = useSelectedScan();
   const { displayScansDir, resolvedScansDirSource, setScansDir } =
     useScansDir(true);
-  useScannerParam();
 
   // Keep the last highlighted row when returning to the list.
   const setSelectedScanResult = useStore(

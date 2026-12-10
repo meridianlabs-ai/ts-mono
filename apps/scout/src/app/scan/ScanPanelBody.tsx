@@ -14,6 +14,7 @@ import { GRID_STATE_NAME } from "../../state/dataframeState";
 import { useStore } from "../../state/store";
 import { Status } from "../../types/api-types";
 import { useSelectedScanDataframe } from "../hooks/useSelectedScanDataframe";
+import { useSelectedScanner } from "../hooks/useSelectedScanner";
 import { useVisibleScannerResults } from "../hooks/useVisibleScannerResults";
 
 import { ScanInfo } from "./info/ScanInfo";
@@ -83,6 +84,7 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
 
   // Derived once for the list, its count and its grouping options. The Info
   // and JSON tabs don't load the results table at all.
+  const { data: scanner } = useSelectedScanner();
   const { data: columnTable } = useSelectedScanDataframe(
     selectedTab === kTabIdScans
   );
@@ -109,7 +111,10 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
         <ScannerDataframeCopyCSVButton key="scan-dataframe-copy-csv" />
       );
       tools.push(
-        <ScannerDataframeDownloadCSVButton key="scan-dataframe-download-csv" />
+        <ScannerDataframeDownloadCSVButton
+          key="scan-dataframe-download-csv"
+          scanner={scanner}
+        />
       );
       tools.push(
         <ScannerDataframeWrapTextButton key="scan-dataframe-wrap-text" />
