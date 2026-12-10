@@ -2,6 +2,7 @@
  * Tests for the logsContent write seam (fake-indexeddb, like
  * database.test.ts).
  */
+import { QueryObserver } from "@tanstack/react-query";
 import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -13,6 +14,7 @@ import { OpenDatabase } from "../client/database/service";
 import { normalizeEvalHeader } from "../client/utils/normalize";
 import { queryClient } from "../state/queryClient";
 
+import { databaseLogsListingKey, logListingsSettled } from "./databaseListings";
 import {
   applyListing,
   clearAll,
@@ -68,6 +70,36 @@ describe("applyListing", () => {
     // ...and nothing was persisted where no scoped read could reach it.
     expect(await db.readLogs({ prefix: "~/logs" })).toHaveLength(0);
     expect(await db.getSyncScope("~/logs")).toBeUndefined();
+  });
+
+  test("an unstored listing has its lists read again when a poll changes it, and not otherwise", async () => {
+    let reads = 0;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: databaseLogsListingKey("~/logs", "accessors"),
+      queryFn: () => Promise.resolve(++reads),
+    });
+    const unmount = observer.subscribe(() => undefined);
+    const name = "file:///home/me/logs/a.eval";
+    const listing = [{ name, mtime: 1 }];
+    await applyListing(db, "~/logs", listingChange({ listing }));
+    await logListingsSettled();
+    const readsAfterListing = reads;
+
+    await applyListing(db, "~/logs", listingChange({ listing }));
+    await applyListing(db, "~/logs", listingChange({ complete: false }));
+    await logListingsSettled();
+
+    expect(reads).toBe(readsAfterListing);
+
+    await applyListing(
+      db,
+      "~/logs",
+      listingChange({ listing: [{ name, mtime: 2 }] })
+    );
+    await logListingsSettled();
+
+    expect(reads).toBe(readsAfterListing + 1);
+    unmount();
   });
 
   test.each([

@@ -116,11 +116,16 @@ export const SamplesPanel: FC = () => {
     logDir,
     scope: { prefix: currentDir },
   });
-  const scopedSamples = samplesListing.data ?? kNoSamplesRows;
 
   const evalSet = useEvalSet(samplesPath || "").data;
   const logsProgress = useLogsProgress(logDir);
   const logFiles = logsProgress.data ?? kNoLogRows;
+  // A sample shows only when its log is in that list, so until the list is
+  // read there is nothing to show.
+  const scopedSamples =
+    logsProgress.data === undefined
+      ? kNoSamplesRows
+      : (samplesListing.data ?? kNoSamplesRows);
   const error = listing.error ?? samplesListing.error ?? logsProgress.error;
 
   const currentDirLogFiles = useMemo(() => {
@@ -415,7 +420,8 @@ export const SamplesPanel: FC = () => {
   );
 
   const isEmptyAndLoading =
-    sampleRows.length === 0 && (listing.busy || samplesListing.loading);
+    sampleRows.length === 0 &&
+    (listing.busy || samplesListing.loading || logsProgress.loading);
 
   return (
     <div className={clsx(styles.panel)}>

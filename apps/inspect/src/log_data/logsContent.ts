@@ -121,9 +121,18 @@ const applyUnstoredListing = async (
   ];
   unstoredListings.set(prefix, next);
   // No commit tells the lists that the listing itself changed.
-  logRowsChanged();
+  if (!sameListing(held, next)) {
+    logRowsChanged();
+  }
   return rowsOfListing(db, next);
 };
+
+const sameListing = (held: LogHandle[] | undefined, next: LogHandle[]) =>
+  held?.length === next.length &&
+  held.every(
+    (handle, i) =>
+      handle.name === next[i]?.name && handle.mtime === next[i].mtime
+  );
 
 const applyStoredListing = async (
   db: OpenDatabase,
