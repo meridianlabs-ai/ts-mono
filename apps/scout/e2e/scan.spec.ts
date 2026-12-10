@@ -156,7 +156,7 @@ const messageInput = {
   input: { id: "m-1", role: "user" as const, content: "hi" },
 };
 
-test("a scanner switched in the sidebar or the URL selects its first result", async ({
+test("a scanner switched in the sidebar or the URL shows the picked result, or else its first", async ({
   page,
   network,
 }) => {
@@ -172,7 +172,13 @@ test("a scanner switched in the sidebar or the URL selects its first result", as
   await page.keyboard.press("ArrowDown");
   await expect(selected).toContainText("a02 explanation");
 
-  // Switching from the scanner shown by default selects the new one's first.
+  // The picked result (a02) isn't beta's, so beta shows its first.
+  await page.getByText("beta", { exact: true }).click();
+  await expect(selected).toContainText("b01 explanation");
+  // Nothing was picked in beta, so alpha shows a02 again.
+  await page.getByText("alpha", { exact: true }).click();
+  await expect(selected).toContainText("a02 explanation");
+
   await page.getByText("beta", { exact: true }).click();
   await expect(selected).toContainText("b01 explanation");
   await page.keyboard.press("ArrowDown");
@@ -182,6 +188,7 @@ test("a scanner switched in the sidebar or the URL selects its first result", as
   await page.getByText("beta", { exact: true }).click();
   await expect(selected).toContainText("b02 explanation");
 
+  // b02 is now the pick, so alpha shows its first.
   await page.getByText("alpha", { exact: true }).click();
   await expect(selected).toContainText("a01 explanation");
 
@@ -260,8 +267,19 @@ test("while a search hides the selection, the first shown result is selected and
   // The list ignores keys while the search box has focus.
   await search.blur();
   await expect(selected).toContainText("a03 explanation");
+
+  // Cmd/Ctrl+ArrowUp picks the shown first result, so it stays once the search clears.
+  await page.keyboard.press("ControlOrMeta+ArrowUp");
+  await search.fill("");
+  await search.blur();
+  await expect(page.getByText("a01 explanation")).toBeVisible();
+  await expect(selected).toContainText("a03 explanation");
+
+  await search.fill("a01");
+  await search.blur();
+  await expect(selected).toContainText("a01 explanation");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/a03/);
+  await expect(page).toHaveURL(/a01/);
   // Let the mocked result page load before the mocks go away.
-  await expect(page.getByText("a03 explanation")).toBeVisible();
+  await expect(page.getByText("a01 explanation")).toBeVisible();
 });

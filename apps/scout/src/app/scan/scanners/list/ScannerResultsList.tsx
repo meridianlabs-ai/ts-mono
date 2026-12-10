@@ -160,7 +160,8 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
         const step = (identifier: string | undefined) => {
           if (!identifier) return;
           e.preventDefault();
-          if (identifier === selectedId) return;
+          // Against the stored pick, so a key that picks the fallback keeps it.
+          if (identifier === selectedScanResult) return;
           // Stepping off a header hands focus to the pane, so Enter opens the result.
           if (listButton) scroller?.focus({ preventScroll: true });
           setSelectedScanResult(identifier);

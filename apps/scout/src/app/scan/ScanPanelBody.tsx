@@ -82,9 +82,9 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
   const selectedResultsView =
     useStore((state) => state.selectedResultsView) || kSegmentList;
 
+  const { data: scanner } = useSelectedScanner();
   // Derived once for the list, its count and its grouping options. The Info
   // and JSON tabs don't load the results table at all.
-  const { data: scanner } = useSelectedScanner();
   const { data: columnTable } = useSelectedScanDataframe(
     selectedTab === kTabIdScans
   );
