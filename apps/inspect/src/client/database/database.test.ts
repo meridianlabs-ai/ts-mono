@@ -581,7 +581,6 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
       expect(stats.logFiles).toBe(0);
       expect(stats.logSummaries).toBe(0);
       expect(stats.logHeaders).toBe(0);
-      expect(stats.sampleSummaries).toBe(0);
     });
 
     test("should clear all caches", async () => {
@@ -608,7 +607,9 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
       expect(stats1.logFiles).toBe(1);
       expect(stats1.logSummaries).toBe(1);
       expect(stats1.logHeaders).toBe(1);
-      expect(stats1.sampleSummaries).toBe(1);
+      expect(
+        await databaseService.readSampleSummaries({ prefix: "/test/logs" })
+      ).toHaveLength(1);
 
       // Clear all caches
       await databaseService.clearScope({ prefix: "/test/logs" });
@@ -619,7 +620,9 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
       expect(stats2.logFiles).toBe(0);
       expect(stats2.logSummaries).toBe(0);
       expect(stats2.logHeaders).toBe(0);
-      expect(stats2.sampleSummaries).toBe(0);
+      expect(
+        await databaseService.readSampleSummaries({ prefix: "/test/logs" })
+      ).toEqual([]);
     });
 
     test("counts logSummaries as previewed-or-deeper and logHeaders as detailed", async () => {
@@ -637,30 +640,6 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
       expect(stats.logFiles).toBe(3);
       expect(stats.logSummaries).toBe(2); // previewed + detailed
       expect(stats.logHeaders).toBe(1); // detailed only
-    });
-
-    test("should count sample summaries correctly", async () => {
-      // Cache multiple log info with different number of samples
-      await writeLogDetails({
-        "/test/logs/eval1.json": createTestLogInfo({
-          sampleSummaries: [
-            createTestSampleSummary({ id: 1 }),
-            createTestSampleSummary({ id: 2 }),
-          ],
-        }),
-        "/test/logs/eval2.json": createTestLogInfo({
-          sampleSummaries: [
-            createTestSampleSummary({ id: 3 }),
-            createTestSampleSummary({ id: 4 }),
-            createTestSampleSummary({ id: 5 }),
-          ],
-        }),
-      });
-
-      const stats = await databaseService.getCacheStats({
-        prefix: "/test/logs",
-      });
-      expect(stats.sampleSummaries).toBe(5); // Total samples across both files
     });
   });
 

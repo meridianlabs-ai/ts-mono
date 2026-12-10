@@ -352,7 +352,6 @@ export class MemoryDatabase implements OpenDatabase {
     logFiles: number;
     logSummaries: number;
     logHeaders: number;
-    sampleSummaries: number;
   }> {
     const depths = this.pathsUnder(this.logs, scope.prefix).map(
       (path) => this.logs.get(path)?.depth
@@ -363,10 +362,6 @@ export class MemoryDatabase implements OpenDatabase {
       logSummaries:
         detailed + depths.filter((depth) => depth === "previewed").length,
       logHeaders: detailed,
-      sampleSummaries: this.pathsUnder(this.summaries, scope.prefix).reduce(
-        (count, path) => count + (this.summaries.get(path)?.length ?? 0),
-        0
-      ),
     });
   }
 }

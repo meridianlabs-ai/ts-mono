@@ -256,7 +256,6 @@ const createFakeDb = (initialRows: Log[] = []): FakeDb => {
         logFiles: Object.keys(rows).length,
         logSummaries: 0,
         logHeaders: 0,
-        sampleSummaries: 0,
       }),
   };
 };
