@@ -67,6 +67,8 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     useScanResultSummaries(columnTable);
 
   // Options / State
+  // An element, not a ref, so the list mounts knowing its scroller.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const selectedScanResult = useStore((state) => state.selectedScanResult);
   const selectedFilter = useStore((state) => state.selectedFilter);
   const groupResultsBy = useStore((state) => state.groupResultsBy);
@@ -114,24 +116,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     return -1;
   }, [selectedScanResult, filteredSummaries]);
 
-  const handleNext = useCallback(() => {
-    if (currentIndex >= 0 && currentIndex < filteredSummaries.length - 1) {
-      const nextResult = filteredSummaries[currentIndex + 1];
-      if (nextResult?.identifier) {
-        setSelectedScanResult(nextResult.identifier);
-      }
-    }
-  }, [currentIndex, filteredSummaries, setSelectedScanResult]);
-
-  const handlePrevious = useCallback(() => {
-    if (currentIndex > 0) {
-      const previousResult = filteredSummaries[currentIndex - 1];
-      if (previousResult?.identifier) {
-        setSelectedScanResult(previousResult.identifier);
-      }
-    }
-  }, [currentIndex, filteredSummaries, setSelectedScanResult]);
-
   const handleEnter = useCallback(
     (newWindow?: boolean) => {
       const selectedResult = filteredSummaries[currentIndex];
@@ -178,37 +162,41 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           activeElement.tagName === "SELECT");
 
       if (!isInputFocused) {
-        // Navigation shortcuts (only when not in an input field)
+        // A button in the list itself: a column header's sort.
+        const listButton =
+          e.target instanceof HTMLButtonElement && scroller?.contains(e.target)
+            ? e.target
+            : null;
+        const step = (identifier: string | undefined) => {
+          if (!identifier) return;
+          e.preventDefault();
+          if (identifier === selectedScanResult) return;
+          // Stepping off a header hands focus to the pane, so Enter opens the result.
+          if (listButton) scroller?.focus({ preventScroll: true });
+          setSelectedScanResult(identifier);
+        };
+        const jump = e.metaKey || e.ctrlKey;
         if (e.key === "ArrowUp") {
-          if (e.metaKey || e.ctrlKey) {
-            // Cmd/Ctrl+ArrowUp: Go to first item
-            if (
-              filteredSummaries.length > 0 &&
-              filteredSummaries[0]?.identifier
-            ) {
-              e.preventDefault();
-              setSelectedScanResult(filteredSummaries[0].identifier);
-            }
-          } else if (hasPrevious) {
-            e.preventDefault();
-            handlePrevious();
-          }
+          // Cmd/Ctrl+ArrowUp: the first result
+          step(
+            jump
+              ? filteredSummaries[0]?.identifier
+              : hasPrevious
+                ? filteredSummaries[currentIndex - 1]?.identifier
+                : undefined
+          );
         } else if (e.key === "ArrowDown") {
-          if (e.metaKey || e.ctrlKey) {
-            // Cmd/Ctrl+ArrowDown: Go to last item
-            if (filteredSummaries.length > 0) {
-              e.preventDefault();
-              const identifier =
-                filteredSummaries[filteredSummaries.length - 1]?.identifier;
-              if (identifier) {
-                setSelectedScanResult(identifier);
-              }
-            }
-          } else if (hasNext) {
-            e.preventDefault();
-            handleNext();
-          }
+          // Cmd/Ctrl+ArrowDown: the last result
+          step(
+            jump
+              ? filteredSummaries[filteredSummaries.length - 1]?.identifier
+              : hasNext
+                ? filteredSummaries[currentIndex + 1]?.identifier
+                : undefined
+          );
         } else if (e.key === "Enter") {
+          // Cmd/Ctrl+Enter still opens the result in a new tab.
+          if (listButton && !(e.metaKey || e.ctrlKey)) return;
           e.preventDefault();
           handleEnter(e.metaKey || e.ctrlKey);
         }
@@ -276,8 +264,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     noContentMessage = "No scan results match the current filter.";
   }
 
-  // An element, not a ref, so the list mounts knowing its scroller.
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const headerHeight = useElementHeight(headerRef);
   // A new sort, grouping, filter or search reveals the selection again.
@@ -291,11 +277,18 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   return (
     <div
       ref={setScroller}
+      // Focusable, to take focus from a sort header after a mouse sort or a step.
+      tabIndex={-1}
       className={clsx(styles.container)}
       // Find reads this to keep matches out from under the sticky header.
       style={{ scrollPaddingTop: headerHeight }}
     >
-      <ScannerResultsHeader ref={headerRef} gridDescriptor={gridDescriptor} />
+      <ScannerResultsHeader
+        ref={headerRef}
+        gridDescriptor={gridDescriptor}
+        // As DataframeView, a mouse sort hands focus to the pane for Enter and PageDown.
+        onPointerSort={() => scroller?.focus({ preventScroll: true })}
+      />
       <LoadingBar loading={isLoading} />
       {noContentMessage && <NoContentsPanel text={noContentMessage} />}
       {scroller && !isLoading && filteredSummaries.length > 0 && (

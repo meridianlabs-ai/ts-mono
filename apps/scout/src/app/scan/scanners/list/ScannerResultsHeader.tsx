@@ -11,10 +11,13 @@ import { GridDescriptor } from "./ScannerResultsList";
 interface ScannerResultsHeaderProps {
   gridDescriptor: GridDescriptor;
   ref?: Ref<HTMLDivElement>;
+  /** A sort made with the mouse, which leaves focus on the header button. */
+  onPointerSort?: () => void;
 }
 export const ScannerResultsHeader: FC<ScannerResultsHeaderProps> = ({
   gridDescriptor,
   ref,
+  onPointerSort,
 }) => {
   // Column information
   const hasLabel = gridDescriptor.columns.includes("label");
@@ -32,11 +35,13 @@ export const ScannerResultsHeader: FC<ScannerResultsHeaderProps> = ({
         "text-style-secondary"
       )}
     >
-      <ColumnHeader label="Result" />
-      {hasLabel && <ColumnHeader label="Label" />}
-      <ColumnHeader label="Value" />
-      {hasValidations && <ColumnHeader label="Validation" />}
-      {hasError && <ColumnHeader label="Error" />}
+      <ColumnHeader label="Result" onPointerSort={onPointerSort} />
+      {hasLabel && <ColumnHeader label="Label" onPointerSort={onPointerSort} />}
+      <ColumnHeader label="Value" onPointerSort={onPointerSort} />
+      {hasValidations && (
+        <ColumnHeader label="Validation" onPointerSort={onPointerSort} />
+      )}
+      {hasError && <ColumnHeader label="Error" onPointerSort={onPointerSort} />}
     </div>
   );
 };
@@ -44,7 +49,8 @@ export const ScannerResultsHeader: FC<ScannerResultsHeaderProps> = ({
 const ColumnHeader: FC<{
   label: string;
   className?: string | string[];
-}> = ({ label, className }) => {
+  onPointerSort?: () => void;
+}> = ({ label, className, onPointerSort }) => {
   const sortResults = useStore((state) => state.sortResults);
   const setSortResults = useStore((state) => state.setSortResults);
   const sort = sortResults?.find((s) => s.column === label);
@@ -53,6 +59,7 @@ const ColumnHeader: FC<{
     (e: MouseEvent) => {
       e.stopPropagation();
       e.preventDefault();
+      if (e.detail > 0) onPointerSort?.();
 
       const nextSortDirection =
         sort?.direction === undefined
@@ -92,7 +99,7 @@ const ColumnHeader: FC<{
         }
       }
     },
-    [sort, sortResults, setSortResults, label]
+    [sort, sortResults, setSortResults, label, onPointerSort]
   );
 
   return (
