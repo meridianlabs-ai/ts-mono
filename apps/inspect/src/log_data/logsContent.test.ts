@@ -349,9 +349,6 @@ describe("applyListing", () => {
       logDir,
       listingChange({ listing: [{ name, mtime: 1 }] })
     );
-    // The log is open: its per-entity entry is observed.
-    queryClient.setQueryData(logKey(logDir, name), null);
-
     // A details flush merges into the cache between the listing's read-back
     // and its cache write; its transaction commits after the read.
     let details: Promise<unknown> | undefined;
@@ -378,12 +375,6 @@ describe("applyListing", () => {
     expect(
       getLogRows(logDir).map((row) => [row.depth, row.mtime, !!row.header])
     ).toEqual([["detailed", 2, true]]);
-    const entry = queryClient.getQueryData<Log>(logKey(logDir, name));
-    expect([entry?.depth, entry?.mtime, !!entry?.header]).toEqual([
-      "detailed",
-      2,
-      true,
-    ]);
     expect(await db.readLogRow(name)).toMatchObject({
       depth: "detailed",
       mtime: 2,

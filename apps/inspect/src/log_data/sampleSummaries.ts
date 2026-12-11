@@ -1,12 +1,20 @@
 import { useMemo } from "react";
 
-import { AsyncData, compose, loading, map as mapAsyncData } from "@tsmono/util";
+import {
+  AsyncData,
+  data as asyncData,
+  compose,
+  map as mapAsyncData,
+} from "@tsmono/util";
 
 import { SampleSummary } from "../client/api/types";
 
+import { useStoredLog } from "./log";
 import { resolveLogKey } from "./logsContent";
 import { getPendingSamples, usePendingSamples } from "./pendingSamples";
-import { readSettledSummaries, useSamplesListing } from "./samplesListing";
+import { readSettledSummaries } from "./samplesListing";
+
+const NO_LOG: AsyncData<SampleSummary[]> = asyncData([]);
 
 // Merge a log's completed summaries with its pending-buffer samples
 // (exported for tests; consumers use useSampleSummaries / getSampleSummaries)
@@ -42,33 +50,31 @@ export const mergeSampleSummaries = (
 
 /**
  * The live sample-summary list for a log: the settled summaries (the
- * samples store) merged with the pending-buffer samples. How the list is
- * assembled (two sources, dedup, streaming-path normalization) is
- * subsystem-private — consumers just get all of a log's samples, kept
- * current.
+ * stored log's, which arrive in the same read as its status) merged with
+ * the pending-buffer samples. How the list is assembled (two sources, dedup,
+ * streaming-path normalization) is subsystem-private — consumers just get
+ * all of a log's samples, kept current. Empty until a log is given.
  */
 export const useSampleSummaries = (
   logDir: string,
   logFile: string | undefined
 ): AsyncData<SampleSummary[]> => {
-  // "" matches no stored file; the row set stays empty until a log is given.
-  const logKey = logFile === undefined ? "" : resolveLogKey(logDir, logFile);
-  const rows = useSamplesListing({ logDir, scope: { file: logKey } });
+  const stored = useStoredLog(
+    logDir,
+    logFile === undefined ? undefined : resolveLogKey(logDir, logFile)
+  );
   const pending = usePendingSamples(logDir, logFile);
   return useMemo(
     () =>
-      // A log switch keeps the previous log's rows as placeholder data; they
-      // must never be shown as (or with the trust of) this log's, so the
-      // list is still loading until this log's rows arrive.
-      rows.data?.some((row) => row.logFile !== logKey)
-        ? loading
-        : mapAsyncData(compose({ rows, pending }), (settled) =>
+      logFile === undefined
+        ? NO_LOG
+        : mapAsyncData(compose({ stored, pending }), (settled) =>
             mergeSampleSummaries(
-              settled.rows.map((row) => row.summary),
+              settled.stored.summaries,
               settled.pending?.samples ?? []
             )
           ),
-    [rows, pending, logKey]
+    [stored, pending, logFile]
   );
 };
 

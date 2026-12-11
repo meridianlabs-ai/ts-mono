@@ -116,8 +116,9 @@ invariant holds.
   anything that _wants_ the sample uses `useEvalSampleData`.
 - `useLog(logDir, logFile)` (`log_data/log.ts`) — one log at detailed depth:
   its header as `LogDataState<LogHeader>` (`{data, loading, error}`): a
-  per-entity db-backed cache entry (evictable; the Dexie row re-seeds on
-  remount) whose mount demands detailed depth from the engine (read-through:
+  per-entity db-backed cache entry holding the log's stored row and sample
+  summaries from one read (evictable; reread after each commit that wrote a
+  log row) whose mount demands detailed depth from the engine (read-through:
   a cached log settles instantly with a background refresh). `error` is a
   _retrieval_ failure: this session's fetch of the details failed and there
   is no cached header to show. Eval errors are data inside `data`.

@@ -12,17 +12,15 @@ const load = async () => {
   return { OpenDatabase, ...instance };
 };
 
-// What the log view holds for one open log: its own entry and its sample list.
+// One log open under two dirs: each holds an entry for it.
 const loadWithEntries = async () => {
   const loaded = await load();
   const { queryClient } = await import("../state/queryClient");
   const { logKey } = await import("./logsContent");
-  const { samplesListingKey } = await import("./samplesListing");
-  const logDir = "/logs";
   const file = "/logs/a.eval";
   const entries = {
-    log: logKey(logDir, file),
-    samples: samplesListingKey({ logDir, scope: { file } }),
+    log: logKey("/logs", file),
+    elsewhere: logKey("/", file),
   };
   const open = async (inMemory: boolean) => {
     const db = await loaded.acquireDatabase({ inMemory });
@@ -32,7 +30,7 @@ const loadWithEntries = async () => {
       ),
     });
     queryClient.setQueryData(entries.log, null);
-    queryClient.setQueryData(entries.samples, []);
+    queryClient.setQueryData(entries.elsewhere, null);
     return db;
   };
   const stored = async (db: Awaited<ReturnType<typeof open>>) => ({
@@ -136,7 +134,7 @@ describe("acquireDatabase", () => {
       const db = await open(true);
 
       queryClient.removeQueries({ queryKey: entries.log });
-      queryClient.removeQueries({ queryKey: entries.samples });
+      queryClient.removeQueries({ queryKey: entries.elsewhere });
 
       expect(await stored(db)).toEqual({ row: false, samples: 0 });
     });
@@ -146,7 +144,7 @@ describe("acquireDatabase", () => {
       const db = await open(false);
 
       queryClient.removeQueries({ queryKey: entries.log });
-      queryClient.removeQueries({ queryKey: entries.samples });
+      queryClient.removeQueries({ queryKey: entries.elsewhere });
 
       expect(await stored(db)).toEqual({ row: true, samples: 1 });
     });
