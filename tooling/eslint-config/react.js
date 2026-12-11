@@ -84,6 +84,7 @@ const DYNAMIC_LINK_FILES = [
   "packages/react/src/components/TabSet.tsx",
   "apps/inspect/src/app/log-view/tabs/TaskTab.tsx",
   "apps/inspect/src/app/samples/transcript/search/SearchScoutUnavailable.tsx",
+  "apps/scout/src/app/scannerResult/result/InputReferenceNotice.tsx",
 ];
 
 const requireMediaPermission = {
