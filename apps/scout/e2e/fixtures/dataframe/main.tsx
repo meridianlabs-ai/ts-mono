@@ -48,10 +48,7 @@ const data = from(
 // localStorage stands in for VS Code webview state across page recreation.
 // The browser app itself uses NoPersistence for this store.
 const store = createStore({ ...apiScoutServer(), storage: localStorage });
-store.setState({
-  dataframeFilterColumns: columns,
-  selectedScanner: "regression/scanner",
-});
+store.setState({ dataframeFilterColumns: columns });
 
 function Fixture() {
   const wrap = useStore((state) => state.dataframeWrapText ?? false);
@@ -66,7 +63,7 @@ function Fixture() {
         <DataframeGridApiProvider>
           <div style={{ display: "flex", gap: 12, padding: 8 }}>
             <ScannerDataframeCopyCSVButton />
-            <ScannerDataframeDownloadCSVButton />
+            <ScannerDataframeDownloadCSVButton scanner="regression/scanner" />
             <ScannerDataframeClearFiltersButton />
             <button onClick={() => setWrap(!wrap)}>Wrap Text</button>
             <button

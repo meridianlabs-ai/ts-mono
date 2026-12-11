@@ -137,7 +137,7 @@ const expectRenderedCounts = (source: FindSource, terms: string[]) => {
   }
 };
 
-it("seeds the selection, sort and filter a fresh scan view starts from", async () => {
+it("seeds the sort and filter a fresh scan view starts from", async () => {
   const { store } = await renderResults(
     [
       result("a", { identifier: "a", explanation: "First result." }),
@@ -147,7 +147,6 @@ it("seeds the selection, sort and filter a fresh scan view starts from", async (
   );
 
   const state = store.getState();
-  expect(state.selectedScanResult).toBe("a");
   expect(state.sortResults).toEqual([{ column: "Result", direction: "asc" }]);
   expect(state.selectedFilter).toBe(kFilterAllResults);
 });
