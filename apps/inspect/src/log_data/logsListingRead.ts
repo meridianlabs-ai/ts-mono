@@ -103,67 +103,33 @@ export interface LogsOverview {
   retriedCount: number;
   /** Set when exactly one file row exists (single-log workspace redirect). */
   soleFileName: string | undefined;
-  /** Folder-mode: the current directory's immediate subdirectories. */
-  folders: { name: string; itemCount: number }[];
+  /** Folder-mode: names of the current directory's immediate
+   *  subdirectories that hold a log, in first-seen listing order. */
+  folders: string[];
   /** Whether this session had synced the listing when the scan began. Until
    *  it has, the rows are the ones an earlier session stored. */
   synced: boolean;
 }
 
-/** Immediate subdirectories of `currentDir` with per-folder log counts. */
-const deriveFolders = (
-  rows: LogListingRow[],
-  currentDir: string
-): { name: string; itemCount: number }[] => {
+const deriveFolders = (rows: LogListingRow[], currentDir: string): string[] => {
   const dirWithSlash = ensureTrailingSlash(currentDir);
-
-  // Count logs under a path prefix via binary search rather than a full
-  // scan per folder. Names sort into contiguous ranges, so a prefix count
-  // is two bound lookups.
-  const sortedNames = rows.map((row) => row.name).sort();
-  const lowerBound = (target: string): number => {
-    let lo = 0;
-    let hi = sortedNames.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      const name = sortedNames[mid];
-      if (name !== undefined && name < target) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo;
-  };
-  const countWithPrefix = (prefix: string): number =>
-    lowerBound(prefix + "￿") - lowerBound(prefix);
-
-  const folders: { name: string; itemCount: number }[] = [];
-  const seen = new Set<string>();
-  for (const row of rows) {
-    const name = row.name;
+  const folders = new Set<string>();
+  for (const { name } of rows) {
     if (isInDirectory(name, currentDir) || !name.startsWith(dirWithSlash)) {
       continue;
     }
     const relativePath = directoryRelativeUrl(name, currentDir);
     // encodeURIComponent/decodeURIComponent round-trip, so this is the raw
     // first path segment under `currentDir` — the folder's own directory.
-    const dirName = decodeURIComponent(rootName(relativePath));
-    if (seen.has(dirName)) continue;
-    seen.add(dirName);
-    // Count under the folder's path, slash-terminated: an unterminated
-    // prefix would also span sibling folders sharing the name as a prefix
-    // (sub vs sub2), and the first-seen file's parent dir would miss logs
-    // outside its own subtree when that file is nested deeper.
-    folders.push({
-      name: dirName,
-      itemCount: countWithPrefix(dirWithSlash + dirName + "/"),
-    });
+    folders.add(decodeURIComponent(rootName(relativePath)));
   }
-  return folders;
+  return [...folders];
 };
 
 /**
  * One scan of `logDir`'s rows producing the page-level aggregates: pending
  * anti-join input, progress/footer counts, retried presence, the sole-file
- * redirect target, and folder summaries. These are the derivations that
+ * redirect target, and subfolder names. These are the derivations that
  * would otherwise force the full row list into memory beside the row query;
  * keeping them behind one read means pagination only changes this module.
  * Like `readLogsListing`, deliberately not gated on sync state.

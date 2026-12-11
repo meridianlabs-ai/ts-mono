@@ -39,7 +39,6 @@ export const buildLogListRow = (item: LogListItem): LogListRow => {
     score: log?.primary_metric?.value,
     status: log?.status,
     completedAt: log?.completed_at,
-    itemCount: item.type === "folder" ? item.itemCount : undefined,
     log: item.type === "file" ? item.log : undefined,
     path: item.type === "file" ? item.name : undefined,
     totalSamples: details?.results?.total_samples,

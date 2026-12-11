@@ -115,7 +115,6 @@ export const useLogListData = ({
       item.url,
       item.name,
       item.displayIndex,
-      item.type === "folder" ? item.itemCount : undefined,
       item.type === "pending-task" ? item.model : undefined,
     ],
     (item) => buildLogListRow(item)
