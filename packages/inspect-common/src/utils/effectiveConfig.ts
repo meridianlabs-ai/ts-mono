@@ -67,6 +67,7 @@ const GENERATE_CONFIG_KEYS: Record<keyof GenerateConfig, true> = {
   max_retries: true,
   max_tokens: true,
   max_tool_output: true,
+  max_transient_retries: true,
   modalities: true,
   num_choices: true,
   parallel_tool_calls: true,
