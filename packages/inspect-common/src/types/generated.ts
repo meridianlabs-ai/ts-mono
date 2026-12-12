@@ -3934,7 +3934,7 @@ export interface components {
              */
             stage: "model_input" | "model_output" | "tool_call" | "tool_result";
             /** Status */
-            status: ("reported" | "cancelled" | "bypassed" | "superseded" | "error" | "unjudged") | string;
+            status: ("reported" | "cancelled" | "bypassed" | "superseded" | "error" | "unjudged" | "abstained") | string;
             /** Step Id */
             step_id: string;
             /** Suspicion */
