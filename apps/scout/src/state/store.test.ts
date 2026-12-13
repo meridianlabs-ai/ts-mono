@@ -342,7 +342,7 @@ describe("persisted state", () => {
       ...prev,
       columnOrder: ["location"],
     }));
-    state.setSelectedScanner("scanner-a");
+    state.setSelectedResultsView("dataframe");
     state.setPropertyValue("panel", "open", true);
     state.setTranscriptsDir("transcripts/dir");
     state.setTranscriptOutlineId("outline-node");
@@ -354,14 +354,14 @@ describe("persisted state", () => {
       [
         ...kPersistedKeys,
         "selectedScanLocation",
-        "selectedScanner",
+        "selectedResultsView",
         "selectedValidationSetUri",
         "showFind",
         "transcriptOutlineId",
         "transcriptsDir",
       ].sort()
     );
-    expect(persisted.selectedScanner).toBe("scanner-a");
+    expect(persisted.selectedResultsView).toBe("dataframe");
     expect(persisted.scansTableState).toMatchObject({
       columnOrder: ["location"],
     });

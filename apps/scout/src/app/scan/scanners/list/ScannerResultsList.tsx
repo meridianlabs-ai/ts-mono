@@ -107,25 +107,23 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
 
   const rows = withGroupHeaders(filteredSummaries, groupResultsBy);
 
-  const currentIndex = useMemo(() => {
-    if (selectedScanResult) {
-      return filteredSummaries.findIndex(
-        (s) => s.identifier === selectedScanResult
-      );
-    }
-    return -1;
-  }, [selectedScanResult, filteredSummaries]);
+  // A stored result this list doesn't show (another scanner's, or filtered
+  // out) leaves the first shown result selected.
+  const storedIndex = filteredSummaries.findIndex(
+    (s) => s.identifier === selectedScanResult
+  );
+  const currentIndex = Math.max(storedIndex, 0);
+  const selectedId = filteredSummaries[currentIndex]?.identifier;
 
   const handleEnter = useCallback(
     (newWindow?: boolean) => {
-      const selectedResult = filteredSummaries[currentIndex];
-      if (!scansDir) {
+      if (!scansDir || !selectedId) {
         return;
       }
       const route = scanResultRoute(
         scansDir,
         scanPath,
-        selectedResult?.identifier,
+        selectedId,
         searchParams
       );
       if (newWindow) {
@@ -134,19 +132,11 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
         navigate(route);
       }
     },
-    [
-      currentIndex,
-      filteredSummaries,
-      navigate,
-      scanPath,
-      searchParams,
-      scansDir,
-    ]
+    [selectedId, navigate, scanPath, searchParams, scansDir]
   );
 
   const hasPrevious = currentIndex > 0;
-  const hasNext =
-    currentIndex >= 0 && currentIndex < filteredSummaries.length - 1;
+  const hasNext = currentIndex < filteredSummaries.length - 1;
 
   // Global keydown handler for keyboard shortcuts
   useEventListener(
@@ -170,6 +160,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
         const step = (identifier: string | undefined) => {
           if (!identifier) return;
           e.preventDefault();
+          // Against the stored pick, so a key that picks the fallback keeps it.
           if (identifier === selectedScanResult) return;
           // Stepping off a header hands focus to the pane, so Enter opens the result.
           if (listButton) scroller?.focus({ preventScroll: true });
@@ -206,13 +197,6 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     { capture: true }
   );
 
-  useMirrorToStore(
-    selectedScanResult
-      ? undefined
-      : filteredSummaries[0]?.identifier || undefined,
-    setSelectedScanResult
-  );
-
   const renderRow = useCallback(
     (index: number, entry: ScanResultSummary | ResultGroupHeader) => {
       if (isResultGroupHeader(entry)) {
@@ -229,10 +213,11 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           index={index}
           summary={entry}
           gridDescriptor={gridDescriptor}
+          selected={entry.identifier === selectedId}
         />
       );
     },
-    [gridDescriptor]
+    [gridDescriptor, selectedId]
   );
 
   const itemSearchText = useCallback(
@@ -291,12 +276,14 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
       />
       <LoadingBar loading={isLoading} />
       {noContentMessage && <NoContentsPanel text={noContentMessage} />}
-      {scroller && !isLoading && filteredSummaries.length > 0 && (
+      {scroller && !isLoading && selectedId !== undefined && (
         <ResultsVirtualList
           id={id}
           rows={rows}
-          selectedId={selectedScanResult}
-          view={view}
+          selectedId={selectedId}
+          // A fallback selection is revealed once per view, so a refresh that
+          // changes the first result can't jump the list.
+          revealKey={`${storedIndex >= 0 ? selectedId : ""}\n${view}`}
           scroller={scroller}
           headerHeight={headerHeight}
           renderRow={renderRow}
@@ -316,8 +303,8 @@ const isResult = (row: ResultsRow): row is ScanResultSummary =>
 const ResultsVirtualList: FC<{
   id: string;
   rows: ResultsRow[];
-  selectedId: string | undefined;
-  view: string;
+  selectedId: string;
+  revealKey: string;
   scroller: HTMLDivElement;
   headerHeight: number;
   renderRow: (index: number, row: ResultsRow) => ReactNode;
@@ -326,24 +313,18 @@ const ResultsVirtualList: FC<{
   id,
   rows,
   selectedId,
-  view,
+  revealKey,
   scroller,
   headerHeight,
   renderRow,
   itemSearchText,
 }) => {
   const listHandle = useRef<VirtualListHandle | null>(null);
-  const shown = rows.some(
-    (row) => isResult(row) && row.identifier === selectedId
-  );
-  // A hidden selection shows the first result, keyed on the view so a refresh can't jump.
-  const target = shown ? selectedId : rows.find(isResult)?.identifier;
-  const revealKey = `${shown ? selectedId : ""}\n${view}`;
   useRevealSelection(
-    target && revealKey,
+    revealKey,
     rows,
     (row) =>
-      isResult(row) && row.identifier === target ? revealKey : undefined,
+      isResult(row) && row.identifier === selectedId ? revealKey : undefined,
     (index) =>
       listHandle.current?.scrollToIndex(
         // The first result goes to the very top, its group header with it.
