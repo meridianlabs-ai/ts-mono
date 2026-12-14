@@ -1,6 +1,9 @@
-import { compileFilterExpression } from "@tsmono/filter-expression";
+import {
+  compileFilterExpression,
+  UnknownPropertyError,
+} from "@tsmono/filter-expression";
 import { inputString, totalModelFallbacks } from "@tsmono/inspect-common/utils";
-import { arrayToString, isRecord } from "@tsmono/util";
+import { arrayToString, expectDefined, isRecord } from "@tsmono/util";
 
 import { EvalSampleScore } from "../../../@types/extraInspect";
 import { FilterError, ScoreLabel } from "../../../app/types";
@@ -272,139 +275,185 @@ export const sampleFilterItems = (
   return items;
 };
 
-// TODO: Add case-insensitive string comparison.
-export const filterExpression = (
-  samplesDescriptor: SamplesDescriptor,
-  sample: SampleSummary,
+interface SampleFilterResult {
+  matches: boolean;
+  error: FilterError | undefined;
+}
+
+const filterFailure = (
+  error: unknown,
   filterValue: string
-) => {
+): SampleFilterResult => {
+  if (error instanceof ReferenceError) {
+    // The expression evaluator attaches `propertyName` to the errors it
+    // raises; a ReferenceError from anywhere else simply won't have one.
+    const raised: unknown = error;
+    const propertyName = isRecord(raised)
+      ? ((): string => {
+          const name = raised["propertyName"];
+          return typeof name === "string" ? name : "";
+        })()
+      : "";
+    if (propertyName) {
+      // Don't show errors for metadata properties - they might not exist in all samples
+      if (propertyName.startsWith(kSampleMetadataPrefix)) {
+        return { matches: false, error: undefined };
+      }
+      const escaped = propertyName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(`\\b${escaped}\\b`);
+      const match = regex.exec(filterValue);
+      if (match) {
+        return {
+          matches: false,
+          error: {
+            from: match.index,
+            to: match.index + propertyName.length,
+            message: error.message,
+            severity: "warning",
+          },
+        };
+      }
+    }
+  }
+
+  const message = error instanceof Error ? error.message : "";
+  if (
+    message.startsWith("Parse error") ||
+    message.startsWith("Lexical error")
+  ) {
+    // Syntax errors keep filtrex's formatting:
+    //   foo and
+    //   ----^
+    const from = message.match(/^(-*)\^$/m)?.[1]?.length;
+    return {
+      matches: false,
+      error: { from: from, message: "Syntax error", severity: "error" },
+    };
+  }
+
+  return { matches: false, error: { message: message, severity: "error" } };
+};
+
+/**
+ * Compiles a filter once, for evaluating against many samples. Parsing the
+ * expression per sample used to dominate the cost of filtering a large log.
+ */
+// TODO: Add case-insensitive string comparison.
+export const compileSampleFilter = (
+  samplesDescriptor: SamplesDescriptor,
+  filterValue: string
+): ((sample: SampleSummary) => SampleFilterResult) => {
+  const evalDescriptor = samplesDescriptor.evalDescriptor;
+  // The sample being evaluated, which the filter's functions and variable
+  // resolver read; set before each evaluation.
+  let current:
+    { sample: SampleSummary; sampleVars: Record<string, unknown> } | undefined;
+  const currentSample = () =>
+    expectDefined(current, "the sample being filtered").sample;
+
+  const inputContains = (regex: string): boolean => {
+    return inputString(currentSample().input).some((msg) =>
+      msg.match(new RegExp(regex, "i"))
+    );
+  };
+  const targetContains = (regex: string): boolean => {
+    const target = currentSample().target;
+    const targets = Array.isArray(target) ? target : [target];
+    return targets.some((t) => t.match(new RegExp(regex, "i")));
+  };
+  const errorContains = (regex: string): boolean => {
+    return !!currentSample().error?.match(new RegExp(regex, "i"));
+  };
+  const answerContains = (regex: string): boolean => {
+    const answer = samplesDescriptor
+      .selectedScorerDescriptor(currentSample())
+      ?.answer();
+    return !!answer?.match(new RegExp(regex, "i"));
+  };
+  const isNan = (value: unknown): boolean =>
+    typeof value === "number" && Number.isNaN(value);
+
+  // Every sample missing a name fails with an equal error; building a new
+  // one per sample captured a stack trace each time, the main cost of a
+  // filter that fails on every sample of a large log.
+  const unknownProperties = new Map<string, UnknownPropertyError>();
+  const unknownProperty = (name: string): UnknownPropertyError => {
+    const known = unknownProperties.get(name);
+    if (known) return known;
+    const error = new UnknownPropertyError(name);
+    unknownProperties.set(name, error);
+    return error;
+  };
+  const resolveVariable = (
+    name: string,
+    get: (name: string) => unknown,
+    obj: unknown
+  ) => {
+    const { sample, sampleVars } = expectDefined(
+      current,
+      "the sample being filtered"
+    );
+    // Sample variables (like has_error) always exist.
+    if (name in sampleVars) {
+      const value = get(name);
+      return value;
+    }
+    // Handle metadata property access
+    if (name.startsWith(kSampleMetadataPrefix)) {
+      const propertyPath = name.substring(kSampleMetadataPrefix.length);
+      return getNestedPropertyValue(sample.metadata, propertyPath);
+    }
+    // Score variables exist only if the sample completed successfully.
+    if (sample.error) return undefined;
+    // The evaluator's own existence check, which arrays (for `of`) pass.
+    const exists =
+      (typeof obj === "object" || typeof obj === "function") &&
+      obj !== null &&
+      Object.hasOwn(obj, name);
+    if (!exists) throw unknownProperty(name);
+    return get(name);
+  };
+
+  let expression: (data: unknown) => unknown;
   try {
-    const evalDescriptor = samplesDescriptor.evalDescriptor;
-    const inputContains = (regex: string): boolean => {
-      return inputString(sample.input).some((msg) =>
-        msg.match(new RegExp(regex, "i"))
-      );
-    };
-    const targetContains = (regex: string): boolean => {
-      const targets = Array.isArray(sample.target)
-        ? sample.target
-        : [sample.target];
-      return targets.some((target) => target.match(new RegExp(regex, "i")));
-    };
-    const errorContains = (regex: string): boolean => {
-      return !!sample.error?.match(new RegExp(regex, "i"));
-    };
-    const answerContains = (regex: string): boolean => {
-      const answer = samplesDescriptor
-        .selectedScorerDescriptor(sample)
-        ?.answer();
-      return !!answer?.match(new RegExp(regex, "i"));
-    };
-
-    const isNan = (value: unknown): boolean =>
-      typeof value === "number" && Number.isNaN(value);
-
-    const extraFunctions = {
-      input_contains: inputContains,
-      target_contains: targetContains,
-      error_contains: errorContains,
-      answer_contains: answerContains,
-      is_nan: isNan,
-    };
-    const mySampleVariables = sampleVariables(sample, samplesDescriptor);
-    const vars = {
-      ...mySampleVariables,
-      ...scoreVariables(evalDescriptor, sample.scores),
-    };
-    const resolveVariable = (name: string, get: (name: string) => unknown) => {
-      // Sample variables (like has_error) always exist.
-      if (name in mySampleVariables) {
-        const value = get(name);
-        return value;
-      }
-      // Handle metadata property access
-      if (name.startsWith(kSampleMetadataPrefix)) {
-        const propertyPath = name.substring(kSampleMetadataPrefix.length);
-        return getNestedPropertyValue(sample.metadata, propertyPath);
-      }
-      // Score variables exist only if the sample completed successfully.
-      return sample.error ? undefined : get(name);
-    };
-    const expression = compileFilterExpression(filterValue, {
-      extraFunctions,
+    expression = compileFilterExpression(filterValue, {
+      extraFunctions: {
+        input_contains: inputContains,
+        target_contains: targetContains,
+        error_contains: errorContains,
+        answer_contains: answerContains,
+        is_nan: isNan,
+      },
       constants: filterExpressionConstants,
       customProp: resolveVariable,
     });
-    const result: unknown = expression(vars);
-    if (typeof result === "boolean") {
-      return { matches: result, error: undefined };
-    } else if (result instanceof Error) {
-      throw result;
-    } else {
-      throw new TypeError(
-        `Filter expression returned a non-boolean value: ${String(result)}`
-      );
-    }
   } catch (error) {
-    if (error instanceof ReferenceError) {
-      // The expression evaluator attaches `propertyName` to the errors it
-      // raises; a ReferenceError from anywhere else simply won't have one.
-      const raised: unknown = error;
-      const propertyName = isRecord(raised)
-        ? ((): string => {
-            const name = raised["propertyName"];
-            return typeof name === "string" ? name : "";
-          })()
-        : "";
-      if (propertyName) {
-        // Don't show errors for metadata properties - they might not exist in all samples
-        if (propertyName.startsWith(kSampleMetadataPrefix)) {
-          return { matches: false, error: undefined };
-        }
-        const escaped = propertyName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const regex = new RegExp(`\\b${escaped}\\b`);
-        const match = regex.exec(filterValue);
-        if (match) {
-          return {
-            matches: false,
-            error: {
-              from: match.index,
-              to: match.index + propertyName.length,
-              message: error.message,
-              severity: "warning",
-            },
-          };
-        }
-      }
-    }
-
-    const message = error instanceof Error ? error.message : "";
-    if (
-      message.startsWith("Parse error") ||
-      message.startsWith("Lexical error")
-    ) {
-      // Syntax errors keep filtrex's formatting:
-      //   foo and
-      //   ----^
-      const from = message.match(/^(-*)\^$/m)?.[1]?.length;
-      return {
-        matches: false,
-        error: {
-          from: from,
-          message: "Syntax error",
-          severity: "error",
-        },
-      };
-    }
-
-    return {
-      matches: false,
-      error: {
-        message: message,
-        severity: "error",
-      },
-    };
+    // A syntax error fails every sample the same way.
+    const result = filterFailure(error, filterValue);
+    return () => result;
   }
+
+  return (sample) => {
+    try {
+      const sampleVars = sampleVariables(sample, samplesDescriptor);
+      current = { sample, sampleVars };
+      const result: unknown = expression({
+        ...sampleVars,
+        ...scoreVariables(evalDescriptor, sample.scores),
+      });
+      if (typeof result === "boolean") {
+        return { matches: result, error: undefined };
+      } else if (result instanceof Error) {
+        throw result;
+      } else {
+        throw new TypeError(
+          `Filter expression returned a non-boolean value: ${String(result)}`
+        );
+      }
+    } catch (error) {
+      return filterFailure(error, filterValue);
+    }
+  };
 };
 
 export const filterSamples = (
@@ -416,23 +465,19 @@ export const filterSamples = (
   error: FilterError | undefined;
   allErrors: boolean;
 } => {
-  let error = undefined;
+  if (!filterValue) {
+    return { result: samples, error: undefined, allErrors: false };
+  }
+  const filter = compileSampleFilter(samplesDescriptor, filterValue);
+  let error: FilterError | undefined;
   let errorCount = 0;
   const result = samples.filter((sample) => {
-    if (filterValue) {
-      const { matches, error: sampleError } = filterExpression(
-        samplesDescriptor,
-        sample,
-        filterValue
-      );
-      error ||= sampleError;
-      if (sampleError) {
-        errorCount++;
-      }
-      return matches;
-    } else {
-      return true;
+    const { matches, error: sampleError } = filter(sample);
+    error ||= sampleError;
+    if (sampleError) {
+      errorCount++;
     }
+    return matches;
   });
   return { result, error, allErrors: errorCount === samples.length };
 };
