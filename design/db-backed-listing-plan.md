@@ -261,9 +261,18 @@ snapshot scan itself reruns per refetch.
 Sample lists (`useSamplesListing`) refresh the same way, from a second
 listener (`sampleRowsChanged`) that runs after every commit that wrote
 sample summaries, in any dir or tab. That read is not paged, so a tab on
-the samples page of a large dir rereads it while another tab backfills. The details sink still pushes an open log's rows into
-its file-scope entry before the header flips, so the running-to-complete
-handoff does not wait for a refetch.
+the samples page of a large dir rereads it while another tab backfills.
+
+An open log reads its row and its sample summaries in one transaction
+(`useStoredLog`, `OpenDatabase.readLog`), and a third listener
+(`storedLogsChanged`) rereads it after every commit that wrote a log row.
+Its header and its samples are one result, so a run's final status never
+shows without the samples stored with it. The details sink still shows a
+fetch in that entry ahead of its commit (`showFetched` in
+`logsContent.ts`): without it a log opened during a backfill waits behind
+the backfill's writes, 0.4 to 2.3 s on a dir of 8,000-sample logs where
+the push shows it in 0.3 to 0.75 s. A write the database refuses puts the
+entry back to the stored copy and becomes that log's fetch error.
 
 **Every session has a database.** Dir mode opens the per-origin IndexedDB.
 A single-file session holds the same rows in memory
@@ -274,17 +283,17 @@ different file opened under the same relative name. Both databases write
 through the record functions in `client/database/records.ts`, and
 `database.test.ts` runs against each. What differs is how a file's samples
 read back: IndexedDB returns them in key order, one per key, and
-`MemoryDatabase` returns the log's own list unchanged, so that rereading
-what the sink has just pushed changes nothing on screen (the default
-scorer is the first one met).
+`MemoryDatabase` returns the log's own list unchanged, the order a
+single-file session has always shown (the default scorer is the first one
+met).
 `MemoryDatabase` returns its stored records without copying them, so
 nothing may change a record in place. A single-file session's fetch engine
 is started without the database, having nothing from an earlier visit to
 read through to; the sink writes to it and the listings read it.
 With no listing sync to prune it, the in-memory database drops a log once
-the query cache holds neither that log's entry nor its sample list
+the query cache no longer holds that log's entry
 (`onLogLeftCache`), so a page that shows many logs in turn keeps only the
-recent ones. A fetch that lands after both entries have gone is not pruned
+recent ones. A fetch that lands after the entry has gone is not pruned
 until the log is next shown and left: that takes a read outliving the
 cache's five-minute lifetime, and costs one log's rows.
 

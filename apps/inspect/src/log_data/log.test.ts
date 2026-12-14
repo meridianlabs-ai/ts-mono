@@ -9,19 +9,24 @@ import { testEvalSpec } from "@tsmono/inspect-common/testing";
 
 import { ClientAPI, Log, LogDetails } from "../client/api/types";
 import { DB_NAME } from "../client/database";
-import { toLogHeader } from "../client/utils/type-utils";
+import { prepareLogDetails, toLogHeader } from "../client/utils/type-utils";
 import { queryClient } from "../state/queryClient";
 import { startTestApp } from "../test/testApp";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
 import { useLogHeader } from "./log";
-import { applyListing, logKey, logsKey, writeDetails } from "./logsContent";
+import { applyListing, logKey, writeDetails } from "./logsContent";
 import {
   activateFetchEngine,
   deactivateFetchEngine,
 } from "./replicationControl";
-import { listingChange, testClientAPI, testLogDetails } from "./testFixtures";
+import {
+  listingChange,
+  testClientAPI,
+  testLogDetails,
+  testSampleSummary,
+} from "./testFixtures";
 
 const LOG_DIR = "/logs";
 const LOG_FILE = "/logs/log.eval";
@@ -186,7 +191,7 @@ describe("useLogHeader", () => {
     expect(errors.filter((error) => error !== undefined)).toEqual([]);
   });
 
-  it("serves the listing's header when the log's own entry was evicted and the refresh fails", async () => {
+  it("reports a failed refresh of a log whose stored copy was pruned", async () => {
     let fail = false;
     activateFetchEngine(
       startTestApp({
@@ -214,11 +219,9 @@ describe("useLogHeader", () => {
       { wrapper }
     );
     await waitFor(() =>
-      expect(fetchEngine.fetchState(LOG_FILE)?.details_fetch_error).toBe("boom")
+      expect(second.result.current.error?.message).toBe("boom")
     );
-
-    expect(second.result.current.error).toBeUndefined();
-    expect(second.result.current.data).toBeDefined();
+    expect(second.result.current.data).toBeUndefined();
   });
 
   it("surfaces a failed details fetch while the browser is offline", async () => {
@@ -227,8 +230,6 @@ describe("useLogHeader", () => {
         get_log_details: () => Promise.reject(new Error("boom")),
       })
     );
-    // The engine has hydrated, so nothing pushes the row into the entry
-    // the hook is about to create.
     await vi.waitFor(() => expect(fetchEngine.listing()).toHaveLength(1));
     onlineManager.setOnline(false);
 
@@ -241,6 +242,52 @@ describe("useLogHeader", () => {
     );
 
     await waitFor(() => expect(result.current.error?.message).toBe("boom"));
+  });
+
+  it("says why a fetched log could not be stored, instead of showing what the database does not hold", async () => {
+    await activate(
+      testClientAPI({
+        get_log_details: (file) => Promise.resolve(makeDetails(file)),
+      })
+    );
+    // Every write is refused, so no later commit rereads the log either.
+    const db = await acquireDatabase();
+    vi.spyOn(db, "writeLogDetails").mockRejectedValue(new Error("quota"));
+    vi.spyOn(db, "writeLogPreviews").mockRejectedValue(new Error("quota"));
+
+    const { result } = renderHook(
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
+      { wrapper }
+    );
+
+    await waitFor(() => expect(result.current.error?.message).toBe("quota"));
+  });
+
+  it("a write the database refuses puts an open log back to its stored copy", async () => {
+    const db = await seedDetailedRow();
+    const shown: string[] = [];
+    renderHook(
+      () => {
+        const status = useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" })
+          .data?.status;
+        if (status !== undefined && status !== shown.at(-1)) {
+          shown.push(status);
+        }
+      },
+      { wrapper }
+    );
+    await waitFor(() => expect(shown).toEqual(["success"]));
+    // The seed's own reread passes first, so only the refused write can
+    // cause the next one.
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    vi.spyOn(db, "writeLogDetails").mockRejectedValue(new Error("quota"));
+
+    const failures = await writeDetails(db, LOG_DIR, {
+      [LOG_FILE]: { ...makeDetails(LOG_FILE), status: "error" },
+    });
+
+    expect(failures[LOG_FILE]?.message).toBe("quota");
+    await waitFor(() => expect(shown).toEqual(["success", "error", "success"]));
   });
 
   it("surfaces a failed details fetch for a log no listing holds", async () => {
@@ -352,10 +399,9 @@ describe("useLogHeader", () => {
     expect(result.current.data).toBeDefined();
   });
 
-  it("re-seeds from the Dexie row on remount after eviction, without an engine settle", async () => {
+  it("re-seeds from the database on remount after eviction, without an engine settle", async () => {
     // No engine is active: the database is the only source of the header.
-    const db = await seedDetailedRow();
-    const readLogRow = vi.spyOn(db, "readLogRow");
+    await seedDetailedRow();
     const header = detailedRow(LOG_FILE).header;
 
     const first = renderHook(
@@ -377,53 +423,85 @@ describe("useLogHeader", () => {
       }
     );
     await waitFor(() => expect(second.result.current.data).toEqual(header));
-    expect(readLogRow).toHaveBeenCalledTimes(2);
     second.unmount();
   });
 
-  it("receives sink pushes while mounted", async () => {
+  it.each([
+    ["with samples", [testSampleSummary()]],
+    ["without samples", []],
+  ])(
+    "shows details another tab stored while mounted (%s)",
+    async (_, sampleSummaries) => {
+      const details = { ...makeDetails(LOG_FILE), sampleSummaries };
+      const db = await acquireDatabase();
+      const { result } = renderHook(
+        () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
+        { wrapper }
+      );
+      await waitFor(() => expect(result.current.loading).toBe(true));
+
+      await db.writeLogDetails({ [LOG_FILE]: prepareLogDetails(details) });
+
+      await waitFor(() =>
+        expect(result.current.data).toEqual(toLogHeader(details))
+      );
+    }
+  );
+
+  it("shows fetched details before their commit", async () => {
     const details = makeDetails(LOG_FILE);
+    const db = await acquireDatabase();
+    vi.spyOn(db, "writeLogDetails").mockReturnValue(new Promise(() => {}));
     const { result } = renderHook(
       () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
-      {
-        wrapper,
-      }
+      { wrapper }
     );
     await waitFor(() => expect(result.current.loading).toBe(true));
 
-    await writeDetails(await acquireDatabase(), LOG_DIR, {
-      [LOG_FILE]: details,
-    });
+    // Never settles: the commit is held back above.
+    writeDetails(db, LOG_DIR, { [LOG_FILE]: details }).catch(() => {});
 
-    // The cache holds the stored form: the payload's header + sample facts.
     await waitFor(() =>
       expect(result.current.data).toEqual(toLogHeader(details))
     );
   });
-});
 
-describe("details sink per-entity pushes", () => {
-  it("a background writeDetails for an unobserved log creates NO per-entity entry", async () => {
-    const details = makeDetails("bg.eval");
+  it("a read begun before details arrived does not land over them", async () => {
+    const details = makeDetails(LOG_FILE);
+    const db = await acquireDatabase();
+    const readLog = db.readLog.bind(db);
+    const held = Promise.withResolvers<void>();
+    const staleRead = vi
+      .spyOn(db, "readLog")
+      .mockImplementationOnce(async (file) => {
+        const stale = await readLog(file);
+        await held.promise;
+        return stale;
+      });
+    vi.spyOn(db, "writeLogDetails").mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
+      { wrapper }
+    );
+    await waitFor(() => expect(staleRead).toHaveBeenCalled());
 
-    await writeDetails(await acquireDatabase(), LOG_DIR, {
-      "bg.eval": details,
-    });
+    // Never settles: the commit is held back above.
+    writeDetails(db, LOG_DIR, { [LOG_FILE]: details }).catch(() => {});
+    await waitFor(() =>
+      expect(result.current.data).toEqual(toLogHeader(details))
+    );
+    held.resolve();
+    await staleRead.mock.results[0]?.value;
+    await new Promise((resolve) => setTimeout(resolve, 20));
 
-    expect(
-      queryClient.getQueryCache().find({ queryKey: logKey(LOG_DIR, "bg.eval") })
-    ).toBeUndefined();
-    // The subsystem-internal row collection still gets the detailed row.
-    const rows = queryClient.getQueryData<Log[]>(logsKey(LOG_DIR));
-    expect(rows?.map((row) => [row.name, row.depth])).toEqual([
-      ["bg.eval", "detailed"],
-    ]);
-    expect(rows?.[0]?.header).toEqual(toLogHeader(details));
+    expect(result.current.data).toEqual(toLogHeader(details));
   });
 
-  it("a deleted file's per-entity entry is removed", async () => {
-    const row = detailedRow(LOG_FILE);
-    queryClient.setQueryData(logKey(LOG_DIR, LOG_FILE), row);
+  it("a deleted file's entry is removed", async () => {
+    queryClient.setQueryData(logKey(LOG_DIR, LOG_FILE), {
+      row: detailedRow(LOG_FILE),
+      summaries: [],
+    });
 
     await applyListing(
       await acquireDatabase(),

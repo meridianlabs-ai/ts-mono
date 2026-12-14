@@ -356,6 +356,32 @@ describe.each<[string, () => Promise<OpenDatabase>]>([
     });
   });
 
+  describe("readLog", () => {
+    test("reads a log's row with the samples stored with it", async () => {
+      const file = "/test/logs/eval1.json";
+      await writeLogDetails({
+        [file]: createTestLogInfo({
+          sampleSummaries: [createTestSampleSummary({ id: 1 })],
+        }),
+        "/test/logs/eval2.json": createTestLogInfo({
+          sampleSummaries: [createTestSampleSummary({ id: 2 })],
+        }),
+      });
+
+      const stored = await databaseService.readLog(file);
+
+      expect(stored.row).toEqual(await databaseService.readLogRow(file));
+      expect(stored.summaries.map((summary) => summary.id)).toEqual([1]);
+    });
+
+    test("reads nothing for a log it does not hold", async () => {
+      expect(await databaseService.readLog("/test/logs/none.json")).toEqual({
+        row: null,
+        summaries: [],
+      });
+    });
+  });
+
   describe("Sample Summaries Store", () => {
     test("should split sample summaries into their own rows at ingestion", async () => {
       const samples = [

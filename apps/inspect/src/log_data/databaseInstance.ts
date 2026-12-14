@@ -6,6 +6,7 @@ import {
   logRowsChanged,
   onLogLeftCache,
   sampleRowsChanged,
+  storedLogsChanged,
 } from "./databaseListings";
 
 const log = createLogger("databaseInstance");
@@ -47,6 +48,8 @@ export async function acquireDatabase(
       const stops = [
         db.onLogRowsChanged(logRowsChanged),
         db.onSampleSummariesChanged(sampleRowsChanged),
+        // Every commit that changes a log's sample summaries writes its row.
+        db.onLogRowsChanged(storedLogsChanged),
       ];
       if (inMemory) {
         // No listing sync prunes this database, and one page can show many

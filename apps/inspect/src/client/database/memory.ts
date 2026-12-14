@@ -21,7 +21,12 @@ import {
   scopePrefix,
   SyncScopeRecord,
 } from "./schema";
-import type { LogScope, OpenDatabase, SampleSummariesScope } from "./service";
+import type {
+  LogScope,
+  OpenDatabase,
+  SampleSummariesScope,
+  StoredLog,
+} from "./service";
 
 const log = createLogger("MemoryDatabase");
 
@@ -168,6 +173,16 @@ export class MemoryDatabase implements OpenDatabase {
     return Promise.resolve(record ? fromLogRecord(record) : null);
   }
 
+  readLog(filePath: string): Promise<StoredLog> {
+    const record = this.logs.get(filePath);
+    return Promise.resolve({
+      row: record ? fromLogRecord(record) : null,
+      summaries: (this.summaries.get(filePath) ?? []).map(
+        (stored) => stored.summary
+      ),
+    });
+  }
+
   readLogRows(filePaths: string[]): Promise<Record<string, Log>> {
     const result: Record<string, Log> = {};
     for (const filePath of filePaths) {
@@ -196,9 +211,8 @@ export class MemoryDatabase implements OpenDatabase {
       this.merge(commit, detailPatches(details));
       for (const [filePath, prepared] of Object.entries(details)) {
         const records = summaryRecords(filePath, prepared, now());
-        // The log's own list, unkeyed and unsorted: the sink has just shown
-        // these rows, and rereading them must change nothing on screen (the
-        // default scorer is the first one met).
+        // The log's own list, unkeyed and unsorted: the order a single-file
+        // session has always shown (the default scorer is the first one met).
         commit.set(
           this.summaries,
           filePath,
