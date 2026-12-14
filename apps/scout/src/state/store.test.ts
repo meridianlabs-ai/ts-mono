@@ -343,6 +343,10 @@ describe("persisted state", () => {
     }));
     state.setSelectedResultsView("dataframe");
     state.setPropertyValue("panel", "open", true);
+    state.setTranscriptsTableState((prev) => ({
+      ...prev,
+      columnOrder: ["date"],
+    }));
     state.setTranscriptOutlineId("outline-node");
     state.setSelectedValidationSetUri("validation://set");
     vi.runAllTimers();
@@ -363,6 +367,9 @@ describe("persisted state", () => {
       columnOrder: ["location"],
     });
     expect(persisted.properties).toEqual({ panel: { open: true } });
+    expect(persisted.transcriptsTableState).toMatchObject({
+      columnOrder: ["date"],
+    });
   });
 
   it("loads a blob with removed keys and stops persisting them", () => {
