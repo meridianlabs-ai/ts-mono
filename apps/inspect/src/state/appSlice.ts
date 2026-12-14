@@ -1,4 +1,3 @@
-import type { VirtualListStateSnapshot } from "@tsmono/react/virtual";
 import { clearDocumentSelection, getOwn } from "@tsmono/util";
 
 import { AppState } from "../app/types";
@@ -16,27 +15,6 @@ export interface AppSlice {
     setShowingTranscriptFilterDialog: (showing: boolean) => void;
     setShowingOptionsDialog: (showing: boolean) => void;
 
-    getScrollPosition: (name: string) => number | undefined;
-    setScrollPosition: (name: string, value: number) => void;
-
-    getListPosition: (name: string) => VirtualListStateSnapshot | undefined;
-    setListPosition: (name: string, state: VirtualListStateSnapshot) => void;
-    clearListPosition: (name: string) => void;
-
-    getVisibleRange: (name: string) => {
-      startIndex: number;
-      endIndex: number;
-      totalCount: number;
-    };
-    setVisibleRange: (
-      name: string,
-      value: { startIndex: number; endIndex: number; totalCount: number }
-    ) => void;
-    clearVisibleRange: (name: string) => void;
-
-    getCollapsed: (name: string, defaultValue?: boolean) => boolean;
-    setCollapsed: (name: string, value: boolean) => void;
-
     getMessageVisible: (name: string, defaultValue?: boolean) => boolean;
     setMessageVisible: (name: string, value: boolean) => void;
 
@@ -48,8 +26,6 @@ export interface AppSlice {
     removeByPrefix: (bagName: string, prefix: string) => void;
 
     setDisplayMode: (mode: "raw" | "rendered") => void;
-
-    setLogsSampleView: (logsSampleView: boolean) => void;
   };
 }
 
@@ -59,14 +35,9 @@ const initialState: AppState = {
     transcriptFilter: false,
     options: false,
   },
-  scrollPositions: {},
-  listPositions: {},
-  visibleRanges: {},
-  collapsed: {},
   messages: {},
   propertyBags: {},
   displayMode: "rendered",
-  logsSampleView: false,
 };
 
 export const createAppSlice = (
@@ -127,86 +98,6 @@ export const createAppSlice = (
         }
         set((state) => {
           state.app.dialogs.options = showing;
-        });
-      },
-      getScrollPosition: (name: string) => {
-        const state = get();
-        return state.app.scrollPositions[name];
-      },
-      setScrollPosition: (name: string, position: number) => {
-        set((state) => {
-          state.app.scrollPositions[name] = position;
-        });
-      },
-      getListPosition: (name: string) => {
-        const state = get();
-        if (Object.keys(state.app.listPositions).includes(name)) {
-          return state.app.listPositions[name];
-        } else {
-          return undefined;
-        }
-      },
-      setListPosition: (name: string, position: VirtualListStateSnapshot) => {
-        set((state) => {
-          state.app.listPositions[name] = position;
-        });
-      },
-      clearListPosition: (name: string) => {
-        set((state) => {
-          // Remove the key
-          const newListPositions = { ...state.app.listPositions };
-          delete newListPositions[name];
-
-          return {
-            app: {
-              ...state.app,
-              listPositions: newListPositions,
-            },
-          };
-        });
-      },
-      getVisibleRange: (name: string) => {
-        const state = get();
-        if (Object.hasOwn(state.app.visibleRanges, name)) {
-          return (
-            state.app.visibleRanges[name] ?? {
-              startIndex: 0,
-              endIndex: 0,
-              totalCount: 0,
-            }
-          );
-        } else {
-          return { startIndex: 0, endIndex: 0, totalCount: 0 };
-        }
-      },
-      setVisibleRange: (
-        name: string,
-        value: { startIndex: number; endIndex: number; totalCount: number }
-      ) => {
-        set((state) => {
-          state.app.visibleRanges[name] = value;
-        });
-      },
-      clearVisibleRange: (name: string) => {
-        set((state) => {
-          // Remove the key
-          const newVisibleRanges = { ...state.app.visibleRanges };
-          delete newVisibleRanges[name];
-
-          return {
-            app: {
-              ...state.app,
-              visibleRanges: newVisibleRanges,
-            },
-          };
-        });
-      },
-      getCollapsed: (name: string, defaultValue?: boolean) => {
-        return getBoolRecord(get().app.collapsed, name, defaultValue);
-      },
-      setCollapsed: (name: string, value: boolean) => {
-        set((state) => {
-          state.app.collapsed[name] = value;
         });
       },
       getMessageVisible: (name: string, defaultValue?: boolean) => {
@@ -298,11 +189,6 @@ export const createAppSlice = (
           state.app.displayMode = mode;
         });
       },
-      setLogsSampleView: (logsSampleView: boolean) => {
-        set((state) => {
-          state.app.logsSampleView = logsSampleView;
-        });
-      },
     },
   } as const;
 
@@ -315,5 +201,10 @@ export const initializeAppSlice = (
 ) => {
   set((state) => {
     state.capabilities = capabilities;
+    if ("scrollPositions" in state.app) delete state.app.scrollPositions;
+    if ("listPositions" in state.app) delete state.app.listPositions;
+    if ("visibleRanges" in state.app) delete state.app.visibleRanges;
+    if ("collapsed" in state.app) delete state.app.collapsed;
+    if ("logsSampleView" in state.app) delete state.app.logsSampleView;
   });
 };

@@ -7,7 +7,7 @@ import {
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 
-import { debounce, fillPersistedDefaults } from "@tsmono/util";
+import { debounce, fillPersistedDefaults, isRecord } from "@tsmono/util";
 
 import { ScoutApiV2 } from "../api/api";
 
@@ -80,6 +80,14 @@ const createDebouncedPersistStorage = (
   };
 };
 
+// Older builds persisted these; fillPersistedDefaults keeps every key a blob
+// has, so they would otherwise be written back forever.
+const dropRemovedKeys = (persisted: unknown): unknown => {
+  if (!isRecord(persisted)) return persisted;
+  const { scopedErrors: _, transcriptsDir: __, ...rest } = persisted;
+  return rest;
+};
+
 export const createStore = (api: ScoutApiV2) =>
   create<StoreState>()(
     devtools(
@@ -100,7 +108,8 @@ export const createStore = (api: ScoutApiV2) =>
             createJSONStorage(() => api.storage)
           ),
           version: 1,
-          merge: fillPersistedDefaults,
+          merge: (persisted, current) =>
+            fillPersistedDefaults(dropRemovedKeys(persisted), current),
         }
       )
     )

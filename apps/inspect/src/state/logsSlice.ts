@@ -16,8 +16,6 @@ import { StoreState } from "./store";
 export interface LogsSlice {
   logs: LogsState;
   logsActions: {
-    setSelectedRowIndex: (index: number | null) => void;
-
     /** Merge a partial grid-state update into the scope entry (created with
      *  an empty sort if missing). Merging (not replacing) means a write from
      *  one callback's snapshot can't clobber fields it didn't change —
@@ -26,7 +24,6 @@ export interface LogsSlice {
       scope: string,
       partial: Partial<LogListGridState>
     ) => void;
-    clearLogsGridState: (scope?: string) => void;
     setLogsColumnVisibility: (visibility: Record<string, boolean>) => void;
 
     // SamplesPanel scope only; logViewSamples goes through setSampleListView.
@@ -118,11 +115,6 @@ export const createLogsSlice = (
           state.logs.samplesListState.previousSamplesPath = path;
         });
       },
-      setSelectedRowIndex: (index: number | null) => {
-        set((state) => {
-          state.logs.listing.selectedRowIndex = index;
-        });
-      },
       patchLogsGridState: (
         scope: string,
         partial: Partial<LogListGridState>
@@ -136,15 +128,6 @@ export const createLogsSlice = (
               sorting: [],
               ...partial,
             };
-          }
-        });
-      },
-      clearLogsGridState: (scope?: string) => {
-        set((state) => {
-          if (scope === undefined) {
-            state.logs.listing.gridStateByScope = {};
-          } else {
-            delete state.logs.listing.gridStateByScope[scope];
           }
         });
       },
@@ -164,6 +147,8 @@ export const initializeLogsSlice = <T extends LogsSlice>(
 ) => {
   set((state) => {
     if ("selectedLogFile" in state.logs) delete state.logs.selectedLogFile;
+    if ("selectedRowIndex" in state.logs.listing)
+      delete state.logs.listing.selectedRowIndex;
     // Per-log views are keyed by file, so the store's merge has no initial
     // entry to fill them from; fill each from the default view instead.
     const byLog = state.logs.samplesListState.byLog;

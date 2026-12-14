@@ -323,7 +323,6 @@ describe("persisted state", () => {
     "highlightLabeled",
     "properties",
     "scansTableState",
-    "scopedErrors",
     "searchPanelStates",
     "transcriptCollapsedEvents",
     "transcriptState",
@@ -344,7 +343,6 @@ describe("persisted state", () => {
     }));
     state.setSelectedResultsView("dataframe");
     state.setPropertyValue("panel", "open", true);
-    state.setTranscriptsDir("transcripts/dir");
     state.setTranscriptOutlineId("outline-node");
     state.setSelectedValidationSetUri("validation://set");
     vi.runAllTimers();
@@ -358,7 +356,6 @@ describe("persisted state", () => {
         "selectedValidationSetUri",
         "showFind",
         "transcriptOutlineId",
-        "transcriptsDir",
       ].sort()
     );
     expect(persisted.selectedResultsView).toBe("dataframe");
@@ -366,6 +363,33 @@ describe("persisted state", () => {
       columnOrder: ["location"],
     });
     expect(persisted.properties).toEqual({ panel: { open: true } });
+  });
+
+  it("loads a blob with removed keys and stops persisting them", () => {
+    const { blobs, storage } = createMemoryStorage();
+    blobs.set(
+      kStorageKey,
+      JSON.stringify({
+        version: 1,
+        state: {
+          highlightLabeled: true,
+          scopedErrors: { scans: "old error" },
+          transcriptsDir: "transcripts/dir",
+        },
+      })
+    );
+    const store = createStore({ ...apiScoutServer(), storage });
+    expect(store.getState().highlightLabeled).toBe(true);
+    expect(store.getState()).not.toHaveProperty("scopedErrors");
+    expect(store.getState()).not.toHaveProperty("transcriptsDir");
+
+    store.getState().setShowFind(true);
+    vi.runAllTimers();
+
+    const persisted = readPersistedState(blobs);
+    expect(persisted.highlightLabeled).toBe(true);
+    expect(persisted).not.toHaveProperty("scopedErrors");
+    expect(persisted).not.toHaveProperty("transcriptsDir");
   });
 
   it("fills table state keys an older build's blob lacks or nulled", () => {

@@ -141,6 +141,58 @@ describe("persisted state from an older build", () => {
     vi.runAllTimers();
   });
 
+  it("loads a blob with removed keys and stops persisting them", () => {
+    vi.useFakeTimers();
+    const initial = testStoreState();
+    const setItem = vi.fn();
+    initializeStore(capabilities, {
+      getItem: () => ({
+        version: 4,
+        state: {
+          app: {
+            ...initial.app,
+            displayMode: "raw",
+            scrollPositions: { transcript: 120 },
+            listPositions: { samples: { offset: 3 } },
+            visibleRanges: {
+              samples: { startIndex: 0, endIndex: 9, totalCount: 40 },
+            },
+            collapsed: { header: true },
+            logsSampleView: true,
+          },
+          log: initial.log,
+          logs: {
+            ...initial.logs,
+            listing: { ...initial.logs.listing, selectedRowIndex: 4 },
+          },
+        },
+      }),
+      setItem,
+      removeItem: vi.fn(),
+    });
+
+    const state = storeImplementation?.getState();
+    expect(state?.app.displayMode).toBe("raw");
+    for (const key of [
+      "scrollPositions",
+      "listPositions",
+      "visibleRanges",
+      "collapsed",
+      "logsSampleView",
+    ]) {
+      expect(state?.app).not.toHaveProperty(key);
+    }
+    expect(state?.logs.listing).not.toHaveProperty("selectedRowIndex");
+    vi.runAllTimers();
+    const written: unknown = JSON.parse(
+      JSON.stringify(setItem.mock.lastCall?.[1])
+    );
+    expect(written).toMatchObject({ state: { app: { displayMode: "raw" } } });
+    expect(JSON.stringify(written)).not.toMatch(
+      /scrollPositions|listPositions|visibleRanges|"collapsed"|logsSampleView|selectedRowIndex/
+    );
+  });
+
   it("starts from the initial slices when a blob holds null slices", () => {
     vi.useFakeTimers();
     initializeStore(capabilities, {

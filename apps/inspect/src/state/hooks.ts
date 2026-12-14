@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 
 import {
   ConfigUpdate,
@@ -6,7 +6,7 @@ import {
   EvalSample,
 } from "@tsmono/inspect-common/types";
 import { effectiveEvalConfig } from "@tsmono/inspect-common/utils";
-import { useMirrorToStore, useUnmount } from "@tsmono/react/hooks";
+import { useMirrorToStore } from "@tsmono/react/hooks";
 import { AsyncData, createLogger, isRecord } from "@tsmono/util";
 
 import { getApi, useLogDir } from "../app_config";
@@ -478,60 +478,6 @@ export const useMessageVisibility = (
   return [visible, setVisible];
 };
 
-export const useSamplePopover = (id: string) => {
-  const setVisiblePopover = useStore(
-    (store) => store.sampleActions.setVisiblePopover
-  );
-  const clearVisiblePopover = useStore(
-    (store) => store.sampleActions.clearVisiblePopover
-  );
-  const visiblePopover = useStore((store) => store.sample.visiblePopover);
-  const timerRef = useRef<number | null>(null);
-
-  const show = useCallback(() => {
-    if (timerRef.current) {
-      return; // Timer already running
-    }
-
-    timerRef.current = window.setTimeout(() => {
-      setVisiblePopover(id);
-      timerRef.current = null;
-    }, 250);
-  }, [id, setVisiblePopover]);
-
-  const hide = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    clearVisiblePopover();
-  }, [clearVisiblePopover]);
-
-  // Clear the timeout when component unmounts
-  useUnmount(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-    }
-  });
-
-  const isShowing = useMemo(() => {
-    return visiblePopover === id;
-  }, [id, visiblePopover]);
-
-  return {
-    show,
-    hide,
-    setShowing: (shouldShow: boolean) => {
-      if (shouldShow) {
-        show();
-      } else {
-        hide();
-      }
-    },
-    isShowing,
-  };
-};
-
 export const useLogsListing = () => {
   const gridStateByScope = useStore(
     (state) => state.logs.listing.gridStateByScope
@@ -539,13 +485,9 @@ export const useLogsListing = () => {
   const patchGridState = useStore(
     (state) => state.logsActions.patchLogsGridState
   );
-  const clearGridState = useStore(
-    (state) => state.logsActions.clearLogsGridState
-  );
 
   return {
     gridStateByScope,
     patchGridState,
-    clearGridState,
   };
 };
