@@ -201,10 +201,5 @@ export const initializeAppSlice = (
 ) => {
   set((state) => {
     state.capabilities = capabilities;
-    if ("scrollPositions" in state.app) delete state.app.scrollPositions;
-    if ("listPositions" in state.app) delete state.app.listPositions;
-    if ("visibleRanges" in state.app) delete state.app.visibleRanges;
-    if ("collapsed" in state.app) delete state.app.collapsed;
-    if ("logsSampleView" in state.app) delete state.app.logsSampleView;
   });
 };

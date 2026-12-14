@@ -147,8 +147,6 @@ export const initializeLogsSlice = <T extends LogsSlice>(
 ) => {
   set((state) => {
     if ("selectedLogFile" in state.logs) delete state.logs.selectedLogFile;
-    if ("selectedRowIndex" in state.logs.listing)
-      delete state.logs.listing.selectedRowIndex;
     // Per-log views are keyed by file, so the store's merge has no initial
     // entry to fill them from; fill each from the default view instead.
     const byLog = state.logs.samplesListState.byLog;

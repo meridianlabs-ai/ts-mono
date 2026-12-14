@@ -372,40 +372,6 @@ describe("persisted state", () => {
     });
   });
 
-  it("loads a blob with removed keys and stops persisting them", () => {
-    const { blobs, storage } = createMemoryStorage();
-    blobs.set(
-      kStorageKey,
-      JSON.stringify({
-        version: 1,
-        state: {
-          highlightLabeled: true,
-          scopedErrors: { scans: "old error" },
-          transcriptsDir: "transcripts/dir",
-          transcriptState: {
-            displayMode: "raw",
-            outlineCollapsed: true,
-            validationSidebarCollapsed: true,
-          },
-        },
-      })
-    );
-    const store = createStore({ ...apiScoutServer(), storage });
-    expect(store.getState().highlightLabeled).toBe(true);
-    expect(store.getState()).not.toHaveProperty("scopedErrors");
-    expect(store.getState()).not.toHaveProperty("transcriptsDir");
-    expect(store.getState().transcriptState).toEqual({ displayMode: "raw" });
-
-    store.getState().setShowFind(true);
-    vi.runAllTimers();
-
-    const persisted = readPersistedState(blobs);
-    expect(persisted.highlightLabeled).toBe(true);
-    expect(persisted).not.toHaveProperty("scopedErrors");
-    expect(persisted).not.toHaveProperty("transcriptsDir");
-    expect(persisted.transcriptState).toEqual({ displayMode: "raw" });
-  });
-
   it("fills table state keys an older build's blob lacks or nulled", () => {
     const { blobs, storage } = createMemoryStorage();
     blobs.set(
