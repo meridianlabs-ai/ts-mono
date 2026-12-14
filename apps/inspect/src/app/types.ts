@@ -198,8 +198,8 @@ export interface SampleFilter {
 }
 
 export interface FilterError {
-  from: number;
-  to: number;
+  from?: number;
+  to?: number;
   message: string;
   severity: "warning" | "error";
 }

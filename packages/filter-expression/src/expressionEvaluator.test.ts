@@ -47,7 +47,7 @@ const kData: Record<string, unknown> = {
   metadata: { nested: { value: 5 } },
 };
 
-// Mirrors the options `filterExpression` in filters.ts passes.
+// Mirrors the options `compileSampleFilter` in filters.ts passes.
 const sampleLikeOptions = (): CompileFilterOptions => {
   const inputContains = (regex: string): boolean =>
     new RegExp(regex, "i").test("the input");
