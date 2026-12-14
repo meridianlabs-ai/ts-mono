@@ -323,7 +323,6 @@ describe("persisted state", () => {
     "highlightLabeled",
     "properties",
     "scansTableState",
-    "scopedErrors",
     "searchPanelStates",
     "transcriptCollapsedEvents",
     "transcriptState",
@@ -344,7 +343,10 @@ describe("persisted state", () => {
     }));
     state.setSelectedResultsView("dataframe");
     state.setPropertyValue("panel", "open", true);
-    state.setTranscriptsDir("transcripts/dir");
+    state.setTranscriptsTableState((prev) => ({
+      ...prev,
+      columnOrder: ["date"],
+    }));
     state.setTranscriptOutlineId("outline-node");
     state.setSelectedValidationSetUri("validation://set");
     vi.runAllTimers();
@@ -358,7 +360,6 @@ describe("persisted state", () => {
         "selectedValidationSetUri",
         "showFind",
         "transcriptOutlineId",
-        "transcriptsDir",
       ].sort()
     );
     expect(persisted.selectedResultsView).toBe("dataframe");
@@ -366,6 +367,9 @@ describe("persisted state", () => {
       columnOrder: ["location"],
     });
     expect(persisted.properties).toEqual({ panel: { open: true } });
+    expect(persisted.transcriptsTableState).toMatchObject({
+      columnOrder: ["date"],
+    });
   });
 
   it("fills table state keys an older build's blob lacks or nulled", () => {

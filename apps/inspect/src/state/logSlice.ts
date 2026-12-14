@@ -30,7 +30,6 @@ export interface LogSlice {
     resetFiltering: () => void;
 
     setFilteredSampleCount: (count: number) => void;
-    clearFilteredSampleCount: () => void;
   };
 }
 
@@ -114,11 +113,6 @@ export const createLogSlice = (
       setFilteredSampleCount: (count: number) => {
         set((state) => {
           state.log.filteredSampleCount = count;
-        });
-      },
-      clearFilteredSampleCount: () => {
-        set((state) => {
-          state.log.filteredSampleCount = undefined;
         });
       },
     },

@@ -30,9 +30,7 @@ const writeCollapseScope = (
 export interface TranscriptState {
   excludedTypes?: string[];
   collapsed?: boolean;
-  outlineCollapsed?: boolean;
   displayMode?: "rendered" | "raw";
-  validationSidebarCollapsed?: boolean;
 }
 
 // Open transcript state: collapse choices (one scope per transcript view,
