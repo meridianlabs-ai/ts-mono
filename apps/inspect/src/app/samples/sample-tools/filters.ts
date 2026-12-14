@@ -434,23 +434,25 @@ export const compileSampleFilter = (
   }
 
   return (sample) => {
-    const sampleVars = sampleVariables(sample, samplesDescriptor);
-    current = { sample, sampleVars };
-    const result: unknown = expression({
-      ...sampleVars,
-      ...scoreVariables(evalDescriptor, sample.scores),
-    });
-    if (typeof result === "boolean") {
-      return { matches: result, error: undefined };
+    try {
+      const sampleVars = sampleVariables(sample, samplesDescriptor);
+      current = { sample, sampleVars };
+      const result: unknown = expression({
+        ...sampleVars,
+        ...scoreVariables(evalDescriptor, sample.scores),
+      });
+      if (typeof result === "boolean") {
+        return { matches: result, error: undefined };
+      } else if (result instanceof Error) {
+        throw result;
+      } else {
+        throw new TypeError(
+          `Filter expression returned a non-boolean value: ${String(result)}`
+        );
+      }
+    } catch (error) {
+      return filterFailure(error, filterValue);
     }
-    return filterFailure(
-      result instanceof Error
-        ? result
-        : new TypeError(
-            `Filter expression returned a non-boolean value: ${String(result)}`
-          ),
-      filterValue
-    );
   };
 };
 

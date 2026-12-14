@@ -172,6 +172,17 @@ describe("compileSampleFilter results and errors", () => {
     expect(filter(tagged)).toEqual({ matches: true, error: undefined });
   });
 
+  it("reports a value that can't be shown as text, rather than throwing", () => {
+    const odd = sample({ metadata: { source: { toString: "abc" } } });
+    expect(compileSampleFilter(sd, "metadata.source")(odd)).toEqual({
+      matches: false,
+      error: {
+        message: "Cannot convert object to primitive value",
+        severity: "error",
+      },
+    });
+  });
+
   it("treats a missing metadata key as absent, not as an error", () => {
     expect(run("metadata.missing == None")).toEqual({
       matches: false,
