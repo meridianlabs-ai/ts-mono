@@ -405,9 +405,12 @@ export const compileSampleFilter = (
     }
     // Score variables exist only if the sample completed successfully.
     if (sample.error) return undefined;
-    if (!(isRecord(obj) && Object.hasOwn(obj, name))) {
-      throw unknownProperty(name);
-    }
+    // The evaluator's own existence check, which arrays (for `of`) pass.
+    const exists =
+      (typeof obj === "object" || typeof obj === "function") &&
+      obj !== null &&
+      Object.hasOwn(obj, name);
+    if (!exists) throw unknownProperty(name);
     return get(name);
   };
 

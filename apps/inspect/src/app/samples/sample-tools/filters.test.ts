@@ -166,6 +166,12 @@ describe("compileSampleFilter results and errors", () => {
     expect(run("if has_error then False else True").matches).toBe(true);
   });
 
+  it("reads an array's properties with `of`", () => {
+    const tagged = sample({ metadata: { tags: ["x", "y", "z"] } });
+    const filter = compileSampleFilter(sd, "length of tags of metadata == 3");
+    expect(filter(tagged)).toEqual({ matches: true, error: undefined });
+  });
+
   it("treats a missing metadata key as absent, not as an error", () => {
     expect(run("metadata.missing == None")).toEqual({
       matches: false,
