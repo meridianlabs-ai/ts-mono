@@ -15,9 +15,11 @@ import {
 import type { EvalDescriptor } from "../descriptor/types";
 
 import {
+  applySampleFilter,
   bannedShortScoreNames,
   builtinFilterVariables,
   compileSampleFilter,
+  sampleFilterError,
   sampleFilterItems,
   sampleVariables,
 } from "./filters";
@@ -274,5 +276,47 @@ describe("compileSampleFilter across samples", () => {
       { matches: true, error: undefined },
       missing,
     ]);
+  });
+});
+
+describe("applySampleFilter and sampleFilterError", () => {
+  const sd = samplesDescriptorWith([
+    { name: "accuracy", scorer: "grader", scoreType: "numeric" },
+  ]);
+  const scored = sample({
+    id: "scored",
+    scores: { grader: testScore({ value: { accuracy: 0.75 } }) },
+  });
+  const unscored = sample({ id: "unscored", scores: {} });
+
+  it("shows but does not apply a filter that fails on every sample", () => {
+    const error = { from: 6, message: "Syntax error", severity: "error" };
+    expect(applySampleFilter(sd, [scored, unscored], "epoch and")).toEqual({
+      samples: [scored, unscored],
+      error,
+    });
+    expect(sampleFilterError(sd, [scored, unscored], "epoch and")).toEqual(
+      error
+    );
+  });
+
+  it("applies a filter that works on some samples, with no error", () => {
+    expect(
+      compileSampleFilter(sd, "accuracy > 0.5")(unscored).error
+    ).toBeDefined();
+    expect(applySampleFilter(sd, [unscored, scored], "accuracy > 0.5")).toEqual(
+      { samples: [scored], error: undefined }
+    );
+    expect(sampleFilterError(sd, [unscored, scored], "accuracy > 0.5")).toBe(
+      undefined
+    );
+  });
+
+  it("reports nothing when there are no samples", () => {
+    expect(applySampleFilter(sd, [], "epoch and")).toEqual({
+      samples: [],
+      error: undefined,
+    });
+    expect(sampleFilterError(sd, [], "epoch and")).toBe(undefined);
   });
 });
