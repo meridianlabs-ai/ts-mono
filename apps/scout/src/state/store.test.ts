@@ -375,6 +375,11 @@ describe("persisted state", () => {
           highlightLabeled: true,
           scopedErrors: { scans: "old error" },
           transcriptsDir: "transcripts/dir",
+          transcriptState: {
+            displayMode: "raw",
+            outlineCollapsed: true,
+            validationSidebarCollapsed: true,
+          },
         },
       })
     );
@@ -382,6 +387,7 @@ describe("persisted state", () => {
     expect(store.getState().highlightLabeled).toBe(true);
     expect(store.getState()).not.toHaveProperty("scopedErrors");
     expect(store.getState()).not.toHaveProperty("transcriptsDir");
+    expect(store.getState().transcriptState).toEqual({ displayMode: "raw" });
 
     store.getState().setShowFind(true);
     vi.runAllTimers();
@@ -390,6 +396,7 @@ describe("persisted state", () => {
     expect(persisted.highlightLabeled).toBe(true);
     expect(persisted).not.toHaveProperty("scopedErrors");
     expect(persisted).not.toHaveProperty("transcriptsDir");
+    expect(persisted.transcriptState).toEqual({ displayMode: "raw" });
   });
 
   it("fills table state keys an older build's blob lacks or nulled", () => {

@@ -82,10 +82,27 @@ const createDebouncedPersistStorage = (
 
 // Older builds persisted these; fillPersistedDefaults keeps every key a blob
 // has, so they would otherwise be written back forever.
+const kRemovedKeys = ["scopedErrors", "transcriptsDir"];
+const kRemovedTranscriptStateKeys = [
+  "outlineCollapsed",
+  "validationSidebarCollapsed",
+];
+
+const withoutKeys = (value: Record<string, unknown>, keys: string[]) =>
+  Object.fromEntries(
+    Object.entries(value).filter(([key]) => !keys.includes(key))
+  );
+
 const dropRemovedKeys = (persisted: unknown): unknown => {
   if (!isRecord(persisted)) return persisted;
-  const { scopedErrors: _, transcriptsDir: __, ...rest } = persisted;
-  return rest;
+  const state = withoutKeys(persisted, kRemovedKeys);
+  if (isRecord(state.transcriptState)) {
+    state.transcriptState = withoutKeys(
+      state.transcriptState,
+      kRemovedTranscriptStateKeys
+    );
+  }
+  return state;
 };
 
 export const createStore = (api: ScoutApiV2) =>
