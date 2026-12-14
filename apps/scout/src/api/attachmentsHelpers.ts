@@ -1,15 +1,16 @@
-const ATTACHMENT_PREFIX = "attachment://";
-const ATTACHMENT_PATTERN = /attachment:\/\/([a-f0-9]{32})/g;
+import { getOwn } from "@tsmono/util";
 
+const ATTACHMENT_PREFIX = "attachment://";
+
+// inspect_ai's contract: a ref is the whole string, and the id is everything
+// after the prefix, whatever its length or alphabet. Own-key read, so an id
+// like "constructor" misses rather than resolving to the inherited builtin.
 const resolveString = (
   text: string,
   attachments: Record<string, string>
 ): string =>
-  text.includes(ATTACHMENT_PREFIX)
-    ? text.replace(
-        ATTACHMENT_PATTERN,
-        (match, id: string) => attachments[id] ?? match
-      )
+  text.startsWith(ATTACHMENT_PREFIX)
+    ? (getOwn(attachments, text.slice(ATTACHMENT_PREFIX.length)) ?? text)
     : text;
 
 const resolveAttachmentsImpl = (
