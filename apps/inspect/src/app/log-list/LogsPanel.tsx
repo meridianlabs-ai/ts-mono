@@ -275,6 +275,18 @@ export const LogsPanel: FC<LogsPanelProps> = ({
   if (maybeShowSingleLog && soleItemUrl) {
     return <Navigate to={soleItemUrl} replace />;
   }
+  // Until the first sync says what the dir holds, a list of at most one item
+  // may be about to give way to that item's page, so it shows as loading.
+  const awaitingSync =
+    maybeShowSingleLog && !overview?.synced && totalRowCount <= 1;
+  const shown = awaitingSync
+    ? { rows: [], totalRowCount: 0, filteredCount: undefined, busy: true }
+    : {
+        rows: listData.rows,
+        totalRowCount,
+        filteredCount: listData.filteredCount,
+        busy: listBusy,
+      };
 
   return (
     <div className={clsx(styles.panel)}>
@@ -350,8 +362,8 @@ export const LogsPanel: FC<LogsPanelProps> = ({
                 (term + matches) belong to one scope and reset together. */}
             <LogListGrid
               key={scopeKey}
-              rows={listData.rows}
-              totalRowCount={totalRowCount}
+              rows={shown.rows}
+              totalRowCount={shown.totalRowCount}
               sorting={listData.sorting}
               columnFilters={listData.columnFilters}
               filter={listData.filter}
@@ -359,14 +371,14 @@ export const LogsPanel: FC<LogsPanelProps> = ({
               currentPath={currentDir}
               scopeKey={scopeKey}
               mode={mode}
-              busy={listBusy}
+              busy={shown.busy}
               listing={listing}
             />
           </div>
           <LogListFooter
-            itemCount={totalRowCount}
-            filteredCount={listData.filteredCount}
-            progressText={listBusy ? "Syncing data" : undefined}
+            itemCount={shown.totalRowCount}
+            filteredCount={shown.filteredCount}
+            progressText={shown.busy ? "Syncing data" : undefined}
             progressBar={
               progress.total !== progress.complete ? (
                 <ProgressBar
