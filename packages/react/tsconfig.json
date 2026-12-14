@@ -1,7 +1,7 @@
 {
   "extends": "@tsmono/tsconfig/react.json",
   "compilerOptions": {
-    "types": []
+    "types": ["node"]
   },
   "include": ["src", ".storybook"],
   "exclude": ["node_modules", "dist", "storybook-static"],
