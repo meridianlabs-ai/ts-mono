@@ -192,6 +192,18 @@ describe("useOutlineScrollSync", () => {
     expect(setSelectedOutlineId).not.toHaveBeenCalled();
   });
 
+  it("ends suppression when the user scrolls the transcript", () => {
+    const { result, allNodesList, setSelectedOutlineId, scrollEl } =
+      renderSync();
+
+    result.current.onOutlineSelect(allNodesList[2]!.id);
+    setSelectedOutlineId.mockClear();
+
+    scrollEl.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    scrollTrackCallback!(allNodesList[1]!.id);
+    expect(setSelectedOutlineId).toHaveBeenCalledWith(allNodesList[0]!.id);
+  });
+
   it("leaves a link that matches no row to scroll tracking", () => {
     const { rerender, allNodesList, setSelectedOutlineId } = renderSync();
 

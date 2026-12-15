@@ -10,11 +10,17 @@
 
 import { useCallback, useMemo, useRef, type RefObject } from "react";
 
-import { useMirrorToStore, useScrollTrack } from "@tsmono/react/hooks";
+import {
+  useChromeNavOwnershipRelease,
+  useMirrorToStore,
+  useScrollTrack,
+} from "@tsmono/react/hooks";
 
 import { EventNode } from "../types";
 
 const kFramesToStabilize = 10;
+
+const noScroller: RefObject<HTMLElement | null> = { current: null };
 
 /**
  * Find the nearest outline row at or above `targetId` in flat-list order.
@@ -81,6 +87,12 @@ export function useOutlineScrollSync(
   const isProgrammaticScrolling = useRef(false);
   const lastScrollPosition = useRef<number | null>(null);
   const stableFrameCount = useRef(0);
+
+  // A wheel, touch or scroll key is the user taking over mid-scroll.
+  useChromeNavOwnershipRelease(
+    isProgrammaticScrolling,
+    scrollRef ?? noScroller
+  );
 
   const beginProgrammaticScroll = () => {
     isProgrammaticScrolling.current = true;
