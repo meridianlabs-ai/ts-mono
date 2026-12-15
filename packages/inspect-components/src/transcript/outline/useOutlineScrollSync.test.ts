@@ -15,12 +15,14 @@ import {
 
 // Capture useScrollTrack's callback so tests can simulate scroll reports.
 let scrollTrackCallback: ((id: string) => void) | null = null;
+const checkNow = vi.fn<() => void>();
 vi.mock("@tsmono/react/hooks", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@tsmono/react/hooks")>();
   return {
     ...mod,
     useScrollTrack: (_ids: string[], callback: (id: string) => void) => {
       scrollTrackCallback = callback;
+      return { checkNow };
     },
   };
 });
@@ -81,6 +83,7 @@ describe("useOutlineScrollSync", () => {
   beforeEach(() => {
     rafQueue = [];
     scrollTrackCallback = null;
+    checkNow.mockReset();
     vi.stubGlobal(
       "requestAnimationFrame",
       (callback: FrameRequestCallback): number => {
@@ -92,6 +95,7 @@ describe("useOutlineScrollSync", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    document.body.replaceChildren();
   });
 
   const flushFrames = (count: number) => {
@@ -106,17 +110,27 @@ describe("useOutlineScrollSync", () => {
     const { allNodesList, outlineNodeList } = makeNodes();
     const setSelectedOutlineId = vi.fn<(id: string) => void>();
     const scrollEl = document.createElement("div");
+    document.body.append(scrollEl);
     scrollEl.scrollTop = 100;
     const scrollRef: RefObject<HTMLDivElement> = { current: scrollEl };
-    const view = renderHook(() =>
-      useOutlineScrollSync({
-        allNodesList,
-        outlineNodeList,
-        scrollRef,
-        setSelectedOutlineId,
-      })
+    const view = renderHook(
+      ({ linkedEventId }: { linkedEventId?: string }) =>
+        useOutlineScrollSync({
+          allNodesList,
+          outlineNodeList,
+          scrollRef,
+          setSelectedOutlineId,
+          linkedEventId,
+        }),
+      { initialProps: {} }
     );
-    return { ...view, allNodesList, outlineNodeList, setSelectedOutlineId };
+    return {
+      ...view,
+      allNodesList,
+      outlineNodeList,
+      setSelectedOutlineId,
+      scrollEl,
+    };
   }
 
   it("reflects the scrolled node as the nearest outline selection", () => {
@@ -144,6 +158,45 @@ describe("useOutlineScrollSync", () => {
 
     // First frame records the position; ten more stable frames end suppression.
     flushFrames(12);
+
+    scrollTrackCallback!(allNodesList[1]!.id);
+    expect(setSelectedOutlineId).toHaveBeenCalledWith(allNodesList[0]!.id);
+  });
+
+  it("selects a linked event and holds it while the link's scroll settles", () => {
+    const { rerender, allNodesList, setSelectedOutlineId } = renderSync();
+
+    rerender({ linkedEventId: allNodesList[2]!.id });
+    expect(setSelectedOutlineId).toHaveBeenCalledWith(allNodesList[2]!.id);
+    setSelectedOutlineId.mockClear();
+
+    scrollTrackCallback!(allNodesList[3]!.id);
+    expect(setSelectedOutlineId).not.toHaveBeenCalled();
+
+    flushFrames(12);
+    scrollTrackCallback!(allNodesList[1]!.id);
+    expect(setSelectedOutlineId).toHaveBeenCalledWith(allNodesList[0]!.id);
+  });
+
+  it("has tracking record the landing before suppression ends", () => {
+    const { result, allNodesList, setSelectedOutlineId } = renderSync();
+    checkNow.mockImplementation(() =>
+      scrollTrackCallback!(allNodesList[3]!.id)
+    );
+
+    result.current.onOutlineSelect(allNodesList[0]!.id);
+    setSelectedOutlineId.mockClear();
+    flushFrames(12);
+
+    expect(checkNow).toHaveBeenCalledOnce();
+    expect(setSelectedOutlineId).not.toHaveBeenCalled();
+  });
+
+  it("leaves a link that matches no row to scroll tracking", () => {
+    const { rerender, allNodesList, setSelectedOutlineId } = renderSync();
+
+    rerender({ linkedEventId: "missing" });
+    expect(setSelectedOutlineId).not.toHaveBeenCalled();
 
     scrollTrackCallback!(allNodesList[1]!.id);
     expect(setSelectedOutlineId).toHaveBeenCalledWith(allNodesList[0]!.id);

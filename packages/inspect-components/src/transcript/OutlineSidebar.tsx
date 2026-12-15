@@ -64,6 +64,8 @@ export interface OutlineSidebarProps {
   offsetTop: number;
   collapseState?: TranscriptCollapseState;
   getEventUrl?: (eventId: string) => string | undefined;
+  /** The deep-linked event, selected like an outline click when it changes. */
+  linkedEventId?: string | null;
 }
 
 export const OutlineSidebar: FC<OutlineSidebarProps> = ({
@@ -81,6 +83,7 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
   offsetTop,
   collapseState,
   getEventUrl,
+  linkedEventId,
 }) => {
   // Capture the outline's own scroll container (the StickyScroll div, which
   // has overflow-y:auto) into state so the outline's virtual list can use it
@@ -92,6 +95,13 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
     null
   );
   const { scrollRef: externalScrollRef } = outline;
+  // Held here, outside the outline that remounts on show: a link selects its
+  // row once, and one that arrived while hidden is stale by then.
+  const link = linkedEventId ?? null;
+  const [handledLinkId, setHandledLinkId] = useState<string | null>(null);
+  if (link !== handledLinkId && (link === null || isCollapsed)) {
+    setHandledLinkId(link);
+  }
   const handleOutlineScrollRef = useCallback(
     (el: HTMLDivElement | null) => {
       setOutlineScrollEl(el);
@@ -153,6 +163,8 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
               collapse={collapse}
               selectedOutlineId={outline.selectedId}
               setSelectedOutlineId={outline.setSelectedId}
+              linkedEventId={link === handledLinkId ? undefined : link}
+              onLinkSelected={setHandledLinkId}
               getEventUrl={getEventUrl}
               renderLink={outline.renderLink}
               onNavigateToEvent={outline.onNavigateToEvent}

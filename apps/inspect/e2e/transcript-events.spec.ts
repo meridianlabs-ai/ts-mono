@@ -53,6 +53,8 @@ async function openTranscript(
   options?: {
     messages?: ChatMessage[];
     sampleId?: number | string;
+    /** Open with an `?event=` deep link. */
+    eventId?: string;
   }
 ) {
   const sampleId = options?.sampleId ?? 1;
@@ -104,8 +106,9 @@ async function openTranscript(
   );
 
   const encodedFile = encodeURIComponent(LOG_FILE);
+  const eventParam = options?.eventId ? `?event=${options.eventId}` : "";
   await page.goto(
-    `/#/logs/${encodedFile}/samples/sample/${sampleId}/1/transcript`
+    `/#/logs/${encodedFile}/samples/sample/${sampleId}/1/transcript${eventParam}`
   );
 }
 
@@ -685,5 +688,108 @@ test.describe("outline collapse", () => {
       .getByRole("button", { name: "Expand phase one", exact: true })
       .click();
     await expect(turnsRow).toBeVisible();
+  });
+});
+
+test.describe("outline selection", () => {
+  const currentLink = (page: Page) =>
+    page.locator(".transcript-outline [aria-current=true] a").first();
+  const introRow = /event=(span-intro-1|intro-model-\d+)$/;
+
+  // Not a wheel: a scrollbar drag or find moves the view without one.
+  const scrollTranscriptToTop = (page: Page) =>
+    page.getByText("Research step").evaluate((el) => {
+      let scroller = el.parentElement;
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+        scroller = scroller.parentElement;
+      }
+      scroller?.scrollTo({ top: 0 });
+    });
+
+  // A long first span, then two short ones, so the linked turn sits in the
+  // last screenful, where scroll tracking reports the bottom row.
+  const events = (): Events => [
+    createSpanBegin("intro-1", "intro", null, "2025-01-15T09:59:00Z"),
+    ...Array.from({ length: 8 }, (_, i) =>
+      inSpan(
+        createModelEvent({
+          uuid: `intro-model-${i}`,
+          content: `Background ${i}. `.repeat(40),
+          startSec: 0,
+          endSec: 1,
+        }),
+        "intro-1"
+      )
+    ),
+    createSpanEnd("intro-1", "2025-01-15T09:59:30Z"),
+    createSpanBegin("phase-1", "phase one", null, "2025-01-15T10:00:00Z"),
+    inSpan(
+      createModelEvent({
+        uuid: "phase-model",
+        content: "Research step",
+        startSec: 2,
+        endSec: 4,
+      }),
+      "phase-1"
+    ),
+    createSpanEnd("phase-1", "2025-01-15T10:01:00Z"),
+    createSpanBegin("wrap-1", "wrap up", null, "2025-01-15T10:02:00Z"),
+    inSpan(
+      createModelEvent({
+        uuid: "wrap-model",
+        content: "Summary",
+        startSec: 5,
+        endSec: 7,
+      }),
+      "wrap-1"
+    ),
+    createSpanEnd("wrap-1", "2025-01-15T10:03:00Z"),
+  ];
+
+  test("an event link selects its own row until the view moves", async ({
+    page,
+    network,
+  }) => {
+    await openTranscript(page, network, events(), { eventId: "phase-model" });
+
+    await expect(page.getByText("Research step")).toBeInViewport();
+    // Outlast scroll tracking's one-second poll, so a late report would land.
+    await page.waitForTimeout(1500);
+    await expect(currentLink(page)).toHaveAttribute(
+      "href",
+      /event=phase-model$/
+    );
+
+    await scrollTranscriptToTop(page);
+    await expect(currentLink(page)).toHaveAttribute("href", introRow);
+
+    // The outline remounts when shown again; the link was already applied.
+    await page.getByRole("button", { name: "Hide outline" }).click();
+    await page.getByRole("button", { name: "Show outline" }).click();
+    await expect(currentLink(page)).toHaveAttribute("href", introRow);
+
+    // The same link again, after the URL dropped it, selects its row again.
+    await page.goto(page.url().replace(/\?event=.*$/, ""));
+    await page.goto(page.url() + "?event=phase-model");
+    await expect(currentLink(page)).toHaveAttribute(
+      "href",
+      /event=phase-model$/
+    );
+  });
+
+  test("a link opened while the outline is hidden is not replayed on show", async ({
+    page,
+    network,
+  }) => {
+    await openTranscript(page, network, events());
+    await page.getByRole("button", { name: "Hide outline" }).click();
+
+    await page.goto(page.url() + "?event=phase-model");
+    await expect(page.getByText("Research step")).toBeInViewport();
+    await page.waitForTimeout(500);
+    await scrollTranscriptToTop(page);
+
+    await page.getByRole("button", { name: "Show outline" }).click();
+    await expect(currentLink(page)).toHaveAttribute("href", introRow);
   });
 });

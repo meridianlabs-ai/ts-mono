@@ -10,14 +10,6 @@ problem, and the intended fix. Delete an entry when its fix lands.
 The original 2026-08 audit, including the items already fixed, is in git
 history for this file.
 
-## State mirrors
-
-- `app/samples/transcript/TranscriptPanel.tsx`: `useMirrorToStore` writes the
-  `initialEventId` prop into `selectedOutlineId`, and scroll tracking writes the
-  same field. Whichever lands last wins, so a fresh `?event=` load can end on
-  the tracker's row instead of the linked one. Fix: track the last-applied id
-  during render and let it outrank the tracker until the next scroll.
-
 ## Derived or reset state written from effects
 
 - `app/samples-panel/SamplesPanel.tsx`: compares `samplesPath` with the stored
