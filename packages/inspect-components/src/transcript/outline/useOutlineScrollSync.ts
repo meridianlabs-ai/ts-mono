@@ -12,6 +12,7 @@ import { useCallback, useMemo, useRef, type RefObject } from "react";
 
 import {
   useChromeNavOwnershipRelease,
+  useLatestRef,
   useMirrorToStore,
   useScrollTrack,
 } from "@tsmono/react/hooks";
@@ -62,6 +63,8 @@ export interface UseOutlineScrollSyncOptions {
   linkedEventId?: string | null;
   /** Called once the linked event is selected. */
   onLinkSelected?: (id: string) => void;
+  /** Maps an event to the transcript row that renders it inline, if any. */
+  rowEventId?: (eventId: string) => string;
 }
 
 export interface OutlineScrollSync {
@@ -81,6 +84,7 @@ export function useOutlineScrollSync(
     setSelectedOutlineId,
     linkedEventId,
     onLinkSelected,
+    rowEventId,
   } = options;
 
   // Flag to indicate programmatic scrolling is in progress.
@@ -123,6 +127,8 @@ export function useOutlineScrollSync(
   const { checkNow } = useScrollTrack(elementIds, onTopElement, scrollRef, {
     topOffset: scrollTrackOffset,
   });
+  // The settle loop outlives its render; check with the current offset.
+  const checkNowRef = useLatestRef(checkNow);
 
   const beginProgrammaticScroll = () => {
     isProgrammaticScrolling.current = true;
@@ -145,7 +151,7 @@ export function useOutlineScrollSync(
         if (stableFrameCount.current >= kFramesToStabilize) {
           // Tracking sees the landing while still suppressed, so a later
           // throttled or polled check doesn't report it over the selection.
-          checkNow();
+          checkNowRef.current();
           isProgrammaticScrolling.current = false;
           return;
         }
@@ -174,7 +180,7 @@ export function useOutlineScrollSync(
       ? linkedEventId
       : undefined;
   useMirrorToStore(linkedRowEventId, (id) => {
-    onOutlineSelect(id);
+    onOutlineSelect(rowEventId?.(id) ?? id);
     onLinkSelected?.(id);
   });
 

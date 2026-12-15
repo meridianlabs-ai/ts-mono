@@ -66,6 +66,8 @@ export interface OutlineSidebarProps {
   getEventUrl?: (eventId: string) => string | undefined;
   /** The deep-linked event, selected like an outline click when it changes. */
   linkedEventId?: string | null;
+  /** Maps an event to the transcript row that renders it inline, if any. */
+  rowEventId?: (eventId: string) => string;
 }
 
 export const OutlineSidebar: FC<OutlineSidebarProps> = ({
@@ -84,6 +86,7 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
   collapseState,
   getEventUrl,
   linkedEventId,
+  rowEventId,
 }) => {
   // Capture the outline's own scroll container (the StickyScroll div, which
   // has overflow-y:auto) into state so the outline's virtual list can use it
@@ -95,12 +98,17 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
     null
   );
   const { scrollRef: externalScrollRef } = outline;
-  // Held here, outside the outline that remounts on show: a link selects its
-  // row once, and one that arrived while the user hid it is stale by then.
+  // Held here, outside the outline that remounts on show: each new link
+  // selects its row once, and one that arrived while the user hid the outline
+  // is stale by the time it shows.
   const link = linkedEventId ?? null;
-  const [handledLinkId, setHandledLinkId] = useState<string | null>(null);
-  if (link !== handledLinkId && (link === null || outline.collapsed)) {
-    setHandledLinkId(link);
+  const [seenLinkId, setSeenLinkId] = useState(link);
+  const [handledLinkId, setHandledLinkId] = useState(
+    outline.collapsed ? link : null
+  );
+  if (link !== seenLinkId) {
+    setSeenLinkId(link);
+    setHandledLinkId(outline.collapsed ? link : null);
   }
   const handleOutlineScrollRef = useCallback(
     (el: HTMLDivElement | null) => {
@@ -165,6 +173,7 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
               setSelectedOutlineId={outline.setSelectedId}
               linkedEventId={link === handledLinkId ? undefined : link}
               onLinkSelected={setHandledLinkId}
+              rowEventId={rowEventId}
               getEventUrl={getEventUrl}
               renderLink={outline.renderLink}
               onNavigateToEvent={outline.onNavigateToEvent}

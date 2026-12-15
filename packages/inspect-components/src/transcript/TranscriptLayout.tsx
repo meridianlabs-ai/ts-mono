@@ -727,6 +727,9 @@ export const TranscriptLayout: FC<TranscriptLayoutProps> = ({
                   collapseState={collapseState}
                   getEventUrl={getEventUrl}
                   linkedEventId={initialEventId}
+                  rowEventId={(eventId) =>
+                    eventsListRef?.current?.rowEventId(eventId) ?? eventId
+                  }
                 />
               )}
               {hasMatchingEvents ? (

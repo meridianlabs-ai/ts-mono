@@ -698,13 +698,16 @@ test.describe("outline selection", () => {
 
   // Not a wheel: a scrollbar drag or find moves the view without one.
   const scrollTranscriptToTop = (page: Page) =>
-    page.getByText("Research step").evaluate((el) => {
-      let scroller = el.parentElement;
-      while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
-        scroller = scroller.parentElement;
-      }
-      scroller?.scrollTo({ top: 0 });
-    });
+    page
+      .getByText(/Background \d+\.|Research step/)
+      .first()
+      .evaluate((el) => {
+        let scroller = el.parentElement;
+        while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+          scroller = scroller.parentElement;
+        }
+        scroller?.scrollTo({ top: 0 });
+      });
 
   // A long first span, then two short ones, so the linked turn sits in the
   // last screenful, where scroll tracking reports the bottom row.
@@ -768,13 +771,22 @@ test.describe("outline selection", () => {
     await page.getByRole("button", { name: "Show outline" }).click();
     await expect(currentLink(page)).toHaveAttribute("href", introRow);
 
-    // The same link again, after the URL dropped it, selects its row again.
-    await page.goto(page.url().replace(/\?event=.*$/, ""));
-    await page.goto(page.url() + "?event=phase-model");
-    await expect(currentLink(page)).toHaveAttribute(
-      "href",
-      /event=phase-model$/
-    );
+    // The same link again selects its row again, after the URL dropped it
+    // and after a link that matches no row.
+    const transcriptUrl = page.url().replace(/\?event=.*$/, "");
+    for (const between of ["", "?event=missing"]) {
+      await page.goto(transcriptUrl + between);
+      // The scripted scroll isn't a user gesture, so let the last link's
+      // scroll settle first.
+      await page.waitForTimeout(500);
+      await scrollTranscriptToTop(page);
+      await expect(currentLink(page)).toHaveAttribute("href", introRow);
+      await page.goto(transcriptUrl + "?event=phase-model");
+      await expect(currentLink(page)).toHaveAttribute(
+        "href",
+        /event=phase-model$/
+      );
+    }
   });
 
   test("a link opened while the outline is hidden is not replayed on show", async ({

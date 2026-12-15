@@ -15,14 +15,19 @@ import {
 
 // Capture useScrollTrack's callback so tests can simulate scroll reports.
 let scrollTrackCallback: ((id: string) => void) | null = null;
-const checkNow = vi.fn<() => void>();
+const checkNow = vi.fn<(topOffset?: number) => void>();
 vi.mock("@tsmono/react/hooks", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@tsmono/react/hooks")>();
   return {
     ...mod,
-    useScrollTrack: (_ids: string[], callback: (id: string) => void) => {
+    useScrollTrack: (
+      _ids: string[],
+      callback: (id: string) => void,
+      _scrollRef: unknown,
+      options?: { topOffset?: number }
+    ) => {
       scrollTrackCallback = callback;
-      return { checkNow };
+      return { checkNow: () => checkNow(options?.topOffset) };
     },
   };
 });
@@ -119,13 +124,17 @@ describe("useOutlineScrollSync", () => {
     scrollEl.scrollTop = 100;
     const scrollRef: RefObject<HTMLDivElement> = { current: scrollEl };
     const view = renderHook(
-      ({ linkedEventId }: { linkedEventId?: string }) =>
+      (props: {
+        linkedEventId?: string;
+        scrollTrackOffset?: number;
+        rowEventId?: (eventId: string) => string;
+      }) =>
         useOutlineScrollSync({
           allNodesList,
           outlineNodeList,
           scrollRef,
           setSelectedOutlineId,
-          linkedEventId,
+          ...props,
         }),
       { initialProps: {} }
     );
@@ -220,6 +229,29 @@ describe("useOutlineScrollSync", () => {
     scrollEl.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
     scrollTrackCallback!(allNodesList[1]!.id);
     expect(setSelectedOutlineId).toHaveBeenCalledWith(allNodesList[0]!.id);
+  });
+
+  it("checks the landing with the tracker's current offset", () => {
+    const { result, rerender, allNodesList } = renderSync();
+
+    result.current.onOutlineSelect(allNodesList[2]!.id);
+    rerender({ scrollTrackOffset: 40 });
+    flushFrames(12);
+
+    expect(checkNow).toHaveBeenCalledWith(40);
+  });
+
+  it("selects the row a linked event renders inside", () => {
+    const { rerender, allNodesList, setSelectedOutlineId } = renderSync();
+    const [n1, n2, n3] = allNodesList;
+
+    rerender({
+      linkedEventId: n2!.id,
+      rowEventId: (id: string) => (id === n2!.id ? n3!.id : id),
+    });
+
+    expect(setSelectedOutlineId).toHaveBeenCalledWith(n3!.id);
+    expect(setSelectedOutlineId).not.toHaveBeenCalledWith(n1!.id);
   });
 
   it("leaves a link that matches no row to scroll tracking", () => {
