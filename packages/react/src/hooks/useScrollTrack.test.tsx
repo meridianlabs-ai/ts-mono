@@ -2,9 +2,9 @@
 
 // Hook-level guard: rect reads force layout, so only TRACKED ids may be
 // measured — not every [id] node in the container.
-import { render } from "@testing-library/react";
+import { render, renderHook } from "@testing-library/react";
 import { useRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   scrollTrackDetectionPoint,
@@ -220,5 +220,76 @@ describe("useScrollTrack measurement scope", () => {
     expect(spy.mock.calls.length).toBeGreaterThan(0);
     spy.mockRestore();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("useScrollTrack throttling", () => {
+  let layout: Record<string, { top: number; bottom: number }> = {};
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+    layout = {
+      a: { top: 60, bottom: 160 },
+      b: { top: 165, bottom: 260 },
+    };
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const { top, bottom } = (this.id && layout[this.id]) || {
+          top: 0,
+          bottom: 500,
+        };
+        return {
+          top,
+          bottom,
+          left: 0,
+          right: 100,
+          width: 100,
+          height: bottom - top,
+          x: 0,
+          y: top,
+          toJSON: () => ({}),
+        };
+      }
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("checkNow reports a position the throttle would hold back", () => {
+    const container = document.createElement("div");
+    for (const id of ["a", "b"]) {
+      const row = document.createElement("div");
+      row.id = id;
+      container.append(row);
+    }
+    document.body.append(container);
+    const onVisible = vi.fn();
+    const { result } = renderHook(() =>
+      useScrollTrack(
+        ["a", "b"],
+        onVisible,
+        { current: container },
+        {
+          advanceDetectionPointAtEnd: false,
+        }
+      )
+    );
+    expect(onVisible).toHaveBeenLastCalledWith("a");
+
+    vi.advanceTimersByTime(10);
+    layout.a = { top: -100, bottom: -40 };
+    layout.b = { top: 60, bottom: 160 };
+    result.current.checkNow();
+
+    expect(onVisible).toHaveBeenLastCalledWith("b");
+    container.remove();
   });
 });

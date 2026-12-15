@@ -79,7 +79,7 @@ export function useScrollTrack(
      */
     advanceDetectionPointAtEnd?: boolean;
   }
-) {
+): { checkNow: () => void } {
   const currentVisibleRef = useRef<string | null>(null);
   const lastCheckRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
@@ -223,4 +223,12 @@ export function useScrollTrack(
       }
     };
   }, [stableIds, scrollRef, handleScroll, checkVisibility]);
+
+  return {
+    /** Check immediately, ignoring the throttle. */
+    checkNow: () => {
+      lastCheckRef.current = 0;
+      checkVisibility();
+    },
+  };
 }
