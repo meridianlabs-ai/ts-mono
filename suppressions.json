@@ -55,11 +55,6 @@
       "count": 1
     }
   },
-  "apps/inspect/src/app/samples/list/useSamplesView.ts": {
-    "tsmono/no-raw-use-effect": {
-      "count": 1
-    }
-  },
   "apps/inspect/src/app/samples/print/SamplePrintView.tsx": {
     "tsmono/no-raw-use-effect": {
       "count": 1

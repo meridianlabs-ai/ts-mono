@@ -20,9 +20,6 @@ history for this file.
 
 ## Derived or reset state written from effects
 
-- `app/samples/list/useSamplesView.ts`: newly seen columns are seeded into the
-  store after render, so the first frame is unseeded. Fix: merge at render;
-  persist only through user-action writers.
 - `app/samples-panel/SamplesPanel.tsx`: compares `samplesPath` with the stored
   `previousSamplesPath` to clear `displayedSamples`. Fix: record the path
   alongside the samples in `setDisplayedSamples`, have consumers ignore a

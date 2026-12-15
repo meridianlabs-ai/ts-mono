@@ -55,7 +55,7 @@ Pass/fail and boolean score types ignore color scales (their pills already encod
 
 `score_labels` and `score_color_scales` are deliberately **not** lifted into `SamplesViewState`. The runtime state persists across evals, so storing these would let a previous eval's labels or scales shadow the current eval's. They are read from the wire on each render via `useSamplesViewScoreLabels` and `useSamplesViewScoreColorScales` in [`useSamplesView.ts`](../apps/inspect/src/app/samples/list/useSamplesView.ts). [`samplesView.converters.test.ts`](../apps/inspect/src/app/samples/list/samplesView.converters.test.ts) pins that `liftEvalView` copies neither field.
 
-Pure converters in [`samplesView.converters.ts`](../apps/inspect/src/app/samples/list/samplesView.converters.ts) cover the boundary: `liftEvalView`, `pickActiveView`, `resolveSamplesView`, and the sort mappers `viewSortToSorting` / `sortingToViewSort`. (`flattenToEvalView` and `mergeColumnVisibility` are exercised only by tests.)
+Pure converters in [`samplesView.converters.ts`](../apps/inspect/src/app/samples/list/samplesView.converters.ts) cover the boundary: `liftEvalView`, `pickActiveView`, `resolveSamplesView`, `withUnlistedColumns`, and the sort mappers `viewSortToSorting` / `sortingToViewSort`. (`flattenToEvalView` and `mergeColumnVisibility` are exercised only by tests.)
 
 ## Resolution priority
 
@@ -68,7 +68,7 @@ The sample score panel uses the same pattern in `resolveScorePanelSort` / `useEv
 
 ## Columns not yet in the view
 
-Column sets can grow after first render, for example when log details stream in and scorer columns appear later. `useSamplesView` appends any column it hasn't seen to the stored view with a seeded default visibility (`seedDefaultVisibility`), leaving existing entries and their order alone. The column popover writes through `useSamplesView`'s `setColumnVisibility`, which updates known ids in place and appends unknown ones, so a write during a partial load doesn't erase customizations.
+Column sets can grow after first render, for example when log details stream in and scorer columns appear later. `useSamplesView` lists any column the view doesn't at the end, with its default visibility from the caller's `defaultVisibility` (`withUnlistedColumns`), leaving existing entries and their order alone. It does this on read and stores nothing, so a log the user only looks at leaves no `byLog` entry, and an unlisted column follows its default (`error` turns on once an errored sample arrives). Only a column change (visibility or reset) stores the merged list. Sorts, widths and toggles store the view without the unlisted columns, so those keep following their defaults. The column popover writes through `useSamplesView`'s `setColumnVisibility`, which updates known ids in place and appends unknown ones, so a write during a partial load doesn't erase customizations.
 
 ## Score selection adapter
 
@@ -92,7 +92,7 @@ Per-log scoping means a logDir change doesn't reset SampleList state; each log k
 
 - **Python wire shape** (Pydantic round-trip, Task→EvalSpec persistence): [tests/view/test_viewer_config.py](../../../../tests/view/test_viewer_config.py), [tests/view/test_viewer_config_task.py](../../../../tests/view/test_viewer_config_task.py)
 - **TS converters and defaults**: [samplesView.converters.test.ts](../apps/inspect/src/app/samples/list/samplesView.converters.test.ts), [samplesView.test.ts](../apps/inspect/src/app/samples/list/samplesView.test.ts)
-- **End to end**: [top-level-views.spec.ts](../apps/inspect/e2e/top-level-views.spec.ts) covers an eval-author `compact_scores` default reaching the rendered grid. Other axes are not covered end to end.
+- **End to end**: [top-level-views.spec.ts](../apps/inspect/e2e/top-level-views.spec.ts) covers an eval-author `compact_scores` default reaching the rendered grid. [webview-restoration.spec.ts](../apps/inspect/e2e/webview-restoration.spec.ts) covers when the view is saved to webview state and that a column pick comes back after a reload. Other axes are not covered end to end.
 
 ## File pointers
 
