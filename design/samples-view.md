@@ -55,7 +55,7 @@ Pass/fail and boolean score types ignore color scales (their pills already encod
 
 `score_labels` and `score_color_scales` are deliberately **not** lifted into `SamplesViewState`. The runtime state persists across evals, so storing these would let a previous eval's labels or scales shadow the current eval's. They are read from the wire on each render via `useSamplesViewScoreLabels` and `useSamplesViewScoreColorScales` in [`useSamplesView.ts`](../apps/inspect/src/app/samples/list/useSamplesView.ts). [`samplesView.converters.test.ts`](../apps/inspect/src/app/samples/list/samplesView.converters.test.ts) pins that `liftEvalView` copies neither field.
 
-Pure converters in [`samplesView.converters.ts`](../apps/inspect/src/app/samples/list/samplesView.converters.ts) cover the boundary: `liftEvalView`, `pickActiveView`, `resolveSamplesView`, and the sort mappers `viewSortToSorting` / `sortingToViewSort`. (`flattenToEvalView` and `mergeColumnVisibility` are exercised only by tests.)
+Pure converters in [`samplesView.converters.ts`](../apps/inspect/src/app/samples/list/samplesView.converters.ts) cover the boundary: `liftEvalView`, `pickActiveView`, `resolveSamplesView`, `withUnlistedColumns`, and the sort mappers `viewSortToSorting` / `sortingToViewSort`. (`flattenToEvalView` and `mergeColumnVisibility` are exercised only by tests.)
 
 ## Resolution priority
 
@@ -68,7 +68,7 @@ The sample score panel uses the same pattern in `resolveScorePanelSort` / `useEv
 
 ## Columns not yet in the view
 
-Column sets can grow after first render, for example when log details stream in and scorer columns appear later. `useSamplesView` appends any column it hasn't seen to the stored view with a seeded default visibility (`seedDefaultVisibility`), leaving existing entries and their order alone. The column popover writes through `useSamplesView`'s `setColumnVisibility`, which updates known ids in place and appends unknown ones, so a write during a partial load doesn't erase customizations.
+Column sets can grow after first render, for example when log details stream in and scorer columns appear later. `useSamplesView` lists any column the view doesn't at the end, with its default visibility from the caller's `seedDefaultVisibility` (`withUnlistedColumns`), leaving existing entries and their order alone. It does this on read and stores nothing, so a log the user only looks at leaves no `byLog` entry, and an unlisted column follows its default (`error` turns on once an errored sample arrives). The first user change to the view (sort, widths, visibility, column reset) stores the merged list. The column popover writes through `useSamplesView`'s `setColumnVisibility`, which updates known ids in place and appends unknown ones, so a write during a partial load doesn't erase customizations.
 
 ## Score selection adapter
 

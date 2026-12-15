@@ -117,6 +117,29 @@ export const resolveSamplesView = (
 };
 
 /**
+ * Append each column the view doesn't list yet, with its default visibility.
+ * Nothing stores these entries: an unlisted column keeps following its
+ * default (say, `error` once an errored sample streams in) until the user's
+ * next change to the view saves the merged list.
+ */
+export const withUnlistedColumns = <C extends { id: string }>(
+  view: SamplesViewState,
+  columns: C[],
+  defaultVisible: (column: C) => boolean
+): SamplesViewState => {
+  const listed = new Set(view.columns.map((c) => c.id));
+  const unlisted = columns.filter((c) => !listed.has(c.id));
+  if (unlisted.length === 0) return view;
+  return {
+    ...view,
+    columns: [
+      ...view.columns,
+      ...unlisted.map((c) => ({ id: c.id, visible: defaultVisible(c) })),
+    ],
+  };
+};
+
+/**
  * Replace `view.columns[].visible` from a `(colId → visible)` map without
  * touching column order. Use when the column-selector popover hands back
  * a visibility map (e.g. ColumnSelectorPopover). Unknown ids in the map
