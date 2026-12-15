@@ -456,28 +456,45 @@ export const compileSampleFilter = (
   };
 };
 
-export const filterSamples = (
+/**
+ * Applies a filter in one pass. A filter that fails on every sample is shown,
+ * not applied: all samples come back, with the first error.
+ */
+export const applySampleFilter = (
   samplesDescriptor: SamplesDescriptor,
   samples: SampleSummary[],
   filterValue: string
-): {
-  result: SampleSummary[];
-  error: FilterError | undefined;
-  allErrors: boolean;
-} => {
-  if (!filterValue) {
-    return { result: samples, error: undefined, allErrors: false };
-  }
+): { samples: SampleSummary[]; error: FilterError | undefined } => {
   const filter = compileSampleFilter(samplesDescriptor, filterValue);
-  let error: FilterError | undefined;
-  let errorCount = 0;
-  const result = samples.filter((sample) => {
-    const { matches, error: sampleError } = filter(sample);
-    error ||= sampleError;
-    if (sampleError) {
-      errorCount++;
-    }
-    return matches;
-  });
-  return { result, error, allErrors: errorCount === samples.length };
+  const matching: SampleSummary[] = [];
+  let firstError: FilterError | undefined;
+  let evaluatedCleanly = false;
+  for (const sample of samples) {
+    const { matches, error } = filter(sample);
+    if (error) firstError ??= error;
+    else evaluatedCleanly = true;
+    if (matches) matching.push(sample);
+  }
+  return firstError && !evaluatedCleanly
+    ? { samples, error: firstError }
+    : { samples: matching, error: undefined };
+};
+
+/**
+ * The error `applySampleFilter` reports, without the full pass: stops at the
+ * first sample the filter evaluates cleanly on.
+ */
+export const sampleFilterError = (
+  samplesDescriptor: SamplesDescriptor,
+  samples: SampleSummary[],
+  filterValue: string
+): FilterError | undefined => {
+  const filter = compileSampleFilter(samplesDescriptor, filterValue);
+  let firstError: FilterError | undefined;
+  for (const sample of samples) {
+    const { error } = filter(sample);
+    if (!error) return undefined;
+    firstError ??= error;
+  }
+  return firstError;
 };

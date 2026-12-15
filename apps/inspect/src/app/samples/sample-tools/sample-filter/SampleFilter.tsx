@@ -23,6 +23,7 @@ import { debounce } from "@tsmono/util";
 import { SampleSummary } from "../../../../client/api/types";
 import {
   useEvalDescriptor,
+  useSampleFilterError,
   useSelectedSampleSummaries,
 } from "../../../../state/hooks";
 import { useStore } from "../../../../state/store";
@@ -163,7 +164,7 @@ export const SampleFilter: FC = () => {
   );
 
   const filter = useStore((state) => state.log.filter);
-  const filterError = useStore((state) => state.log.filterError);
+  const filterError = useSampleFilterError();
   // Settled rows only — autocompletion over whatever has loaded; the samples
   // tab owns the loading/error surface.
   const samples = useSelectedSampleSummaries().data ?? kNoSamples;

@@ -6,7 +6,6 @@ import {
   EvalSample,
 } from "@tsmono/inspect-common/types";
 import { effectiveEvalConfig } from "@tsmono/inspect-common/utils";
-import { useMirrorToStore } from "@tsmono/react/hooks";
 import { AsyncData, createLogger, isRecord } from "@tsmono/util";
 
 import { getApi, useLogDir } from "../app_config";
@@ -19,8 +18,12 @@ import {
   createSamplesDescriptor,
 } from "../app/samples/descriptor/samplesDescriptor";
 import { ScoreView } from "../app/samples/header-v2/ViewToggle";
-import { filterSamples } from "../app/samples/sample-tools/filters";
+import {
+  applySampleFilter,
+  sampleFilterError,
+} from "../app/samples/sample-tools/filters";
 import { sampleIdsEqual } from "../app/shared/sample";
+import { FilterError } from "../app/types";
 import { LogHeader, RunningMetric, SampleSummary } from "../client/api/types";
 import {
   useEvalSampleData,
@@ -364,48 +367,26 @@ export const useFilteredSamples = () => {
   const samplesDescriptor = useSampleDescriptor();
   const sampleSummaries = useSelectedSampleSummariesData();
   const filter = useStore((state) => state.log.filter);
-  const setFilterError = useStore((state) => state.logActions.setFilterError);
-  const clearFilterError = useStore(
-    (state) => state.logActions.clearFilterError
-  );
 
-  const { samples, filterError } = useMemo(() => {
-    // Apply text filter
-    const { result, error, allErrors } =
-      samplesDescriptor && filter
-        ? filterSamples(samplesDescriptor, sampleSummaries, filter)
-        : { result: sampleSummaries, error: undefined, allErrors: false };
+  const filtered =
+    samplesDescriptor && filter
+      ? applySampleFilter(samplesDescriptor, sampleSummaries, filter).samples
+      : sampleSummaries;
 
-    // A filter that errored on every sample is reported rather than applied —
-    // the unfiltered list stays visible under the error annotation.
-    const failedAllSamples = error !== undefined && allErrors;
+  // Skip the clone + sort when the list is already ordered (the common case).
+  return filtered.length < 2 || samplesAreSorted(filtered)
+    ? filtered
+    : [...filtered].sort(compareSamples);
+};
 
-    const filtered = failedAllSamples ? sampleSummaries : result;
-
-    // Skip the clone + sort when the list is already ordered (the common case).
-    const sorted =
-      filtered.length < 2 || samplesAreSorted(filtered)
-        ? filtered
-        : [...filtered].sort(compareSamples);
-
-    return {
-      samples: sorted,
-      filterError: failedAllSamples ? error : undefined,
-    };
-  }, [samplesDescriptor, sampleSummaries, filter]);
-
-  // Mirrored after commit, not written from the memo: a store write during
-  // render updates SampleFilter mid-render and leaves the memo impure for the
-  // compiler to cache. `null`, not `undefined`, so clearing is mirrored too.
-  useMirrorToStore(filterError ?? null, (error) => {
-    if (error) {
-      setFilterError(error);
-    } else {
-      clearFilterError();
-    }
-  });
-
-  return samples;
+/** The sample filter's error, when it fails on every sample of the log. */
+export const useSampleFilterError = (): FilterError | undefined => {
+  const samplesDescriptor = useSampleDescriptor();
+  const sampleSummaries = useSelectedSampleSummariesData();
+  const filter = useStore((state) => state.log.filter);
+  return samplesDescriptor && filter
+    ? sampleFilterError(samplesDescriptor, sampleSummaries, filter)
+    : undefined;
 };
 
 // Provides the currently selected sample summary

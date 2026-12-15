@@ -116,7 +116,6 @@ export interface LogState {
   highlightedSample?: SampleHandle;
 
   filter: string;
-  filterError?: FilterError;
 
   /** The user's score-column choice, valid only for the log it was made on. */
   scoreSelection?: { logFile: string; scores: ScoreLabel[] };
