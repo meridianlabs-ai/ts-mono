@@ -156,7 +156,7 @@ const stringList = (raw: unknown): unknown =>
 const isOptionalString = (raw: unknown): boolean =>
   raw === undefined || raw === null || typeof raw === "string";
 
-const isOptionalNumber = (raw: unknown): boolean =>
+export const isOptionalNumber = (raw: unknown): boolean =>
   raw === undefined || raw === null || typeof raw === "number";
 
 const withFixes = (
