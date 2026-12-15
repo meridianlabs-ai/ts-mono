@@ -103,10 +103,10 @@ export const useSamplesTabConfig = (
   refreshLog: () => void,
   selected: boolean
 ) => {
-  const totalSampleCount = useTotalSampleCount();
+  const sampleSummaries = useSelectedSampleSummariesData();
+  const totalSampleCount = sampleSummaries.length;
   const samplesDescriptor = useSampleDescriptor();
   const streamSamples = useStore((state) => state.capabilities.streamSamples);
-  const sampleSummaries = useSelectedSampleSummariesData();
   const filter = useStore((state) => state.log.filter);
 
   // Filtered here, once, because the list and the filter box (in the tab's
