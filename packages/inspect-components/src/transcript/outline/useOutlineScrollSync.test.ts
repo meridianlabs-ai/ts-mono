@@ -78,19 +78,24 @@ describe("findNearestOutlineAbove", () => {
 // =============================================================================
 
 describe("useOutlineScrollSync", () => {
-  let rafQueue: FrameRequestCallback[] = [];
+  let rafQueue = new Map<number, FrameRequestCallback>();
+  let nextFrameId = 0;
 
   beforeEach(() => {
-    rafQueue = [];
+    rafQueue = new Map();
     scrollTrackCallback = null;
     checkNow.mockReset();
     vi.stubGlobal(
       "requestAnimationFrame",
       (callback: FrameRequestCallback): number => {
-        rafQueue.push(callback);
-        return rafQueue.length;
+        nextFrameId++;
+        rafQueue.set(nextFrameId, callback);
+        return nextFrameId;
       }
     );
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      rafQueue.delete(id);
+    });
   });
 
   afterEach(() => {
@@ -100,8 +105,8 @@ describe("useOutlineScrollSync", () => {
 
   const flushFrames = (count: number) => {
     for (let i = 0; i < count; i++) {
-      const callbacks = rafQueue;
-      rafQueue = [];
+      const callbacks = [...rafQueue.values()];
+      rafQueue = new Map();
       for (const callback of callbacks) callback(performance.now());
     }
   };
@@ -176,6 +181,19 @@ describe("useOutlineScrollSync", () => {
     flushFrames(12);
     scrollTrackCallback!(allNodesList[1]!.id);
     expect(setSelectedOutlineId).toHaveBeenCalledWith(allNodesList[0]!.id);
+  });
+
+  it("doesn't shorten the hold when a row is selected twice", () => {
+    const { result, allNodesList, setSelectedOutlineId } = renderSync();
+
+    // A label click: the row's click, then its ?event link.
+    result.current.onOutlineSelect(allNodesList[2]!.id);
+    result.current.onOutlineSelect(allNodesList[2]!.id);
+    setSelectedOutlineId.mockClear();
+
+    flushFrames(8);
+    scrollTrackCallback!(allNodesList[1]!.id);
+    expect(setSelectedOutlineId).not.toHaveBeenCalled();
   });
 
   it("has tracking record the landing before suppression ends", () => {

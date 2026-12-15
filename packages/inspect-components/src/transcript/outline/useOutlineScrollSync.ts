@@ -87,47 +87,13 @@ export function useOutlineScrollSync(
   const isProgrammaticScrolling = useRef(false);
   const lastScrollPosition = useRef<number | null>(null);
   const stableFrameCount = useRef(0);
+  const settleFrame = useRef<number | null>(null);
 
   // A wheel, touch or scroll key is the user taking over mid-scroll.
   useChromeNavOwnershipRelease(
     isProgrammaticScrolling,
     scrollRef ?? noScroller
   );
-
-  const beginProgrammaticScroll = () => {
-    isProgrammaticScrolling.current = true;
-    lastScrollPosition.current = null;
-    stableFrameCount.current = 0;
-
-    const checkScrollStabilized = () => {
-      if (!isProgrammaticScrolling.current) return;
-
-      const currentPosition = scrollRef?.current?.scrollTop ?? null;
-
-      if (currentPosition === lastScrollPosition.current) {
-        stableFrameCount.current++;
-        if (stableFrameCount.current >= kFramesToStabilize) {
-          // Tracking sees the landing while still suppressed, so a later
-          // throttled or polled check doesn't report it over the selection.
-          checkNow();
-          isProgrammaticScrolling.current = false;
-          return;
-        }
-      } else {
-        stableFrameCount.current = 0;
-        lastScrollPosition.current = currentPosition;
-      }
-
-      requestAnimationFrame(checkScrollStabilized);
-    };
-
-    requestAnimationFrame(checkScrollStabilized);
-  };
-
-  const onOutlineSelect = (nodeId: string) => {
-    setSelectedOutlineId?.(nodeId);
-    beginProgrammaticScroll();
-  };
 
   // Stable identities: a fresh array/callback per render would make the
   // tracker re-run its content compare (O(n)) on every streaming re-render.
@@ -157,6 +123,47 @@ export function useOutlineScrollSync(
   const { checkNow } = useScrollTrack(elementIds, onTopElement, scrollRef, {
     topOffset: scrollTrackOffset,
   });
+
+  const beginProgrammaticScroll = () => {
+    isProgrammaticScrolling.current = true;
+    lastScrollPosition.current = null;
+    stableFrameCount.current = 0;
+    // A label click selects twice (the click, then its ?event link); one loop
+    // keeps each stable frame counting once.
+    if (settleFrame.current !== null) {
+      cancelAnimationFrame(settleFrame.current);
+    }
+
+    const checkScrollStabilized = () => {
+      settleFrame.current = null;
+      if (!isProgrammaticScrolling.current) return;
+
+      const currentPosition = scrollRef?.current?.scrollTop ?? null;
+
+      if (currentPosition === lastScrollPosition.current) {
+        stableFrameCount.current++;
+        if (stableFrameCount.current >= kFramesToStabilize) {
+          // Tracking sees the landing while still suppressed, so a later
+          // throttled or polled check doesn't report it over the selection.
+          checkNow();
+          isProgrammaticScrolling.current = false;
+          return;
+        }
+      } else {
+        stableFrameCount.current = 0;
+        lastScrollPosition.current = currentPosition;
+      }
+
+      settleFrame.current = requestAnimationFrame(checkScrollStabilized);
+    };
+
+    settleFrame.current = requestAnimationFrame(checkScrollStabilized);
+  };
+
+  const onOutlineSelect = (nodeId: string) => {
+    setSelectedOutlineId?.(nodeId);
+    beginProgrammaticScroll();
+  };
 
   // A link scrolls the transcript like a click does, so it takes the same
   // suppression; otherwise tracking's report of the landing overwrites it.
