@@ -302,4 +302,34 @@ describe("useScrollTrack ignoreUntilScroll", () => {
     expect(onVisible).toHaveBeenCalledWith("b");
     container.remove();
   });
+
+  it("a change to the tracked ids ends the hold", () => {
+    const container = document.createElement("div");
+    for (const id of ["a", "b"]) {
+      const row = document.createElement("div");
+      row.id = id;
+      container.append(row);
+    }
+    document.body.append(container);
+    const onVisible = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ ids }: { ids: string[] }) =>
+        useScrollTrack(
+          ids,
+          onVisible,
+          { current: container },
+          {
+            advanceDetectionPointAtEnd: false,
+          }
+        ),
+      { initialProps: { ids: ["a", "b"] } }
+    );
+
+    result.current.ignoreUntilScroll();
+    onVisible.mockClear();
+    rerender({ ids: ["b"] });
+
+    expect(onVisible).toHaveBeenCalledWith("b");
+    container.remove();
+  });
 });

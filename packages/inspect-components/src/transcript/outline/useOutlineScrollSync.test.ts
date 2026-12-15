@@ -122,13 +122,15 @@ describe("useOutlineScrollSync", () => {
       (props: {
         linkedEventId?: string;
         rowEventId?: (eventId: string) => string;
+        loaded?: boolean;
       }) =>
         useOutlineScrollSync({
-          allNodesList,
-          outlineNodeList,
+          allNodesList: props.loaded === false ? [] : allNodesList,
+          outlineNodeList: props.loaded === false ? [] : outlineNodeList,
           scrollRef,
           setSelectedOutlineId,
-          ...props,
+          linkedEventId: props.linkedEventId,
+          rowEventId: props.rowEventId,
         }),
       { initialProps: {} }
     );
@@ -241,6 +243,17 @@ describe("useOutlineScrollSync", () => {
     rerender({ linkedEventId: allNodesList[1]!.id, rowEventId: () => "gone" });
 
     expect(setSelectedOutlineId).not.toHaveBeenCalled();
+  });
+
+  it("selects a link once its event loads", () => {
+    const { rerender, allNodesList, setSelectedOutlineId } = renderSync();
+    const linkedEventId = allNodesList[2]!.id;
+
+    rerender({ linkedEventId, loaded: false });
+    expect(setSelectedOutlineId).not.toHaveBeenCalled();
+
+    rerender({ linkedEventId });
+    expect(setSelectedOutlineId).toHaveBeenCalledWith(linkedEventId);
   });
 
   it("leaves a link that matches no row to scroll tracking", () => {
