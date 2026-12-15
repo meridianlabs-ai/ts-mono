@@ -119,8 +119,8 @@ export const resolveSamplesView = (
 /**
  * Append each column the view doesn't list yet, with its default visibility.
  * Nothing stores these entries: an unlisted column keeps following its
- * default (say, `error` once an errored sample streams in) until the user's
- * next change to the view saves the merged list.
+ * default (say, `error` once an errored sample streams in) until the user
+ * changes which columns show or resets them.
  */
 export const withUnlistedColumns = <C extends { id: string }>(
   view: SamplesViewState,

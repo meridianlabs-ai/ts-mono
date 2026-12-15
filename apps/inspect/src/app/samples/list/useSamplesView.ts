@@ -149,11 +149,13 @@ export function useSamplesView(
     return v;
   }, [view.columns]);
 
+  // Starts from the view without the unlisted columns, so a sort or resize
+  // leaves them following their defaults. Column writers pass the full list.
   const patchView = useCallback(
     (partial: Partial<SamplesViewState>) => {
-      setSampleListView({ ...view, ...partial });
+      setSampleListView({ ...resolved, ...partial });
     },
-    [view, setSampleListView]
+    [resolved, setSampleListView]
   );
 
   const setColumnVisibility = useCallback(

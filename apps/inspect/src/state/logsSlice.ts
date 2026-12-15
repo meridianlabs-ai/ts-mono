@@ -39,10 +39,7 @@ export interface LogsSlice {
       visibility: Record<string, boolean>
     ) => void;
 
-    /** Persist a TaskSamplesView descriptor for a specific log file. The
-     *  log path is captured by the caller at hook level so a navigation
-     *  that races a pending effect can't redirect the write to a
-     *  different log's bucket. */
+    /** Persist a TaskSamplesView descriptor for a specific log file. */
     setSampleListView: (logFile: string, view: SamplesViewState) => void;
 
     setDisplayedSamples: (samples: Array<DisplayedSample>) => void;
