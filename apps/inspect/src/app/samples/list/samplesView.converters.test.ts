@@ -272,25 +272,25 @@ describe("withUnlistedColumns", () => {
   const columns = [{ id: "input" }, { id: "error" }, { id: "target" }];
 
   test("appends unlisted columns with their default and leaves listed ones alone", () => {
-    const view = sampleState({
-      columns: [
-        { id: "target", visible: false },
-        { id: "input", visible: true },
-      ],
-    });
-    const merged = withUnlistedColumns(view, columns, (c) => c.id !== "error");
-    expect(merged.columns).toEqual([
+    const listed = [
+      { id: "target", visible: false },
+      { id: "input", visible: true },
+    ];
+    const merged = withUnlistedColumns(
+      listed,
+      columns,
+      (c) => c.id !== "error"
+    );
+    expect(merged).toEqual([
       { id: "target", visible: false },
       { id: "input", visible: true },
       { id: "error", visible: false },
     ]);
-    expect(view.columns).toHaveLength(2);
+    expect(listed).toHaveLength(2);
   });
 
-  test("returns the view itself when every column is listed", () => {
-    const view = sampleState({
-      columns: columns.map((c) => ({ id: c.id, visible: true })),
-    });
-    expect(withUnlistedColumns(view, columns, () => false)).toBe(view);
+  test("returns the list itself when every column is listed", () => {
+    const listed = columns.map((c) => ({ id: c.id, visible: true }));
+    expect(withUnlistedColumns(listed, columns, () => false)).toBe(listed);
   });
 });

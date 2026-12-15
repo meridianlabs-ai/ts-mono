@@ -101,7 +101,7 @@ export interface UseSamplesViewResult {
   setCompactScores: (compactScores: boolean) => void;
   setColorScalesEnabled: (enabled: boolean) => void;
   /** Reset just the column list (order + visibility) to the
-   *  eval-author default (when present) or the built-in seeded
+   *  eval-author default (when present) or the caller's default
    *  default. Sort, filter, multiline, and compactScores are left
    *  alone. */
   resetColumns: () => void;
@@ -119,17 +119,20 @@ export interface UseSamplesViewResult {
 export function useSamplesView(
   allColumns?: PickerColumn[],
   options?: {
-    seedDefaultVisibility?: (col: PickerColumn) => boolean;
+    defaultVisibility?: (col: PickerColumn) => boolean;
   }
 ): UseSamplesViewResult {
-  const { seedDefaultVisibility } = options ?? {};
+  const { defaultVisibility } = options ?? {};
 
   const evalDefault = useEvalDefaultSamplesView();
   const resolved = useResolvedSamplesView();
-  const view =
-    allColumns && seedDefaultVisibility
-      ? withUnlistedColumns(resolved, allColumns, seedDefaultVisibility)
-      : resolved;
+  // Merged from the columns alone, so the compiler keeps the merged list
+  // across width and sort changes, and the grid doesn't re-sort its rows.
+  const columns =
+    allColumns && defaultVisibility
+      ? withUnlistedColumns(resolved.columns, allColumns, defaultVisibility)
+      : resolved.columns;
+  const view = { ...resolved, columns };
   const logFile = useCurrentLogFile();
   const setSampleListViewAction = useStore(
     (state) => state.logsActions.setSampleListView
@@ -234,11 +237,11 @@ export function useSamplesView(
       if (evalVisible !== undefined) return { id, visible: evalVisible };
       return {
         id,
-        visible: seedDefaultVisibility ? seedDefaultVisibility(col) : true,
+        visible: defaultVisibility ? defaultVisibility(col) : true,
       };
     });
     patchView({ columns: nextColumns });
-  }, [allColumns, evalDefault, seedDefaultVisibility, patchView]);
+  }, [allColumns, evalDefault, defaultVisibility, patchView]);
 
   return {
     view,

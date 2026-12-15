@@ -324,13 +324,13 @@ export const SamplesTab: FC<SamplesTabProps> = ({
     [allColumns]
   );
 
-  // Default visibility for unseeded columns. Core text columns
+  // Default visibility for columns the view doesn't list. Core text columns
   // (input/target/answer) are visible by default — the user can hide
   // them if not useful. limit/retries/error default off and only
   // auto-promote to visible when data is present, mirroring the
   // SamplesPanel behavior.
   const shape = samplesDescriptor?.messageShape;
-  const defaultsForUnseededColumns = useCallback(
+  const defaultColumnVisibility = useCallback(
     (col: PickerColumn) => {
       const id = col.id;
       if (id === "epoch") return epochs > 1;
@@ -352,7 +352,7 @@ export const SamplesTab: FC<SamplesTabProps> = ({
     patchView,
     resetColumns,
   } = useSamplesView(pickerColumns, {
-    seedDefaultVisibility: defaultsForUnseededColumns,
+    defaultVisibility: defaultColumnVisibility,
   });
 
   // Apply the eval-author's initial column order + row sort from

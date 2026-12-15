@@ -84,7 +84,7 @@ test("webview recreation restores sample identity and accepts a different host c
 });
 
 // VS Code reloads webview state on every tab switch, so it must not grow per log viewed.
-test("the samples tab saves its column view once the user changes it, and restores it", async ({
+test("the samples tab saves no column list until the user picks columns, and restores the pick", async ({
   page,
   network,
 }) => {
