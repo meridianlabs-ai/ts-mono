@@ -479,22 +479,3 @@ export const applySampleFilter = (
     ? { samples, error: firstError }
     : { samples: matching, error: undefined };
 };
-
-/**
- * The error `applySampleFilter` reports, without the full pass: stops at the
- * first sample the filter evaluates cleanly on.
- */
-export const sampleFilterError = (
-  samplesDescriptor: SamplesDescriptor,
-  samples: SampleSummary[],
-  filterValue: string
-): FilterError | undefined => {
-  const filter = compileSampleFilter(samplesDescriptor, filterValue);
-  let firstError: FilterError | undefined;
-  for (const sample of samples) {
-    const { error } = filter(sample);
-    if (!error) return undefined;
-    firstError ??= error;
-  }
-  return firstError;
-};
