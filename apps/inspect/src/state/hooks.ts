@@ -16,12 +16,10 @@ import {
 import {
   createEvalDescriptor,
   createSamplesDescriptor,
+  type SamplesDescriptor,
 } from "../app/samples/descriptor/samplesDescriptor";
 import { ScoreView } from "../app/samples/header-v2/ViewToggle";
-import {
-  applySampleFilter,
-  sampleFilterError,
-} from "../app/samples/sample-tools/filters";
+import { applySampleFilter } from "../app/samples/sample-tools/filters";
 import { sampleIdsEqual } from "../app/shared/sample";
 import { FilterError } from "../app/types";
 import { LogHeader, RunningMetric, SampleSummary } from "../client/api/types";
@@ -271,7 +269,7 @@ const kNoSummaries: SampleSummary[] = [];
 // The settled rows for the derivation hooks below — pure computations over
 // whatever has settled (loading/error render in SamplesTab, which reads the
 // AsyncData binding directly).
-const useSelectedSampleSummariesData = (): SampleSummary[] =>
+export const useSelectedSampleSummariesData = (): SampleSummary[] =>
   useSelectedSampleSummaries().data ?? kNoSummaries;
 
 // Counts the total number of unfiltered sample summaries (both complete and incomplete)
@@ -362,31 +360,38 @@ export const samplesAreSorted = (samples: SampleSummary[]): boolean =>
     return prev === undefined || compareSamples(prev, curr) <= 0;
   });
 
-// Provides the list of filtered and sorted samples
-export const useFilteredSamples = () => {
-  const samplesDescriptor = useSampleDescriptor();
-  const sampleSummaries = useSelectedSampleSummariesData();
-  const filter = useStore((state) => state.log.filter);
+interface FilteredSamples {
+  samples: SampleSummary[];
+  error: FilterError | undefined;
+}
 
-  const filtered =
+/** The samples the filter matches, sorted, and its error if it fails on all. */
+export const filterAndSortSamples = (
+  samplesDescriptor: SamplesDescriptor | undefined,
+  sampleSummaries: SampleSummary[],
+  filter: string
+): FilteredSamples => {
+  const { samples, error } =
     samplesDescriptor && filter
-      ? applySampleFilter(samplesDescriptor, sampleSummaries, filter).samples
-      : sampleSummaries;
-
+      ? applySampleFilter(samplesDescriptor, sampleSummaries, filter)
+      : { samples: sampleSummaries, error: undefined };
   // Skip the clone + sort when the list is already ordered (the common case).
-  return filtered.length < 2 || samplesAreSorted(filtered)
-    ? filtered
-    : [...filtered].sort(compareSamples);
+  return {
+    samples:
+      samples.length < 2 || samplesAreSorted(samples)
+        ? samples
+        : [...samples].sort(compareSamples),
+    error,
+  };
 };
 
-/** The sample filter's error, when it fails on every sample of the log. */
-export const useSampleFilterError = (): FilterError | undefined => {
+// Provides the list of filtered and sorted samples
+export const useFilteredSamples = (): SampleSummary[] => {
   const samplesDescriptor = useSampleDescriptor();
   const sampleSummaries = useSelectedSampleSummariesData();
   const filter = useStore((state) => state.log.filter);
-  return samplesDescriptor && filter
-    ? sampleFilterError(samplesDescriptor, sampleSummaries, filter)
-    : undefined;
+  return filterAndSortSamples(samplesDescriptor, sampleSummaries, filter)
+    .samples;
 };
 
 // Provides the currently selected sample summary

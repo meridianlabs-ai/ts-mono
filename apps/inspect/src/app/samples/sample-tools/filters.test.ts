@@ -19,7 +19,6 @@ import {
   bannedShortScoreNames,
   builtinFilterVariables,
   compileSampleFilter,
-  sampleFilterError,
   sampleFilterItems,
   sampleVariables,
 } from "./filters";
@@ -279,7 +278,7 @@ describe("compileSampleFilter across samples", () => {
   });
 });
 
-describe("applySampleFilter and sampleFilterError", () => {
+describe("applySampleFilter", () => {
   const sd = samplesDescriptorWith([
     { name: "accuracy", scorer: "grader", scoreType: "numeric" },
   ]);
@@ -295,9 +294,6 @@ describe("applySampleFilter and sampleFilterError", () => {
       samples: [scored, unscored],
       error,
     });
-    expect(sampleFilterError(sd, [scored, unscored], "epoch and")).toEqual(
-      error
-    );
   });
 
   it("applies a filter that works on some samples, with no error", () => {
@@ -307,9 +303,6 @@ describe("applySampleFilter and sampleFilterError", () => {
     expect(applySampleFilter(sd, [unscored, scored], "accuracy > 0.5")).toEqual(
       { samples: [scored], error: undefined }
     );
-    expect(sampleFilterError(sd, [unscored, scored], "accuracy > 0.5")).toBe(
-      undefined
-    );
   });
 
   it("reports nothing when there are no samples", () => {
@@ -317,6 +310,5 @@ describe("applySampleFilter and sampleFilterError", () => {
       samples: [],
       error: undefined,
     });
-    expect(sampleFilterError(sd, [], "epoch and")).toBe(undefined);
   });
 });
