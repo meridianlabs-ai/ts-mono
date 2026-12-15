@@ -96,10 +96,10 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
   );
   const { scrollRef: externalScrollRef } = outline;
   // Held here, outside the outline that remounts on show: a link selects its
-  // row once, and one that arrived while hidden is stale by then.
+  // row once, and one that arrived while the user hid it is stale by then.
   const link = linkedEventId ?? null;
   const [handledLinkId, setHandledLinkId] = useState<string | null>(null);
-  if (link !== handledLinkId && (link === null || isCollapsed)) {
+  if (link !== handledLinkId && (link === null || outline.collapsed)) {
     setHandledLinkId(link);
   }
   const handleOutlineScrollRef = useCallback(
