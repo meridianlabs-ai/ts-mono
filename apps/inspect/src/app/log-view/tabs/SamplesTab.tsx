@@ -211,8 +211,8 @@ export const SamplesTab: FC<SamplesTabProps> = ({
   setShowColumnSelector,
   columnButtonEl,
 }) => {
-  // The summaries' loading/error surface — the derivation hooks above all
-  // compute over the settled rows this AsyncData carries.
+  // The summaries' loading/error surface — `sampleSummaries` was filtered
+  // from the settled rows this AsyncData carries.
   const summariesState = useSelectedSampleSummaries();
   const selectedLogDetails = useSelectedLogDetails();
   const selectedLogFile = useCurrentLogFile();

@@ -352,7 +352,7 @@ export const compareSamples = (a: SampleSummary, b: SampleSummary): number => {
   return a.epoch - b.epoch;
 };
 
-// Server summaries usually arrive already sorted; this lets useFilteredSamples
+// Server summaries usually arrive already sorted; this lets filterAndSortSamples
 // skip an O(n log n) clone + sort on every filter/store change.
 export const samplesAreSorted = (samples: SampleSummary[]): boolean =>
   samples.every((curr, i) => {
