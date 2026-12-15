@@ -7,6 +7,7 @@ import {
   ActiveScansResponse,
   AppConfig,
   CreateValidationSetRequest,
+  InputReferenceError,
   InvalidationTopic,
   Pagination,
   ProjectConfig,
@@ -30,13 +31,7 @@ export type ClientStorage = StateStorage;
 
 export type ScalarValue = string | number | boolean | null;
 
-export type InputReferenceReason =
-  "not_resolved" | "forbidden" | "not_found" | "too_large" | "unavailable";
-
-export interface InputReferenceError {
-  reason: InputReferenceReason;
-  message: string;
-}
+export type { InputReferenceError };
 
 export interface ScanResultDetail {
   input: ScannerInput;

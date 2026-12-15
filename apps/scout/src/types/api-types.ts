@@ -27,6 +27,7 @@ export type ProjectConfigInput = S["ProjectConfig-Input"];
 export type InvalidationTopic = S["InvalidationTopic"];
 export type RawEncoding = S["RawEncoding"];
 export type ScannerInputResponse = S["ScannerInputResponse"];
+export type InputReferenceError = S["InputReferenceError"];
 
 // Timeline types (server-provided, snake_case)
 export type ServerTimeline = S["Timeline"];
@@ -43,7 +44,10 @@ export type ValidationEntry = S["ValidationEntry"];
 export type ValidationMetrics = S["ValidationMetrics"];
 export type ValidationResults = S["ValidationResults"];
 
-export type ScannerInput = Omit<ScannerInputResponse, "input_data">;
+export type ScannerInput = Omit<
+  ScannerInputResponse,
+  "input_data" | "input_error"
+>;
 
 export type Reference = components["schemas"]["Reference"];
 export type Result = components["schemas"]["Result"];

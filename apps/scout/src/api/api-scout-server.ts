@@ -34,7 +34,6 @@ import {
 } from "../types/api-types";
 
 import {
-  InputReferenceError,
   NoPersistence,
   ScalarValue,
   ScanResultDetail,
@@ -330,7 +329,6 @@ export const apiScoutServer = (
         ScannerInputResponse & {
           scan_events?: unknown;
           input_storage?: "inline" | "reference" | null;
-          input_error?: InputReferenceError;
         }
       >(raw);
 
@@ -347,7 +345,7 @@ export const apiScoutServer = (
         // inspect_scout versions and can omit required-with-default fields.
         scanEvents: normalizeEvents(parsed.scan_events),
         inputStorage: parsed.input_storage ?? undefined,
-        inputError: parsed.input_error,
+        inputError: parsed.input_error ?? undefined,
       };
     },
     getActiveScans: async (): Promise<ActiveScansResponse> =>
