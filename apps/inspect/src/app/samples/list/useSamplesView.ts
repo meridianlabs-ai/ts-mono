@@ -102,7 +102,7 @@ export interface UseSamplesViewResult {
   setColorScalesEnabled: (enabled: boolean) => void;
   /** Reset just the column list (order + visibility) to the
    *  eval-author default (when present) or the caller's default
-   *  default. Sort, filter, multiline, and compactScores are left
+   *  visibility. Sort, filter, multiline, and compactScores are left
    *  alone. */
   resetColumns: () => void;
 }
