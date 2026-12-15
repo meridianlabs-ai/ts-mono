@@ -12,7 +12,6 @@ import { useCallback, useMemo, useRef, type RefObject } from "react";
 
 import {
   useChromeNavOwnershipRelease,
-  useLatestRef,
   useMirrorToStore,
   useScrollTrack,
 } from "@tsmono/react/hooks";
@@ -124,11 +123,12 @@ export function useOutlineScrollSync(
     },
     [allNodesList, outlineIds, setSelectedOutlineId]
   );
-  const { checkNow } = useScrollTrack(elementIds, onTopElement, scrollRef, {
-    topOffset: scrollTrackOffset,
-  });
-  // The settle loop outlives its render; check with the current offset.
-  const checkNowRef = useLatestRef(checkNow);
+  const { ignoreUntilScroll } = useScrollTrack(
+    elementIds,
+    onTopElement,
+    scrollRef,
+    { topOffset: scrollTrackOffset }
+  );
 
   const beginProgrammaticScroll = () => {
     isProgrammaticScrolling.current = true;
@@ -149,9 +149,9 @@ export function useOutlineScrollSync(
       if (currentPosition === lastScrollPosition.current) {
         stableFrameCount.current++;
         if (stableFrameCount.current >= kFramesToStabilize) {
-          // Tracking sees the landing while still suppressed, so a later
-          // throttled or polled check doesn't report it over the selection.
-          checkNowRef.current();
+          // A later throttled or polled check at the landing would report its
+          // own pick over the selection; the next scroll is the user's.
+          ignoreUntilScroll();
           isProgrammaticScrolling.current = false;
           return;
         }
@@ -174,13 +174,14 @@ export function useOutlineScrollSync(
   // A link scrolls the transcript like a click does, so it takes the same
   // suppression; otherwise tracking's report of the landing overwrites it.
   // A link no row resolves to stays with tracking, or nothing gets selected.
-  const linkedRowEventId =
-    linkedEventId &&
-    findNearestOutlineAbove(linkedEventId, allNodesList, outlineIds)
+  const loadedLinkId =
+    linkedEventId && allNodesList.some((node) => node.id === linkedEventId)
       ? linkedEventId
       : undefined;
-  useMirrorToStore(linkedRowEventId, (id) => {
-    onOutlineSelect(rowEventId?.(id) ?? id);
+  useMirrorToStore(loadedLinkId, (id) => {
+    const target = rowEventId?.(id) ?? id;
+    if (!findNearestOutlineAbove(target, allNodesList, outlineIds)) return;
+    onOutlineSelect(target);
     onLinkSelected?.(id);
   });
 

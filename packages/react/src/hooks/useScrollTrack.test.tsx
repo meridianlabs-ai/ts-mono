@@ -223,7 +223,7 @@ describe("useScrollTrack measurement scope", () => {
   });
 });
 
-describe("useScrollTrack throttling", () => {
+describe("useScrollTrack ignoreUntilScroll", () => {
   let layout: Record<string, { top: number; bottom: number }> = {};
 
   beforeEach(() => {
@@ -263,7 +263,7 @@ describe("useScrollTrack throttling", () => {
     vi.useRealTimers();
   });
 
-  it("checkNow reports a position the throttle would hold back", () => {
+  it("ignoreUntilScroll holds reports until the position moves, then reports the top row", () => {
     const container = document.createElement("div");
     for (const id of ["a", "b"]) {
       const row = document.createElement("div");
@@ -284,12 +284,22 @@ describe("useScrollTrack throttling", () => {
     );
     expect(onVisible).toHaveBeenLastCalledWith("a");
 
-    vi.advanceTimersByTime(10);
+    result.current.ignoreUntilScroll();
     layout.a = { top: -100, bottom: -40 };
     layout.b = { top: 60, bottom: 160 };
-    result.current.checkNow();
+    vi.advanceTimersByTime(1100);
+    expect(onVisible).not.toHaveBeenCalledWith("b");
 
+    container.scrollTop = 10;
+    container.dispatchEvent(new Event("scroll"));
     expect(onVisible).toHaveBeenLastCalledWith("b");
+
+    result.current.ignoreUntilScroll();
+    onVisible.mockClear();
+    vi.advanceTimersByTime(1100);
+    container.scrollTop = 20;
+    container.dispatchEvent(new Event("scroll"));
+    expect(onVisible).toHaveBeenCalledWith("b");
     container.remove();
   });
 });

@@ -776,10 +776,11 @@ test.describe("outline selection", () => {
     const transcriptUrl = page.url().replace(/\?event=.*$/, "");
     for (const between of ["", "?event=missing"]) {
       await page.goto(transcriptUrl + between);
-      // The scripted scroll isn't a user gesture, so let the last link's
-      // scroll settle first.
-      await page.waitForTimeout(500);
-      await scrollTranscriptToTop(page);
+      await page
+        .getByText(/Background \d+\.|Research step/)
+        .first()
+        .hover();
+      await page.mouse.wheel(0, -10_000);
       await expect(currentLink(page)).toHaveAttribute("href", introRow);
       await page.goto(transcriptUrl + "?event=phase-model");
       await expect(currentLink(page)).toHaveAttribute(

@@ -15,19 +15,14 @@ import {
 
 // Capture useScrollTrack's callback so tests can simulate scroll reports.
 let scrollTrackCallback: ((id: string) => void) | null = null;
-const checkNow = vi.fn<(topOffset?: number) => void>();
+const ignoreUntilScroll = vi.fn<() => void>();
 vi.mock("@tsmono/react/hooks", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@tsmono/react/hooks")>();
   return {
     ...mod,
-    useScrollTrack: (
-      _ids: string[],
-      callback: (id: string) => void,
-      _scrollRef: unknown,
-      options?: { topOffset?: number }
-    ) => {
+    useScrollTrack: (_ids: string[], callback: (id: string) => void) => {
       scrollTrackCallback = callback;
-      return { checkNow: () => checkNow(options?.topOffset) };
+      return { ignoreUntilScroll };
     },
   };
 });
@@ -89,7 +84,7 @@ describe("useOutlineScrollSync", () => {
   beforeEach(() => {
     rafQueue = new Map();
     scrollTrackCallback = null;
-    checkNow.mockReset();
+    ignoreUntilScroll.mockReset();
     vi.stubGlobal(
       "requestAnimationFrame",
       (callback: FrameRequestCallback): number => {
@@ -126,7 +121,6 @@ describe("useOutlineScrollSync", () => {
     const view = renderHook(
       (props: {
         linkedEventId?: string;
-        scrollTrackOffset?: number;
         rowEventId?: (eventId: string) => string;
       }) =>
         useOutlineScrollSync({
@@ -205,18 +199,15 @@ describe("useOutlineScrollSync", () => {
     expect(setSelectedOutlineId).not.toHaveBeenCalled();
   });
 
-  it("has tracking record the landing before suppression ends", () => {
-    const { result, allNodesList, setSelectedOutlineId } = renderSync();
-    checkNow.mockImplementation(() =>
-      scrollTrackCallback!(allNodesList[3]!.id)
-    );
+  it("has tracking ignore the landing once suppression ends", () => {
+    const { result, allNodesList } = renderSync();
 
     result.current.onOutlineSelect(allNodesList[0]!.id);
-    setSelectedOutlineId.mockClear();
-    flushFrames(12);
+    flushFrames(5);
+    expect(ignoreUntilScroll).not.toHaveBeenCalled();
 
-    expect(checkNow).toHaveBeenCalledOnce();
-    expect(setSelectedOutlineId).not.toHaveBeenCalled();
+    flushFrames(7);
+    expect(ignoreUntilScroll).toHaveBeenCalledOnce();
   });
 
   it("ends suppression when the user scrolls the transcript", () => {
@@ -231,16 +222,6 @@ describe("useOutlineScrollSync", () => {
     expect(setSelectedOutlineId).toHaveBeenCalledWith(allNodesList[0]!.id);
   });
 
-  it("checks the landing with the tracker's current offset", () => {
-    const { result, rerender, allNodesList } = renderSync();
-
-    result.current.onOutlineSelect(allNodesList[2]!.id);
-    rerender({ scrollTrackOffset: 40 });
-    flushFrames(12);
-
-    expect(checkNow).toHaveBeenCalledWith(40);
-  });
-
   it("selects the row a linked event renders inside", () => {
     const { rerender, allNodesList, setSelectedOutlineId } = renderSync();
     const [n1, n2, n3] = allNodesList;
@@ -252,6 +233,14 @@ describe("useOutlineScrollSync", () => {
 
     expect(setSelectedOutlineId).toHaveBeenCalledWith(n3!.id);
     expect(setSelectedOutlineId).not.toHaveBeenCalledWith(n1!.id);
+  });
+
+  it("leaves a link whose rendering row has no outline row to tracking", () => {
+    const { rerender, allNodesList, setSelectedOutlineId } = renderSync();
+
+    rerender({ linkedEventId: allNodesList[1]!.id, rowEventId: () => "gone" });
+
+    expect(setSelectedOutlineId).not.toHaveBeenCalled();
   });
 
   it("leaves a link that matches no row to scroll tracking", () => {
