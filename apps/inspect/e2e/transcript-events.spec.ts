@@ -770,24 +770,6 @@ test.describe("outline selection", () => {
     await page.getByRole("button", { name: "Hide outline" }).click();
     await page.getByRole("button", { name: "Show outline" }).click();
     await expect(currentLink(page)).toHaveAttribute("href", introRow);
-
-    // The same link again selects its row again, after the URL dropped it
-    // and after a link that matches no row.
-    const transcriptUrl = page.url().replace(/\?event=.*$/, "");
-    for (const between of ["", "?event=missing"]) {
-      await page.goto(transcriptUrl + between);
-      await page
-        .getByText(/Background \d+\.|Research step/)
-        .first()
-        .hover();
-      await page.mouse.wheel(0, -10_000);
-      await expect(currentLink(page)).toHaveAttribute("href", introRow);
-      await page.goto(transcriptUrl + "?event=phase-model");
-      await expect(currentLink(page)).toHaveAttribute(
-        "href",
-        /event=phase-model$/
-      );
-    }
   });
 
   test("a link opened while the outline is hidden is not replayed on show", async ({

@@ -17,6 +17,7 @@ import {
 import { StickyScroll } from "@tsmono/react/components";
 import { Icon } from "@tsmono/react/icons";
 
+import { usePendingOutlineLink } from "./hooks/usePendingOutlineLink";
 import { TranscriptOutline } from "./outline/TranscriptOutline";
 import {
   outlineCollapseState,
@@ -98,18 +99,10 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
     null
   );
   const { scrollRef: externalScrollRef } = outline;
-  // Held here, outside the outline that remounts on show: each new link
-  // selects its row once, and one that arrived while the user hid the outline
-  // is stale by the time it shows.
-  const link = linkedEventId ?? null;
-  const [seenLinkId, setSeenLinkId] = useState(link);
-  const [handledLinkId, setHandledLinkId] = useState(
-    outline.collapsed ? link : null
+  const { pendingLinkId, onLinkSelected } = usePendingOutlineLink(
+    linkedEventId,
+    !!outline.collapsed
   );
-  if (link !== seenLinkId) {
-    setSeenLinkId(link);
-    setHandledLinkId(outline.collapsed ? link : null);
-  }
   const handleOutlineScrollRef = useCallback(
     (el: HTMLDivElement | null) => {
       setOutlineScrollEl(el);
@@ -171,8 +164,8 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
               collapse={collapse}
               selectedOutlineId={outline.selectedId}
               setSelectedOutlineId={outline.setSelectedId}
-              linkedEventId={link === handledLinkId ? undefined : link}
-              onLinkSelected={setHandledLinkId}
+              linkedEventId={pendingLinkId}
+              onLinkSelected={onLinkSelected}
               rowEventId={rowEventId}
               getEventUrl={getEventUrl}
               renderLink={outline.renderLink}
