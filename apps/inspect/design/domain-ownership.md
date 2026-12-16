@@ -134,8 +134,8 @@ The verbs: `invalidateLogDetail(logDir, logFile)` (user refresh / edit-save),
 `invalidateLogListing()` (external listing-freshness events), and `clearData()`
 (user-initiated local-data reset). There is no _initialize_ verb: the first
 hook or verb to ask makes the engine for the resolved config's dir
-(`engineFor`), and a dir change stops that engine and makes another.
-Growing the `ImperativeLogData` interface is a design decision,
+(`engineFor`), and after a dir change the next ask stops that engine and makes
+another. Growing the `ImperativeLogData` interface is a design decision,
 not a convenience. (`syncLogs` and `fetchLog` stay in-subsystem as the
 queryFn behind `useLogsSync` and the mount-demand behind `useLog`.)
 Consumers don't know a replicator or an engine exists; they subscribe to

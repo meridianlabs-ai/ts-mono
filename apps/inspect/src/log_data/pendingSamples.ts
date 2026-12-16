@@ -116,7 +116,7 @@ const refreshDetailsOnChange = async (
       fresh: true,
     });
   } catch (error) {
-    // Leaving the dir stops its engine, which rejects this read.
+    // A left dir's engine is stopped, which rejects this read.
     if (engineFor(logDir) === engine) {
       throw error;
     }
