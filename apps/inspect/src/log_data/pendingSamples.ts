@@ -104,16 +104,24 @@ const refreshDetailsOnChange = async (
     return;
   }
   const engine = engineFor(logDir);
-  // The dir was left mid-tick. The signature stays unrecorded, so a return
-  // to the dir reads the details.
+  // The dir was left mid-tick, here or during the read below. The signature
+  // stays unrecorded, so a return to the dir reads the details.
   if (!engine) {
     return;
   }
-  await engine.ensure(logFile, {
-    depth: "detailed",
-    priority: "elevated",
-    fresh: true,
-  });
+  try {
+    await engine.ensure(logFile, {
+      depth: "detailed",
+      priority: "elevated",
+      fresh: true,
+    });
+  } catch (error) {
+    // Leaving the dir stops its engine, which rejects this read.
+    if (engineFor(logDir) === engine) {
+      throw error;
+    }
+    return;
+  }
   queryClient.setQueryData(key, signature);
 };
 

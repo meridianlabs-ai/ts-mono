@@ -376,7 +376,8 @@ export class FetchEngine {
       },
     });
     // The options popover shows these counts whether or not a sync lands.
-    this._throttledUpdateDbStats();
+    // Not through the throttle: its first call is the first sync's.
+    this.updateDbStats();
   }
 
   /** Give every details read in a just-claimed batch a fresh claim seq —
@@ -650,6 +651,8 @@ export class FetchEngine {
       const rows = await (this._storedRows ??= this.readStoredRows());
       this.requireRunning();
       this._handles ??= rows;
+      // The rows carry every header, and a sync's listing replaces them.
+      this._storedRows = undefined;
     }
     return this._handles;
   }
@@ -865,6 +868,7 @@ export class FetchEngine {
   public clearData(): void {
     void this._deps.sink.clearAll().catch(() => {});
     this._handles = [];
+    this._storedRows = undefined;
     this._fetchStates = {};
     this.setStatus({ lastSyncedAt: undefined });
     this._throttledUpdateDbStats();

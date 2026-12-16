@@ -196,6 +196,23 @@ describe("fetchPendingSamples", () => {
     expect(getDetails).toHaveBeenCalledWith(LOG_FILE, false);
   });
 
+  it("a tick whose details read was in flight when the dir was left leaves no error, and a return to the dir reads the details", async () => {
+    const { api, getDetails } = apiWith({ status: "NotModified" });
+    const held = Promise.withResolvers<LogDetails>();
+    getDetails.mockReturnValueOnce(held.promise);
+    const tick = fetchPendingSamples(api, LOG_DIR, LOG_FILE);
+    await vi.waitFor(() => expect(getDetails).toHaveBeenCalled());
+
+    startTestApp({ logDir: "/elsewhere" });
+    engineFor("/elsewhere");
+    await tick;
+    getDetails.mockClear();
+    startTestApp({ logDir: LOG_DIR, api });
+    await fetchPendingSamples(api, LOG_DIR, LOG_FILE);
+
+    expect(getDetails).toHaveBeenCalledWith(LOG_FILE, false);
+  });
+
   it("re-reads details on a NotModified tick when the file changed", async () => {
     const { api, getDetails, setSize } = apiWith({
       status: "NotModified",

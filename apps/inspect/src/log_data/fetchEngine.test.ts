@@ -536,6 +536,39 @@ describe("FetchEngine.listing", () => {
     await vi.waitFor(() => expect(engine.getStatus().dbStats.logCount).toBe(2));
   });
 
+  it("counts a first sync's rows without waiting out the stats throttle", async () => {
+    let logFiles = 0;
+    const getCacheStats = vi.fn(() =>
+      Promise.resolve({ logFiles, logSummaries: 0, logHeaders: 0 })
+    );
+    const { api } = createFakeApi();
+    const { sink } = createFakeSink();
+    const engine = new FetchEngine(
+      {
+        api,
+        database: testEngineDatabase({
+          readLogs: () => Promise.resolve([]),
+          getCacheStats,
+        }),
+        sink,
+        logDir: "dir/logs",
+      },
+      { flushDelayMs: 0, statsDelayMs: 60_000 }
+    );
+    await vi.waitFor(() => expect(getCacheStats).toHaveBeenCalledTimes(1));
+
+    logFiles = 2;
+    await engine.applyListing({
+      listing: [],
+      invalidated: [],
+      deleted: [],
+      persistListing: false,
+    });
+
+    await vi.waitFor(() => expect(engine.getStatus().dbStats.logCount).toBe(2));
+    engine.stop();
+  });
+
   it("rejects when the engine stops while the stored rows are read", async () => {
     const stored = deferred<Log[]>();
     const { api } = createFakeApi();
