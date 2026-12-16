@@ -38,8 +38,8 @@ overrides:
   # plugin) calls just globSync, which 14 kept.
   "glob@13": ^14.0.2 # GHSA-3g3m-2fjr-6pw4
   # Patched only on minimatch 11, which dropped makeRe; eslint-plugin-import-x
-  # needs >= 4.18 to stop importing it. typescript-estree still asks for ^10
-  # but calls only minimatch(), which 11 kept.
+  # needs >= 4.18 to stop importing it. eslint and @eslint/config-array still
+  # ask for ^10 but use only the Minimatch class, which 11 kept.
   "minimatch@10": ^11.0.8 # GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75, GHSA-c859-jr93-m5j4
 
 # All false = same behavior as pnpm 10, which ignored these build scripts (no
