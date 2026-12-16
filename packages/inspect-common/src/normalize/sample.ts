@@ -3,7 +3,11 @@ import { isRecord } from "@tsmono/util";
 import type { EvalSample } from "../types";
 
 import { normalizeMessagesContent } from "./content";
-import { normalizeEvents, normalizeModelOutput } from "./events";
+import {
+  isOptionalNumber,
+  normalizeEvents,
+  normalizeModelOutput,
+} from "./events";
 import { normalizeProvenance } from "./log";
 import { normalizeSampleScores } from "./scores";
 import { normalizeSentinelStats } from "./sentinelStats";
@@ -93,6 +97,11 @@ export const normalizeEvalSample = (raw: unknown): EvalSample => {
     sample["invalidation"] = normalizeProvenance(invalidation);
   } else if (invalidation !== undefined) {
     sample["invalidation"] = null;
+  }
+  // Optional durations: a malformed one clears to null, its "absent" value,
+  // rather than reaching the time formatters as a non-number.
+  for (const field of ["total_time", "working_time"]) {
+    if (!isOptionalNumber(sample[field])) sample[field] = null;
   }
   if (Array.isArray(sample["error_retries"])) {
     sample["error_retries"] = sample["error_retries"].map((retry: unknown) => {

@@ -570,6 +570,40 @@ describe("normalizeEvalSample input validation", () => {
     expect(sample.attachments).toEqual({});
   });
 
+  it.each([
+    { name: "a digit string", value: "5" },
+    { name: "a boolean", value: true },
+    { name: "an array", value: [5] },
+    { name: "an object", value: { seconds: 5 } },
+  ])("clears $name total_time and working_time to null", ({ value }) => {
+    const raw = {
+      id: 1,
+      epoch: 1,
+      input: "q",
+      total_time: value,
+      working_time: value,
+    };
+    const sample = normalizeEvalSample(raw);
+    expect(sample.total_time).toBeNull();
+    expect(sample.working_time).toBeNull();
+    expect(raw.total_time).toBe(value);
+  });
+
+  it("keeps numeric, null and absent durations as they are", () => {
+    const timed = normalizeEvalSample({
+      id: 1,
+      epoch: 1,
+      input: "q",
+      total_time: 12.5,
+      working_time: null,
+    });
+    expect(timed.total_time).toBe(12.5);
+    expect(timed.working_time).toBeNull();
+    const untimed = normalizeEvalSample({ id: 1, epoch: 1, input: "q" });
+    expect(untimed).not.toHaveProperty("total_time");
+    expect(untimed).not.toHaveProperty("working_time");
+  });
+
   it("fills fallback counts and retry-error tracebacks", () => {
     const sample = normalizeEvalSample({
       id: 1,
