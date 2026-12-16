@@ -215,7 +215,6 @@ export function useScrollTrack(
       reportedIdsRef.current = stableIds;
       currentVisibleRef.current = null;
       lastCheckRef.current = 0;
-      ignoredAtRef.current = null;
     }
     checkVisibility();
 
