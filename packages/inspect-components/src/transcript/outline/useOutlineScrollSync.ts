@@ -91,6 +91,7 @@ export function useOutlineScrollSync(
   const lastScrollPosition = useRef<number | null>(null);
   const stableFrameCount = useRef(0);
   const settleFrame = useRef<number | null>(null);
+  const suppressedTopId = useRef<string | null>(null);
 
   // A wheel, touch or scroll key is the user taking over mid-scroll.
   useChromeNavOwnershipRelease(
@@ -110,7 +111,9 @@ export function useOutlineScrollSync(
   );
   const onTopElement = useCallback(
     (scrolledId: string) => {
-      if (!isProgrammaticScrolling.current) {
+      if (isProgrammaticScrolling.current) {
+        suppressedTopId.current = scrolledId;
+      } else {
         const parentNode = findNearestOutlineAbove(
           scrolledId,
           allNodesList,
@@ -134,6 +137,7 @@ export function useOutlineScrollSync(
     isProgrammaticScrolling.current = true;
     lastScrollPosition.current = null;
     stableFrameCount.current = 0;
+    suppressedTopId.current = null;
     // A label click selects twice (the click, then its ?event link); one loop
     // keeps each stable frame counting once.
     if (settleFrame.current !== null) {
@@ -142,7 +146,14 @@ export function useOutlineScrollSync(
 
     const checkScrollStabilized = () => {
       settleFrame.current = null;
-      if (!isProgrammaticScrolling.current) return;
+      if (!isProgrammaticScrolling.current) {
+        // The user took over. Tracking already saw the row it reports, so it
+        // won't report it again; apply it here.
+        if (suppressedTopId.current !== null) {
+          onTopElement(suppressedTopId.current);
+        }
+        return;
+      }
 
       const currentPosition = scrollRef?.current?.scrollTop ?? null;
 

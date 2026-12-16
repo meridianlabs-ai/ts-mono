@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react";
+import { cleanup, renderHook } from "@testing-library/react";
 import type { RefObject } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -99,6 +99,7 @@ describe("useOutlineScrollSync", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
     document.body.replaceChildren();
   });
@@ -235,6 +236,19 @@ describe("useOutlineScrollSync", () => {
 
     expect(setSelectedOutlineId).toHaveBeenCalledWith(n3!.id);
     expect(setSelectedOutlineId).not.toHaveBeenCalledWith(n1!.id);
+  });
+
+  it("applies tracking's latest row when the user takes over", () => {
+    const { result, allNodesList, setSelectedOutlineId, scrollEl } =
+      renderSync();
+
+    result.current.onOutlineSelect(allNodesList[0]!.id);
+    scrollTrackCallback!(allNodesList[3]!.id);
+    setSelectedOutlineId.mockClear();
+
+    scrollEl.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    flushFrames(1);
+    expect(setSelectedOutlineId).toHaveBeenCalledWith(allNodesList[2]!.id);
   });
 
   it("leaves a link whose rendering row has no outline row to tracking", () => {
