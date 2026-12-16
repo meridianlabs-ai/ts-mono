@@ -13,7 +13,7 @@ import { pathParam } from "./fixtures/handlers";
 import { columnHeader } from "./fixtures/log-list-scenario";
 import { createEvalLog, createEvalSample } from "./fixtures/test-data";
 
-test("webview recreation restores sample identity and accepts a different host command", async ({
+test("webview recreation restores sample identity and accepts host commands for another log and another directory", async ({
   page,
   network,
 }) => {
@@ -36,12 +36,13 @@ test("webview recreation restores sample identity and accepts a different host c
     samples: [sample(1, "First epoch"), sample(2, "Restored second epoch")],
   });
   const single = createEvalLog({ samples: [sample(1, "Other log content")] });
+  const moved = createEvalLog({ samples: [sample(1, "Other dir content")] });
   network.use(
-    http.get("*/api/logs/:file", ({ params }) =>
-      HttpResponse.json(
-        pathParam(params.file).endsWith("single.json") ? single : multi
-      )
-    )
+    http.get("*/api/logs/:file", ({ params }) => {
+      const file = pathParam(params.file);
+      if (file.endsWith("moved.json")) return HttpResponse.json(moved);
+      return HttpResponse.json(file.endsWith("single.json") ? single : multi);
+    })
   );
   await openInWebview(page, launch);
   await page.getByRole("tab", { name: "Messages", exact: true }).click();
@@ -81,6 +82,17 @@ test("webview recreation restores sample identity and accepts a different host c
   // An explicit deep link takes priority over this panel's saved route.
   await page.goto("/#/logs/multi.json/samples/sample/same-id/1/messages");
   await expect(page.getByText("First epoch", { exact: true })).toBeVisible();
+
+  await page.evaluate(() => {
+    window.postMessage(
+      { type: "updateState", url: "file:///elsewhere/moved.json" },
+      "*"
+    );
+  });
+  await page.getByRole("tab", { name: "Messages", exact: true }).click();
+  await expect(
+    page.getByText("Other dir content", { exact: true })
+  ).toBeVisible();
 });
 
 // VS Code reloads webview state on every tab switch, so it must not grow per log viewed.
