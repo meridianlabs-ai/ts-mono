@@ -9,8 +9,13 @@ import { prepareLogDetails } from "../client/utils/type-utils";
 const load = async () => {
   const { OpenDatabase } = await import("../client/database");
   const instance = await import("./databaseInstance");
+  return { OpenDatabase, ...instance };
+};
+
+const loadWithApp = async () => {
+  const loaded = await load();
   const { startTestApp } = await import("../test/testApp");
-  return { OpenDatabase, startTestApp, ...instance };
+  return { ...loaded, startTestApp };
 };
 
 // One log open under two dirs: each holds an entry for it.
@@ -83,7 +88,7 @@ describe("acquireDatabase", () => {
 
   test("a reader opens the session's database where the config says to", async () => {
     const { OpenDatabase, acquireDatabase, sessionDatabase, startTestApp } =
-      await load();
+      await loadWithApp();
     const open = vi.spyOn(OpenDatabase, "open");
     startTestApp({ singleFileMode: false });
 
@@ -94,7 +99,7 @@ describe("acquireDatabase", () => {
   });
 
   test("a reader in a single-file session opens a database in memory", async () => {
-    const { OpenDatabase, sessionDatabase, startTestApp } = await load();
+    const { OpenDatabase, sessionDatabase, startTestApp } = await loadWithApp();
     const open = vi.spyOn(OpenDatabase, "open");
     startTestApp({ singleFileMode: true });
 
