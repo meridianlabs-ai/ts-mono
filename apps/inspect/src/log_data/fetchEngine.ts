@@ -630,6 +630,7 @@ export class FetchEngine {
     if (this._handles === undefined) {
       const { database, logDir } = this._deps;
       const rows = (await database?.readLogs({ prefix: logDir })) ?? [];
+      this.requireRunning();
       this._handles ??= rows;
     }
     return this._handles;

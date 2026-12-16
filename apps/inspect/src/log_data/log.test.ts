@@ -14,7 +14,7 @@ import { queryClient } from "../state/queryClient";
 import { startTestApp } from "../test/testApp";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
-import { engineFor, releaseEngine } from "./engineSession";
+import { engineFor, fetchLog, releaseEngine } from "./engineSession";
 import { useLogHeader } from "./log";
 import { applyListing, logKey, writeDetails } from "./logsContent";
 import {
@@ -137,6 +137,28 @@ describe("useLogHeader", () => {
     await waitFor(() => expect(result.current.error?.message).toBe("boom"));
     expect(result.current.data).toBeUndefined();
     expect(result.current.loading).toBe(false);
+  });
+
+  it("surfaces a failed fetch from the engine a dir gets after it is left and come back to", async () => {
+    await activate(
+      testClientAPI({ get_log_details: () => new Promise(() => {}) })
+    );
+    const { result } = renderHook(
+      () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.loading).toBe(true));
+
+    startTestApp({ logDir: "/elsewhere", singleFileMode: false });
+    engineFor("/elsewhere");
+    await activate(
+      testClientAPI({
+        get_log_details: () => Promise.reject(new Error("boom")),
+      })
+    );
+    await fetchLog(LOG_DIR, LOG_FILE).catch(() => {});
+
+    await waitFor(() => expect(result.current.error?.message).toBe("boom"));
   });
 
   it("a cached header wins over a failed refresh", async () => {

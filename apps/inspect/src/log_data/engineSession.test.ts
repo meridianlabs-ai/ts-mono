@@ -114,8 +114,10 @@ describe("a log dir's fetch engine", () => {
 
   test("a sync in flight when the dir is left and come back to is answered by the dir's new engine", async () => {
     const listedOld = Promise.withResolvers<LogFilesResponse>();
-    configFor("dirA", { get_logs: () => listedOld.promise });
+    const getLogsOld = vi.fn(() => listedOld.promise);
+    configFor("dirA", { get_logs: getLogsOld });
     const sync = syncLogs("dirA");
+    await vi.waitFor(() => expect(getLogsOld).toHaveBeenCalled());
     configFor("dirB");
     await syncLogs("dirB");
     const getLogsNew = vi.fn(() => Promise.resolve(listing(["dirA/new.eval"])));

@@ -99,7 +99,7 @@ export const useLogsSync = (logDir: string, scope: string): ListingStatus => {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const { syncing, lastSyncedAt } = useFetchEngineStatus(logDir);
+  const { syncing, lastSyncedAt } = useFetchEngineStatus();
   const { isFetching, isPending, error } = sync;
   const synced = lastSyncedAt !== undefined;
   return useMemo(

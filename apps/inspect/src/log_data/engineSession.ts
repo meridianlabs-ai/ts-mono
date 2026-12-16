@@ -49,23 +49,29 @@ const createEngine = ({ api, logDir, singleFileMode }: AppConfig) => {
   });
 };
 
-const sessionFor = (logDir: string): EngineSession => {
+const statusListeners = new Set<() => void>();
+const notifyStatus = (): void => {
+  statusListeners.forEach((listener) => listener());
+};
+
+const currentSession = (): EngineSession => {
   const config = getAppConfig();
-  // A caller's config snapshot can predate a dir switch. Its query is keyed
-  // under the old dir and is no longer mounted.
-  if (config.logDir !== logDir) {
-    throw new Error(`fetch engine is not active for ${logDir}`);
-  }
   if (session?.config !== config) {
     session?.engine.stop();
-    session = {
-      config,
-      engine: createEngine(config),
-      pendingSync: null,
-      syncQueued: false,
-    };
+    const engine = createEngine(config);
+    engine.subscribeStatus(notifyStatus);
+    session = { config, engine, pendingSync: null, syncQueued: false };
   }
   return session;
+};
+
+const sessionFor = (logDir: string): EngineSession => {
+  // A caller's config snapshot can predate a dir switch. Its query is keyed
+  // under the old dir and is no longer mounted.
+  if (getAppConfig().logDir !== logDir) {
+    throw new Error(`fetch engine is not active for ${logDir}`);
+  }
+  return currentSession();
 };
 
 /**
@@ -74,6 +80,21 @@ const sessionFor = (logDir: string): EngineSession => {
  */
 export const engineFor = (logDir: string): FetchEngine =>
   sessionFor(logDir).engine;
+
+/**
+ * The resolved config's engine, for a component's status reads. A component
+ * must not hold an engine across renders: a dir change away and back makes a
+ * new one under the same `logDir`, with nothing to re-render the component.
+ */
+export const currentEngine = (): FetchEngine => currentSession().engine;
+
+/** Subscribe to the status of whichever engine is current. */
+export const subscribeEngineStatus = (listener: () => void): (() => void) => {
+  statusListeners.add(listener);
+  return () => {
+    statusListeners.delete(listener);
+  };
+};
 
 /**
  * Stop the engine and forget it, so the next ask makes a new one. Test

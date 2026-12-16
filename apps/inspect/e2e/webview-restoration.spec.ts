@@ -97,6 +97,44 @@ test("webview recreation restores sample identity and accepts host commands for 
   ).toBeVisible();
 });
 
+test("host commands that leave a directory and return to it before a render still show a failed log's error", async ({
+  page,
+  network,
+}) => {
+  const sample = (id: string) =>
+    createEvalSample({
+      id,
+      messages: [{ role: "user", content: "Prompt" }],
+      target: "Expected",
+    });
+  const log = createEvalLog({ samples: [sample("first"), sample("second")] });
+  network.use(
+    http.get("*/api/logs/:file", ({ params }) =>
+      pathParam(params.file) === "file:///logs/broken.json"
+        ? new HttpResponse(null, { status: 500 })
+        : HttpResponse.json(log)
+    )
+  );
+  await openInWebview(page, {
+    type: "updateState",
+    url: "file:///logs/first.json",
+  });
+  await expect(columnHeader(page, "Target")).toBeVisible();
+
+  await page.evaluate(() => {
+    window.postMessage(
+      { type: "updateState", url: "file:///elsewhere/moved.json" },
+      "*"
+    );
+    window.postMessage(
+      { type: "updateState", url: "file:///logs/broken.json" },
+      "*"
+    );
+  });
+
+  await expect(page.getByTestId("error-panel")).toBeVisible();
+});
+
 // VS Code reloads webview state on every tab switch, so it must not grow per log viewed.
 test("the samples tab saves no column list until the user picks columns, and restores the pick", async ({
   page,

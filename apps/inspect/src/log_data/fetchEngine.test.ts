@@ -536,6 +536,27 @@ describe("FetchEngine.listing", () => {
     await vi.waitFor(() => expect(engine.getStatus().dbStats.logCount).toBe(2));
   });
 
+  it("rejects when the engine stops while the stored rows are read", async () => {
+    const stored = deferred<Log[]>();
+    const { api } = createFakeApi();
+    const { sink } = createFakeSink();
+    const engine = new FetchEngine(
+      {
+        api,
+        database: testEngineDatabase({ readLogs: () => stored.promise }),
+        sink,
+        logDir: "dir/logs",
+      },
+      { flushDelayMs: 0, statsDelayMs: 0 }
+    );
+
+    const reading = engine.listing();
+    engine.stop();
+    stored.resolve([listedRow(handle("old.eval", 1))]);
+
+    await expect(reading).rejects.toThrow("Fetch engine stopped");
+  });
+
   it("keeps a sync's listing that lands while the stored rows are read", async () => {
     const stored = deferred<Log[]>();
     const { api } = createFakeApi();
@@ -1763,6 +1784,27 @@ describe("FetchEngine.stop", () => {
     await expect(
       engine.ensure("a.eval", { depth: "detailed", priority: "user" })
     ).rejects.toThrow("Fetch engine stopped");
+  });
+
+  it("drops the writes it had staged", async () => {
+    const fake = createFakeApi();
+    const { engine, sinkCalls } = createEngine(
+      { api: fake.api },
+      { flushDelayMs: 200, previewBatchSize: 1, concurrency: 1 }
+    );
+    await Promise.all(
+      ["a.eval", "b.eval"].map((name) =>
+        engine.ensure(name, { depth: "previewed", priority: "user" })
+      )
+    );
+    await vi.waitFor(() => expect(fake.summaryCalls.length).toBe(2));
+    await tick();
+    const written = sinkCalls.writePreviews.length;
+
+    engine.stop();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(sinkCalls.writePreviews.length).toBe(written);
   });
 
   it("lets a read in flight settle into nothing: no write, no fetch state, no retry", async () => {
