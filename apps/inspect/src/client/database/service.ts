@@ -470,7 +470,6 @@ class IndexedDatabase {
     logFiles: number;
     logSummaries: number;
     logHeaders: number;
-    sampleSummaries: number;
   }> {
     const db = this.db;
     const prefix = scopePrefix(scope.prefix);
@@ -483,18 +482,16 @@ class IndexedDatabase {
         .where("[depth+file_path]")
         .between([depth, prefix], [depth, prefix + "\uffff"])
         .count();
-    const [logFiles, previewed, detailed, sampleSummaries] = await Promise.all([
+    const [logFiles, previewed, detailed] = await Promise.all([
       db.logs.where("file_path").startsWith(prefix).count(),
       depthCount("previewed"),
       depthCount("detailed"),
-      db.sample_summaries.where("file_path").startsWith(prefix).count(),
     ]);
 
     return {
       logFiles,
       logSummaries: previewed + detailed,
       logHeaders: detailed,
-      sampleSummaries,
     };
   }
 }
