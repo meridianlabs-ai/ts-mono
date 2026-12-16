@@ -12,7 +12,8 @@ import { createLogsContentSink } from "./logsContent";
 const log = createLogger("engineSession");
 
 // One engine per config snapshot, so one per log dir: a dir change replaces
-// the whole config (api and dir together), and the old dir's engine is stopped.
+// the whole config (api and dir together), and the next ask for an engine
+// stops the old dir's.
 interface EngineSession {
   config: AppConfig;
   engine: FetchEngine;

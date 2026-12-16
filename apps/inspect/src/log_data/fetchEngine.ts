@@ -26,9 +26,9 @@ import { WorkPriority, WorkQueue, WorkResult } from "../utils/workQueue";
  * Mode-independent: alive in dir mode (with the replication producer) and
  * single-file mode (no producer) alike.
  *
- * One instance serves one log dir for its whole life. A dir change stops
- * the instance and makes another, so nothing an instance still has in
- * flight can reach a different dir's state.
+ * One instance serves one log dir for its whole life. After a dir change the
+ * next ask for an engine stops the instance and makes another, so nothing
+ * an instance still has in flight can reach a different dir's state.
  */
 
 /**
