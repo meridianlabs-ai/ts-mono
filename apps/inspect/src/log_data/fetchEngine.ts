@@ -368,6 +368,8 @@ export class FetchEngine {
         }
       },
     });
+    // The options popover shows these counts whether or not a sync lands.
+    this._throttledUpdateDbStats();
   }
 
   /** Give every details read in a just-claimed batch a fresh claim seq —

@@ -523,6 +523,19 @@ describe("FetchEngine.listing", () => {
     expect(fake.detailCalls).toEqual([]);
   });
 
+  it("counts the stored rows for the status before any sync", async () => {
+    const { api } = createFakeApi();
+    const { engine } = createEngine({
+      api,
+      database: createFakeDb([
+        listedRow(handle("a.eval", 1)),
+        listedRow(handle("b.eval", 1)),
+      ]),
+    });
+
+    await vi.waitFor(() => expect(engine.getStatus().dbStats.logCount).toBe(2));
+  });
+
   it("keeps a sync's listing that lands while the stored rows are read", async () => {
     const stored = deferred<Log[]>();
     const { api } = createFakeApi();

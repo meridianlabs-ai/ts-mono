@@ -137,7 +137,17 @@ export const syncLogs = async (logDir: string): Promise<LogHandle[]> => {
   }
   const current = sessionFor(logDir);
   const firstSync = !current.engine.synced();
-  const handles = await serializedSyncListing(current);
+  let handles: LogHandle[];
+  try {
+    handles = await serializedSyncListing(current);
+  } catch (error) {
+    // The dir was left while this ran, and react-query hands this same
+    // promise to a panel that comes back to the dir before it settles.
+    if (getAppConfig() !== current.config) {
+      return syncLogs(logDir);
+    }
+    throw error;
+  }
   // A sync that changes nothing commits nothing, and the lists read before
   // it still say their rows are an earlier session's (`LogsOverview.synced`).
   if (firstSync) logRowsChanged();

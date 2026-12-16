@@ -1,4 +1,3 @@
-import { QueryObserver } from "@tanstack/react-query";
 import Dexie from "dexie";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -15,12 +14,7 @@ import {
   releaseDatabase,
   sessionDatabase,
 } from "./databaseInstance";
-import {
-  databaseLogsListingKeyRoot,
-  logListingsSettled,
-} from "./databaseListings";
 import { engineFor, fetchLog, releaseEngine, syncLogs } from "./engineSession";
-import { readLogsOverview } from "./logsListingRead";
 import { testClientAPI, testLogDetails, testLogPreview } from "./testFixtures";
 
 const listing = (names: string[]): LogFilesResponse => ({
@@ -49,7 +43,11 @@ const storedNames = async (logDir: string): Promise<string[]> => {
   return (rows ?? []).map((row) => row.name);
 };
 
+let stopFreshApp: (() => Promise<void>) | undefined;
+
 afterEach(async () => {
+  await stopFreshApp?.();
+  stopFreshApp = undefined;
   releaseEngine();
   queryClient.clear();
   await releaseDatabase();
@@ -74,7 +72,7 @@ describe("a log dir's fetch engine", () => {
       get_log_details: detailsA,
     });
     const syncA = syncLogs("dirA");
-    const stopped = expect(syncA).rejects.toThrow("Fetch engine stopped");
+    const stopped = expect(syncA).rejects.toThrow(/not active for dirA/);
 
     const detailsB = vi.fn(() => Promise.resolve(testLogDetails()));
     configFor("dirB", {
@@ -102,8 +100,8 @@ describe("a log dir's fetch engine", () => {
     await vi.waitFor(() => expect(getLogsA).toHaveBeenCalledTimes(1));
     const queued = syncLogs("dirA");
     const stopped = [
-      expect(running).rejects.toThrow("Fetch engine stopped"),
-      expect(queued).rejects.toThrow("Fetch engine stopped"),
+      expect(running).rejects.toThrow(/not active for dirA/),
+      expect(queued).rejects.toThrow(/not active for dirA/),
     ];
 
     configFor("dirB");
@@ -112,6 +110,22 @@ describe("a log dir's fetch engine", () => {
 
     await Promise.all(stopped);
     expect(getLogsA).toHaveBeenCalledTimes(1);
+  });
+
+  test("a sync in flight when the dir is left and come back to is answered by the dir's new engine", async () => {
+    const listedOld = Promise.withResolvers<LogFilesResponse>();
+    configFor("dirA", { get_logs: () => listedOld.promise });
+    const sync = syncLogs("dirA");
+    configFor("dirB");
+    await syncLogs("dirB");
+    const getLogsNew = vi.fn(() => Promise.resolve(listing(["dirA/new.eval"])));
+    configFor("dirA", { get_logs: getLogsNew });
+
+    listedOld.resolve(listing(["dirA/old.eval"]));
+
+    expect((await sync).map((row) => row.name)).toEqual(["dirA/new.eval"]);
+    expect(await storedNames("dirA")).toEqual(["dirA/new.eval"]);
+    expect(getLogsNew).toHaveBeenCalledTimes(1);
   });
 
   test("a fetch waiting when the dir changes is rejected", async () => {
@@ -192,7 +206,22 @@ describe("a log dir's fetch engine", () => {
   });
 
   test("a session's first sync has the lists read again, though it changed nothing", async () => {
-    configFor("dirA");
+    // Fresh modules: the list refetcher is a module singleton, and another
+    // file's fake timers can leave its clock ahead of the real one.
+    vi.resetModules();
+    const { QueryObserver } = await import("@tanstack/react-query");
+    const app = await import("../test/testApp");
+    stopFreshApp = app.stopTestApp;
+    const { queryClient } = await import("../state/queryClient");
+    const { syncLogs } = await import("./engineSession");
+    const { databaseLogsListingKeyRoot, logListingsSettled } =
+      await import("./databaseListings");
+    const { readLogsOverview } = await import("./logsListingRead");
+    app.startTestApp({
+      logDir: "dirA",
+      api: testClientAPI({ get_logs: () => Promise.resolve(listing([])) }),
+      singleFileMode: false,
+    });
     const observer = new QueryObserver(queryClient, {
       queryKey: [...databaseLogsListingKeyRoot, "overview"],
       queryFn: () =>
