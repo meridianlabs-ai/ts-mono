@@ -19,7 +19,7 @@ import {
 } from "../client/api/types";
 import { queryClient } from "../state/queryClient";
 
-import { fetchEngine } from "./fetchEngine";
+import { engineFor } from "./engineSession";
 import { useLogHeader } from "./log";
 
 const kDefaultRefreshSeconds = 2;
@@ -103,7 +103,7 @@ const refreshDetailsOnChange = async (
   if (queryClient.getQueryData<string>(key) === signature) {
     return;
   }
-  await fetchEngine.ensure(logFile, {
+  await engineFor(logDir).ensure(logFile, {
     depth: "detailed",
     priority: "elevated",
     fresh: true,

@@ -6,6 +6,7 @@ import { LogDetails } from "../client/api/types";
 import { DB_NAME, OpenDatabase } from "../client/database";
 import { prepareLogDetails } from "../client/utils/type-utils";
 import { queryClient } from "../state/queryClient";
+import { startTestApp } from "../test/testApp";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { sampleListingsSettled, sampleRowsChanged } from "./databaseListings";
@@ -197,14 +198,14 @@ describe("a mounted sample list", () => {
     expect(counts.at(-1)).toBe(0);
   });
 
-  test("shows a session's stored samples when it was mounted before the database opened", async () => {
+  test("shows a session's stored samples when its read is what opens the database", async () => {
     await writeDetails(db, logDir, { [file]: details("s1", "s2") });
     await settled();
     await releaseDatabase();
     queryClient.clear();
+    startTestApp({ logDir, singleFileMode: false });
     const { counts, unmount } = mountListing();
 
-    db = await acquireDatabase();
     await vi.waitFor(() => expect(counts.at(-1)).toBe(2));
     unmount();
   });

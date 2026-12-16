@@ -13,10 +13,7 @@ import { queryClient } from "../state/queryClient";
 import { startTestApp } from "../test/testApp";
 
 import { releaseDatabase } from "./databaseInstance";
-import {
-  activateFetchEngine,
-  deactivateFetchEngine,
-} from "./replicationControl";
+import { releaseEngine } from "./engineSession";
 import { testClientAPI } from "./testFixtures";
 import {
   clientEventsTick,
@@ -45,7 +42,7 @@ const listing = (names: string[]): LogFilesResponse => ({
 afterEach(async () => {
   cleanup();
   vi.useRealTimers();
-  deactivateFetchEngine();
+  releaseEngine();
   await releaseDatabase();
   await Dexie.delete(DB_NAME);
   queryClient.clear();
@@ -123,14 +120,12 @@ describe("useLogsSync", () => {
     const getLogs = vi.fn(
       () => new Promise<LogFilesResponse>((resolve) => (resolveLogs = resolve))
     );
-    activateFetchEngine(
-      resolveConfig(
-        testClientAPI({
-          client_events: () => Promise.resolve([]),
-          get_logs: getLogs,
-        }),
-        false
-      )
+    resolveConfig(
+      testClientAPI({
+        client_events: () => Promise.resolve([]),
+        get_logs: getLogs,
+      }),
+      false
     );
 
     const { result } = renderHook(() => useLogsSync(LOG_DIR, ""), { wrapper });
@@ -151,14 +146,12 @@ describe("useLogsSync", () => {
       .mockResolvedValueOnce(listing([]))
       .mockRejectedValueOnce(new Error("re-sync failed"))
       .mockResolvedValue(listing([]));
-    activateFetchEngine(
-      resolveConfig(
-        testClientAPI({
-          client_events: () => Promise.resolve([]),
-          get_logs: getLogs,
-        }),
-        false
-      )
+    resolveConfig(
+      testClientAPI({
+        client_events: () => Promise.resolve([]),
+        get_logs: getLogs,
+      }),
+      false
     );
 
     const { result } = renderHook(() => useLogsSync(LOG_DIR, ""), { wrapper });
@@ -196,14 +189,12 @@ describe("useLogsSync", () => {
       .fn<() => Promise<LogFilesResponse>>()
       .mockResolvedValueOnce(listing([]))
       .mockRejectedValue(new Error("server down"));
-    activateFetchEngine(
-      resolveConfig(
-        testClientAPI({
-          client_events: () => Promise.resolve([]),
-          get_logs: getLogs,
-        }),
-        false
-      )
+    resolveConfig(
+      testClientAPI({
+        client_events: () => Promise.resolve([]),
+        get_logs: getLogs,
+      }),
+      false
     );
 
     const root = renderHook(() => useLogsSync(LOG_DIR, ""), { wrapper });
@@ -223,15 +214,13 @@ describe("useLogsSync", () => {
   it("folds engine background fetching into busy but not loading", async () => {
     // The synced listing has a file whose preview backfill never settles.
     const getSummaries = vi.fn(() => new Promise<never>(() => {}));
-    activateFetchEngine(
-      resolveConfig(
-        testClientAPI({
-          client_events: () => Promise.resolve([]),
-          get_logs: () => Promise.resolve(listing(["/logs/a.eval"])),
-          get_log_summaries_settled: getSummaries,
-        }),
-        false
-      )
+    resolveConfig(
+      testClientAPI({
+        client_events: () => Promise.resolve([]),
+        get_logs: () => Promise.resolve(listing(["/logs/a.eval"])),
+        get_log_summaries_settled: getSummaries,
+      }),
+      false
     );
 
     const { result } = renderHook(() => useLogsSync(LOG_DIR, ""), { wrapper });

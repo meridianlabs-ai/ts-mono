@@ -5,7 +5,7 @@ import { getApi } from "../app_config";
 import { ClientAPI } from "../client/api/types";
 import { queryClient } from "../state/queryClient";
 
-import { syncLogs } from "./replicationControl";
+import { syncLogs } from "./engineSession";
 import { useFetchEngineStatus } from "./useFetchEngineStatus";
 
 const logsSyncKey = ["log_data", "sync"] as const;
@@ -99,7 +99,7 @@ export const useLogsSync = (logDir: string, scope: string): ListingStatus => {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const { syncing, lastSyncedAt } = useFetchEngineStatus();
+  const { syncing, lastSyncedAt } = useFetchEngineStatus(logDir);
   const { isFetching, isPending, error } = sync;
   const synced = lastSyncedAt !== undefined;
   return useMemo(

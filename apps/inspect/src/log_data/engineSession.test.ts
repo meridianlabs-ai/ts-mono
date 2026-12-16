@@ -1,0 +1,194 @@
+import { QueryObserver } from "@tanstack/react-query";
+import Dexie from "dexie";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { LogFilesResponse } from "@tsmono/inspect-common/types";
+
+import type { AppConfig } from "../app_config";
+import { ClientAPI } from "../client/api/types";
+import { DB_NAME, OpenDatabase } from "../client/database";
+import { queryClient } from "../state/queryClient";
+import { startTestApp } from "../test/testApp";
+
+import {
+  acquireDatabase,
+  releaseDatabase,
+  sessionDatabase,
+} from "./databaseInstance";
+import {
+  databaseLogsListingKeyRoot,
+  logListingsSettled,
+} from "./databaseListings";
+import { engineFor, fetchLog, releaseEngine, syncLogs } from "./engineSession";
+import { readLogsOverview } from "./logsListingRead";
+import { testClientAPI, testLogDetails, testLogPreview } from "./testFixtures";
+
+const listing = (names: string[]): LogFilesResponse => ({
+  files: names.map((name) => ({ name, mtime: 1 })),
+  response_type: "full",
+});
+
+/** Resolve a dir-mode config for `logDir`, as the gate or a dir switch does. */
+const configFor = (logDir: string, api: Partial<ClientAPI> = {}): AppConfig =>
+  startTestApp({
+    logDir,
+    api: testClientAPI({
+      get_logs: () => Promise.resolve(listing([])),
+      get_log_summaries_settled: (files) =>
+        Promise.resolve(
+          files.map(() => ({ ok: true, value: testLogPreview() }))
+        ),
+      get_log_details: () => Promise.resolve(testLogDetails()),
+      ...api,
+    }),
+    singleFileMode: false,
+  });
+
+const storedNames = async (logDir: string): Promise<string[]> => {
+  const rows = await (await acquireDatabase()).readLogs({ prefix: logDir });
+  return (rows ?? []).map((row) => row.name);
+};
+
+afterEach(async () => {
+  releaseEngine();
+  queryClient.clear();
+  await releaseDatabase();
+  await Dexie.delete(DB_NAME);
+  vi.restoreAllMocks();
+});
+
+describe("a log dir's fetch engine", () => {
+  test("is made at the first ask and kept while the dir is", () => {
+    configFor("dirA");
+
+    expect(engineFor("dirA")).toBe(engineFor("dirA"));
+  });
+
+  test("a sync in flight when the dir changes writes under its own dir's names, and fetches nothing more", async () => {
+    const listedA = Promise.withResolvers<LogFilesResponse>();
+    const previewsA = vi.fn<ClientAPI["get_log_summaries_settled"]>();
+    const detailsA = vi.fn<ClientAPI["get_log_details"]>();
+    configFor("dirA", {
+      get_logs: () => listedA.promise,
+      get_log_summaries_settled: previewsA,
+      get_log_details: detailsA,
+    });
+    const syncA = syncLogs("dirA");
+
+    const detailsB = vi.fn(() => Promise.resolve(testLogDetails()));
+    configFor("dirB", {
+      get_logs: () => Promise.resolve(listing(["dirB/b.eval"])),
+      get_log_details: detailsB,
+    });
+    await syncLogs("dirB");
+    listedA.resolve(listing(["dirA/a.eval"]));
+
+    expect((await syncA).map((row) => row.name)).toEqual(["dirA/a.eval"]);
+    expect(await storedNames("dirA")).toEqual(["dirA/a.eval"]);
+    expect(await storedNames("dirB")).toEqual(["dirB/b.eval"]);
+    const listed = await engineFor("dirB").listing();
+    expect(listed.map((row) => row.name)).toEqual(["dirB/b.eval"]);
+    await vi.waitFor(() => expect(detailsB).toHaveBeenCalled());
+    expect(previewsA).not.toHaveBeenCalled();
+    expect(detailsA).not.toHaveBeenCalled();
+  });
+
+  test("a fetch waiting when the dir changes is rejected", async () => {
+    configFor("dirA", { get_log_details: () => new Promise(() => {}) });
+    const pending = fetchLog("dirA", "dirA/a.eval");
+    const stopped = expect(pending).rejects.toThrow("Fetch engine stopped");
+
+    configFor("dirB");
+    await syncLogs("dirB");
+
+    await stopped;
+  });
+
+  test("a caller holding a dir the config has left is refused", async () => {
+    const getLogsA = vi.fn(() => Promise.resolve(listing([])));
+    configFor("dirA", { get_logs: getLogsA });
+    configFor("dirB");
+
+    await expect(syncLogs("dirA")).rejects.toThrow(/not active for dirA/);
+    await expect(fetchLog("dirA", "dirA/a.eval")).rejects.toThrow(
+      /not active for dirA/
+    );
+    await expect(syncLogs("dirB")).resolves.toEqual([]);
+    expect(getLogsA).not.toHaveBeenCalled();
+  });
+
+  test("a failed database open is tried again by the next sync", async () => {
+    // A transient IndexedDB failure must not pin the session broken: the
+    // listing query polls, so the next tick opens the database again.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(OpenDatabase, "open").mockRejectedValueOnce(
+      new Error("idb hiccup")
+    );
+    configFor("dirA");
+
+    await expect(syncLogs("dirA")).rejects.toThrow("idb hiccup");
+    await expect(syncLogs("dirA")).resolves.toEqual([]);
+  });
+
+  test("requests that arrive during a sync share one more sync after it", async () => {
+    const first = Promise.withResolvers<LogFilesResponse>();
+    const getLogs = vi
+      .fn<ClientAPI["get_logs"]>()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(listing([]));
+    configFor("dirA", { get_logs: getLogs });
+
+    const running = syncLogs("dirA");
+    await vi.waitFor(() => expect(getLogs).toHaveBeenCalledTimes(1));
+    const during = [syncLogs("dirA"), syncLogs("dirA")];
+    first.resolve(listing([]));
+    await Promise.all([running, ...during]);
+
+    expect(getLogs).toHaveBeenCalledTimes(2);
+  });
+
+  test("a single-file session stores what it fetches in memory, and nothing in IndexedDB", async () => {
+    const open = vi.spyOn(OpenDatabase, "open");
+    startTestApp({
+      logDir: "dirA",
+      api: testClientAPI({
+        get_log_details: () => Promise.resolve(testLogDetails()),
+      }),
+      singleFileMode: true,
+    });
+
+    await fetchLog("dirA", "file.eval");
+
+    expect(open).not.toHaveBeenCalled();
+    const stored = await sessionDatabase();
+    await vi.waitFor(async () =>
+      expect(await stored.readLogRow("file.eval")).toMatchObject({
+        name: "file.eval",
+        depth: "detailed",
+      })
+    );
+    expect(await indexedDB.databases()).toEqual([]);
+  });
+
+  test("a session's first sync has the lists read again, though it changed nothing", async () => {
+    configFor("dirA");
+    const observer = new QueryObserver(queryClient, {
+      queryKey: [...databaseLogsListingKeyRoot, "overview"],
+      queryFn: () =>
+        readLogsOverview("dirA", {
+          showRetriedLogs: false,
+          isCandidate: () => true,
+        }),
+    });
+    const unmount = observer.subscribe(() => {});
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().data?.synced).toBe(false)
+    );
+
+    await syncLogs("dirA");
+    await logListingsSettled();
+    unmount();
+
+    expect(observer.getCurrentResult().data?.synced).toBe(true);
+  });
+});

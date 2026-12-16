@@ -8,8 +8,8 @@ import { LogHeader } from "../client/api/types";
 import { StoredLog } from "../client/database";
 
 import { sessionDatabase } from "./databaseInstance";
+import { fetchLog } from "./engineSession";
 import { logKey } from "./logsContent";
-import { fetchLog } from "./replicationControl";
 import { useDetailsFetchError } from "./useFetchEngineStatus";
 
 /**
@@ -57,7 +57,7 @@ export const useLogHeader = (
 ): AsyncData<LogHeader | undefined> => {
   const demand = opts.demand;
   const stored = useStoredLog(logDir, logFile);
-  const fetchError = useDetailsFetchError(logFile);
+  const fetchError = useDetailsFetchError(logDir, logFile);
   // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     if (logFile !== undefined) {

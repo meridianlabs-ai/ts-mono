@@ -115,8 +115,7 @@ caught locally. If you changed code, also run `pnpm test`, and run
     `void`-prefixed drop is deliberately not an accepted escape.
   - Keep a function `async` only when some caller genuinely awaits it;
     a fire-and-forget call site then carries a reasoned suppression
-    naming that caller (see the `_throttledUpdateDbStats` directive in
-    `fetchEngine.ts`).
+    naming that caller.
 
 ## Suppression gate
 

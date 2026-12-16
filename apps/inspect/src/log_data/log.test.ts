@@ -3,7 +3,7 @@ import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import Dexie from "dexie";
 import { createElement, ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { testEvalSpec } from "@tsmono/inspect-common/testing";
 
@@ -14,13 +14,9 @@ import { queryClient } from "../state/queryClient";
 import { startTestApp } from "../test/testApp";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
-import { fetchEngine } from "./fetchEngine";
+import { engineFor, releaseEngine } from "./engineSession";
 import { useLogHeader } from "./log";
 import { applyListing, logKey, writeDetails } from "./logsContent";
-import {
-  activateFetchEngine,
-  deactivateFetchEngine,
-} from "./replicationControl";
 import {
   listingChange,
   testClientAPI,
@@ -52,8 +48,8 @@ const wrapper = ({ children }: { children: ReactNode }) =>
   createElement(QueryClientProvider, { client: queryClient }, children);
 
 /**
- * Start the real engine for LOG_DIR with LOG_FILE in the synced listing, as
- * listing sync and <FetchEngineController> leave it below the gate.
+ * Resolve a dir-mode config for LOG_DIR with LOG_FILE in the synced listing,
+ * as listing sync leaves it below the gate.
  */
 const activate = async (api: ClientAPI) => {
   await applyListing(
@@ -61,9 +57,7 @@ const activate = async (api: ClientAPI) => {
     LOG_DIR,
     listingChange({ listing: [{ name: LOG_FILE }] })
   );
-  activateFetchEngine(
-    startTestApp({ api, logDir: LOG_DIR, singleFileMode: false })
-  );
+  startTestApp({ api, logDir: LOG_DIR, singleFileMode: false });
 };
 
 /** Persist a detailed row for LOG_FILE, as a previous session would have. */
@@ -74,9 +68,19 @@ const seedDetailedRow = async () => {
   return db;
 };
 
+// Unless a test resolves its own config, the engine's fetch of a log never
+// answers, so what a hook shows comes from the database alone.
+beforeEach(() => {
+  startTestApp({
+    api: testClientAPI({ get_log_details: () => new Promise(() => {}) }),
+    logDir: LOG_DIR,
+    singleFileMode: false,
+  });
+});
+
 afterEach(async () => {
   cleanup();
-  deactivateFetchEngine();
+  releaseEngine();
   await releaseDatabase();
   await Dexie.delete(DB_NAME);
   queryClient.clear();
@@ -152,7 +156,9 @@ describe("useLogHeader", () => {
     );
     await waitFor(() => expect(getLogDetails).toHaveBeenCalled());
     await waitFor(() =>
-      expect(fetchEngine.fetchState(LOG_FILE)?.details_fetch_error).toBe("boom")
+      expect(engineFor(LOG_DIR).fetchState(LOG_FILE)?.details_fetch_error).toBe(
+        "boom"
+      )
     );
     expect(result.current.data).toEqual(detailedRow(LOG_FILE).header);
     expect(result.current.error).toBeUndefined();
@@ -171,7 +177,9 @@ describe("useLogHeader", () => {
       { wrapper }
     );
     await waitFor(() =>
-      expect(fetchEngine.fetchState(LOG_FILE)?.details_fetch_error).toBe("boom")
+      expect(engineFor(LOG_DIR).fetchState(LOG_FILE)?.details_fetch_error).toBe(
+        "boom"
+      )
     );
     first.unmount();
     // The idle entry is evicted, so the next mount re-reads the row.
@@ -193,18 +201,16 @@ describe("useLogHeader", () => {
 
   it("reports a failed refresh of a log whose stored copy was pruned", async () => {
     let fail = false;
-    activateFetchEngine(
-      startTestApp({
-        api: testClientAPI({
-          get_log_details: () =>
-            fail
-              ? Promise.reject(new Error("boom"))
-              : Promise.resolve(makeDetails(LOG_FILE)),
-        }),
-        logDir: LOG_DIR,
-        singleFileMode: true,
-      })
-    );
+    startTestApp({
+      api: testClientAPI({
+        get_log_details: () =>
+          fail
+            ? Promise.reject(new Error("boom"))
+            : Promise.resolve(makeDetails(LOG_FILE)),
+      }),
+      logDir: LOG_DIR,
+      singleFileMode: true,
+    });
     const first = renderHook(
       () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
       { wrapper }
@@ -230,7 +236,7 @@ describe("useLogHeader", () => {
         get_log_details: () => Promise.reject(new Error("boom")),
       })
     );
-    await vi.waitFor(() => expect(fetchEngine.listing()).toHaveLength(1));
+    expect(await engineFor(LOG_DIR).listing()).toHaveLength(1);
     onlineManager.setOnline(false);
 
     const { result } = renderHook(
@@ -238,7 +244,9 @@ describe("useLogHeader", () => {
       { wrapper }
     );
     await waitFor(() =>
-      expect(fetchEngine.fetchState(LOG_FILE)?.details_fetch_error).toBe("boom")
+      expect(engineFor(LOG_DIR).fetchState(LOG_FILE)?.details_fetch_error).toBe(
+        "boom"
+      )
     );
 
     await waitFor(() => expect(result.current.error?.message).toBe("boom"));
@@ -291,15 +299,13 @@ describe("useLogHeader", () => {
   });
 
   it("surfaces a failed details fetch for a log no listing holds", async () => {
-    activateFetchEngine(
-      startTestApp({
-        api: testClientAPI({
-          get_log_details: () => Promise.reject(new Error("boom")),
-        }),
-        logDir: LOG_DIR,
-        singleFileMode: true,
-      })
-    );
+    startTestApp({
+      api: testClientAPI({
+        get_log_details: () => Promise.reject(new Error("boom")),
+      }),
+      logDir: LOG_DIR,
+      singleFileMode: true,
+    });
 
     const { result } = renderHook(
       () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "active" }),
@@ -321,7 +327,7 @@ describe("useLogHeader", () => {
     );
     await waitFor(() => expect(get_log_details).toHaveBeenCalled());
 
-    await fetchEngine.applyListing({
+    await engineFor(LOG_DIR).applyListing({
       listing: [],
       invalidated: [],
       deleted: [LOG_FILE],
@@ -343,7 +349,7 @@ describe("useLogHeader", () => {
     const details = Promise.withResolvers<LogDetails>();
     const getLogDetails = vi.fn(() => details.promise);
     await activate(testClientAPI({ get_log_details: getLogDetails }));
-    const ensure = vi.spyOn(fetchEngine, "ensure");
+    const ensure = vi.spyOn(engineFor(LOG_DIR), "ensure");
 
     const { result, rerender } = renderHook(
       () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
@@ -368,7 +374,7 @@ describe("useLogHeader", () => {
     await seedDetailedRow();
     const getLogDetails = vi.fn(() => Promise.resolve(makeDetails(LOG_FILE)));
     await activate(testClientAPI({ get_log_details: getLogDetails }));
-    const ensure = vi.spyOn(fetchEngine, "ensure");
+    const ensure = vi.spyOn(engineFor(LOG_DIR), "ensure");
 
     const { result } = renderHook(
       () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
@@ -400,7 +406,8 @@ describe("useLogHeader", () => {
   });
 
   it("re-seeds from the database on remount after eviction, without an engine settle", async () => {
-    // No engine is active: the database is the only source of the header.
+    // The engine fetches nothing: the database is the only source of the
+    // header.
     await seedDetailedRow();
     const header = detailedRow(LOG_FILE).header;
 

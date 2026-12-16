@@ -25,6 +25,10 @@ import { WorkPriority, WorkQueue, WorkResult } from "../utils/workQueue";
  * at the composition root; the engine never imports react-query or zustand.
  * Mode-independent: alive in dir mode (with the replication producer) and
  * single-file mode (no producer) alike.
+ *
+ * One instance serves one log dir for its whole life. A dir change stops
+ * the instance and makes another, so nothing an instance still has in
+ * flight can reach a different dir's state.
  */
 
 /**
@@ -74,13 +78,6 @@ type LogWorkValue =
   | { kind: "preview"; value: LogPreview }
   | { kind: "details"; value: LogDetails };
 
-// Recorded per claimed work item: the engine generation (stop()/start()
-// staleness) and a monotonic claim seq (ingest ordering for details).
-interface ClaimStamp {
-  epoch: number;
-  seq: number;
-}
-
 /**
  * The write surface the engine writes results through — the `logsContent`
  * seam bound to a log dir (and its database) at the composition root.
@@ -109,9 +106,7 @@ export interface FetchEngineDeps {
   api: ClientAPI;
   /** What an earlier visit stored, which the engine reads through to before
    *  it fetches. Null when there is nothing from an earlier visit (a
-   *  single-file session, whose database is in memory): every read misses.
-   *  In production a value is an `OpenDatabase`, so holding one proves the
-   *  database is open. */
+   *  single-file session, whose database is in memory): every read misses. */
   database: EngineDatabase | null;
   sink: LogsContentSink;
   /** The log dir this session replicates — the query scope for database
@@ -128,9 +123,9 @@ export interface DbStats {
 export interface FetchEngineStatus {
   syncing: boolean;
   dbStats: DbStats;
-  /** When a listing sync last landed for the active dir in this session
-   *  (epoch ms). A listing hydrated from the database doesn't count: it may
-   *  be arbitrarily old. Cleared when the dir changes or data is cleared. */
+  /** When a listing sync last landed in this session (epoch ms). A listing
+   *  read from the database doesn't count: it may be arbitrarily old.
+   *  Cleared when data is cleared. */
   lastSyncedAt: number | undefined;
 }
 
@@ -154,13 +149,6 @@ export interface ListingChange {
  */
 export interface ListingUpdate extends ListingChange {
   persistListing: boolean;
-  /** Engine generation (`engine.epoch()`) captured when the sync snapshotted
-   *  the local listing. A `stop()`/`start()` (dir switch) between snapshot
-   *  and apply makes the update stale — `applyListing` discards it rather
-   *  than writing one dir's listing into another dir's session. Omitted:
-   *  apply unconditionally (the caller didn't await between snapshot and
-   *  apply). */
-  epoch?: number;
 }
 
 /** Queue/batching tunables — production defaults; tests shrink them. */
@@ -277,11 +265,13 @@ const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
 export class FetchEngine {
-  private _deps: FetchEngineDeps | undefined = undefined;
+  private readonly _deps: FetchEngineDeps;
+  private _stopped = false;
 
-  // The current listing: what start() read, then what each sync returned. The
-  // engine's own copy, so diffing a poll needs no database read.
-  private _handles: LogHandle[] = [];
+  // The current listing: the stored rows, read at the first ask, then what
+  // each sync returned. The engine's own copy, so diffing a poll needs no
+  // database read.
+  private _handles: LogHandle[] | undefined = undefined;
 
   private readonly _queue: WorkQueue<LogWork, LogWorkValue>;
   private _processingCount = 0;
@@ -302,30 +292,17 @@ export class FetchEngine {
   // so a cache hit doesn't refresh on its behalf. A later active call
   // joining the same in-flight fetch adds the key too, upgrading it.
   private readonly _activeSettles = new Set<string>();
-  // Engine generation, bumped on every stop() — a batch claimed under an
-  // earlier generation that settles after a stop()/start() (dir switch) is
-  // discarded rather than recorded/waited-on/coalesced into the new
-  // session's state. Engine-owned by design: the engine must be safe against
-  // its own stop()/start() races for any caller, so start() can't outsource
-  // this to an injected cancellation token (see the supersede-fence note in
-  // replicationControl's startEngine, #492).
-  private _epoch = 0;
-  // Monotonic claim counter (never reset — a post-restart collision would
-  // let an old read's commit slip past the seq check below).
   private _claimSeq = 0;
-  // Per-claim stamps, keyed by handle INSTANCE (each work item has its
-  // own) — a name-keyed map here let overlapping same-name claims collide,
-  // spuriously dropping whichever settled second.
-  private readonly _claimStamps = {
-    preview: new WeakMap<LogHandle, ClaimStamp>(),
-    details: new WeakMap<LogHandle, ClaimStamp>(),
-  };
+  // Each claimed details read's seq, keyed by handle INSTANCE (each work
+  // item has its own) — a name-keyed map here let overlapping same-name
+  // claims collide, spuriously dropping whichever settled second.
+  private readonly _detailsClaims = new WeakMap<LogHandle, number>();
   // The most recently CLAIMED details read per name — ingest ordering: a
   // superseded read's commit is dropped so its stale snapshot can't land
   // after (or instead of) the newer read's data.
   private readonly _latestDetailsClaim = new Map<string, number>();
 
-  // Fetch outcomes per log name, for this session only: a new session
+  // Fetch outcomes per log name, for this engine only: a new session
   // retries every file that failed in the last one.
   private _fetchStates: Record<string, LogFetchState> = {};
 
@@ -348,9 +325,9 @@ export class FetchEngine {
   };
   private readonly _statusListeners = new Set<() => void>();
 
-  constructor(options: FetchEngineOptions = {}) {
+  constructor(deps: FetchEngineDeps, options: FetchEngineOptions = {}) {
+    this._deps = deps;
     this._throttledUpdateDbStats = throttle(() => {
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises -- updateDbStats must stay Promise-returning (start() awaits it as a fence); it catches internally and never rejects
       this.updateDbStats();
     }, options.statsDelayMs ?? 1000);
     this._throttledFlushPreviewWrites = throttle(() => {
@@ -391,56 +368,25 @@ export class FetchEngine {
         }
       },
     });
+    this._throttledUpdateDbStats();
   }
 
-  /** Stamp every item in a just-claimed batch with the current generation
-   *  and a fresh claim seq — called as the first statement of each kind's
-   *  worker, i.e. synchronously, before any await, so it reflects claim
-   *  time. Details claims also record the per-name latest seq, which ingest
-   *  checks to drop superseded reads' commits. */
-  private markClaimStamps(kind: LogWorkKind, handles: LogHandle[]): void {
-    const epoch = this._epoch;
+  /** Give every details read in a just-claimed batch a fresh claim seq —
+   *  called as the first statement of the worker, i.e. synchronously, before
+   *  any await, so it reflects claim time. Ingest checks the per-name latest
+   *  seq to drop superseded reads' commits. */
+  private markDetailsClaims(handles: LogHandle[]): void {
     handles.forEach((log) => {
       const seq = ++this._claimSeq;
-      this._claimStamps[kind].set(log, { epoch, seq });
-      if (kind === "details") {
-        this._latestDetailsClaim.set(log.name, seq);
-      }
+      this._detailsClaims.set(log, seq);
+      this._latestDetailsClaim.set(log.name, seq);
     });
-  }
-
-  /** Partition a settled batch into items claimed under the CURRENT
-   *  generation ("fresh") vs. an earlier one whose stop()/start() has since
-   *  passed ("stale") — stale items are dropped by every onComplete handler:
-   *  no fetch-state recording, no waiter interaction, no preview coalesce. */
-  private dropStaleEpoch(
-    results: WorkResult<LogWorkValue>[],
-    inputs: LogWork[]
-  ): { results: WorkResult<LogWorkValue>[]; inputs: LogWork[] } {
-    const freshResults: WorkResult<LogWorkValue>[] = [];
-    const freshInputs: LogWork[] = [];
-    inputs.forEach((work, i) => {
-      const stamp = this._claimStamps[work.kind].get(work.handle);
-      const result = results[i];
-      if (!result || stamp?.epoch !== this._epoch) {
-        return;
-      }
-      freshResults.push(result);
-      freshInputs.push(work);
-    });
-    return { results: freshResults, inputs: freshInputs };
   }
 
   private async previewWorker(
     handles: LogHandle[]
   ): Promise<WorkResult<LogWorkValue>[]> {
-    this.markClaimStamps("preview", handles);
-    const deps = this._deps;
-    if (!deps) {
-      const error = new Error("Fetch engine stopped");
-      return handles.map(() => ({ ok: false, error }));
-    }
-    const results = await deps.api.get_log_summaries_settled(
+    const results = await this._deps.api.get_log_summaries_settled(
       handles.map((log) => log.name)
     );
     return results.map((result) =>
@@ -451,13 +397,9 @@ export class FetchEngine {
   }
 
   private onPreviewComplete(
-    rawResults: WorkResult<LogWorkValue>[],
-    rawInputs: LogWork[]
+    results: WorkResult<LogWorkValue>[],
+    inputs: LogWork[]
   ): void {
-    const { results, inputs } = this.dropStaleEpoch(rawResults, rawInputs);
-    if (inputs.length === 0) {
-      return;
-    }
     inputs.forEach((work, i) => {
       const result = results[i];
       if (!result) {
@@ -488,9 +430,6 @@ export class FetchEngine {
     results: WorkResult<LogWorkValue>[],
     inputs: LogWork[]
   ): void {
-    if (!this._deps) {
-      return;
-    }
     let changed = false;
     for (const [i, work] of inputs.entries()) {
       const result = results[i];
@@ -515,18 +454,14 @@ export class FetchEngine {
    * fetches. Ingestion is a pure function of the fetched bytes, so a retry
    * would fail identically: the file goes straight to the attempt cap, which
    * leaves it for an invalidation (a changed file) or a new session to retry.
-   * Ingestion resolves after the settle, so a failure is dropped when its
-   * session (`deps`) has ended or a newer read of the log has been claimed
-   * since the payload's own (`claims`) — the newer read owns the outcome.
+   * Ingestion resolves after the settle, so a failure is dropped when a
+   * newer read of the log has been claimed since the payload's own
+   * (`claims`) — the newer read owns the outcome.
    */
   private recordIngestFailures(
-    deps: FetchEngineDeps,
     failures: Record<string, Error>,
     claims: Record<string, number | undefined>
   ): void {
-    if (this._deps !== deps) {
-      return;
-    }
     const current = Object.entries(failures).filter(
       ([name]) =>
         claims[name] !== undefined &&
@@ -547,18 +482,14 @@ export class FetchEngine {
   private async detailsWorker(
     handles: LogHandle[]
   ): Promise<WorkResult<LogWorkValue>[]> {
-    this.markClaimStamps("details", handles);
+    this.markDetailsClaims(handles);
     handles.forEach((log) => this._inFlightDetails.add(log.name));
     try {
       return await Promise.all(
         handles.map(async (log): Promise<WorkResult<LogWorkValue>> => {
-          const deps = this._deps;
-          if (!deps) {
-            return { ok: false, error: new Error("Fetch engine stopped") };
-          }
           const fresh = this._freshDetails.delete(log.name);
           try {
-            const details = await deps.api.get_log_details(
+            const details = await this._deps.api.get_log_details(
               log.name,
               fresh ? false : undefined
             );
@@ -587,14 +518,9 @@ export class FetchEngine {
   }
 
   private onDetailsComplete(
-    rawResults: WorkResult<LogWorkValue>[],
-    rawInputs: LogWork[]
+    results: WorkResult<LogWorkValue>[],
+    inputs: LogWork[]
   ): void {
-    const deps = this._deps;
-    const { results, inputs } = this.dropStaleEpoch(rawResults, rawInputs);
-    if (inputs.length === 0) {
-      return;
-    }
     this.recordFetchOutcomes("details", results, inputs);
     inputs.forEach((work, i) => {
       const name = work.handle.name;
@@ -618,21 +544,19 @@ export class FetchEngine {
       // supersedes this one regardless of settle order, so committing here
       // would let a stale snapshot land last. Skip entirely (data, derived
       // preview, waiter): the newer read's own settle handles all three.
-      const stamp = this._claimStamps.details.get(work.handle);
+      const claim = this._detailsClaims.get(work.handle);
       const latest = this._latestDetailsClaim.get(name);
-      if (latest !== undefined && stamp?.seq !== latest) {
+      if (latest !== undefined && claim !== latest) {
         return;
       }
-      const claims = { [name]: stamp?.seq };
+      const claims = { [name]: claim };
       const detail = result.value.value;
       let preview: LogPreview;
       try {
         preview = toLogPreview(detail);
       } catch (caught) {
         const error = toError(caught);
-        if (deps) {
-          this.recordIngestFailures(deps, { [name]: error }, claims);
-        }
+        this.recordIngestFailures({ [name]: error }, claims);
         if (waiter) {
           this._pendingFetches.delete(name);
           this._activeSettles.delete(name);
@@ -651,73 +575,31 @@ export class FetchEngine {
       this._throttledFlushPreviewWrites();
       if (waiter) {
         this._pendingFetches.delete(name);
-        if (deps) {
-          // Someone is waiting on this, so land it now rather than in the
-          // next batched flush. The waiter resolves ahead of ingestion; a
-          // payload that then fails to ingest surfaces as a details fetch
-          // error, not a rejection.
-          void deps.sink
-            .writeDetails({ [name]: detail })
-            .then((failures) =>
-              this.recordIngestFailures(deps, failures, claims)
-            )
-            .catch(() => {});
-          this._activeSettles.delete(name);
-        }
+        // Someone is waiting on this, so land it now rather than in the
+        // next batched flush. The waiter resolves ahead of ingestion; a
+        // payload that then fails to ingest surfaces as a details fetch
+        // error, not a rejection.
+        void this._deps.sink
+          .writeDetails({ [name]: detail })
+          .then((failures) => this.recordIngestFailures(failures, claims))
+          .catch(() => {});
+        this._activeSettles.delete(name);
         waiter.resolve();
       } else {
         this._pendingDetailWrites[name] = detail;
-        if (stamp) {
-          this._pendingDetailClaims[name] = stamp.seq;
+        if (claim !== undefined) {
+          this._pendingDetailClaims[name] = claim;
         }
         this._throttledFlushDetailWrites();
       }
     });
   }
 
-  /**
-   * Inject dependencies and take the stored rows as the listing, so the first
-   * sync diffs against what an earlier visit left.
-   * Restartable: a prior session's state is discarded first.
-   */
-  public async start(deps: FetchEngineDeps): Promise<void> {
-    this.stop();
-    // stop() bumped the epoch; a stop()/start() landing while this start is
-    // suspended below bumps it again. A superseded start bails before every
-    // state write — otherwise whichever continuation lands last would seed
-    // the new session with the old dir's rows.
-    const epoch = this._epoch;
-    this._deps = deps;
-    if (!deps.database) {
-      return;
-    }
-    const rows = await deps.database.readLogs({ prefix: deps.logDir });
-    if (this._epoch !== epoch) {
-      return;
-    }
-    if (!rows) {
-      return;
-    }
-    this._handles = rows;
-
-    // No fence needed past this point: updateDbStats reads live `this._deps`,
-    // so a superseded continuation recomputes the new session's stats (or
-    // no-ops when stopped) rather than writing stale state.
-    await this.updateDbStats();
-  }
-
-  /** Drop dependencies, queued work, and pending waiters (rejected). Bumps
-   *  the epoch so any batch already claimed (in flight, no longer in the
-   *  queue) settles into the void instead of the next session's state. */
+  /** Drop queued work and reject pending waiters. Final: the engine takes
+   *  no work afterwards, and what it has in flight settles into nothing. */
   public stop(): void {
-    this._epoch += 1;
-    this._deps = undefined;
-    this._handles = [];
+    this._stopped = true;
     this._queue.clear();
-    this._freshDetails.clear();
-    this._activeSettles.clear();
-    this._latestDetailsClaim.clear();
-    this._fetchStates = {};
     this._pendingPreviewWrites = {};
     this._pendingDetailWrites = {};
     this._pendingDetailClaims = {};
@@ -726,27 +608,22 @@ export class FetchEngine {
       waiter.reject(error);
     }
     this._pendingFetches.clear();
-    this.setStatus({ dbStats: kInitialStats, lastSyncedAt: undefined });
   }
 
-  public isStarted(): boolean {
-    return this._deps !== undefined;
-  }
-
-  /** Current engine generation — pair with `ListingUpdate.epoch` to fence a
-   *  listing sync against a `stop()`/`start()` racing its server read. */
-  public epoch(): number {
-    return this._epoch;
-  }
-
-  /** Whether a listing sync has landed for the active dir in this session
-   *  (a listing hydrated from the database doesn't count). */
+  /** Whether a listing sync has landed in this session (a listing read from
+   *  the database doesn't count). */
   public synced(): boolean {
     return this._status.lastSyncedAt !== undefined;
   }
 
-  /** The current listing (what start() read, then what each sync returned). */
-  public listing(): LogHandle[] {
+  /** The current listing: the stored rows until a sync returns one, so the
+   *  first sync diffs against what an earlier visit left. */
+  public async listing(): Promise<LogHandle[]> {
+    if (this._handles === undefined) {
+      const { database, logDir } = this._deps;
+      const rows = (await database?.readLogs({ prefix: logDir })) ?? [];
+      this._handles ??= rows;
+    }
     return this._handles;
   }
 
@@ -780,7 +657,9 @@ export class FetchEngine {
       demand?: "active" | "passive";
     }
   ): Promise<void> {
-    this.requireDeps();
+    if (this._stopped) {
+      return Promise.reject(new Error("Fetch engine stopped"));
+    }
     if (opts.depth === "listed") {
       return Promise.resolve();
     }
@@ -830,13 +709,9 @@ export class FetchEngine {
     waiter: Deferred<void>,
     fresh: boolean
   ): Promise<void> {
-    const deps = this._deps;
-    if (!deps) {
-      // Stopped since the sync `fetch()` call; `stop()` rejected the waiter.
-      return;
-    }
-    const cached =
-      !fresh && deps.database ? await deps.database.readLogRow(key) : null;
+    const { database } = this._deps;
+    const cached = !fresh && database ? await database.readLogRow(key) : null;
+    // Not ours any more: a listing change or `stop()` settled it meanwhile.
     if (this._pendingFetches.get(key) !== waiter) {
       return;
     }
@@ -869,16 +744,6 @@ export class FetchEngine {
    * tail. Returns the full activated listing.
    */
   public async applyListing(update: ListingUpdate): Promise<LogHandle[]> {
-    const deps = this.requireDeps();
-
-    // Fence against a dir switch: discard an update whose sync began under an
-    // earlier generation, and re-check after the await below (a switch can
-    // land mid-apply, after which this session's state is the new dir's).
-    const epoch = update.epoch ?? this._epoch;
-    if (epoch !== this._epoch) {
-      return this._handles;
-    }
-
     const stale = [...update.deleted, ...update.invalidated];
     if (stale.length > 0) {
       // Work under way for these files may hold what they were before the
@@ -919,20 +784,15 @@ export class FetchEngine {
     let rows: Log[] | undefined;
     if (update.persistListing) {
       try {
-        rows = await deps.sink.applyListing({
+        rows = await this._deps.sink.applyListing({
           deleted: update.deleted,
           invalidated: update.invalidated,
           listing: update.listing,
           complete: update.complete,
         });
       } catch (error) {
-        if (epoch === this._epoch) {
-          this.readAgainForWaiters(update.invalidated);
-        }
+        this.readAgainForWaiters(update.invalidated);
         throw error;
-      }
-      if (epoch !== this._epoch) {
-        return this._handles;
       }
       full = rows;
     } else {
@@ -940,6 +800,10 @@ export class FetchEngine {
     }
     this._handles = full;
     this.setStatus({ lastSyncedAt: Date.now() });
+    // The commit is all that a sync still in flight at `stop()` does.
+    if (this._stopped) {
+      return full;
+    }
 
     const invalidatedSet = new Set(update.invalidated);
     const invalidated = full.filter((handle) =>
@@ -972,8 +836,7 @@ export class FetchEngine {
 
   /** Clear all cached log data (database + cache). */
   public clearData(): void {
-    const deps = this.requireDeps();
-    void deps.sink.clearAll().catch(() => {});
+    void this._deps.sink.clearAll().catch(() => {});
     this._handles = [];
     this._fetchStates = {};
     this.setStatus({ lastSyncedAt: undefined });
@@ -1006,13 +869,6 @@ export class FetchEngine {
   }
 
   // --- internals ---
-
-  private requireDeps(): FetchEngineDeps {
-    if (!this._deps) {
-      throw new Error("Fetch engine used before start()");
-    }
-    return this._deps;
-  }
 
   private processingChanged = (processing: boolean) => {
     this._processingCount += processing ? 1 : -1;
@@ -1160,12 +1016,11 @@ export class FetchEngine {
     }
     const updates = this._pendingPreviewWrites;
     this._pendingPreviewWrites = {};
-    const deps = this._deps;
-    if (!deps || Object.keys(updates).length === 0) {
+    if (Object.keys(updates).length === 0) {
       return;
     }
     this._flushingPreviews = true;
-    deps.sink
+    this._deps.sink
       .writePreviews(updates)
       .catch(() => {})
       .finally(() => {
@@ -1186,14 +1041,13 @@ export class FetchEngine {
     const claims = this._pendingDetailClaims;
     this._pendingDetailWrites = {};
     this._pendingDetailClaims = {};
-    const deps = this._deps;
-    if (!deps || Object.keys(updates).length === 0) {
+    if (Object.keys(updates).length === 0) {
       return;
     }
     this._flushingDetails = true;
-    deps.sink
+    this._deps.sink
       .writeDetails(updates)
-      .then((failures) => this.recordIngestFailures(deps, failures, claims))
+      .then((failures) => this.recordIngestFailures(failures, claims))
       .catch(() => {})
       .finally(() => {
         this._throttledUpdateDbStats();
@@ -1207,30 +1061,23 @@ export class FetchEngine {
       });
   }
 
-  private async updateDbStats(): Promise<void> {
-    const deps = this._deps;
-    const database = deps?.database;
-    if (!deps || !database) {
+  private updateDbStats(): void {
+    const { database, logDir } = this._deps;
+    if (!database) {
       return;
     }
-    try {
-      const stats = await database.getCacheStats({ prefix: deps.logDir });
-      this.setStatus({
-        dbStats: {
-          logCount: stats.logFiles,
-          previewCount: stats.logSummaries,
-          detailsCount: stats.logHeaders,
-        },
-      });
-    } catch {
+    database
+      .getCacheStats({ prefix: logDir })
+      .then((stats) =>
+        this.setStatus({
+          dbStats: {
+            logCount: stats.logFiles,
+            previewCount: stats.logSummaries,
+            detailsCount: stats.logHeaders,
+          },
+        })
+      )
       // Stats are advisory; ignore read failures.
-    }
+      .catch(() => {});
   }
 }
-
-/**
- * Shared FetchEngine singleton — an app service, not client state, so it
- * lives as a module singleton (like `queryClient`). Born inert; `start(deps)`
- * injects its dependencies at the composition root.
- */
-export const fetchEngine = new FetchEngine();

@@ -14,7 +14,7 @@ import {
 } from "../client/database/listing";
 
 import { sessionDatabase } from "./databaseInstance";
-import { fetchEngine } from "./fetchEngine";
+import { engineFor } from "./engineSession";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
 import { readUnstoredListing } from "./logsContent";
 import { computeScorerMap, type ScorerMap } from "./scoreSchema";
@@ -146,7 +146,7 @@ export const readLogsOverview = async (
   logDir: string,
   view: LogsOverviewView
 ): Promise<LogsOverview> => {
-  const synced = fetchEngine.synced();
+  const synced = engineFor(logDir).synced();
   const scanned = await scanRows(logDir, logDir);
   const rows = computeLogsWithRetried(scanned);
 
