@@ -12,9 +12,7 @@ import { createLogsContentSink } from "./logsContent";
 const log = createLogger("engineSession");
 
 // One engine per config snapshot, so one per log dir: a dir change replaces
-// the whole config (api and dir together), and the old dir's engine is
-// stopped and a new one made. An engine is never pointed at another dir, so
-// whatever the old one still has in flight lands under its own dir's names.
+// the whole config (api and dir together), and the old dir's engine is stopped.
 interface EngineSession {
   config: AppConfig;
   engine: FetchEngine;
@@ -24,12 +22,9 @@ interface EngineSession {
 
 let session: EngineSession | undefined;
 
-// The composition root: the api, the database and the dir's sink are wired
-// here. A single-file session's database is in memory: it runs no listing
-// sync, so nothing would tell it that a copy stored by an earlier visit had
-// gone stale. With nothing from an earlier visit to read through to, its
-// engine gets no database and fetches as it would with none; the sink still
-// writes to it.
+// A single-file session runs no listing sync, so nothing would tell it that
+// a stored copy had gone stale: its engine reads no database, and its sink
+// writes to one in memory.
 const createEngine = ({ api, logDir, singleFileMode }: AppConfig) => {
   sessionDatabase()
     .then((database) => database.touchSyncScope(logDir))
@@ -107,13 +102,9 @@ export const fetchLog = async (
     demand: opts?.passive ? "passive" : "active",
   });
 
-// Serialize a session's listing syncs with a trailing coalesce: a request
-// arriving mid-sync waits out the in-flight run, then triggers exactly one
-// more (the event prompting it may postdate the in-flight run's server
-// read); requests arriving while a trailing run is already queued share the
-// in-flight promise. Concurrency policy only — the diff itself is the
-// stateless `syncListing`, and scheduling is react-query's (the sync query +
-// tick invalidation).
+// One listing sync at a time. A request arriving mid-sync waits it out, then
+// runs once more (what prompted it may postdate the in-flight server read);
+// further requests share that queued run.
 const serializedSyncListing = async (
   current: EngineSession
 ): Promise<LogHandle[]> => {

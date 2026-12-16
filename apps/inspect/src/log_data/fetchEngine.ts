@@ -368,7 +368,6 @@ export class FetchEngine {
         }
       },
     });
-    this._throttledUpdateDbStats();
   }
 
   /** Give every details read in a just-claimed batch a fresh claim seq —
@@ -610,6 +609,12 @@ export class FetchEngine {
     this._pendingFetches.clear();
   }
 
+  private requireRunning(): void {
+    if (this._stopped) {
+      throw new Error("Fetch engine stopped");
+    }
+  }
+
   /** Whether a listing sync has landed in this session (a listing read from
    *  the database doesn't count). */
   public synced(): boolean {
@@ -619,6 +624,7 @@ export class FetchEngine {
   /** The current listing: the stored rows until a sync returns one, so the
    *  first sync diffs against what an earlier visit left. */
   public async listing(): Promise<LogHandle[]> {
+    this.requireRunning();
     if (this._handles === undefined) {
       const { database, logDir } = this._deps;
       const rows = (await database?.readLogs({ prefix: logDir })) ?? [];
@@ -744,6 +750,9 @@ export class FetchEngine {
    * tail. Returns the full activated listing.
    */
   public async applyListing(update: ListingUpdate): Promise<LogHandle[]> {
+    // Dirs can nest, so a sync that outlived its engine could reset rows the
+    // next dir's engine has since filled.
+    this.requireRunning();
     const stale = [...update.deleted, ...update.invalidated];
     if (stale.length > 0) {
       // Work under way for these files may hold what they were before the
@@ -798,12 +807,9 @@ export class FetchEngine {
     } else {
       full = update.listing;
     }
+    this.requireRunning();
     this._handles = full;
     this.setStatus({ lastSyncedAt: Date.now() });
-    // The commit is all that a sync still in flight at `stop()` does.
-    if (this._stopped) {
-      return full;
-    }
 
     const invalidatedSet = new Set(update.invalidated);
     const invalidated = full.filter((handle) =>
@@ -1063,7 +1069,8 @@ export class FetchEngine {
 
   private updateDbStats(): void {
     const { database, logDir } = this._deps;
-    if (!database) {
+    // The throttle can fire after `stop()`, and a read would open the database.
+    if (!database || this._stopped) {
       return;
     }
     database

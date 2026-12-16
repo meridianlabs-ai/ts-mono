@@ -304,7 +304,7 @@ const createFakeSink = (db?: FakeDb) => {
   return { sink, calls };
 };
 
-const createEngine = async (
+const createEngine = (
   deps: Partial<Omit<FetchEngineDeps, "database">> & {
     api: ClientAPI;
     database?: FakeDb;
@@ -321,8 +321,6 @@ const createEngine = async (
     },
     { flushDelayMs: 0, statsDelayMs: 0, ...options }
   );
-  // The stats read the constructor starts.
-  await tick();
   return { engine, sinkCalls: calls };
 };
 
@@ -351,7 +349,7 @@ describe("testEngineDatabase", () => {
 describe("FetchEngine.ensure (detailed)", () => {
   it("fetches a missing log fresh and writes it through the sink (single-file mode: no database, no producer)", async () => {
     const { api, detailCalls } = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({ api });
+    const { engine, sinkCalls } = createEngine({ api });
 
     await engine.ensure("logs/a.eval", { depth: "detailed", priority: "user" });
 
@@ -365,7 +363,7 @@ describe("FetchEngine.ensure (detailed)", () => {
 
   it("shares one in-flight fetch across concurrent callers", async () => {
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine({ api: fake.api });
+    const { engine } = createEngine({ api: fake.api });
 
     const first = engine.ensure("a.eval", {
       depth: "detailed",
@@ -384,7 +382,7 @@ describe("FetchEngine.ensure (detailed)", () => {
 
   it("rejects the waiter when the fetch fails", async () => {
     const fake = createFakeApi({ failFor: ["a.eval"] });
-    const { engine } = await createEngine({ api: fake.api });
+    const { engine } = createEngine({ api: fake.api });
 
     await expect(
       engine.ensure("a.eval", { depth: "detailed", priority: "user" })
@@ -393,7 +391,7 @@ describe("FetchEngine.ensure (detailed)", () => {
 
   it("rejects the waiter when the cache read fails", async () => {
     const fake = createFakeApi();
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       database: {
         ...createFakeDb(),
@@ -411,7 +409,7 @@ describe("FetchEngine.ensure (detailed)", () => {
       tags: ["cached"],
     });
     const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
+    const { engine, sinkCalls } = createEngine({
       api: fake.api,
       database: createFakeDb([cached]),
     });
@@ -432,7 +430,7 @@ describe("FetchEngine.ensure (detailed)", () => {
   it("read-through: a cached running log is not served stale", async () => {
     const cached = detailedRow(handle("a.eval"), "started");
     const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
+    const { engine, sinkCalls } = createEngine({
       api: fake.api,
       database: createFakeDb([cached]),
     });
@@ -448,10 +446,7 @@ describe("FetchEngine.ensure (detailed)", () => {
 
   it("user-priority fetches front-run queued background work", async () => {
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine(
-      { api: fake.api },
-      { concurrency: 1 }
-    );
+    const { engine } = createEngine({ api: fake.api }, { concurrency: 1 });
 
     const blocker = engine.ensure("blocker.eval", {
       depth: "detailed",
@@ -478,10 +473,7 @@ describe("FetchEngine.ensure (detailed)", () => {
 
   it("a duplicate ensure bumps the queued item's priority", async () => {
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine(
-      { api: fake.api },
-      { concurrency: 1 }
-    );
+    const { engine } = createEngine({ api: fake.api }, { concurrency: 1 });
 
     const blocker = engine.ensure("blocker.eval", {
       depth: "detailed",
@@ -520,7 +512,7 @@ describe("FetchEngine.listing", () => {
       listedRow(handle("b.eval", 1)),
     ];
     const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
+    const { engine, sinkCalls } = createEngine({
       api: fake.api,
       database: createFakeDb(rows),
     });
@@ -565,7 +557,7 @@ describe("FetchEngine.applyListing", () => {
     const changed = handle("changed.eval", 3);
     const added = handle("added.eval", 2);
     const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
+    const { engine, sinkCalls } = createEngine({
       api: fake.api,
       database: createFakeDb([detailedRow(kept)]),
     });
@@ -605,7 +597,7 @@ describe("FetchEngine.applyListing", () => {
   it("fetches invalidated details fresh (a memoized remote file would re-serve the stale snapshot)", async () => {
     const changed = handle("changed.eval", 3);
     const fake = createFakeApi();
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       database: createFakeDb([detailedRow(changed, "started")]),
     });
@@ -627,7 +619,7 @@ describe("FetchEngine.applyListing", () => {
   it("keeps the fresh flag across detail-fetch retries (a retry must not re-serve the stale snapshot)", async () => {
     const changed = handle("changed.eval", 3);
     const fake = createFakeApi({ failDetailsOnceFor: ["changed.eval"] });
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       database: createFakeDb([detailedRow(changed, "started")]),
     });
@@ -650,7 +642,7 @@ describe("FetchEngine.applyListing", () => {
   it("a mid-flight invalidation's fresh flag survives the older attempt's settle", async () => {
     const target = handle("x.eval", 1);
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine(
+    const { engine } = createEngine(
       { api: fake.api, database: createFakeDb([listedRow(target)]) },
       { concurrency: 1 }
     );
@@ -684,7 +676,7 @@ describe("FetchEngine.applyListing", () => {
   it("re-fetches previews persisted as started (the run may have finished)", async () => {
     const running = handle("running.eval", 1);
     const fake = createFakeApi();
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       database: createFakeDb([previewedRow(running, "started")]),
     });
@@ -703,7 +695,7 @@ describe("FetchEngine.applyListing", () => {
 
   it("rejects pending fetches for deleted files", async () => {
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine(
+    const { engine } = createEngine(
       { api: fake.api, database: createFakeDb() },
       { concurrency: 1 }
     );
@@ -738,7 +730,7 @@ describe("FetchEngine.applyListing", () => {
   it("cold-listing apply claims previews before completing all details backfill (paint ordering)", async () => {
     const files = [handle("a.eval"), handle("b.eval"), handle("c.eval")];
     const fake = createFakeApi();
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       database: createFakeDb(files.map(listedRow)),
     });
@@ -762,7 +754,7 @@ describe("FetchEngine.applyListing", () => {
       handle(`log-${String(i).padStart(2, "0")}.eval`)
     );
     const fake = createFakeApi();
-    const { engine } = await createEngine(
+    const { engine } = createEngine(
       { api: fake.api, database: createFakeDb(files.map(listedRow)) },
       { concurrency: 1, previewBatchSize: 25 }
     );
@@ -795,7 +787,7 @@ describe("FetchEngine.applyListing", () => {
   it("a background details success stashes a persisted preview for the log whose preview fetch it coalesced away", async () => {
     const target = handle("a.eval");
     const fake = createFakeApi({ gated: true });
-    const { engine, sinkCalls } = await createEngine(
+    const { engine, sinkCalls } = createEngine(
       {
         api: fake.api,
         // A previewed-depth row so backfill won't itself enqueue a preview —
@@ -847,7 +839,7 @@ describe("FetchEngine.applyListing", () => {
     const applied = vi.fn<LogsContentSink["applyListing"]>((change) =>
       sink.applyListing(change)
     );
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       sink: { ...sink, applyListing: applied },
     });
@@ -869,7 +861,7 @@ describe("FetchEngine.applyListing", () => {
     const failing = vi.fn<LogsContentSink["applyListing"]>((change) =>
       sink.applyListing(change)
     );
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       sink: { ...sink, applyListing: failing },
     });
@@ -898,7 +890,7 @@ describe("FetchEngine.applyListing", () => {
     const failing = vi.fn<LogsContentSink["applyListing"]>((change) =>
       sink.applyListing(change)
     );
-    const { engine } = await createEngine(
+    const { engine } = createEngine(
       { api: fake.api, sink: { ...sink, applyListing: failing } },
       { concurrency: 1 }
     );
@@ -933,7 +925,7 @@ describe("FetchEngine.applyListing", () => {
     const failing = vi.fn<LogsContentSink["applyListing"]>((change) =>
       sink.applyListing(change)
     );
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       sink: { ...sink, applyListing: failing },
     });
@@ -982,7 +974,7 @@ describe("FetchEngine.applyListing", () => {
     it("are not written when they settle while the change is applied", async () => {
       const fake = createFakeApi({ gated: true, ...versioned });
       const { sink, calls } = createFakeSink();
-      const { engine } = await createEngine(
+      const { engine } = createEngine(
         {
           api: fake.api,
           sink: {
@@ -1015,7 +1007,7 @@ describe("FetchEngine.applyListing", () => {
       const { sink, calls } = createFakeSink();
       const firstFlush = deferred<void>();
       let flushes = 0;
-      const { engine } = await createEngine(
+      const { engine } = createEngine(
         {
           api: fake.api,
           sink: {
@@ -1071,10 +1063,11 @@ describe("FetchEngine.applyListing", () => {
     ) => {
       const database = createFakeDb([listedRow(handle("a.eval", 1))]);
       const { sink, calls } = createFakeSink(database);
-      return createEngine(
+      const { engine } = createEngine(
         { api: fake.api, database, sink: wrap(sink) },
         { concurrency: 1 }
-      ).then(({ engine }) => ({ engine, calls }));
+      );
+      return { engine, calls };
     };
     const waitFor = (engine: FetchEngine, file: string) => {
       const state = { settled: false };
@@ -1088,7 +1081,7 @@ describe("FetchEngine.applyListing", () => {
 
     it("leave a waiting caller waiting for the read that replaces them", async () => {
       const fake = createFakeApi({ gated: true, ...versioned });
-      const { engine, calls } = await knowing(fake);
+      const { engine, calls } = knowing(fake);
       const caller = waitFor(engine, "a.eval");
       await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
 
@@ -1106,7 +1099,7 @@ describe("FetchEngine.applyListing", () => {
 
     it("are replaced ahead of older backfill work when a caller is waiting", async () => {
       const fake = createFakeApi({ gated: true, ...versioned });
-      const { engine } = await knowing(fake);
+      const { engine } = knowing(fake);
       // Backfill for files an earlier sync listed is already queued at
       // High behind the one busy worker.
       const earlier = ["b.eval", "c.eval"];
@@ -1154,7 +1147,7 @@ describe("FetchEngine.applyListing", () => {
           ),
       });
       const { sink, calls } = createFakeSink();
-      const { engine } = await createEngine({ api, sink }, { concurrency: 2 });
+      const { engine } = createEngine({ api, sink }, { concurrency: 2 });
       await engine.applyListing(listed(1, ["a.eval"]));
       await vi.waitFor(() => expect(previews).toHaveLength(1));
       await vi.waitFor(() => expect(calls.writeDetails).toHaveLength(1));
@@ -1172,7 +1165,7 @@ describe("FetchEngine.applyListing", () => {
 
     it("are replaced ahead of the backfill when a caller is waiting", async () => {
       const fake = createFakeApi({ gated: true, ...versioned });
-      const { engine } = await knowing(fake);
+      const { engine } = knowing(fake);
       const caller = waitFor(engine, "a.eval");
       await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
       const others = ["b.eval", "c.eval", "d.eval"];
@@ -1198,7 +1191,7 @@ describe("FetchEngine.applyListing", () => {
       const fake = createFakeApi({ gated: true, ...versioned });
       const database = createFakeDb([listedRow(handle("a.eval", 1))]);
       const { sink, calls } = createFakeSink(database);
-      const { engine } = await createEngine({ api: fake.api, database, sink });
+      const { engine } = createEngine({ api: fake.api, database, sink });
       const caller = waitFor(engine, "a.eval");
       await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
 
@@ -1221,7 +1214,7 @@ describe("FetchEngine.applyListing", () => {
       const fake = createFakeApi({ gated: true, ...versioned });
       const database = createFakeDb([detailedRow(handle("a.eval", 1))]);
       const { sink } = createFakeSink(database);
-      const { engine } = await createEngine({ api: fake.api, database, sink });
+      const { engine } = createEngine({ api: fake.api, database, sink });
       await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
       await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
 
@@ -1240,7 +1233,7 @@ describe("FetchEngine.applyListing", () => {
 
     it("are not written when the file was deleted, and its caller is told why", async () => {
       const fake = createFakeApi({ gated: true, ...versioned });
-      const { engine, calls } = await knowing(fake);
+      const { engine, calls } = knowing(fake);
       const caller = waitFor(engine, "a.eval");
       await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
 
@@ -1266,7 +1259,7 @@ describe("FetchEngine.applyListing", () => {
     it("are not written when the change failed to apply; the caller gets the next read", async () => {
       const fake = createFakeApi({ gated: true, ...versioned });
       const failing = vi.fn<LogsContentSink["applyListing"]>();
-      const { engine, calls } = await knowing(fake, (sink) => ({
+      const { engine, calls } = knowing(fake, (sink) => ({
         ...sink,
         applyListing: failing.mockImplementation((change) =>
           sink.applyListing(change)
@@ -1307,7 +1300,7 @@ describe("FetchEngine.applyListing", () => {
       });
       const database = createFakeDb([listedRow(handle("a.eval", 1))]);
       const { sink, calls } = createFakeSink(database);
-      const { engine } = await createEngine(
+      const { engine } = createEngine(
         { api, database, sink },
         { concurrency: 2 }
       );
@@ -1332,7 +1325,7 @@ describe("FetchEngine.applyListing", () => {
         ...versioned,
         failFor: ["a.eval"],
       });
-      const { engine } = await knowing(fake);
+      const { engine } = knowing(fake);
       const caller = waitFor(engine, "a.eval");
       await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
 
@@ -1370,7 +1363,7 @@ describe("FetchEngine.applyListing", () => {
       });
       const database = createFakeDb([listedRow(handle("a.eval", 1))]);
       const { sink, calls } = createFakeSink(database);
-      const { engine } = await createEngine(
+      const { engine } = createEngine(
         { api, database, sink },
         { concurrency: 2 }
       );
@@ -1403,7 +1396,7 @@ describe("FetchEngine.applyListing", () => {
       const { sink, calls } = createFakeSink();
       const firstFlush = deferred<void>();
       let flushes = 0;
-      const { engine } = await createEngine(
+      const { engine } = createEngine(
         {
           api: fake.api,
           sink: {
@@ -1455,10 +1448,28 @@ describe("FetchEngine.applyListing", () => {
 });
 
 describe("FetchEngine.applyListing on a stopped engine", () => {
-  it("commits a sync that was in flight at the stop, and fetches nothing for it", async () => {
+  it("writes nothing for a sync that returns after the stop", async () => {
+    const fake = createFakeApi();
+    const { engine, sinkCalls } = createEngine({ api: fake.api });
+    engine.stop();
+
+    await expect(
+      engine.applyListing({
+        listing: [handle("new.eval", 1)],
+        invalidated: ["new.eval"],
+        deleted: ["gone.eval"],
+        persistListing: true,
+      })
+    ).rejects.toThrow("Fetch engine stopped");
+
+    expect(sinkCalls.deleted).toEqual([]);
+    expect(sinkCalls.listed).toEqual([]);
+  });
+
+  it("fetches nothing for a listing whose write was in flight at the stop", async () => {
     const fake = createFakeApi();
     const gate = deferred<void>();
-    const { sink, calls } = createFakeSink();
+    const { sink } = createFakeSink();
     const gatedSink: LogsContentSink = {
       ...sink,
       applyListing: async (change) => {
@@ -1466,23 +1477,46 @@ describe("FetchEngine.applyListing on a stopped engine", () => {
         return sink.applyListing(change);
       },
     };
-    const { engine } = await createEngine({ api: fake.api, sink: gatedSink });
+    const { engine } = createEngine({ api: fake.api, sink: gatedSink });
 
     const applied = engine.applyListing({
       listing: [handle("new.eval", 1)],
       invalidated: ["new.eval"],
-      deleted: ["gone.eval"],
+      deleted: [],
       persistListing: true,
     });
     engine.stop();
     gate.resolve();
 
-    expect((await applied).map((row) => row.name)).toEqual(["new.eval"]);
-    expect(calls.deleted).toEqual(["gone.eval"]);
-    expect(calls.listed).toEqual([[handle("new.eval", 1)]]);
+    await expect(applied).rejects.toThrow("Fetch engine stopped");
+    expect(engine.synced()).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(fake.summaryCalls).toEqual([]);
     expect(fake.detailCalls).toEqual([]);
+  });
+
+  it("reads no stats once stopped", async () => {
+    const fake = createFakeApi();
+    const db = createFakeDb([]);
+    const getCacheStats = vi.spyOn(db, "getCacheStats");
+    const { engine } = createEngine(
+      { api: fake.api, database: db },
+      { statsDelayMs: 20 }
+    );
+    const update = {
+      listing: [],
+      invalidated: [],
+      deleted: [],
+      persistListing: false,
+    };
+    await engine.applyListing(update);
+    await engine.applyListing(update);
+    const before = getCacheStats.mock.calls.length;
+
+    engine.stop();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    expect(getCacheStats.mock.calls.length).toBe(before);
   });
 });
 
@@ -1492,7 +1526,7 @@ describe("FetchEngine preview backfill discovery (applyListing)", () => {
     const running = handle("running.eval", 2);
     const missing = handle("missing.eval", 3);
     const fake = createFakeApi();
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       database: createFakeDb([
         previewedRow(done),
@@ -1520,10 +1554,7 @@ describe("FetchEngine preview backfill discovery (applyListing)", () => {
 describe("FetchEngine unified queue (previews + details share one queue)", () => {
   it("a user details ensure claims before a queued Medium preview backfill", async () => {
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine(
-      { api: fake.api },
-      { concurrency: 1 }
-    );
+    const { engine } = createEngine({ api: fake.api }, { concurrency: 1 });
 
     const blocker = engine.ensure("blocker.eval", {
       depth: "detailed",
@@ -1564,7 +1595,7 @@ describe("FetchEngine unified queue (previews + details share one queue)", () =>
       failSummaryFor: [failing],
       failFor: handles.map((h) => h.name),
     });
-    const { engine, sinkCalls } = await createEngine({
+    const { engine, sinkCalls } = createEngine({
       api: fake.api,
       database: createFakeDb(handles.map(listedRow)),
     });
@@ -1588,10 +1619,7 @@ describe("FetchEngine unified queue (previews + details share one queue)", () =>
 
   it("a successful details fetch removes a queued preview fetch for the same log", async () => {
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine(
-      { api: fake.api },
-      { concurrency: 1 }
-    );
+    const { engine } = createEngine({ api: fake.api }, { concurrency: 1 });
 
     const blocker = engine.ensure("blocker.eval", {
       depth: "detailed",
@@ -1618,7 +1646,7 @@ describe("FetchEngine unified queue (previews + details share one queue)", () =>
   it("ensure(previewed) dedupes with a queued preview backfill (no double fetch)", async () => {
     const target = handle("a.eval");
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine(
+    const { engine } = createEngine(
       { api: fake.api, database: createFakeDb([listedRow(target)]) },
       { concurrency: 1 }
     );
@@ -1650,7 +1678,7 @@ describe("FetchEngine unified queue (previews + details share one queue)", () =>
 describe("FetchEngine status", () => {
   it("reports syncing while queued work is processing and notifies subscribers", async () => {
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine({ api: fake.api });
+    const { engine } = createEngine({ api: fake.api });
     const seen: boolean[] = [];
     engine.subscribeStatus(() => seen.push(engine.getStatus().syncing));
 
@@ -1674,7 +1702,7 @@ describe("FetchEngine lastSyncedAt", () => {
   it("is set by a listing sync, not by the stored rows, and cleared by clear", async () => {
     const hydrated = handle("hydrated.eval", 1);
     const fake = createFakeApi();
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       database: createFakeDb([detailedRow(hydrated)]),
     });
@@ -1700,10 +1728,7 @@ describe("FetchEngine lastSyncedAt", () => {
 describe("FetchEngine.stop", () => {
   it("rejects pending waiters and drops queued work", async () => {
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine(
-      { api: fake.api },
-      { concurrency: 1 }
-    );
+    const { engine } = createEngine({ api: fake.api }, { concurrency: 1 });
 
     const blocker = engine.ensure("blocker.eval", {
       depth: "detailed",
@@ -1733,7 +1758,7 @@ describe("FetchEngine.stop", () => {
       listedRow(handle("a.eval")),
       listedRow(handle("bad.eval")),
     ]);
-    const { engine, sinkCalls } = await createEngine({
+    const { engine, sinkCalls } = createEngine({
       api: fake.api,
       database: db,
     });
@@ -1764,7 +1789,7 @@ describe("FetchEngine.stop", () => {
 describe("FetchEngine fetch-state (retrieval errors)", () => {
   it("records a background preview failure without writing a preview", async () => {
     const fake = createFakeApi({ failSummaryFor: ["bad.eval"] });
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
+    const { engine, sinkCalls } = createEngine({ api: fake.api });
 
     await engine.ensure("bad.eval", {
       depth: "previewed",
@@ -1787,7 +1812,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
     const fake = createFakeApi({
       failSummaryWhen: (file) => failing && file === "flaky.eval",
     });
-    const { engine } = await createEngine({ api: fake.api });
+    const { engine } = createEngine({ api: fake.api });
 
     await engine.ensure("flaky.eval", {
       depth: "previewed",
@@ -1813,7 +1838,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
 
   it("a waitered details failure both rejects the caller and records the error", async () => {
     const fake = createFakeApi({ failFor: ["a.eval"] });
-    const { engine } = await createEngine({ api: fake.api });
+    const { engine } = createEngine({ api: fake.api });
 
     await expect(
       engine.ensure("a.eval", { depth: "detailed", priority: "user" })
@@ -1834,7 +1859,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
       failSummaryFor: ["bad.eval"],
       failFor: ["bad.eval"],
     });
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       database: createFakeDb([listedRow(target)]),
     });
@@ -1871,7 +1896,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
     const seen: { engine?: FetchEngine; errorAtReset?: string } = {
       errorAtReset: "the change was not applied",
     };
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       sink: {
         ...sink,
@@ -1901,7 +1926,7 @@ describe("FetchEngine fetch-state (retrieval errors)", () => {
   it("invalidation clears a log's fetch state so backfill retries from scratch", async () => {
     const target = handle("bad.eval");
     const fake = createFakeApi({ failFor: ["bad.eval"] });
-    const { engine, sinkCalls } = await createEngine({
+    const { engine, sinkCalls } = createEngine({
       api: fake.api,
       database: createFakeDb([listedRow(target)]),
     });
@@ -1951,7 +1976,7 @@ describe("FetchEngine passive vs active demand (F2)", () => {
   it("a passive fetch on a cache hit enqueues no refresh", async () => {
     const cached = detailedRow(handle("a.eval"));
     const fake = createFakeApi();
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       database: createFakeDb([cached]),
     });
@@ -1968,7 +1993,7 @@ describe("FetchEngine passive vs active demand (F2)", () => {
 
   it("an active fetch on a cache hit refreshes in the background (default demand)", async () => {
     const fake = createFakeApi();
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       database: createFakeDb([detailedRow(handle("a.eval"))]),
     });
@@ -1980,7 +2005,7 @@ describe("FetchEngine passive vs active demand (F2)", () => {
 
   it("a passive fetch that misses the cache still fetches (it needs the data)", async () => {
     const fake = createFakeApi();
-    const { engine } = await createEngine({ api: fake.api });
+    const { engine } = createEngine({ api: fake.api });
 
     await engine.ensure("a.eval", {
       depth: "detailed",
@@ -1999,7 +2024,7 @@ describe("FetchEngine clears stale preview fetch-state on details success (F4)",
   it("a details success clears a preview fetch-state that hit the gating cap", async () => {
     const target = handle("bad.eval");
     const fake = createFakeApi({ failSummaryFor: ["bad.eval"] });
-    const { engine, sinkCalls } = await createEngine({
+    const { engine, sinkCalls } = createEngine({
       api: fake.api,
       database: createFakeDb([listedRow(target)]),
     });
@@ -2047,7 +2072,7 @@ describe("FetchEngine generation-stamped details ingest (F8)", () => {
       detailsFor: (file, nthCall) =>
         makeDetails(file, nthCall === 1 ? "started" : "success"),
     });
-    const { engine, sinkCalls } = await createEngine(
+    const { engine, sinkCalls } = createEngine(
       { api: fake.api, database: createFakeDb([listedRow(target)]) },
       { concurrency: 2 }
     );
@@ -2162,7 +2187,7 @@ describe("FetchEngine batched flush trailing coalesce (F7)", () => {
         return sink.writeDetails(details);
       },
     };
-    const { engine } = await createEngine(
+    const { engine } = createEngine(
       { api: fake.api, sink: gatedSink },
       { concurrency: 1 }
     );
@@ -2211,7 +2236,7 @@ describe("FetchEngine batched flush trailing coalesce (F7)", () => {
         return sink.writePreviews(previews);
       },
     };
-    const { engine } = await createEngine(
+    const { engine } = createEngine(
       { api: fake.api, sink: gatedSink },
       { concurrency: 1 }
     );
@@ -2249,7 +2274,7 @@ describe("FetchEngine batched flush trailing coalesce (F7)", () => {
 describe("FetchEngine opts.fresh on dedupe-join (F6)", () => {
   it("a fresh fetch joining an in-flight fetch does not throw and shares the settle", async () => {
     const fake = createFakeApi({ gated: true });
-    const { engine } = await createEngine({ api: fake.api });
+    const { engine } = createEngine({ api: fake.api });
 
     const first = engine.ensure("a.eval", {
       depth: "detailed",
@@ -2287,7 +2312,7 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
         return failures;
       },
     };
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       sink: rejectingSink,
     });
@@ -2320,7 +2345,7 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
     const { sink } = createFakeSink();
     const ingest = deferred<Record<string, Error>>();
     let ingesting = false;
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       sink: {
         ...sink,
@@ -2361,7 +2386,7 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
     const { sink } = createFakeSink();
     const ingest = deferred<Record<string, Error>>();
     let ingesting = false;
-    const { engine } = await createEngine({
+    const { engine } = createEngine({
       api: fake.api,
       sink: {
         ...sink,
@@ -2419,7 +2444,7 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
         return failures;
       },
     };
-    const { engine } = await createEngine({ api: fake.api, sink: gatedSink });
+    const { engine } = createEngine({ api: fake.api, sink: gatedSink });
 
     await engine.applyListing({
       listing: [handle("a.eval")],
@@ -2456,7 +2481,7 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
             })
           : makeDetails(file),
     });
-    const { engine, sinkCalls } = await createEngine({ api: fake.api });
+    const { engine, sinkCalls } = createEngine({ api: fake.api });
 
     await expect(
       engine.ensure("bad.eval", { depth: "detailed", priority: "user" })

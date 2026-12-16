@@ -64,7 +64,7 @@ describe("a log dir's fetch engine", () => {
     expect(engineFor("dirA")).toBe(engineFor("dirA"));
   });
 
-  test("a sync in flight when the dir changes writes under its own dir's names, and fetches nothing more", async () => {
+  test("a sync in flight when the dir changes writes nothing and fetches nothing", async () => {
     const listedA = Promise.withResolvers<LogFilesResponse>();
     const previewsA = vi.fn<ClientAPI["get_log_summaries_settled"]>();
     const detailsA = vi.fn<ClientAPI["get_log_details"]>();
@@ -74,6 +74,7 @@ describe("a log dir's fetch engine", () => {
       get_log_details: detailsA,
     });
     const syncA = syncLogs("dirA");
+    const stopped = expect(syncA).rejects.toThrow("Fetch engine stopped");
 
     const detailsB = vi.fn(() => Promise.resolve(testLogDetails()));
     configFor("dirB", {
@@ -83,14 +84,34 @@ describe("a log dir's fetch engine", () => {
     await syncLogs("dirB");
     listedA.resolve(listing(["dirA/a.eval"]));
 
-    expect((await syncA).map((row) => row.name)).toEqual(["dirA/a.eval"]);
-    expect(await storedNames("dirA")).toEqual(["dirA/a.eval"]);
+    await stopped;
+    expect(await storedNames("dirA")).toEqual([]);
     expect(await storedNames("dirB")).toEqual(["dirB/b.eval"]);
     const listed = await engineFor("dirB").listing();
     expect(listed.map((row) => row.name)).toEqual(["dirB/b.eval"]);
     await vi.waitFor(() => expect(detailsB).toHaveBeenCalled());
     expect(previewsA).not.toHaveBeenCalled();
     expect(detailsA).not.toHaveBeenCalled();
+  });
+
+  test("a sync queued behind one in flight when the dir changes asks the server nothing", async () => {
+    const listedA = Promise.withResolvers<LogFilesResponse>();
+    const getLogsA = vi.fn(() => listedA.promise);
+    configFor("dirA", { get_logs: getLogsA });
+    const running = syncLogs("dirA");
+    await vi.waitFor(() => expect(getLogsA).toHaveBeenCalledTimes(1));
+    const queued = syncLogs("dirA");
+    const stopped = [
+      expect(running).rejects.toThrow("Fetch engine stopped"),
+      expect(queued).rejects.toThrow("Fetch engine stopped"),
+    ];
+
+    configFor("dirB");
+    await syncLogs("dirB");
+    listedA.resolve(listing(["dirA/a.eval"]));
+
+    await Promise.all(stopped);
+    expect(getLogsA).toHaveBeenCalledTimes(1);
   });
 
   test("a fetch waiting when the dir changes is rejected", async () => {

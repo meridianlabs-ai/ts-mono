@@ -40,7 +40,9 @@ test("webview recreation restores sample identity and accepts host commands for 
   network.use(
     http.get("*/api/logs/:file", ({ params }) => {
       const file = pathParam(params.file);
-      if (file.endsWith("moved.json")) return HttpResponse.json(moved);
+      if (file === "file:///elsewhere/moved.json") {
+        return HttpResponse.json(moved);
+      }
       return HttpResponse.json(file.endsWith("single.json") ? single : multi);
     })
   );
