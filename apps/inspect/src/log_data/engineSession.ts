@@ -82,11 +82,15 @@ export const engineFor = (logDir: string): FetchEngine =>
   sessionFor(logDir).engine;
 
 /**
- * The resolved config's engine, for a component's status reads. A component
- * must not hold an engine across renders: a dir change away and back makes a
- * new one under the same `logDir`, with nothing to re-render the component.
+ * The resolved config's engine if one has been made, for a component's
+ * status reads. A component must not hold an engine across renders: a dir
+ * change away and back makes a new one under the same `logDir`. Makes and
+ * stops nothing, because it is called inside an engine's own notification.
  */
-export const currentEngine = (): FetchEngine => currentSession().engine;
+export const peekEngine = (): FetchEngine | undefined =>
+  session !== undefined && session.config === getAppConfig()
+    ? session.engine
+    : undefined;
 
 /** Subscribe to the status of whichever engine is current. */
 export const subscribeEngineStatus = (listener: () => void): (() => void) => {
@@ -162,12 +166,13 @@ export const syncLogs = async (logDir: string): Promise<LogHandle[]> => {
   try {
     handles = await serializedSyncListing(current);
   } catch (error) {
-    // The dir was left while this ran, and react-query hands this same
-    // promise to a panel that comes back to the dir before it settles.
-    if (getAppConfig() !== current.config) {
-      return syncLogs(logDir);
+    if (getAppConfig() === current.config) {
+      throw error;
     }
-    throw error;
+    // The dir was left while this ran, so nothing waits on it unless the dir
+    // is active again: react-query hands this promise to a panel that comes
+    // back before it settles. A rejection would be that panel's error.
+    return getAppConfig().logDir === logDir ? syncLogs(logDir) : [];
   }
   // A sync that changes nothing commits nothing, and the lists read before
   // it still say their rows are an earlier session's (`LogsOverview.synced`).

@@ -183,6 +183,13 @@ const kInitialStats: DbStats = {
   detailsCount: 0,
 };
 
+/** The status of an engine that has done nothing yet. */
+export const kIdleEngineStatus: FetchEngineStatus = {
+  syncing: false,
+  dbStats: kInitialStats,
+  lastSyncedAt: undefined,
+};
+
 // How many preview tasks to fetch at High priority before the long tail drops
 // to Medium — keeps the first screenful fresh without starving detail work.
 const kPreviewFirstWave = 25;
@@ -318,11 +325,7 @@ export class FetchEngine {
   private readonly _throttledFlushDetailWrites: () => void;
   private readonly _throttledUpdateDbStats: () => void;
 
-  private _status: FetchEngineStatus = {
-    syncing: false,
-    dbStats: kInitialStats,
-    lastSyncedAt: undefined,
-  };
+  private _status = kIdleEngineStatus;
   private readonly _statusListeners = new Set<() => void>();
 
   constructor(deps: FetchEngineDeps, options: FetchEngineOptions = {}) {

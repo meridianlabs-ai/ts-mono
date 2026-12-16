@@ -97,7 +97,7 @@ test("webview recreation restores sample identity and accepts host commands for 
   ).toBeVisible();
 });
 
-test("host commands that leave a directory and return to it before a render still show a failed log's error", async ({
+test("host commands that leave a directory and return to another of its logs before a render show that log's failed fetch", async ({
   page,
   network,
 }) => {
@@ -132,7 +132,7 @@ test("host commands that leave a directory and return to it before a render stil
     );
   });
 
-  await expect(page.getByTestId("error-panel")).toBeVisible();
+  await expect(page.getByTestId("error-panel")).toContainText("500");
 });
 
 // VS Code reloads webview state on every tab switch, so it must not grow per log viewed.

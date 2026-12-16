@@ -14,7 +14,13 @@ import {
   releaseDatabase,
   sessionDatabase,
 } from "./databaseInstance";
-import { engineFor, fetchLog, releaseEngine, syncLogs } from "./engineSession";
+import {
+  engineFor,
+  fetchLog,
+  peekEngine,
+  releaseEngine,
+  syncLogs,
+} from "./engineSession";
 import { testClientAPI, testLogDetails, testLogPreview } from "./testFixtures";
 
 const listing = (names: string[]): LogFilesResponse => ({
@@ -72,7 +78,6 @@ describe("a log dir's fetch engine", () => {
       get_log_details: detailsA,
     });
     const syncA = syncLogs("dirA");
-    const stopped = expect(syncA).rejects.toThrow(/not active for dirA/);
 
     const detailsB = vi.fn(() => Promise.resolve(testLogDetails()));
     configFor("dirB", {
@@ -82,7 +87,7 @@ describe("a log dir's fetch engine", () => {
     await syncLogs("dirB");
     listedA.resolve(listing(["dirA/a.eval"]));
 
-    await stopped;
+    expect(await syncA).toEqual([]);
     expect(await storedNames("dirA")).toEqual([]);
     expect(await storedNames("dirB")).toEqual(["dirB/b.eval"]);
     const listed = await engineFor("dirB").listing();
@@ -99,16 +104,12 @@ describe("a log dir's fetch engine", () => {
     const running = syncLogs("dirA");
     await vi.waitFor(() => expect(getLogsA).toHaveBeenCalledTimes(1));
     const queued = syncLogs("dirA");
-    const stopped = [
-      expect(running).rejects.toThrow(/not active for dirA/),
-      expect(queued).rejects.toThrow(/not active for dirA/),
-    ];
 
     configFor("dirB");
     await syncLogs("dirB");
     listedA.resolve(listing(["dirA/a.eval"]));
 
-    await Promise.all(stopped);
+    expect(await Promise.all([running, queued])).toEqual([[], []]);
     expect(getLogsA).toHaveBeenCalledTimes(1);
   });
 
@@ -128,6 +129,20 @@ describe("a log dir's fetch engine", () => {
     expect((await sync).map((row) => row.name)).toEqual(["dirA/new.eval"]);
     expect(await storedNames("dirA")).toEqual(["dirA/new.eval"]);
     expect(getLogsNew).toHaveBeenCalledTimes(1);
+  });
+
+  test("a status read makes and stops no engine", async () => {
+    configFor("dirA");
+    expect(peekEngine()).toBeUndefined();
+    const engineA = engineFor("dirA");
+    expect(peekEngine()).toBe(engineA);
+
+    configFor("dirB");
+
+    expect(peekEngine()).toBeUndefined();
+    await expect(
+      engineA.ensure("dirA/a.eval", { depth: "previewed", priority: "user" })
+    ).resolves.toBeUndefined();
   });
 
   test("a fetch waiting when the dir changes is rejected", async () => {

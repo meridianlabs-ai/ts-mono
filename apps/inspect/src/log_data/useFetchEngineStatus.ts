@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-import { currentEngine, subscribeEngineStatus } from "./engineSession";
-import { DbStats, FetchEngineStatus } from "./fetchEngine";
+import { peekEngine, subscribeEngineStatus } from "./engineSession";
+import { DbStats, FetchEngineStatus, kIdleEngineStatus } from "./fetchEngine";
 
 /**
  * The status of the log dir's fetch engine (background syncing activity + local
@@ -13,8 +13,9 @@ import { DbStats, FetchEngineStatus } from "./fetchEngine";
  * `dbStats` feeds `useDatabaseStats`.
  */
 export const useFetchEngineStatus = (): FetchEngineStatus =>
-  useSyncExternalStore(subscribeEngineStatus, () =>
-    currentEngine().getStatus()
+  useSyncExternalStore(
+    subscribeEngineStatus,
+    () => peekEngine()?.getStatus() ?? kIdleEngineStatus
   );
 
 /** Why this session's fetch of a log's details failed, if it did. `name`
@@ -25,7 +26,7 @@ export const useDetailsFetchError = (
   useSyncExternalStore(subscribeEngineStatus, () =>
     name === undefined
       ? undefined
-      : currentEngine().fetchState(name)?.details_fetch_error
+      : peekEngine()?.fetchState(name)?.details_fetch_error
   );
 
 /** The local log database's row counts (viewer options popover). */
