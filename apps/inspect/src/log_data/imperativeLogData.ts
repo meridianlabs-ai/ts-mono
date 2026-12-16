@@ -38,7 +38,7 @@ export const imperativeLogData: ImperativeLogData = {
   },
   invalidateLogListing,
   clearData: () => {
-    engineFor(getAppConfig().logDir).clearData();
+    engineFor(getAppConfig().logDir)?.clearData();
     invalidateLogListing();
   },
 };

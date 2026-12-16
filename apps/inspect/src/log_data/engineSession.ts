@@ -65,21 +65,18 @@ const currentSession = (): EngineSession => {
   return session;
 };
 
-const sessionFor = (logDir: string): EngineSession => {
-  // A caller's config snapshot can predate a dir switch. Its query is keyed
-  // under the old dir and is no longer mounted.
-  if (getAppConfig().logDir !== logDir) {
-    throw new Error(`fetch engine is not active for ${logDir}`);
-  }
-  return currentSession();
-};
+// A caller's dir can be one the config has left: its query is keyed under
+// that dir. It gets no session and no error, because an error would stay on
+// the query and be what a return to the dir shows first.
+const sessionFor = (logDir: string): EngineSession | undefined =>
+  getAppConfig().logDir === logDir ? currentSession() : undefined;
 
 /**
- * The engine for the resolved config's `logDir`, made at the first ask. A
- * caller holding a dir the config has left gets an error.
+ * The engine for the resolved config's `logDir`, made at the first ask.
+ * Undefined for a dir the config has left.
  */
-export const engineFor = (logDir: string): FetchEngine =>
-  sessionFor(logDir).engine;
+export const engineFor = (logDir: string): FetchEngine | undefined =>
+  sessionFor(logDir)?.engine;
 
 /**
  * The resolved config's engine if one has been made, for a component's
@@ -120,7 +117,7 @@ export const fetchLog = async (
   logFile: string,
   opts?: { fresh?: boolean; passive?: boolean }
 ): Promise<void> =>
-  engineFor(logDir).ensure(logFile, {
+  engineFor(logDir)?.ensure(logFile, {
     depth: "detailed",
     priority: "user",
     fresh: opts?.fresh,
@@ -129,7 +126,7 @@ export const fetchLog = async (
 
 // One listing sync at a time. A request arriving mid-sync waits it out, then
 // runs once more (what prompted it may postdate the in-flight server read);
-// further requests share that queued run.
+// requests arriving while that one is queued settle with the in-flight run.
 const serializedSyncListing = async (
   current: EngineSession
 ): Promise<LogHandle[]> => {
@@ -161,6 +158,9 @@ export const syncLogs = async (logDir: string): Promise<LogHandle[]> => {
     return [];
   }
   const current = sessionFor(logDir);
+  if (!current) {
+    return [];
+  }
   const firstSync = !current.engine.synced();
   let handles: LogHandle[];
   try {
@@ -169,10 +169,10 @@ export const syncLogs = async (logDir: string): Promise<LogHandle[]> => {
     if (getAppConfig() === current.config) {
       throw error;
     }
-    // The dir was left while this ran, so nothing waits on it unless the dir
-    // is active again: react-query hands this promise to a panel that comes
-    // back before it settles. A rejection would be that panel's error.
-    return getAppConfig().logDir === logDir ? syncLogs(logDir) : [];
+    // The dir was left while this ran. If it is active again, react-query
+    // has handed this promise to the panel that came back, and the dir's
+    // new engine answers it.
+    return syncLogs(logDir);
   }
   // A sync that changes nothing commits nothing, and the lists read before
   // it still say their rows are an earlier session's (`LogsOverview.synced`).

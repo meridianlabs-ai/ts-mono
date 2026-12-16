@@ -14,7 +14,7 @@ import {
   testEvalResults,
   testEvalScore,
 } from "@tsmono/inspect-common/testing";
-import { isRecord } from "@tsmono/util";
+import { expectDefined, isRecord } from "@tsmono/util";
 
 import { applyListingQuery } from "../app/log-list/listing/applyListingQuery";
 import { createListingPlan } from "../app/log-list/listing/planner";
@@ -313,10 +313,21 @@ describe("readLogsOverview", () => {
     expect(overview.hasSampleLimits).toBe(false);
   });
 
+  test("reads a dir the config has left as not synced, without an error", async () => {
+    startTestApp({ logDir: "/elsewhere", singleFileMode: false });
+
+    const overview = await readLogsOverview("/test/logs", {
+      showRetriedLogs: false,
+      isCandidate: () => true,
+    });
+
+    expect(overview.synced).toBe(false);
+  });
+
   test("says whether the session had synced when its scan began", async () => {
     const view = { showRetriedLogs: false, isCandidate: () => true };
     const synced = vi
-      .spyOn(engineFor("/test/logs"), "synced")
+      .spyOn(expectDefined(engineFor("/test/logs"), "engine"), "synced")
       .mockReturnValue(false);
 
     const beganBefore = readLogsOverview("/test/logs", view);

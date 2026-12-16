@@ -103,7 +103,13 @@ const refreshDetailsOnChange = async (
   if (queryClient.getQueryData<string>(key) === signature) {
     return;
   }
-  await engineFor(logDir).ensure(logFile, {
+  const engine = engineFor(logDir);
+  // The dir was left mid-tick. The signature stays unrecorded, so a return
+  // to the dir reads the details.
+  if (!engine) {
+    return;
+  }
+  await engine.ensure(logFile, {
     depth: "detailed",
     priority: "elevated",
     fresh: true,

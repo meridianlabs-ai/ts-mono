@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { testEvalSpec } from "@tsmono/inspect-common/testing";
+import { expectDefined } from "@tsmono/util";
 
 import {
   ClientAPI,
@@ -153,7 +154,10 @@ describe("fetchPendingSamples", () => {
 
     // Pass-through spy: on a running log the engine reads the network either
     // way, so `fresh` is only visible as the demand it's given.
-    const ensure = vi.spyOn(engineFor(LOG_DIR), "ensure");
+    const ensure = vi.spyOn(
+      expectDefined(engineFor(LOG_DIR), "engine"),
+      "ensure"
+    );
 
     const result = await fetchPendingSamples(api, LOG_DIR, LOG_FILE);
 
@@ -178,6 +182,18 @@ describe("fetchPendingSamples", () => {
 
     expect(result).toBe(prev);
     expect(getDetails).not.toHaveBeenCalled();
+  });
+
+  it("a tick whose dir was left reads no details, and a return to the dir does", async () => {
+    const { api, getDetails } = apiWith({ status: "NotModified" });
+    startTestApp({ logDir: "/elsewhere" });
+
+    await fetchPendingSamples(api, LOG_DIR, LOG_FILE);
+    expect(getDetails).not.toHaveBeenCalled();
+    startTestApp({ logDir: LOG_DIR, api });
+    await fetchPendingSamples(api, LOG_DIR, LOG_FILE);
+
+    expect(getDetails).toHaveBeenCalledWith(LOG_FILE, false);
   });
 
   it("re-reads details on a NotModified tick when the file changed", async () => {

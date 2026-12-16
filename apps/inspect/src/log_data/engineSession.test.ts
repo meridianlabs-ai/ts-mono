@@ -90,8 +90,8 @@ describe("a log dir's fetch engine", () => {
     expect(await syncA).toEqual([]);
     expect(await storedNames("dirA")).toEqual([]);
     expect(await storedNames("dirB")).toEqual(["dirB/b.eval"]);
-    const listed = await engineFor("dirB").listing();
-    expect(listed.map((row) => row.name)).toEqual(["dirB/b.eval"]);
+    const listed = await engineFor("dirB")?.listing();
+    expect(listed?.map((row) => row.name)).toEqual(["dirB/b.eval"]);
     await vi.waitFor(() => expect(detailsB).toHaveBeenCalled());
     expect(previewsA).not.toHaveBeenCalled();
     expect(detailsA).not.toHaveBeenCalled();
@@ -141,7 +141,7 @@ describe("a log dir's fetch engine", () => {
 
     expect(peekEngine()).toBeUndefined();
     await expect(
-      engineA.ensure("dirA/a.eval", { depth: "previewed", priority: "user" })
+      engineA?.ensure("dirA/a.eval", { depth: "previewed", priority: "user" })
     ).resolves.toBeUndefined();
   });
 
@@ -156,17 +156,20 @@ describe("a log dir's fetch engine", () => {
     await stopped;
   });
 
-  test("a caller holding a dir the config has left is refused", async () => {
+  test("a caller holding a dir the config has left gets no request and no error", async () => {
     const getLogsA = vi.fn(() => Promise.resolve(listing([])));
-    configFor("dirA", { get_logs: getLogsA });
-    configFor("dirB");
+    const detailsA = vi.fn(() => Promise.resolve(testLogDetails()));
+    const detailsB = vi.fn(() => Promise.resolve(testLogDetails()));
+    configFor("dirA", { get_logs: getLogsA, get_log_details: detailsA });
+    configFor("dirB", { get_log_details: detailsB });
 
-    await expect(syncLogs("dirA")).rejects.toThrow(/not active for dirA/);
-    await expect(fetchLog("dirA", "dirA/a.eval")).rejects.toThrow(
-      /not active for dirA/
-    );
+    await expect(syncLogs("dirA")).resolves.toEqual([]);
+    await expect(fetchLog("dirA", "dirA/a.eval")).resolves.toBeUndefined();
+    expect(engineFor("dirA")).toBeUndefined();
     await expect(syncLogs("dirB")).resolves.toEqual([]);
     expect(getLogsA).not.toHaveBeenCalled();
+    expect(detailsA).not.toHaveBeenCalled();
+    expect(detailsB).not.toHaveBeenCalled();
   });
 
   test("a failed database open is tried again by the next sync", async () => {

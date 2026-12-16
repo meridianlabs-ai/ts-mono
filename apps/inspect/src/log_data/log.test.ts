@@ -6,6 +6,7 @@ import { createElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { testEvalSpec } from "@tsmono/inspect-common/testing";
+import { expectDefined } from "@tsmono/util";
 
 import { ClientAPI, Log, LogDetails } from "../client/api/types";
 import { DB_NAME } from "../client/database";
@@ -178,9 +179,9 @@ describe("useLogHeader", () => {
     );
     await waitFor(() => expect(getLogDetails).toHaveBeenCalled());
     await waitFor(() =>
-      expect(engineFor(LOG_DIR).fetchState(LOG_FILE)?.details_fetch_error).toBe(
-        "boom"
-      )
+      expect(
+        engineFor(LOG_DIR)?.fetchState(LOG_FILE)?.details_fetch_error
+      ).toBe("boom")
     );
     expect(result.current.data).toEqual(detailedRow(LOG_FILE).header);
     expect(result.current.error).toBeUndefined();
@@ -199,9 +200,9 @@ describe("useLogHeader", () => {
       { wrapper }
     );
     await waitFor(() =>
-      expect(engineFor(LOG_DIR).fetchState(LOG_FILE)?.details_fetch_error).toBe(
-        "boom"
-      )
+      expect(
+        engineFor(LOG_DIR)?.fetchState(LOG_FILE)?.details_fetch_error
+      ).toBe("boom")
     );
     first.unmount();
     // The idle entry is evicted, so the next mount re-reads the row.
@@ -258,7 +259,7 @@ describe("useLogHeader", () => {
         get_log_details: () => Promise.reject(new Error("boom")),
       })
     );
-    expect(await engineFor(LOG_DIR).listing()).toHaveLength(1);
+    expect(await engineFor(LOG_DIR)?.listing()).toHaveLength(1);
     onlineManager.setOnline(false);
 
     const { result } = renderHook(
@@ -266,9 +267,9 @@ describe("useLogHeader", () => {
       { wrapper }
     );
     await waitFor(() =>
-      expect(engineFor(LOG_DIR).fetchState(LOG_FILE)?.details_fetch_error).toBe(
-        "boom"
-      )
+      expect(
+        engineFor(LOG_DIR)?.fetchState(LOG_FILE)?.details_fetch_error
+      ).toBe("boom")
     );
 
     await waitFor(() => expect(result.current.error?.message).toBe("boom"));
@@ -349,7 +350,7 @@ describe("useLogHeader", () => {
     );
     await waitFor(() => expect(get_log_details).toHaveBeenCalled());
 
-    await engineFor(LOG_DIR).applyListing({
+    await engineFor(LOG_DIR)?.applyListing({
       listing: [],
       invalidated: [],
       deleted: [LOG_FILE],
@@ -371,7 +372,10 @@ describe("useLogHeader", () => {
     const details = Promise.withResolvers<LogDetails>();
     const getLogDetails = vi.fn(() => details.promise);
     await activate(testClientAPI({ get_log_details: getLogDetails }));
-    const ensure = vi.spyOn(engineFor(LOG_DIR), "ensure");
+    const ensure = vi.spyOn(
+      expectDefined(engineFor(LOG_DIR), "engine"),
+      "ensure"
+    );
 
     const { result, rerender } = renderHook(
       () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),
@@ -396,7 +400,10 @@ describe("useLogHeader", () => {
     await seedDetailedRow();
     const getLogDetails = vi.fn(() => Promise.resolve(makeDetails(LOG_FILE)));
     await activate(testClientAPI({ get_log_details: getLogDetails }));
-    const ensure = vi.spyOn(engineFor(LOG_DIR), "ensure");
+    const ensure = vi.spyOn(
+      expectDefined(engineFor(LOG_DIR), "engine"),
+      "ensure"
+    );
 
     const { result } = renderHook(
       () => useLogHeader(LOG_DIR, LOG_FILE, { demand: "passive" }),

@@ -146,7 +146,7 @@ export const readLogsOverview = async (
   logDir: string,
   view: LogsOverviewView
 ): Promise<LogsOverview> => {
-  const synced = engineFor(logDir).synced();
+  const synced = engineFor(logDir)?.synced() ?? false;
   const scanned = await scanRows(logDir, logDir);
   const rows = computeLogsWithRetried(scanned);
 
