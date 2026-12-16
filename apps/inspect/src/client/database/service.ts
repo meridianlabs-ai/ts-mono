@@ -380,7 +380,7 @@ class IndexedDatabase {
   /**
    * Wipe every table — the "Clear Local Database" escape hatch. Unlike
    * `clearScope`, this reaches rows persisted under names outside any synced
-   * scope's namespace (see `serveFromRowList` in logsContent).
+   * scope's namespace (see `unstoredListings` in logsContent).
    */
   async clearAllData(): Promise<void> {
     const db = this.db;

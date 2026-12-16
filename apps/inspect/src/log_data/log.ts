@@ -8,7 +8,7 @@ import { LogHeader } from "../client/api/types";
 import { StoredLog } from "../client/database";
 
 import { sessionDatabase } from "./databaseInstance";
-import { logKey, useLogs } from "./logsContent";
+import { logKey } from "./logsContent";
 import { fetchLog } from "./replicationControl";
 import { useDetailsFetchError } from "./useFetchEngineStatus";
 
@@ -16,7 +16,7 @@ import { useDetailsFetchError } from "./useFetchEngineStatus";
  * What the database holds for one log: its row and its sample summaries,
  * read together, and read again after each commit that wrote a log row
  * (`storedLogsChanged`). The details sink shows a fetch here ahead of its
- * commit. `key` must be the listed name; idles (`skipToken`, reads as
+ * commit. `key` is the log's full name; idles (`skipToken`, reads as
  * loading) without one.
  */
 export const useStoredLog = (
@@ -56,16 +56,8 @@ export const useLogHeader = (
   opts: { demand: "active" | "passive" }
 ): AsyncData<LogHeader | undefined> => {
   const demand = opts.demand;
-  const logs = useLogs(logDir);
-  // The database stores a log under its listed name; while the listing
-  // collection settles, the file itself is the fallback.
-  const listed =
-    logFile === undefined
-      ? undefined
-      : logs.data?.find((row) => row.name.endsWith(logFile));
-  const key = logFile === undefined ? undefined : (listed?.name ?? logFile);
-  const stored = useStoredLog(logDir, key);
-  const fetchError = useDetailsFetchError(key);
+  const stored = useStoredLog(logDir, logFile);
+  const fetchError = useDetailsFetchError(logFile);
   // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
   useEffect(() => {
     if (logFile !== undefined) {
@@ -78,9 +70,6 @@ export const useLogHeader = (
   return useMemo<AsyncData<LogHeader | undefined>>(() => {
     if (logFile === undefined) {
       return asyncData(undefined);
-    }
-    if (logs.error) {
-      return { loading: false, error: logs.error };
     }
     if (stored.error) {
       return { loading: false, error: stored.error };
@@ -95,5 +84,5 @@ export const useLogHeader = (
     return fetchError !== undefined && !stored.loading
       ? { loading: false, error: new Error(fetchError) }
       : loading;
-  }, [logs.error, stored, logFile, fetchError]);
+  }, [stored, logFile, fetchError]);
 };

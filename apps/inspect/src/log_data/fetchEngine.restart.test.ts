@@ -15,10 +15,6 @@ const makeDetails = (name: string): LogDetails =>
 const createSink = () => {
   const detailWrites: string[] = [];
   const sink: LogsContentSink = {
-    replaceRows: () => {},
-    mergeRows: () => {},
-    setListing: () => {},
-    mergePreviews: () => {},
     applyListing: () => Promise.resolve([]),
     writePreviews: () => Promise.resolve(),
     writeDetails: (details) => {

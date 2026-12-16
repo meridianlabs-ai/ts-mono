@@ -267,10 +267,6 @@ const createFakeDb = (initialRows: Log[] = []): FakeDb => {
 // a real database.
 const createFakeSink = (db?: FakeDb) => {
   const calls = {
-    replaceRows: [] as Log[][],
-    mergeRows: [] as Record<string, Partial<Log>>[],
-    setListing: [] as LogHandle[][],
-    mergePreviews: [] as Record<string, LogPreview>[],
     listed: [] as LogHandle[][],
     writePreviews: [] as Record<string, LogPreview>[],
     writeDetails: [] as Record<string, LogDetails>[],
@@ -279,18 +275,6 @@ const createFakeSink = (db?: FakeDb) => {
     clearAll: 0,
   };
   const sink: LogsContentSink = {
-    replaceRows: (rows) => {
-      calls.replaceRows.push(rows);
-    },
-    mergeRows: (patches) => {
-      calls.mergeRows.push(patches);
-    },
-    setListing: (handles) => {
-      calls.setListing.push(handles);
-    },
-    mergePreviews: (previews) => {
-      calls.mergePreviews.push(previews);
-    },
     applyListing: async ({ deleted, invalidated, listing }) => {
       calls.deleted.push(...deleted);
       if (invalidated.length > 0) {
@@ -378,7 +362,6 @@ describe("FetchEngine.ensure (detailed)", () => {
       expect(sinkCalls.writeDetails).toEqual([
         { "logs/a.eval": makeDetails("logs/a.eval") },
       ]);
-      expect(sinkCalls.mergePreviews.length).toBe(1);
     });
   });
 
@@ -435,12 +418,10 @@ describe("FetchEngine.ensure (detailed)", () => {
       database: createFakeDb([cached]),
     });
 
-    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
 
-    // The hit merges the cached row into the cache (beyond the start() seed).
-    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart + 1);
-    expect(sinkCalls.mergeRows[mergesAtStart]).toEqual({ "a.eval": cached });
+    // Resolved from the stored row, ahead of anything fetched.
+    expect(sinkCalls.writeDetails).toEqual([]);
     // The background refresh still fetches fresh data and writes it through.
     await vi.waitFor(() => {
       expect(fake.detailCalls).toEqual([{ file: "a.eval", cached: false }]);
@@ -458,30 +439,13 @@ describe("FetchEngine.ensure (detailed)", () => {
       database: createFakeDb([cached]),
     });
 
-    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
 
-    // The settle came from the network (fresh, success), not the stale row —
-    // no read-through merge happened.
-    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart);
+    // The settle came from the network (fresh, success), not the stale row.
     expect(sinkCalls.writeDetails).toContainEqual({
       "a.eval": makeDetails("a.eval"),
     });
     expect(fake.detailCalls).toEqual([{ file: "a.eval", cached: false }]);
-  });
-
-  it("resolves against the listing key when given a relative suffix", async () => {
-    const fake = createFakeApi();
-    const { engine } = await createEngine({
-      api: fake.api,
-      database: createFakeDb([listedRow(handle("dir/logs/a.eval", 5))]),
-    });
-
-    await engine.ensure("logs/a.eval", { depth: "detailed", priority: "user" });
-
-    expect(fake.detailCalls).toEqual([
-      { file: "dir/logs/a.eval", cached: false },
-    ]);
   });
 
   it("user-priority fetches front-run queued background work", async () => {
@@ -552,7 +516,7 @@ describe("FetchEngine.ensure (detailed)", () => {
 });
 
 describe("FetchEngine.start", () => {
-  it("hydrates the cache from persisted rows (cache-only seed)", async () => {
+  it("takes the stored rows as its listing, without writing or fetching", async () => {
     const rows = [
       detailedRow(handle("a.eval", 2)),
       listedRow(handle("b.eval", 1)),
@@ -563,10 +527,9 @@ describe("FetchEngine.start", () => {
       database: createFakeDb(rows),
     });
 
-    expect(sinkCalls.replaceRows).toEqual([rows]);
     expect(engine.listing()).toEqual(rows);
-    // Seeding is cache-only: nothing is re-persisted or fetched.
     expect(sinkCalls.writeDetails).toEqual([]);
+    expect(sinkCalls.writePreviews).toEqual([]);
   });
 
   it("a start superseded while its readLogs settles never seeds the new session", async () => {
@@ -597,8 +560,6 @@ describe("FetchEngine.start", () => {
     rowsA.resolve([previewedRow(handle("a.eval", 1))]);
     await startA;
 
-    expect(sinkA.calls.replaceRows).toEqual([]);
-    expect(sinkB.calls.replaceRows).toEqual([[rowB]]);
     expect(engine.listing()).toEqual([rowB]);
   });
 });
@@ -1528,7 +1489,6 @@ describe("FetchEngine.applyListing epoch fencing", () => {
     expect(calls.deleted).toEqual([]);
     expect(calls.reset).toEqual([]);
     expect(calls.listed).toEqual([]);
-    expect(calls.setListing).toEqual([]);
   });
 
   it("stops mutating when a restart lands mid-apply", async () => {
@@ -1574,7 +1534,6 @@ describe("FetchEngine.applyListing epoch fencing", () => {
     expect(result).toEqual([]);
     expect(engine.listing()).toEqual([]);
     expect(secondCalls.listed).toEqual([]);
-    expect(secondCalls.setListing).toEqual([]);
   });
 
   it("a listing sync resolving after a dir switch cannot mutate the new session (regression)", async () => {
@@ -1599,7 +1558,6 @@ describe("FetchEngine.applyListing epoch fencing", () => {
     expect(await sync).toEqual([]);
     expect(engine.listing()).toEqual([]);
     expect(calls.listed).toEqual([]);
-    expect(calls.setListing).toEqual([]);
     expect(calls.reset).toEqual([]);
   });
 });
@@ -2066,20 +2024,17 @@ describe("FetchEngine passive vs active demand (F2)", () => {
   it("a passive fetch on a cache hit enqueues no refresh", async () => {
     const cached = detailedRow(handle("a.eval"));
     const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
+    const { engine } = await createEngine({
       api: fake.api,
       database: createFakeDb([cached]),
     });
 
-    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", {
       depth: "detailed",
       priority: "user",
       demand: "passive",
     });
 
-    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart + 1);
-    expect(sinkCalls.mergeRows[mergesAtStart]).toEqual({ "a.eval": cached });
     await tick();
     expect(fake.detailCalls).toEqual([]);
   });

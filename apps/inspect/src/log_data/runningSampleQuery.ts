@@ -11,7 +11,6 @@ import { SampleNotFoundError } from "../client/remote/remoteLogFile";
 import { queryClient } from "../state/queryClient";
 
 import { useLogHeader } from "./log";
-import { resolveLogKey } from "./logsContent";
 import { fetchSample, synthesizeErroredSampleFromSummary } from "./sampleFetch";
 import { kSampleGcTimeMs, sampleQueryKey } from "./sampleQuery";
 import { hasCompletedSettledSummary } from "./samplesListing";
@@ -133,18 +132,6 @@ const slotFor = (
   return slot;
 };
 
-/** The opened log's settled summaries report the sample completed (finalize
- *  input) — no pending merge, mirroring what the log file itself records. */
-const hasCompletedLogSummary = (
-  logDir: string,
-  handle: SampleHandle
-): Promise<boolean> =>
-  hasCompletedSettledSummary(
-    resolveLogKey(logDir, handle.logFile),
-    handle.id,
-    handle.epoch
-  );
-
 const findLiveSummary = async (
   logDir: string,
   handle: SampleHandle
@@ -202,8 +189,10 @@ export const streamRunningSampleTick = async (
   handle: SampleHandle
 ): Promise<RunningSampleData> => {
   const streamSlot = slotFor(api, logDir, handle);
+  // The settled summaries alone, no pending merge: what the log file itself
+  // records.
   const tick = await streamSlot.session.tick(
-    await hasCompletedLogSummary(logDir, handle)
+    await hasCompletedSettledSummary(handle.logFile, handle.id, handle.epoch)
   );
   const finalized = tick.done
     ? await finalizeRunningSample(api, logDir, handle, tick.bufferComplete)
