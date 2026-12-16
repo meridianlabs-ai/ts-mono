@@ -127,6 +127,15 @@ describe("eventsToMarkdown", () => {
     expect(out).toContain("## Tool: bash");
   });
 
+  it("includes the role in a message event's heading", () => {
+    const out = eventsToMarkdown([
+      testMessageEvent({
+        message: testUserMessage({ content: "Any update?" }),
+      }),
+    ]);
+    expect(out).toBe("## Message: user\n\n**User:** Any update?");
+  });
+
   it("puts code-like single-line fields in inline code", () => {
     const out = eventsToMarkdown([
       testToolEvent({
