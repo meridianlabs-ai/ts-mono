@@ -4817,6 +4817,11 @@ export interface components {
          * @description A single validation result with its target.
          */
         ValidationEntry: {
+            /**
+             * Errored
+             * @default false
+             */
+            errored: boolean;
             /** Id */
             id: string | string[];
             target: components["schemas"]["JsonValue"];
@@ -4848,6 +4853,11 @@ export interface components {
              * @description Balanced accuracy: (Recall + Specificity) / 2.
              */
             readonly accuracy: number | null;
+            /**
+             * Errored
+             * @default 0
+             */
+            errored: number;
             /**
              * F1
              * @description Harmonic mean of precision and recall.
@@ -4883,7 +4893,10 @@ export interface components {
              * @default 0
              */
             tn: number;
-            /** Total */
+            /**
+             * Total
+             * @description Scored cases: TP + FP + TN + FN. Errored cases are not included.
+             */
             readonly total: number;
             /**
              * Tp
