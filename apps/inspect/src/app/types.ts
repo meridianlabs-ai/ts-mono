@@ -14,6 +14,7 @@ import {
   InfoEvent,
   InputEvent,
   LoggerEvent,
+  MessageEvent,
   ModelEvent,
   ReviewEvent,
   SampleInitEvent,
@@ -168,6 +169,7 @@ export type Event =
   | StoreEvent
   | ModelEvent
   | ToolEvent
+  | MessageEvent
   | ApprovalEvent
   | ReviewEvent
   | SentinelEvent

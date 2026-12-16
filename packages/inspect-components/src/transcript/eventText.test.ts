@@ -12,6 +12,7 @@ import {
   testInputEvent,
   testInterruptEvent,
   testLoggerEvent,
+  testMessageEvent,
   testModelEvent,
   testModelOutput,
   testSampleInitEvent,
@@ -1045,6 +1046,13 @@ describe("eventSearchText", () => {
       makeNode(testInfoEvent({ source: null, data: "startup complete" }))
     );
     expect(texts).toContain("startup complete");
+  });
+
+  test("message: includes the message text under its role", () => {
+    const fields = extractEventFields(
+      testMessageEvent({ message: testUserMessage({ content: "Any update?" }) })
+    );
+    expect(fields).toEqual([["user", "Any update?"]]);
   });
 
   test("span_begin: includes name and type as separate values", () => {

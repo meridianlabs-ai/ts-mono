@@ -19,6 +19,7 @@ import { InfoEventView } from "./InfoEventView";
 import { InputEventView } from "./InputEventView";
 import { InterruptEventView } from "./InterruptEventView";
 import { LoggerEventView } from "./LoggerEventView";
+import { MessageEventView } from "./MessageEventView";
 import { ModelEventView } from "./ModelEventView";
 import { ReviewEventView } from "./ReviewEventView";
 import { SampleInitEventView } from "./SampleInitEventView";
@@ -157,6 +158,14 @@ const RenderedEventNodeInner: FC<RenderedEventNodeProps> = ({
         />
       );
     }
+
+    case "message":
+      return (
+        <MessageEventView
+          eventNode={eventNodeOf(node, "message")}
+          className={className}
+        />
+      );
 
     case "score":
       return (

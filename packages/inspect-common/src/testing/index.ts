@@ -33,6 +33,7 @@ import type {
   InputEvent,
   InterruptEvent,
   LoggerEvent,
+  MessageEvent,
   ModelCall,
   ModelConfig,
   ModelEvent,
@@ -227,6 +228,16 @@ export const testInfoEvent = (
   timestamp: TEST_TIMESTAMP,
   working_start: 0,
   data: {},
+  ...overrides,
+});
+
+export const testMessageEvent = (
+  overrides: Partial<MessageEvent> = {}
+): MessageEvent => ({
+  event: "message",
+  timestamp: TEST_TIMESTAMP,
+  working_start: 0,
+  message: testUserMessage(),
   ...overrides,
 });
 

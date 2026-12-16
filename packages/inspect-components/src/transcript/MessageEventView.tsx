@@ -1,0 +1,37 @@
+import { FC } from "react";
+
+import type { MessageEvent } from "@tsmono/inspect-common/types";
+import { ChatView } from "@tsmono/inspect-components/chat";
+import { formatDateTime } from "@tsmono/util";
+
+import { EventPanel } from "./event/EventPanel";
+import { EventNode } from "./types";
+
+interface MessageEventViewProps {
+  eventNode: EventNode<MessageEvent>;
+  className?: string;
+}
+
+export const MessageEventView: FC<MessageEventViewProps> = ({
+  eventNode,
+  className,
+}) => {
+  const event = eventNode.event;
+  return (
+    <EventPanel
+      eventNodeId={eventNode.id}
+      title={`Message: ${event.message.role}`}
+      className={className}
+      subTitle={
+        event.timestamp ? formatDateTime(new Date(event.timestamp)) : undefined
+      }
+      icon="message"
+    >
+      <ChatView
+        id={`${eventNode.id}-message`}
+        messages={[event.message]}
+        labels={{ show: false }}
+      />
+    </EventPanel>
+  );
+};

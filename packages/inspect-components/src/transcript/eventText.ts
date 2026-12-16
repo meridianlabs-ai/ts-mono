@@ -230,6 +230,14 @@ export const extractEventFields = (
       break;
     }
 
+    case "message": {
+      const message = event.message;
+      for (const text of contentTexts(message.content)) {
+        fields.push([message.role, text]);
+      }
+      break;
+    }
+
     case "error": {
       const errorEvent = event;
       if (errorEvent.error.message) {

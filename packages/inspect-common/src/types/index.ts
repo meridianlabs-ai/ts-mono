@@ -65,6 +65,7 @@ export type InfoEvent = S["InfoEvent"];
 export type InputEvent = S["InputEvent"];
 export type InterruptEvent = S["InterruptEvent"];
 export type LoggerEvent = S["LoggerEvent"];
+export type MessageEvent = S["MessageEvent"];
 export type ModelEvent = S["ModelEvent"];
 export type SampleInitEvent = S["SampleInitEvent"];
 export type SampleLimitEvent = S["SampleLimitEvent"];
