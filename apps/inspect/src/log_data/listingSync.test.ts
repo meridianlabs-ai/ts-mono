@@ -113,26 +113,6 @@ describe("syncListing", () => {
     ]);
   });
 
-  it("a row with no mtime beside a server that has them is no static list: the listing is persisted", async () => {
-    const server = [handle("opened.eval", 10)];
-    const { target, applied } = targetWith([handle("opened.eval")], false);
-
-    await syncListing(
-      apiWith({ files: server, response_type: "full" }),
-      target
-    );
-
-    expect(applied).toEqual([
-      {
-        listing: server,
-        invalidated: ["opened.eval"],
-        deleted: [],
-        complete: true,
-        persistListing: true,
-      },
-    ]);
-  });
-
   it("static local list, unchanged names: re-activates the current listing", async () => {
     const local = [handle("a.eval"), handle("b.eval")];
     const { target, applied } = targetWith(local);

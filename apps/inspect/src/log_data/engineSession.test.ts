@@ -65,7 +65,25 @@ describe("a log dir's fetch engine", () => {
   test("is made at the first ask and kept while the dir is", () => {
     configFor("dirA");
 
-    expect(engineFor("dirA")).toBe(engineFor("dirA"));
+    const engine = engineFor("dirA");
+
+    expect(engine).toBeDefined();
+    expect(engineFor("dirA")).toBe(engine);
+  });
+
+  test("a log opened before the first sync is kept when the listing does not name it", async () => {
+    configFor("dirA");
+    await fetchLog("dirA", "dirA/sub/x.eval");
+    await vi.waitFor(async () =>
+      expect(await storedNames("dirA")).toEqual(["dirA/sub/x.eval"])
+    );
+
+    await syncLogs("dirA");
+
+    expect(await storedNames("dirA")).toEqual(["dirA/sub/x.eval"]);
+    expect(
+      engineFor("dirA")?.fetchState("dirA/sub/x.eval")?.details_fetch_error
+    ).toBeUndefined();
   });
 
   test("a sync in flight when the dir changes writes nothing and fetches nothing", async () => {

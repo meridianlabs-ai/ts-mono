@@ -275,10 +275,10 @@ export class FetchEngine {
   private readonly _deps: FetchEngineDeps;
   private _stopped = false;
 
-  // The current listing: the stored rows, read at the first ask, then what
-  // each sync returned. The engine's own copy, so diffing a poll needs no
-  // database read.
+  // The current listing: the stored rows, then what each sync returned. The
+  // engine's own copy, so diffing a poll needs no database read.
   private _handles: LogHandle[] | undefined = undefined;
+  private _storedRows: Promise<LogHandle[]> | undefined;
 
   private readonly _queue: WorkQueue<LogWork, LogWorkValue>;
   private _processingCount = 0;
@@ -330,6 +330,10 @@ export class FetchEngine {
 
   constructor(deps: FetchEngineDeps, options: FetchEngineOptions = {}) {
     this._deps = deps;
+    // Read now, ahead of any fetch. A log opened before the first sync stores
+    // a row, and a sync that took it for an earlier visit's would delete it
+    // when the server's listing does not name it.
+    this._storedRows = this.readStoredRows();
     this._throttledUpdateDbStats = throttle(() => {
       this.updateDbStats();
     }, options.statsDelayMs ?? 1000);
@@ -614,6 +618,18 @@ export class FetchEngine {
     this._pendingFetches.clear();
   }
 
+  private readStoredRows(): Promise<LogHandle[]> {
+    const { database, logDir } = this._deps;
+    const reading: Promise<LogHandle[]> = database
+      ? database.readLogs({ prefix: logDir }).then((rows) => rows ?? [])
+      : Promise.resolve([]);
+    // The next ask reads again.
+    reading.catch(() => {
+      this._storedRows = undefined;
+    });
+    return reading;
+  }
+
   private requireRunning(): void {
     if (this._stopped) {
       throw new Error("Fetch engine stopped");
@@ -631,8 +647,7 @@ export class FetchEngine {
   public async listing(): Promise<LogHandle[]> {
     this.requireRunning();
     if (this._handles === undefined) {
-      const { database, logDir } = this._deps;
-      const rows = (await database?.readLogs({ prefix: logDir })) ?? [];
+      const rows = await (this._storedRows ??= this.readStoredRows());
       this.requireRunning();
       this._handles ??= rows;
     }

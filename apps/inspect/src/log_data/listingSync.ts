@@ -33,13 +33,9 @@ export const syncListing = async (
   if (staticList) {
     const serverLogs = await api.get_logs(0, 0);
     const localNames = new Set(localFiles.map((file) => file.name));
-    // A row can also lack an mtime because a log was opened before the dir
-    // was ever listed. The server's mtimes say this is no static list.
     const changed =
       serverLogs.files.length !== localFiles.length ||
-      serverLogs.files.some(
-        (file) => !localNames.has(file.name) || Boolean(file.mtime)
-      );
+      serverLogs.files.some((file) => !localNames.has(file.name));
 
     if (changed) {
       const serverNames = new Set(serverLogs.files.map((file) => file.name));

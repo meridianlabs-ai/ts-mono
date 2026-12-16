@@ -121,15 +121,17 @@ test("host commands that leave a directory and return to another of its logs bef
   });
   await expect(columnHeader(page, "Target")).toBeVisible();
 
+  // Dispatched, not posted: two posted messages are two tasks, and a render
+  // could run between them.
   await page.evaluate(() => {
-    window.postMessage(
-      { type: "updateState", url: "file:///elsewhere/moved.json" },
-      "*"
-    );
-    window.postMessage(
-      { type: "updateState", url: "file:///logs/broken.json" },
-      "*"
-    );
+    for (const url of [
+      "file:///elsewhere/moved.json",
+      "file:///logs/broken.json",
+    ]) {
+      window.dispatchEvent(
+        new MessageEvent("message", { data: { type: "updateState", url } })
+      );
+    }
   });
 
   await expect(page.getByTestId("error-panel")).toContainText("500");
