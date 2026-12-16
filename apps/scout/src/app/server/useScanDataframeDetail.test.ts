@@ -8,7 +8,7 @@ import { encodeBase64Url, isRecord } from "@tsmono/util";
 
 import { server } from "../../test/setup-msw";
 import { createTestWrapper } from "../../test/test-utils";
-import type { Transcript } from "../../types/api-types";
+import type { ScannerInputResponse, Transcript } from "../../types/api-types";
 import {
   isEventInput,
   isEventsInput,
@@ -207,7 +207,7 @@ it("loads a row whose input is null without matching any input type guard", asyn
   // A row whose input is stored by reference has a NULL input column.
   server.use(
     http.get(detailUrl, () =>
-      HttpResponse.json({
+      HttpResponse.json<ScannerInputResponse & { scan_events?: unknown }>({
         input: null,
         input_type: "transcript",
         input_data: null,
