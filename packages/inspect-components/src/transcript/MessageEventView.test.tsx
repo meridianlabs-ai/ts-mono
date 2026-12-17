@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   testMessageEvent,
   testSystemMessage,
+  testToolMessage,
   testUserMessage,
 } from "@tsmono/inspect-common/testing";
 import type { ChatMessage, MessageEvent } from "@tsmono/inspect-common/types";
@@ -54,5 +55,11 @@ describe("MessageEventView", () => {
     );
     expect(screen.getByText(/Message: system/)).toBeDefined();
     expect(screen.getByText("Error: the stream was interrupted")).toBeDefined();
+  });
+
+  it("shows a tool message's text", () => {
+    renderView(testToolMessage({ content: "tool result" }));
+    expect(screen.getByText(/Message: tool/)).toBeDefined();
+    expect(screen.getByText("tool result")).toBeDefined();
   });
 });

@@ -32,6 +32,8 @@ export const MessageEventView: FC<MessageEventViewProps> = ({
         id={`${eventNode.id}-message`}
         messages={[event.message]}
         labels={{ show: false }}
+        // Collapsing would drop a tool message, since it's the only message here.
+        tools={{ collapseToolMessages: false }}
       />
     </EventPanel>
   );
