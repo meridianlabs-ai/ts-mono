@@ -90,6 +90,50 @@ describe("getTranscript", () => {
 });
 
 describe("getScannerDataframeDetail", () => {
+  it("keeps pool indices aligned when a malformed message is discarded", async () => {
+    const api = apiScoutServer({
+      customFetch: () =>
+        Promise.resolve(
+          Response.json({
+            input_type: "event",
+            input: {
+              event: "model",
+              model: "m",
+              input: [],
+              input_refs: [
+                [1, 2],
+                [-3, 3],
+              ],
+            },
+            input_data: {
+              messages: [
+                null,
+                { role: "user", content: "A" },
+                { role: "user", content: "B" },
+              ],
+              calls: [],
+            },
+          })
+        ),
+      disableSSE: true,
+    });
+    const { input } = await api.getScannerDataframeDetail(
+      "scans",
+      "scan",
+      "scanner",
+      "uuid"
+    );
+    expect(input.input).toMatchObject({
+      input_refs: [
+        [0, 1],
+        [0, 2],
+      ],
+    });
+    expect(
+      input.eventsData?.messages.map((message) => message.content)
+    ).toEqual(["A", "B"]);
+  });
+
   it.each(["inline", "reference"])(
     "keeps %s inputs pooled and resolves attachments",
     async (storage) => {

@@ -15,6 +15,7 @@ import type {
 import { compactionError } from "@tsmono/inspect-common/utils";
 import { isRecord } from "@tsmono/util";
 
+import { withoutAgentResults } from "../modelInput";
 import { TYPE_CHECKPOINT } from "../transform/utils";
 import { EventNode } from "../types";
 
@@ -494,26 +495,8 @@ function collectFromContent(
       // Filter agent tool results from model event inputs — these are
       // already shown on the AgentCard, so don't duplicate them inline.
       if (item.event.event === "model" && pendingToolCallIds.size > 0) {
-        const modelEvent = item.event;
-        const filteredInput = (
-          modelEvent.input as Array<Record<string, unknown>>
-        ).filter(
-          (msg) =>
-            !(
-              msg.role === "tool" &&
-              typeof msg.tool_call_id === "string" &&
-              pendingToolCallIds.has(msg.tool_call_id)
-            )
-        );
-        if (filteredInput.length !== modelEvent.input.length) {
-          // Mark the event so ModelEventView knows agent tool results were
-          // filtered and it should not crawl backward through input messages.
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- marker field: `agentResultsFiltered` is a view-layer flag ModelEventView reads, not part of the generated ModelEvent
-          const patched = {
-            ...modelEvent,
-            input: filteredInput,
-            agentResultsFiltered: true,
-          } as unknown as Event;
+        const patched = withoutAgentResults(item.event, pendingToolCallIds);
+        if (patched) {
           out.push(patched);
           pendingToolCallIds.clear();
           // Emit branches forked at this event after the event itself

@@ -13,18 +13,53 @@ import { normalizeTranscript, type WireTranscript } from "./normalize";
 /** The same pool serves every model call, including repeated history ranges. */
 export function normalizeScannerInput(row: ScannerInputResponse): ScannerInput {
   const { input_type, input, input_data } = row;
-  const normalized: ScannerInput = {
-    input_type,
-    input: expandInputEvents(input, input_type, input_data),
-  };
+  let rawInput: unknown = input;
+  let eventsData: ScannerInput["eventsData"];
   if (input_data) {
-    const pools = {
-      messages: normalizeChatMessages(input_data.messages),
-      calls: input_data.calls,
-    };
-    normalized.eventsData = withAttachmentsResolved(pools, input_data);
+    const messages = normalizeChatMessages(input_data.messages);
+    const pools = { messages, calls: input_data.calls };
+    if (
+      Array.isArray(input_data.messages) &&
+      messages.length !== input_data.messages.length
+    ) {
+      // A dropped pool entry shifts both endpoints of every later range.
+      const offsets = [0];
+      let count = 0;
+      for (const raw of input_data.messages) {
+        count += normalizeChatMessages([raw]).length;
+        offsets.push(count);
+      }
+      rawInput = reindexMessages(input, offsets);
+    }
+    eventsData = withAttachmentsResolved(pools, input_data);
   }
-  return normalized;
+  return {
+    input_type,
+    input: expandInputEvents(rawInput, input_type, input_data),
+    ...(eventsData && { eventsData }),
+  };
+}
+
+function reindexMessages(input: unknown, offsets: number[]): unknown {
+  if (Array.isArray(input))
+    return input.map((item: unknown) => reindexMessages(item, offsets));
+  if (!isRecord(input)) return input;
+  if (Array.isArray(input.events)) {
+    return { ...input, events: reindexMessages(input.events, offsets) };
+  }
+  if (input.event !== "model" || !Array.isArray(input.input_refs)) return input;
+  const refs = input.input_refs.map((range: unknown) =>
+    Array.isArray(range)
+      ? range.map((i: unknown) =>
+          typeof i === "number"
+            ? i < 0
+              ? (offsets.at(i - 1) ?? 0)
+              : (offsets[i] ?? i)
+            : i
+        )
+      : range
+  );
+  return { ...input, input_refs: refs };
 }
 
 function withAttachmentsResolved<T>(

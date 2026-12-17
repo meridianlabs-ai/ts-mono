@@ -6,14 +6,61 @@ import {
   testUserMessage,
 } from "@tsmono/inspect-common/testing";
 
-import { withEventPools } from "./modelInput";
+import { modelInput, PooledItems, withEventPools } from "./modelInput";
 import { resolveMessageToEvent } from "./resolveMessageToEvent";
 import { findAllMatches } from "./search/sampleSearch";
-import { buildTimeline } from "./timeline/core";
+import { buildTimeline, TimelineEvent } from "./timeline/core";
 import { groupRetryAttempts } from "./timeline/retryGrouping";
+import { makeSpan } from "./timeline/testHelpers";
+import { collectRawEvents } from "./timeline/timelineEventNodes";
 import { buildToolLabels, scopeMessageLabels } from "./transform/labels";
 
 describe("pooled model events", () => {
+  it("uses slice boundaries for both pages and message lookup", () => {
+    const items = new PooledItems(
+      ["A", "B", "C"],
+      [null, [2], [-1, 3], [0, -1], [-20, -2], [2, 1]]
+    );
+    expect(items.length).toBe(4);
+    expect(Array.from(items)).toEqual(["C", "A", "B", "A"]);
+    expect(items.slice(1, 2)).toEqual(["A", "B"]);
+  });
+
+  it("omits results already displayed in agent cards without expanding repeated ranges", () => {
+    const agent = makeSpan("agent-cmd", 0, 1, 1, [], { spanType: "agent" });
+    agent.agentResult = "done";
+    const [model] = withEventPools(
+      [
+        testModelEvent({
+          input_refs: [
+            [0, 2],
+            [1, 3],
+          ],
+        }),
+      ],
+      {
+        messages: [
+          testUserMessage({ id: "original" }),
+          testToolMessage({ tool_call_id: "cmd" }),
+          testUserMessage({ id: "next" }),
+        ],
+        calls: [],
+      }
+    );
+    if (model?.event !== "model") throw new Error("model missing");
+    const root = makeSpan("root", 0, 3, 2, [agent, new TimelineEvent(model)]);
+    const filtered = collectRawEvents([root]).events.find(
+      (e) => e.event === "model"
+    );
+    if (!filtered) throw new Error("model missing");
+    expect(Array.from(modelInput(filtered), (m) => m.id)).toEqual([
+      "original",
+      "next",
+    ]);
+    expect(filtered).toMatchObject({ agentResultsFiltered: true });
+    expect(modelInput(model).length).toBe(4);
+  });
+
   it("keeps message links, tool labels, and Find aligned through timeline copies", () => {
     const event = testModelEvent({
       uuid: "turn",

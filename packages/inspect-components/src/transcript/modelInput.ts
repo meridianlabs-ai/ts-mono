@@ -8,7 +8,11 @@ import type {
 // Timeline transforms spread events. A symbol survives those copies without
 // serializing the shared pools into every event's JSON.
 const poolsKey = Symbol("model event pools");
-type ViewModelEvent = ModelEvent & { [poolsKey]?: EventsData };
+const hiddenTools = Symbol("agent card results");
+type ViewModelEvent = ModelEvent & {
+  [poolsKey]?: EventsData;
+  [hiddenTools]?: ReadonlySet<string>;
+};
 
 export function withEventPools(events: Event[], pools?: EventsData): Event[] {
   if (!pools) return events;
@@ -21,25 +25,46 @@ export function withEventPools(events: Event[], pools?: EventsData): Event[] {
 
 type Range = [number, number];
 
+function isRange(value: unknown): value is Range {
+  return (
+    Array.isArray(value) && value.length === 2 && value.every(Number.isInteger)
+  );
+}
+
 export class PooledItems<T> {
   readonly length: number;
 
+  private readonly ranges: Range[];
+
   constructor(
     private readonly pool: T[],
-    private readonly ranges: Range[]
+    ranges: readonly unknown[],
+    offsets?: number[]
   ) {
-    this.length = ranges.reduce(
-      (n, [start, end]) =>
-        n + Math.max(0, Math.min(pool.length, end) - Math.max(0, start)),
+    // Match pool.slice(start, end), including negative indices. When
+    // agent messages were hidden, map boundaries into the visible pool.
+    const length = offsets ? offsets.length - 1 : pool.length;
+    function boundary(index: number): number {
+      const pos =
+        index < 0 ? Math.max(0, length + index) : Math.min(length, index);
+      return offsets?.[pos] ?? pos;
+    }
+    this.ranges = [];
+    if (Array.isArray(ranges)) {
+      for (const range of ranges) {
+        if (isRange(range))
+          this.ranges.push([boundary(range[0]), boundary(range[1])]);
+      }
+    }
+    this.length = this.ranges.reduce(
+      (n, [from, to]) => n + Math.max(0, to - from),
       0
     );
   }
 
   slice(offset: number, limit: number): T[] {
     const items: T[] = [];
-    for (const [start, end] of this.ranges) {
-      const from = Math.max(0, start);
-      const to = Math.min(this.pool.length, end);
+    for (const [from, to] of this.ranges) {
       const size = Math.max(0, to - from);
       if (offset >= size) {
         offset -= size;
@@ -59,7 +84,7 @@ export class PooledItems<T> {
 
   *[Symbol.iterator](): Generator<T> {
     for (const [start, end] of this.ranges) {
-      for (let i = Math.max(0, start); i < end && i < this.pool.length; i++) {
+      for (let i = start; i < end; i++) {
         const item = this.pool[i];
         if (item !== undefined) yield item;
       }
@@ -67,12 +92,53 @@ export class PooledItems<T> {
   }
 }
 
+function isAgentResult(message: ChatMessage, ids: ReadonlySet<string>) {
+  return (
+    message.role === "tool" &&
+    typeof message.tool_call_id === "string" &&
+    ids.has(message.tool_call_id)
+  );
+}
+
+export function withoutAgentResults(
+  event: ViewModelEvent,
+  ids: ReadonlySet<string>
+): ModelEvent | undefined {
+  const pooled = pooledInput(event);
+  if (pooled) {
+    for (const message of pooled) {
+      if (isAgentResult(message, ids)) {
+        const filtered = {
+          ...event,
+          [hiddenTools]: new Set(ids),
+          agentResultsFiltered: true,
+        };
+        return filtered;
+      }
+    }
+    return undefined;
+  }
+  const input = event.input.filter((message) => !isAgentResult(message, ids));
+  const filtered = { ...event, input, agentResultsFiltered: true };
+  return input.length < event.input.length ? filtered : undefined;
+}
+
 export function pooledInput(
   event: ViewModelEvent
 ): PooledItems<ChatMessage> | undefined {
   const messages = event[poolsKey]?.messages;
   if (messages?.length && event.input_refs) {
-    return new PooledItems(messages, event.input_refs);
+    const hidden = event[hiddenTools];
+    if (!hidden) return new PooledItems(messages, event.input_refs);
+    // Filter the pool once for this view. Splitting each repeated range
+    // around hidden messages could itself expand to millions of ranges.
+    const visible: ChatMessage[] = [];
+    const offsets = [0];
+    for (const message of messages) {
+      if (!isAgentResult(message, hidden)) visible.push(message);
+      offsets.push(visible.length);
+    }
+    return new PooledItems(visible, event.input_refs, offsets);
   }
   return undefined;
 }
