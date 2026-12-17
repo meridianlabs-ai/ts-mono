@@ -235,6 +235,13 @@ export const extractEventFields = (
       for (const text of contentTexts(message.content)) {
         fields.push([message.role, text]);
       }
+      // Unlike a model call's, this panel draws a call even when a tool event
+      // shows it too.
+      if (find && message.role === "assistant") {
+        for (const call of message.tool_calls ?? []) {
+          fields.push(...drawnCall(call).fields);
+        }
+      }
       break;
     }
 
