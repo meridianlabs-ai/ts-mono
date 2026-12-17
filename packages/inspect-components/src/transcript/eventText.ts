@@ -600,7 +600,11 @@ export const eventsToMarkdown = (events: readonly EventType[]): string => {
       const body = fields
         .map(([key, value]) => {
           const label = titleCase(key);
-          const prose = kProseFields.has(key);
+          // A message event's fields are keyed by role, not by a prose field name.
+          const prose =
+            event.event === "message"
+              ? event.message.role !== "tool"
+              : kProseFields.has(key);
           if (value.includes("\n")) {
             return `**${label}**\n\n${prose ? quoted(value) : fenced(value)}`;
           }

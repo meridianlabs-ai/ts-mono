@@ -33,6 +33,7 @@ import {
   testSystemMessage,
   testToolCall,
   testToolEvent,
+  testToolMessage,
   testUserMessage,
 } from "@tsmono/inspect-common/testing";
 import type {
@@ -134,6 +135,30 @@ describe("eventsToMarkdown", () => {
       }),
     ]);
     expect(out).toBe("## Message: user\n\n**User:** Any update?");
+  });
+
+  it("quotes a multi-line message event so its Markdown still renders", () => {
+    const out = eventsToMarkdown([
+      testMessageEvent({
+        message: testUserMessage({
+          content: "Any update?\n\n- **one**\n- two",
+        }),
+      }),
+    ]);
+    expect(out).toBe(
+      "## Message: user\n\n**User**\n\n> Any update?\n> \n> - **one**\n> - two"
+    );
+  });
+
+  it("fences a multi-line tool message event so it renders verbatim", () => {
+    const out = eventsToMarkdown([
+      testMessageEvent({
+        message: testToolMessage({ content: "# not a heading\n- not a list" }),
+      }),
+    ]);
+    expect(out).toBe(
+      "## Message: tool\n\n**Tool**\n\n```\n# not a heading\n- not a list\n```"
+    );
   });
 
   it("puts code-like single-line fields in inline code", () => {
