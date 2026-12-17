@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   createAppConfig,
@@ -45,5 +45,7 @@ describe.each<[string, ScannerInput | undefined]>([
   it("shows the collapsed transcript bar from the row", () => {
     renderHeader(true, inputData);
     screen.getByText("mirrorcode");
+    // The bar has no headings: "Model" would mean the full header rendered.
+    expect(screen.queryByText("Model")).toBeNull();
   });
 });
