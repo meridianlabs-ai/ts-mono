@@ -12,6 +12,7 @@ import type {
   SpanBeginEvent,
   SpanEndEvent,
 } from "@tsmono/inspect-common/types";
+import { compactionError } from "@tsmono/inspect-common/utils";
 import { isRecord } from "@tsmono/util";
 
 import { TYPE_CHECKPOINT } from "../transform/utils";
@@ -249,6 +250,22 @@ export function computeMinimapSelection(
 // =============================================================================
 
 /**
+ * Whether an item is a compaction that ended a region of the conversation.
+ *
+ * A failed compaction left the conversation as it was, so it stays inside
+ * its region.
+ */
+export function isCompactionBoundary(
+  item: TimelineEvent | TimelineSpan
+): boolean {
+  return (
+    item.type === "event" &&
+    item.event.event === "compaction" &&
+    compactionError(item.event) === undefined
+  );
+}
+
+/**
  * Partitions a content array into regions separated by compaction events.
  *
  * Returns an array of content slices. If no compaction events exist, returns
@@ -261,7 +278,7 @@ export function computeCompactionRegions(
   let current: (TimelineEvent | TimelineSpan)[] = [];
 
   for (const item of content) {
-    if (item.type === "event" && item.event.event === "compaction") {
+    if (isCompactionBoundary(item)) {
       regions.push(current);
       current = [];
     } else {

@@ -116,12 +116,12 @@ describe("apiScoutStatic", () => {
             messages: [
               {
                 role: "user",
-                content: `attachment://${"a".repeat(32)}`,
+                content: `attachment://${"a".repeat(64)}`,
               },
             ],
             events: [],
             timelines: [],
-            attachments: { ["a".repeat(32)]: "hello" },
+            attachments: { ["a".repeat(64)]: "hello" },
           })
         )
       )

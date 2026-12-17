@@ -4,7 +4,6 @@ import React from "react";
 import { ErrorPanel, LoadingBar } from "@tsmono/react/components";
 import { useDocumentTitle } from "@tsmono/react/hooks";
 
-import { useScannerParam } from "../../router/useScannerParam";
 import { ScansNavbar } from "../components/ScansNavbar";
 import { useSelectedScan } from "../hooks/useSelectedScan";
 import { useAppConfig } from "../server/useAppConfig";
@@ -26,7 +25,6 @@ export const ScanPanel: React.FC = () => {
   // Set document title with scan location
   useDocumentTitle(getScanDisplayName(selectedScan, scansDir), "Scans");
 
-  useScannerParam();
   return (
     <div className={clsx(styles.root)}>
       <ScansNavbar

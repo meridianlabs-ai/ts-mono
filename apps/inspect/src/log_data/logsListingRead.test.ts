@@ -6,9 +6,14 @@
  */
 
 import Dexie from "dexie";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { Column } from "@tsmono/inspect-common/query";
+import {
+  testEvalMetric,
+  testEvalResults,
+  testEvalScore,
+} from "@tsmono/inspect-common/testing";
 import { isRecord } from "@tsmono/util";
 
 import { applyListingQuery } from "../app/log-list/listing/applyListingQuery";
@@ -18,14 +23,21 @@ import { DB_NAME } from "../client/database/schema";
 import { OpenDatabase } from "../client/database/service";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
+import { fetchEngine } from "./fetchEngine";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
-import { applyListing, setRows } from "./logsContent";
+import { applyListing, writeDetails } from "./logsContent";
 import {
   readLogsListing,
   readLogsListingMatches,
   readLogsOverview,
+  readLogsProgress,
 } from "./logsListingRead";
-import { listingChange, testLogPreview } from "./testFixtures";
+import {
+  listingChange,
+  testLogDetails,
+  testLogPreview,
+  testSampleSummary,
+} from "./testFixtures";
 
 const preview = (overrides: Partial<LogPreview>): LogPreview =>
   testLogPreview({
@@ -42,12 +54,6 @@ const preview = (overrides: Partial<LogPreview>): LogPreview =>
     completed_at: "2024-01-01T01:00:00Z",
     ...overrides,
   });
-
-const testLogRow = (name: string): Log => ({
-  name,
-  task: "t",
-  depth: "previewed",
-});
 
 const getValue = (row: Log, column: string): unknown =>
   isRecord(row) ? row[column] : undefined;
@@ -144,28 +150,10 @@ describe("readLogsListing", () => {
     expect(all.total_count).toBe(2);
   });
 
-  test("serves from the react-query cache when the session has no database", async () => {
-    setRows("/cache/logs", [
-      testLogRow("/cache/logs/a.json"),
-      testLogRow("/cache/logs-other/b.json"),
-    ]);
-    await releaseDatabase();
-
-    const result = await readLogsListing(
-      "/cache/logs",
-      "/cache/logs",
-      (log: LogListingRow) => log,
-      createListingPlan({ getValue, getComparator: () => undefined })
-    );
-    // Scoped by boundary-safe prefix: the sibling dir's row is excluded.
-    expect(result.items.map((row) => row.name)).toEqual(["/cache/logs/a.json"]);
-  });
-
-  test("serves every cache row for an out-of-namespace (cache-only) scope", async () => {
+  test("serves every row of a listing whose names are outside the dir", async () => {
     // An older view server can report an aliased local path as log_dir while
-    // the listing names are file:// URIs; applyListing degrades the scope to
-    // cache-only. Those names never match the scope prefix, so the cache
-    // read must not prefix-filter them away.
+    // the listing names are file:// URIs. Those names never match the scope
+    // prefix, so a prefix read of the dir would find none of them.
     await applyListing(
       databaseService,
       "/alias/logs",
@@ -198,6 +186,7 @@ describe("readLogsOverview", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await releaseDatabase();
     await Dexie.delete(DB_NAME);
   });
@@ -226,17 +215,15 @@ describe("readLogsOverview", () => {
     expect(overview.startedCount).toBe(1);
     expect(overview.retriedCount).toBe(0);
     expect(overview.soleFileName).toBeUndefined();
-    expect(overview.folders).toEqual([{ name: "sub", itemCount: 2 }]);
+    expect(overview.folders).toEqual(["sub"]);
   });
 
-  test("folder counts don't bleed into prefix-sharing siblings or clip to a nested subtree", async () => {
+  test("lists each immediate subfolder once, wherever its logs sit", async () => {
     await databaseService.writeLogPreviews({
-      // "sub" is a name-prefix of "sub2": each must count only its own logs.
       "/test/logs/sub/nested/a.json": preview({ task_id: "t-a" }),
-      "/test/logs/sub/b.json": preview({ task_id: "t-b" }),
+      "/test/logs/sub/nested/b.json": preview({ task_id: "t-b" }),
+      // "sub" is a name-prefix of "sub2": they stay separate folders.
       "/test/logs/sub2/c.json": preview({ task_id: "t-c" }),
-      "/test/logs/sub2/d.json": preview({ task_id: "t-d" }),
-      "/test/logs/sub2/e.json": preview({ task_id: "t-e" }),
     });
 
     const overview = await readLogsOverview("/test/logs", {
@@ -245,15 +232,7 @@ describe("readLogsOverview", () => {
       isCandidate: directChildOf("/test/logs"),
     });
 
-    // "sub" counts its whole subtree even when first seen via the nested
-    // file; "sub2" isn't inflated by "sub" rows (nor vice versa).
-    const folders = [...overview.folders].sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
-    expect(folders).toEqual([
-      { name: "sub", itemCount: 2 },
-      { name: "sub2", itemCount: 3 },
-    ]);
+    expect([...overview.folders].sort()).toEqual(["sub", "sub2"]);
   });
 
   test("counts retried runs and applies retried-hiding to file facts", async () => {
@@ -279,6 +258,135 @@ describe("readLogsOverview", () => {
     expect(shown.fileCount).toBe(2);
     expect(shown.retriedCount).toBe(1);
     expect(shown.soleFileName).toBeUndefined();
+  });
+
+  const scoredBy = (scorer: string, limit?: "token") =>
+    testLogDetails({
+      results: testEvalResults({
+        scores: [
+          testEvalScore({
+            name: scorer,
+            metrics: { accuracy: testEvalMetric({ name: "accuracy" }) },
+          }),
+        ],
+      }),
+      sampleSummaries: [testSampleSummary({ limit })],
+    });
+
+  test("reports the score columns and sample limits of the whole dir", async () => {
+    await writeDetails(databaseService, "/test/logs", {
+      "/test/logs/a.eval": scoredBy("match"),
+      "/test/logs/sub/b.eval": scoredBy("includes", "token"),
+      "/other/c.eval": scoredBy("elsewhere"),
+    });
+
+    const overview = await readLogsOverview("/test/logs", {
+      showRetriedLogs: false,
+      isCandidate: () => true,
+    });
+
+    expect(Object.keys(overview.scorers).sort()).toEqual([
+      "includes/accuracy",
+      "match/accuracy",
+    ]);
+    expect(overview.hasSampleLimits).toBe(true);
+  });
+
+  test("folder mode reports the columns of the logs under the folder only", async () => {
+    await writeDetails(databaseService, "/test/logs", {
+      "/test/logs/a.eval": scoredBy("match", "token"),
+      "/test/logs/sub/nested/b.eval": scoredBy("includes"),
+      // "sub" is a name-prefix of "sub2".
+      "/test/logs/sub2/c.eval": scoredBy("sibling", "token"),
+    });
+
+    const overview = await readLogsOverview("/test/logs", {
+      folderDir: "/test/logs/sub",
+      showRetriedLogs: false,
+      isCandidate: directChildOf("/test/logs/sub"),
+    });
+
+    expect(Object.keys(overview.scorers)).toEqual(["includes/accuracy"]);
+    expect(overview.hasSampleLimits).toBe(false);
+  });
+
+  test("says whether the session had synced when its scan began", async () => {
+    const view = { showRetriedLogs: false, isCandidate: () => true };
+    const synced = vi.spyOn(fetchEngine, "synced").mockReturnValue(false);
+
+    const beganBefore = readLogsOverview("/test/logs", view);
+    synced.mockReturnValue(true);
+
+    expect((await beganBefore).synced).toBe(false);
+    expect((await readLogsOverview("/test/logs", view)).synced).toBe(true);
+  });
+});
+
+describe("readLogsProgress", () => {
+  let databaseService: OpenDatabase;
+
+  beforeEach(async () => {
+    databaseService = await acquireDatabase();
+  });
+
+  afterEach(async () => {
+    await releaseDatabase();
+    await Dexie.delete(DB_NAME);
+  });
+
+  test("gives each log's place, run state and task, without its header", async () => {
+    await applyListing(
+      databaseService,
+      "/test/logs",
+      listingChange({
+        listing: [{ name: "/test/logs/sub/listed.eval", task_id: "t-l" }],
+      })
+    );
+    await writeDetails(databaseService, "/test/logs", {
+      "/test/logs/top.eval": testLogDetails(),
+    });
+    await databaseService.writeLogPreviews({
+      "/test/logs/sub/running.eval": preview({
+        task_id: "t-r",
+        status: "started",
+      }),
+    });
+
+    const progress = await readLogsProgress("/test/logs");
+
+    expect([...progress].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      {
+        name: "/test/logs/sub/listed.eval",
+        task_id: "t-l",
+        status: undefined,
+        retried: false,
+      },
+      {
+        name: "/test/logs/sub/running.eval",
+        task_id: "t-r",
+        status: "started",
+        retried: false,
+      },
+      {
+        name: "/test/logs/top.eval",
+        task_id: testLogDetails().eval.task_id,
+        status: "success",
+        retried: false,
+      },
+    ]);
+  });
+
+  test("marks the older run of a task as retried", async () => {
+    await databaseService.writeLogPreviews({
+      "/test/logs/2024-01-01_task.eval": preview({ task_id: "shared" }),
+      "/test/logs/2024-01-02_task.eval": preview({ task_id: "shared" }),
+    });
+
+    const progress = await readLogsProgress("/test/logs");
+
+    expect(
+      progress.filter((log) => log.retried).map((log) => log.name)
+    ).toEqual(["/test/logs/2024-01-01_task.eval"]);
   });
 });
 

@@ -184,3 +184,96 @@ describe("WorkQueue per-item results", () => {
     expect(attempts.get("B")).toBe(3);
   });
 });
+
+describe("WorkQueue.abandonByIds", () => {
+  /** A queue of strings whose every worker call waits to be answered. */
+  const gatedQueue = (concurrency = 2) => {
+    const calls: {
+      items: string[];
+      answer: (ok: boolean) => void;
+    }[] = [];
+    const settled: string[] = [];
+    const queue = new WorkQueue<string, string>({
+      name: "t",
+      concurrency,
+      processingDelay: 0,
+      maxRetries: 3,
+      batchGroup: () => "g",
+      batchSizeFor: () => 2,
+      getId: (s) => s,
+      worker: (items) =>
+        new Promise((resolve) =>
+          calls.push({
+            items,
+            answer: (ok) =>
+              resolve(
+                items.map((s) =>
+                  ok
+                    ? { ok: true, value: s }
+                    : { ok: false, error: new Error("boom") }
+                )
+              ),
+          })
+        ),
+      onComplete: (results, inputs) => {
+        inputs.forEach((s, i) =>
+          settled.push(`${s}:${results[i]?.ok ? "ok" : "failed"}`)
+        );
+      },
+    });
+    return { queue, calls, settled };
+  };
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("abandons work that is already in flight: its result is never reported", async () => {
+    const { queue, calls, settled } = gatedQueue();
+    queue.enqueue(["A", "B"]);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    queue.abandonByIds(["A"]);
+    calls[0]?.answer(true);
+
+    await vi.waitFor(() => expect(settled).toEqual(["B:ok"]));
+  });
+
+  it("does not retry abandoned work that fails", async () => {
+    const { queue, calls, settled } = gatedQueue();
+    queue.enqueue(["A", "B"]);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    queue.abandonByIds(["A"]);
+    calls[0]?.answer(false);
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    calls[1]?.answer(true);
+
+    await vi.waitFor(() => expect(settled).toEqual(["B:ok"]));
+    expect(calls[1]?.items).toEqual(["B"]);
+  });
+
+  it("differs from removeByIds, which leaves in-flight work to report", async () => {
+    const { queue, calls, settled } = gatedQueue();
+    queue.enqueue(["A"]);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    queue.removeByIds(["A"]);
+    calls[0]?.answer(true);
+
+    await vi.waitFor(() => expect(settled).toEqual(["A:ok"]));
+  });
+
+  it("leaves alone work enqueued under the same id afterwards", async () => {
+    const { queue, calls, settled } = gatedQueue();
+    queue.enqueue(["A"]);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    queue.abandonByIds(["A"]);
+    queue.enqueue(["A"]);
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    calls[0]?.answer(true);
+    await tick();
+    expect(settled).toEqual([]);
+
+    calls[1]?.answer(true);
+    await vi.waitFor(() => expect(settled).toEqual(["A:ok"]));
+  });
+});

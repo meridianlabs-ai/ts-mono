@@ -36,18 +36,20 @@ import {
   SampleTools,
   ScoreFilterTools,
 } from "../../../app/samples/SamplesTools.tsx";
+import { SampleSummary } from "../../../client/api/types.ts";
 import {
   totalSampleCost,
   totalSampleTokens,
 } from "../../../client/utils/derive.ts";
 import { kLogViewSamplesTabId } from "../../../constants.ts";
 import {
+  filterAndSortSamples,
   useEffectiveEvalConfig,
-  useFilteredSamples,
   useSampleDescriptor,
   useScores,
   useSelectedLogDetails,
   useSelectedSampleSummaries,
+  useSelectedSampleSummariesData,
   useSelectedScores,
   useTotalSampleCount,
 } from "../../../state/hooks.ts";
@@ -98,11 +100,21 @@ const kNoColumnSizing: Record<string, number> = Object.freeze({});
 // Individual hook for Samples tab
 export const useSamplesTabConfig = (
   evalStatus: EvalLogStatus | undefined,
-  refreshLog: () => void
+  refreshLog: () => void,
+  selected: boolean
 ) => {
-  const totalSampleCount = useTotalSampleCount();
+  const sampleSummaries = useSelectedSampleSummariesData();
+  const totalSampleCount = sampleSummaries.length;
   const samplesDescriptor = useSampleDescriptor();
   const streamSamples = useStore((state) => state.capabilities.streamSamples);
+  const filter = useStore((state) => state.log.filter);
+
+  // Filtered here, once, because the list and the filter box (in the tab's
+  // tools) both need the result. Only while the tab shows, since this hook
+  // runs whichever tab is selected.
+  const filtered = selected
+    ? filterAndSortSamples(samplesDescriptor, sampleSummaries, filter)
+    : undefined;
 
   // Single ref exposed to the parent so cross-tab UI (title-view
   // collapse-on-scroll) can listen to scrolling inside this tab. Only one of
@@ -127,8 +139,9 @@ export const useSamplesTabConfig = (
       scrollable: false,
       scrollRef,
       label: totalSampleCount > 1 ? "Samples" : "Sample",
-      content: (
+      content: filtered && (
         <SamplesTab
+          sampleSummaries={filtered.samples}
           running={evalStatus === "started"}
           scrollRef={scrollRef}
           showColumnSelector={showColumnSelector}
@@ -142,7 +155,10 @@ export const useSamplesTabConfig = (
           : totalSampleCount === 1
             ? [<ScoreFilterTools key="sample-score-tool" />]
             : [
-                <SampleTools key="sample-tools" />,
+                <SampleTools
+                  key="sample-tools"
+                  filterError={filtered?.error}
+                />,
                 evalStatus === "started" && !streamSamples && (
                   <ToolButton
                     key="refresh"
@@ -172,6 +188,7 @@ export const useSamplesTabConfig = (
     evalStatus,
     refreshLog,
     samplesDescriptor,
+    filtered,
     streamSamples,
     totalSampleCount,
     showColumnSelector,
@@ -181,20 +198,21 @@ export const useSamplesTabConfig = (
 };
 
 interface SamplesTabProps extends SamplesTabExtraProps {
+  sampleSummaries: SampleSummary[];
   running: boolean;
   scrollRef?: RefObject<HTMLDivElement | null>;
 }
 
 export const SamplesTab: FC<SamplesTabProps> = ({
+  sampleSummaries,
   running,
   scrollRef,
   showColumnSelector,
   setShowColumnSelector,
   columnButtonEl,
 }) => {
-  const sampleSummaries = useFilteredSamples();
-  // The summaries' loading/error surface — the derivation hooks above all
-  // compute over the settled rows this AsyncData carries.
+  // The summaries' loading/error surface — `sampleSummaries` was filtered
+  // from the settled rows this AsyncData carries.
   const summariesState = useSelectedSampleSummaries();
   const selectedLogDetails = useSelectedLogDetails();
   const selectedLogFile = useCurrentLogFile();
@@ -306,13 +324,13 @@ export const SamplesTab: FC<SamplesTabProps> = ({
     [allColumns]
   );
 
-  // Default visibility for unseeded columns. Core text columns
+  // Default visibility for columns the view doesn't list. Core text columns
   // (input/target/answer) are visible by default — the user can hide
   // them if not useful. limit/retries/error default off and only
   // auto-promote to visible when data is present, mirroring the
   // SamplesPanel behavior.
   const shape = samplesDescriptor?.messageShape;
-  const defaultsForUnseededColumns = useCallback(
+  const defaultColumnVisibility = useCallback(
     (col: PickerColumn) => {
       const id = col.id;
       if (id === "epoch") return epochs > 1;
@@ -334,7 +352,7 @@ export const SamplesTab: FC<SamplesTabProps> = ({
     patchView,
     resetColumns,
   } = useSamplesView(pickerColumns, {
-    seedDefaultVisibility: defaultsForUnseededColumns,
+    defaultVisibility: defaultColumnVisibility,
   });
 
   // Apply the eval-author's initial column order + row sort from

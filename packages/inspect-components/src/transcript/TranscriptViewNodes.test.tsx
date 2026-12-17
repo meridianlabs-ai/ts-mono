@@ -591,6 +591,63 @@ describe("TranscriptViewNodes sentinel rows", () => {
   });
 });
 
+describe("TranscriptViewNodes generate-stage sentinel rows", () => {
+  const sentinel = (
+    id: string,
+    stage: "model_input" | "model_output",
+    stepId: string
+  ) =>
+    new EventNode(
+      id,
+      testSentinelEvent({ uuid: id, stage, step_id: stepId }),
+      0
+    );
+  const flattenedIds = (eventNodes: EventNode[]) => {
+    const ref = createRef<TranscriptViewNodesHandle>();
+    const scrollRef = createRef<HTMLDivElement>();
+    render(
+      <div ref={scrollRef}>
+        <TranscriptViewNodes
+          ref={ref}
+          id="test"
+          eventNodes={eventNodes}
+          defaultCollapsedIds={{}}
+          scrollRef={scrollRef}
+        />
+      </div>,
+      { wrapper: StateWrapper }
+    );
+    return ref.current?.getFlattenedNodes().map((n) => n.id);
+  };
+
+  it("folds the steps recorded around a model call into it", () => {
+    expect(
+      flattenedIds([
+        sentinel("s-in", "model_input", "m1"),
+        model("m1"),
+        sentinel("s-out", "model_output", "m1"),
+        model("m2"),
+      ])
+    ).toEqual(["m1", "m2"]);
+  });
+
+  it("folds a remote sentinel's steps, recorded after the model call, into it", () => {
+    expect(
+      flattenedIds([
+        model("m1"),
+        sentinel("s-in", "model_input", "m1"),
+        sentinel("s-out", "model_output", "m1"),
+      ])
+    ).toEqual(["m1"]);
+  });
+
+  it("keeps a row for a step whose generate recorded no model call", () => {
+    expect(
+      flattenedIds([model("m1"), sentinel("s-in", "model_input", "m2")])
+    ).toEqual(["m1", "s-in"]);
+  });
+});
+
 describe("TranscriptViewNodes sentinel spans", () => {
   it("hides a sentinel span and its monitor model calls behind the tool", () => {
     const span = new EventNode(

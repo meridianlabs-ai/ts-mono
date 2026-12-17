@@ -1,6 +1,6 @@
 import { isRecord } from "@tsmono/util";
 
-import type { EvalSample } from "../types";
+import type { EvalRetryError, EvalSample } from "../types";
 
 import { normalizeMessagesContent } from "./content";
 import { normalizeEvents, normalizeModelOutput } from "./events";
@@ -81,8 +81,8 @@ export const normalizeEvalSample = (raw: unknown): EvalSample => {
     );
   }
 
-  // `count` on fallbacks and the traceback pair on retry errors default
-  // upstream; fill them so their renderers can read them unguarded.
+  // `count` on fallbacks defaults upstream; fill it so the renderer can read
+  // it unguarded.
   if ("model_fallbacks" in sample) {
     sample["model_fallbacks"] = normalizeModelFallbacks(
       sample["model_fallbacks"]
@@ -94,23 +94,41 @@ export const normalizeEvalSample = (raw: unknown): EvalSample => {
   } else if (invalidation !== undefined) {
     sample["invalidation"] = null;
   }
-  if (Array.isArray(sample["error_retries"])) {
-    sample["error_retries"] = sample["error_retries"].map((retry: unknown) => {
-      if (!isRecord(retry)) return retry;
-      const fixed = { ...retry };
-      for (const field of ["message", "traceback", "traceback_ansi"]) {
-        if (typeof fixed[field] !== "string") fixed[field] = "";
-      }
-      // Retry events render through the same transcript components as the
-      // main stream; normalize recursively. The field is optional — absent
-      // stays absent.
-      if (fixed["events"] !== undefined) {
-        fixed["events"] = normalizeEvents(fixed["events"]);
-      }
-      return fixed;
-    });
+  if ("error_retries" in sample) {
+    sample["error_retries"] = normalizeEvalRetryErrors(sample["error_retries"]);
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- boundary lift (#555): required fields are filled above; the rest is wire data TypeScript can't verify
   return sample as unknown as EvalSample;
+};
+
+const stringOrEmpty = (raw: unknown): string =>
+  typeof raw === "string" ? raw : "";
+
+// A value that isn't a list clears to null, the field's default. In a list,
+// entries that aren't objects are dropped, and a message or traceback field
+// that isn't a string becomes "", so the Retries tab can map and read every
+// entry.
+const normalizeEvalRetryErrors = (
+  raw: unknown
+): EvalRetryError[] | null | undefined => {
+  if (raw === undefined || raw === null) return raw;
+  if (!Array.isArray(raw)) return null;
+  const retries: EvalRetryError[] = [];
+  for (const retry of raw as unknown[]) {
+    if (!isRecord(retry)) continue;
+    const filled: EvalRetryError = {
+      ...retry,
+      message: stringOrEmpty(retry["message"]),
+      traceback: stringOrEmpty(retry["traceback"]),
+      traceback_ansi: stringOrEmpty(retry["traceback_ansi"]),
+    };
+    // Retry events render through the same transcript components as the
+    // main stream; normalize recursively. Absent stays absent.
+    if (retry["events"] !== undefined) {
+      filled.events = normalizeEvents(retry["events"]);
+    }
+    retries.push(filled);
+  }
+  return retries;
 };

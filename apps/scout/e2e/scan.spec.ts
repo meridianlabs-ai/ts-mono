@@ -7,6 +7,7 @@ import type { ScansResponse, Status } from "../src/types/api-types";
 import { expect, test } from "./fixtures/app";
 import {
   createScanResultRow,
+  mockScanners,
   mockScanResults,
   scanResultsRoute,
 } from "./fixtures/scan-results";
@@ -125,4 +126,167 @@ test("arrow keys step through a grouped results list in its shown order", async 
     await page.keyboard.press("ArrowDown");
     await expect(selected).toContainText(`${id} explanation`);
   }
+
+  // Back to the first result, the first group's header shows above it.
+  await page.keyboard.press("ControlOrMeta+ArrowUp");
+  await expect(selected).toContainText("r02 explanation");
+  // The first "even" is the group header (rows have the label too).
+  const groupHeader = await page
+    .getByText("even", { exact: true })
+    .first()
+    .boundingBox();
+  const columnHeader = await page
+    .getByRole("button", { name: "Result", exact: true })
+    .locator("..")
+    .boundingBox();
+  expect(groupHeader?.y).toBeGreaterThanOrEqual(
+    (columnHeader?.y ?? 0) + (columnHeader?.height ?? 0) - 1
+  );
+  expect(groupHeader?.y).toBeLessThan((await selected.boundingBox())?.y ?? 0);
+});
+
+const resultRows = (prefix: string) =>
+  [1, 2, 3].map((n) =>
+    createScanResultRow(`${prefix}0${n}`, {
+      transcript_source_id: `${prefix}0${n}`,
+    })
+  );
+const messageInput = {
+  input_type: "message" as const,
+  input: { id: "m-1", role: "user" as const, content: "hi" },
+};
+
+test("a scanner switched in the sidebar or the URL shows the picked result, or else its first", async ({
+  page,
+  network,
+}) => {
+  mockScanners(
+    network,
+    { alpha: resultRows("a"), beta: resultRows("b") },
+    messageInput
+  );
+  // No ?scanner=, so the first scanner shows by default.
+  await page.goto(scanResultsRoute("alpha").replace(/\?.*$/, ""));
+  const selected = page.locator("[role=button][aria-current=true]");
+  await expect(selected).toContainText("a01 explanation");
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("a02 explanation");
+
+  // Back to the URL without ?scanner= shows the default scanner, not the last
+  // one shown, with its pick.
+  await page.goto(scanResultsRoute("beta"));
+  await expect(selected).toContainText("b01 explanation");
+  await page.goBack();
+  await expect(selected).toContainText("a02 explanation");
+
+  // The picked result (a02) isn't beta's, so beta shows its first.
+  await page.getByText("beta", { exact: true }).click();
+  await expect(selected).toContainText("b01 explanation");
+  // Nothing was picked in beta, so alpha shows a02 again.
+  await page.getByText("alpha", { exact: true }).click();
+  await expect(selected).toContainText("a02 explanation");
+
+  await page.getByText("beta", { exact: true }).click();
+  await expect(selected).toContainText("b01 explanation");
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("b02 explanation");
+
+  // Clicking the scanner already shown keeps the selection.
+  await page.getByText("beta", { exact: true }).click();
+  await expect(selected).toContainText("b02 explanation");
+
+  // b02 is now the pick, so alpha shows its first.
+  await page.getByText("alpha", { exact: true }).click();
+  await expect(selected).toContainText("a01 explanation");
+
+  // A scanner changed through the URL, or back to it, does the same.
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("a02 explanation");
+  await page.goto(scanResultsRoute("beta"));
+  await expect(selected).toContainText("b01 explanation");
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("b02 explanation");
+  await page.goBack();
+  await expect(selected).toContainText("a01 explanation");
+
+  // Only the list's own buttons keep Enter; this one opens the result, as on main.
+  await page.keyboard.press("Enter");
+  await expect(selected).toHaveCount(0);
+  await expect(page).toHaveURL(/a01/);
+});
+
+test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter after a mouse sort or a step, opens the result", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(network, "alpha", resultRows("a"), messageInput);
+  await page.goto(scanResultsRoute("alpha"));
+  const selected = page.locator("[role=button][aria-current=true]");
+  await expect(selected).toContainText("a01 explanation");
+  const header = page.getByRole("button", { name: "Result", exact: true });
+
+  const rows = page.getByRole("button", { name: /explanation/ });
+  await header.focus();
+  await page.keyboard.press("Enter");
+  await expect(rows.last()).toContainText("a01 explanation");
+  // Nothing was picked, so the selection is the new first result.
+  await expect(selected).toContainText("a03 explanation");
+
+  // A mouse sort hands focus to the list, so Enter opens the selected result.
+  await header.click();
+  await expect(rows.first()).toContainText("a01 explanation");
+  await page.keyboard.press("Enter");
+  await expect(selected).toHaveCount(0);
+  await expect(page).toHaveURL(/a01/);
+  await page.goBack();
+
+  // With the header focused, Cmd/Ctrl+Enter still opens it in a new tab.
+  await header.focus();
+  const newTab = page.context().waitForEvent("page");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const opened = await newTab;
+  await expect(opened).toHaveURL(/a01/);
+  await opened.close();
+
+  // Stepping off a keyboard-focused header hands Enter back to the list.
+  await header.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("a02 explanation");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/a02/);
+  // Let the mocked result page load before the mocks go away.
+  await expect(page.getByText("a02 explanation")).toBeVisible();
+});
+
+test("while a search hides the selection, the first shown result is selected and Enter opens it", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(network, "alpha", resultRows("a"), messageInput);
+  await page.goto(scanResultsRoute("alpha"));
+  const selected = page.locator("[role=button][aria-current=true]");
+  await expect(selected).toContainText("a01 explanation");
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toContainText("a02 explanation");
+
+  const search = page.getByPlaceholder("Search");
+  await search.fill("a03");
+  // The list ignores keys while the search box has focus.
+  await search.blur();
+  await expect(selected).toContainText("a03 explanation");
+
+  // Cmd/Ctrl+ArrowUp picks the shown first result, so it stays once the search clears.
+  await page.keyboard.press("ControlOrMeta+ArrowUp");
+  await search.fill("");
+  await search.blur();
+  await expect(page.getByText("a01 explanation")).toBeVisible();
+  await expect(selected).toContainText("a03 explanation");
+
+  await search.fill("a01");
+  await search.blur();
+  await expect(selected).toContainText("a01 explanation");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/a01/);
+  // Let the mocked result page load before the mocks go away.
+  await expect(page.getByText("a01 explanation")).toBeVisible();
 });

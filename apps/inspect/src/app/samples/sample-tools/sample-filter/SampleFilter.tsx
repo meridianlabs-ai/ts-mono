@@ -149,7 +149,11 @@ const getLints = (
 };
 
 // Main component
-export const SampleFilter: FC = () => {
+interface SampleFilterProps {
+  filterError: FilterError | undefined;
+}
+
+export const SampleFilter: FC<SampleFilterProps> = ({ filterError }) => {
   const editorRef = useRef<HTMLDivElement>(null);
   const editorViewRef = useRef<EditorView>(null);
   const linterCompartment = useRef<Compartment>(new Compartment());
@@ -163,7 +167,6 @@ export const SampleFilter: FC = () => {
   );
 
   const filter = useStore((state) => state.log.filter);
-  const filterError = useStore((state) => state.log.filterError);
   // Settled rows only — autocompletion over whatever has loaded; the samples
   // tab owns the loading/error surface.
   const samples = useSelectedSampleSummaries().data ?? kNoSamples;

@@ -292,3 +292,58 @@ test("e2e: an argument such as the removed --select-only is refused before any c
   assert.match(r.stderr, /takes no arguments/);
   assert.equal(git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"), "main");
 });
+
+test("e2e: a batch branch checked out in another worktree is refused and left alone", (t) => {
+  const fx = fixture([BATCH_BRANCH], { file: "other.txt", content: "main\n" });
+  t.after(() => rmSync(fx.root, { recursive: true, force: true }));
+  const other = join(fx.root, "other");
+  git(fx.work, "worktree", "add", "-q", other, BATCH_BRANCH.name);
+  const tip = git(other, "rev-parse", "HEAD");
+  const r = runScript(fx, [BATCH_PR]);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /git branch -f/);
+  assert.equal(git(other, "rev-parse", "HEAD"), tip);
+  assert.equal(git(other, "status", "--porcelain"), "");
+  assert.equal(git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"), "main");
+});
+
+test("e2e: a batch branch mid-rebase in another worktree is refused", (t) => {
+  const fx = fixture([BATCH_BRANCH], { file: "other.txt", content: "main\n" });
+  t.after(() => rmSync(fx.root, { recursive: true, force: true }));
+  const other = join(fx.root, "other");
+  git(fx.work, "worktree", "add", "-q", other, BATCH_BRANCH.name);
+  const tip = git(other, "rev-parse", "HEAD");
+  const rebase = spawnSync(
+    "git",
+    [
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.test",
+      "rebase",
+      "--exec",
+      "false",
+      "origin/main",
+    ],
+    { cwd: other, encoding: "utf8", env: { ...process.env, ...GIT_ENV } }
+  );
+  assert.equal(rebase.status, 1, rebase.stderr);
+  assert.equal(git(other, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD");
+  const r = runScript(fx, [BATCH_PR]);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /git branch -f/);
+  assert.equal(git(fx.work, "rev-parse", BATCH_BRANCH.name), tip);
+});
+
+test("e2e: a rerun from the worktree already on the batch branch continues", (t) => {
+  const fx = fixture([BATCH_BRANCH], { file: "other.txt", content: "main\n" });
+  t.after(() => rmSync(fx.root, { recursive: true, force: true }));
+  git(fx.work, "checkout", "-q", BATCH_BRANCH.name);
+  const r = runScript(fx, [BATCH_PR]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /merged `main`: clean/);
+  assert.equal(
+    git(fx.work, "rev-parse", "--abbrev-ref", "HEAD"),
+    BATCH_BRANCH.name
+  );
+});

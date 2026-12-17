@@ -98,9 +98,6 @@ export interface SortColumn {
   direction: "asc" | "desc";
 }
 
-export type ErrorScope =
-  "scans" | "scanner" | "dataframe" | "dataframe_input" | "transcripts";
-
 export type ResultGroup =
   "source" | "label" | "id" | "epoch" | "model" | "none";
 

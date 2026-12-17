@@ -31,6 +31,7 @@ import {
   effectiveCollapsedIds,
 } from "./transform/collapse";
 import { findCollapsedAncestors, flatTree } from "./transform/flatten";
+import { followRedirects } from "./transform/redirects";
 import { pairToolApprovals } from "./transform/toolApprovals";
 import {
   pairToolSentinels,
@@ -140,26 +141,6 @@ const escapeAttr = (id: string): string =>
     ? CSS.escape(id)
     : id.replace(/"/g, '\\"');
 
-// One hop can land on another hidden event: an approver's or monitor's own
-// call pairs its approval with a tool that the enclosing sentinel span hides,
-// and a nested monitor's step with a host the outer span hides. Follow the
-// redirects until an event has none (the first map wins at each hop); the
-// seen set guards against a cycle.
-const followRedirects = (
-  eventId: string,
-  redirects: readonly ReadonlyMap<string, string>[]
-): string => {
-  const seen = new Set<string>();
-  let id = eventId;
-  while (!seen.has(id)) {
-    seen.add(id);
-    const next = redirects.find((m) => m.has(id))?.get(id);
-    if (next === undefined) return id;
-    id = next;
-  }
-  return id;
-};
-
 // Module-level so the self-scheduling closure isn't inside a useCallback,
 // where the React Compiler reads the recursion as a missing dependency.
 const retryEachFrame = (retry: {
@@ -266,14 +247,16 @@ export const TranscriptViewNodes = forwardRef<
     () => pairToolApprovals(eventNodes, recordsExecutions),
     [eventNodes, recordsExecutions]
   );
+  const retryAttempts = eventNodeContext?.retryAttempts;
   const {
     toolSentinels,
+    modelSentinels,
     standaloneSentinels,
     hiddenSentinelIds,
     sentinelScrollRedirects,
   } = useMemo(
-    () => pairToolSentinels(eventNodes, recordsExecutions),
-    [eventNodes, recordsExecutions]
+    () => pairToolSentinels(eventNodes, recordsExecutions, retryAttempts),
+    [eventNodes, recordsExecutions, retryAttempts]
   );
 
   // Hidden approvals and sentinel events have no row of their own — retarget
@@ -306,6 +289,7 @@ export const TranscriptViewNodes = forwardRef<
     recordsExecutionIds: recordsExecutions,
     toolApprovals,
     toolSentinels,
+    modelSentinels,
     standaloneSentinels,
   };
 

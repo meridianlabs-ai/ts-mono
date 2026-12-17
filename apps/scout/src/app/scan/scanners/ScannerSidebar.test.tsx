@@ -99,7 +99,7 @@ const renderSidebar = (status: Status) => {
       </AppConfigGate>
     </Wrapper>
   );
-  return () => sources?.().get("scans-toc-list");
+  return () => sources?.().get(`scans-toc-list:${status.location}`);
 };
 
 it("shows an unscored count only for scanners that have unscored results", async () => {

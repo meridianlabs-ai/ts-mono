@@ -12,7 +12,6 @@ export interface LogListRow {
   score?: number;
   status?: string;
   completedAt?: string;
-  itemCount?: number;
   log?: LogHandle;
   path?: string;
   totalSamples?: number;

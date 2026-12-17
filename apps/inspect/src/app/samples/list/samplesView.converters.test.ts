@@ -11,6 +11,7 @@ import {
   resolveSamplesView,
   sortingToViewSort,
   viewSortToSorting,
+  withUnlistedColumns,
 } from "./samplesView.converters";
 
 const sampleState = (
@@ -264,5 +265,32 @@ describe("viewSortToSorting / sortingToViewSort", () => {
   test("empty sorts round-trip to empty", () => {
     expect(viewSortToSorting([])).toEqual([]);
     expect(sortingToViewSort([])).toEqual([]);
+  });
+});
+
+describe("withUnlistedColumns", () => {
+  const columns = [{ id: "input" }, { id: "error" }, { id: "target" }];
+
+  test("appends unlisted columns with their default and leaves listed ones alone", () => {
+    const listed = [
+      { id: "target", visible: false },
+      { id: "input", visible: true },
+    ];
+    const merged = withUnlistedColumns(
+      listed,
+      columns,
+      (c) => c.id !== "error"
+    );
+    expect(merged).toEqual([
+      { id: "target", visible: false },
+      { id: "input", visible: true },
+      { id: "error", visible: false },
+    ]);
+    expect(listed).toHaveLength(2);
+  });
+
+  test("returns the list itself when every column is listed", () => {
+    const listed = columns.map((c) => ({ id: c.id, visible: true }));
+    expect(withUnlistedColumns(listed, columns, () => false)).toBe(listed);
   });
 });

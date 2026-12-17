@@ -48,7 +48,6 @@ export const createScansSlice: StoreSlice<ScansSlice> = (set) => ({
     set((state) => {
       state.selectedResultsView = undefined;
       state.selectedFilter = undefined;
-      state.selectedScanner = undefined;
       state.selectedScanResult = undefined;
       state.sortResults = undefined;
     });

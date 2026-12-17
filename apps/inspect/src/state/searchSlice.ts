@@ -15,7 +15,6 @@ export interface SearchSlice {
       key: string,
       updater: SearchPanelState | ((prev: SearchPanelState) => SearchPanelState)
     ) => void;
-    clearSearchPanelState: (key: string) => void;
   };
 }
 
@@ -34,12 +33,6 @@ export const createSearchSlice = (
           );
           state.search.panelStates[key] =
             typeof updater === "function" ? updater(prev) : updater;
-        });
-      },
-      clearSearchPanelState: (key) => {
-        set((state) => {
-          const { [key]: _removed, ...remaining } = state.search.panelStates;
-          state.search.panelStates = remaining;
         });
       },
     },

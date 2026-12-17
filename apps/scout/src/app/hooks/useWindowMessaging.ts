@@ -2,7 +2,7 @@ import { useEventListener } from "@tsmono/react/hooks";
 import { basename, getVscodeApi } from "@tsmono/util";
 
 import { useLoggingNavigate } from "../../debugging/navigationDebugging";
-import { scanRoute } from "../../router/url";
+import { kScannerQueryParam, scanRoute } from "../../router/url";
 import { useStoreApi, type StoreState } from "../../state/store";
 import { useAppConfig } from "../server/useAppConfig";
 
@@ -64,19 +64,19 @@ export function embeddedRoute(
 ): string | undefined {
   if (!message) return undefined;
   if (message.type === "updateRoute") return message.route;
-  return message.url ? scanRoute(scansDir, basename(message.url)) : undefined;
+  if (!message.url) return undefined;
+  const params = new URLSearchParams();
+  if (message.scanner) params.set(kScannerQueryParam, message.scanner);
+  return scanRoute(scansDir, basename(message.url), params);
 }
 
 export function applyHostDisplayState(
   message: AppMessage,
-  actions: Pick<StoreState, "setSingleFileMode" | "setSelectedScanner">
+  actions: Pick<StoreState, "setSingleFileMode">
 ): void {
   actions.setSingleFileMode(
     message.type === "updateState" || message.mode === "single-file"
   );
-  if (message.type === "updateState" && message.scanner) {
-    actions.setSelectedScanner(message.scanner);
-  }
 }
 
 export const useWindowMessaging = (): void => {

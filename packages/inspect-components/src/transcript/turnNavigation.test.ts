@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  testChatCompletionChoice,
+  testCompactionEvent,
   testErrorEvent,
   testInfoEvent,
   testModelEvent,
+  testModelOutput,
   testSampleLimitEvent,
   testSandboxEvent,
   testScoreEvent,
@@ -12,7 +15,7 @@ import {
 } from "@tsmono/inspect-common/testing";
 import type { Event } from "@tsmono/inspect-common/types";
 
-import type { TurnInfo } from "./outline/tree-visitors";
+import { makeTurns, type TurnInfo } from "./outline/tree-visitors";
 import { flatTree } from "./transform/flatten";
 import {
   anchorIndexForTurn,
@@ -21,7 +24,7 @@ import {
   focusedTurnNodes,
   resolveEventTurnAnchor,
 } from "./turnNavigation";
-import { EventNode } from "./types";
+import { EventNode, eventNodeOf } from "./types";
 
 const node = (id: string): EventNode =>
   new EventNode(id, testInfoEvent({ uuid: id }), 0);
@@ -238,6 +241,117 @@ describe("computeTranscriptTurns with sentinel spans", () => {
     expect(anchorIds).toEqual(["m1", "m2"]);
     expect(turnMap.get("t1")?.turnNumber).toBe(1);
     expect(turnMap.get("m2")).toEqual({ turnNumber: 2, totalTurns: 2 });
+  });
+});
+
+describe("computeTranscriptTurns with native compaction requests", () => {
+  // A request with no message outside the agent's turns: "compaction", or
+  // the origin of the final scope it ran in.
+  const request = (id: string, origin: string, depth = 0): EventNode =>
+    new EventNode(
+      id,
+      testModelEvent({
+        uuid: id,
+        origin,
+        output: testModelOutput({ choices: [] }),
+      }),
+      depth
+    );
+  const turn = (id: string, origin: string, depth = 0): EventNode =>
+    new EventNode(
+      id,
+      testModelEvent({
+        uuid: id,
+        origin,
+        output: testModelOutput({ choices: [testChatCompletionChoice()] }),
+      }),
+      depth
+    );
+
+  it.each(["compaction", "scorer"])(
+    "does not count a request with origin %s as a turn",
+    (origin) => {
+      const eventNodes = [
+        turn("m1", "agent"),
+        treeNode("t1", "tool", 0),
+        request("c1", origin),
+        turn("m2", "agent"),
+      ];
+      const flat = flatTree(eventNodes, null);
+      const { turnMap, anchorIds } = computeTranscriptTurns(
+        eventNodes,
+        flat,
+        null
+      );
+      expect(anchorIds).toEqual(["m1", "m2"]);
+      expect(turnMap.get("c1")).toEqual({ turnNumber: 1, totalTurns: 2 });
+      expect(turnMap.get("m2")).toEqual({ turnNumber: 2, totalTurns: 2 });
+      expect(resolveEventTurnAnchor(flat, "c1")).toBe("m1");
+    }
+  );
+
+  it("keeps a request and the tools after it in the outline's turn", () => {
+    // A scaffold can call Model.compact() between a tool proposal and its
+    // tools, with no CompactionEvent.
+    const turns = makeTurns([
+      turn("m1", "agent"),
+      request("c1", "compaction"),
+      treeNode("t1", "tool", 0),
+      turn("m2", "agent"),
+    ]);
+    expect(
+      turns.map((node) => ({
+        name: eventNodeOf(node, "span_begin").event.name,
+        children: node.children.map((child) => child.id),
+      }))
+    ).toEqual([
+      { name: "turn 1", children: ["m1", "c1", "t1"] },
+      { name: "turn 2", children: ["m2"] },
+    ]);
+  });
+
+  it("keeps a request and its compaction in the focus page of the turn before", () => {
+    const flat = flatTree(
+      [
+        turn("m1", "agent"),
+        treeNode("t1", "tool", 0),
+        request("c1", "compaction"),
+        new EventNode("ce", testCompactionEvent(), 0),
+        turn("m2", "agent"),
+      ],
+      null
+    );
+    expect(focusedTurnNodes(flat, "m1").map((n) => n.id)).toEqual([
+      "m1",
+      "t1",
+      "c1",
+      "ce",
+    ]);
+    expect(focusedTurnNodes(flat, "m2").map((n) => n.id)).toEqual(["m2"]);
+  });
+
+  it("keeps the last turn's terminal events past a trailing request", () => {
+    // The terminal event trails the turn span, outside the slice.
+    const span = treeNode("turn1", "span_begin", 0, [
+      turn("m1", "agent", 1),
+      request("c1", "scorer", 1),
+    ]);
+    const flat = flatTree([span, treeNode("err", "error", 0)], null);
+    expect(focusedTurnNodes(flat, "m1").map((n) => n.id)).toEqual([
+      "m1",
+      "c1",
+      "err",
+    ]);
+  });
+
+  it("counts an agent turn with no message", () => {
+    const eventNodes = [turn("m1", "agent"), request("m2", "agent")];
+    const { anchorIds } = computeTranscriptTurns(
+      eventNodes,
+      flatTree(eventNodes, null),
+      null
+    );
+    expect(anchorIds).toEqual(["m1", "m2"]);
   });
 });
 
