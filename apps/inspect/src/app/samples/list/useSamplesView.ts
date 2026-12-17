@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { type TaskSamplesView } from "@tsmono/inspect-common/types";
 import type { PickerColumn } from "@tsmono/inspect-components/dataGrid";
@@ -14,6 +14,7 @@ import {
   liftEvalView,
   pickActiveView,
   resolveSamplesView,
+  withUnlistedColumns,
 } from "./samplesView.converters";
 
 /** Single subscription to the eval-author-supplied `task_samples_view`
@@ -100,16 +101,17 @@ export interface UseSamplesViewResult {
   setCompactScores: (compactScores: boolean) => void;
   setColorScalesEnabled: (enabled: boolean) => void;
   /** Reset just the column list (order + visibility) to the
-   *  eval-author default (when present) or the built-in seeded
-   *  default. Sort, filter, multiline, and compactScores are left
+   *  eval-author default (when present) or the caller's default
+   *  visibility. Sort, filter, multiline, and compactScores are left
    *  alone. */
   resetColumns: () => void;
 }
 
 /**
  * Window onto the SampleList scope's `TaskSamplesView` descriptor. Resolves
- * stored > eval-author default > built-in default; seeds visibility for
- * unseeded columns.
+ * stored > eval-author default > built-in default, then lists any column the
+ * view doesn't with its default visibility. Only the setters write to the
+ * store, so a log the user only looks at leaves nothing behind.
  *
  * Selected-scores projection (the `score__*` ↔ `selectedScores` split)
  * stays in `SamplesTab` for now.
@@ -117,21 +119,25 @@ export interface UseSamplesViewResult {
 export function useSamplesView(
   allColumns?: PickerColumn[],
   options?: {
-    seedDefaultVisibility?: (col: PickerColumn) => boolean;
+    defaultVisibility?: (col: PickerColumn) => boolean;
   }
 ): UseSamplesViewResult {
-  const { seedDefaultVisibility } = options ?? {};
+  const { defaultVisibility } = options ?? {};
 
   const evalDefault = useEvalDefaultSamplesView();
-  const view = useResolvedSamplesView();
+  const resolved = useResolvedSamplesView();
+  // Merged from the columns alone, so the compiler keeps the merged list
+  // across width and sort changes, and the grid doesn't re-sort its rows.
+  const columns =
+    allColumns && defaultVisibility
+      ? withUnlistedColumns(resolved.columns, allColumns, defaultVisibility)
+      : resolved.columns;
+  const view = { ...resolved, columns };
   const logFile = useCurrentLogFile();
   const setSampleListViewAction = useStore(
     (state) => state.logsActions.setSampleListView
   );
 
-  // Bind the log file at hook level so a pending effect from log A's
-  // render can't redirect a write into log B's bucket if navigation
-  // races the effect.
   const setSampleListView = useCallback(
     (next: SamplesViewState) => {
       if (!logFile) return;
@@ -146,29 +152,13 @@ export function useSamplesView(
     return v;
   }, [view.columns]);
 
-  // Seeding writes the resolved view (not just the diff) so eval-author
-  // defaults for sort/filter/multiline land in the stored slot the first
-  // time we encounter a new column.
-  // eslint-disable-next-line tsmono/no-raw-use-effect -- baselined at rule introduction; migrate to a named hook or derived state
-  useEffect(() => {
-    if (!allColumns || !seedDefaultVisibility) return;
-    const known = new Set(view.columns.map((c) => c.id));
-    const additions: SamplesViewState["columns"] = [];
-    for (const col of allColumns) {
-      const id = col.id;
-      if (!known.has(id)) {
-        additions.push({ id, visible: seedDefaultVisibility(col) });
-      }
-    }
-    if (additions.length === 0) return;
-    setSampleListView({ ...view, columns: [...view.columns, ...additions] });
-  }, [allColumns, view, seedDefaultVisibility, setSampleListView]);
-
+  // Starts from the view without the unlisted columns, so a sort or resize
+  // leaves them following their defaults. Column writers pass the full list.
   const patchView = useCallback(
     (partial: Partial<SamplesViewState>) => {
-      setSampleListView({ ...view, ...partial });
+      setSampleListView({ ...resolved, ...partial });
     },
-    [view, setSampleListView]
+    [resolved, setSampleListView]
   );
 
   const setColumnVisibility = useCallback(
@@ -237,11 +227,8 @@ export function useSamplesView(
 
   const resetColumns = useCallback(() => {
     if (!allColumns) return;
-    // Resolve the eval-author default's column list (if any). Each
-    // entry is `{ id, visible }`. Anything in `allColumns` that
-    // isn't covered by the eval default falls through to the
-    // caller-supplied seed (the same predicate `useEffect` uses to
-    // initialize new columns).
+    // Columns the eval-author default doesn't list fall through to the
+    // same default visibility unlisted columns get on read.
     const evalCols = liftEvalView(evalDefault).columns;
     const evalMap = new Map(evalCols.map((c) => [c.id, c.visible]));
     const nextColumns: SamplesViewState["columns"] = allColumns.map((col) => {
@@ -250,11 +237,11 @@ export function useSamplesView(
       if (evalVisible !== undefined) return { id, visible: evalVisible };
       return {
         id,
-        visible: seedDefaultVisibility ? seedDefaultVisibility(col) : true,
+        visible: defaultVisibility ? defaultVisibility(col) : true,
       };
     });
     patchView({ columns: nextColumns });
-  }, [allColumns, evalDefault, seedDefaultVisibility, patchView]);
+  }, [allColumns, evalDefault, defaultVisibility, patchView]);
 
   return {
     view,

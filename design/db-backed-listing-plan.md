@@ -5,8 +5,9 @@
 > scope, marks retried runs, shapes records per view (`fileLogItem` owns
 > row-universe membership), and runs the plan; the grid no longer queries a
 > memory-resident row list, and the synchronous in-memory fallback is gone.
-> Where rows come from is an explicit scope-level dispatch
-> (`isCacheOnlyListingScope`: the row list, or else the database), the
+> Rows come from the database (a listing whose names fall outside its dir
+> is held for the session and joined to the database by name, see "Unified
+> per-origin database"), the
 > `last_synced` gate is removed (reads serve warm/partial data; a change listener streams updates
 > in, see "Refetching during replication" below), and pending tasks merge
 > into the page as a sorted overlay
@@ -18,8 +19,11 @@
 > so pagination changes only this module):
 >
 > - `readLogsOverview` — folders, pending anti-join `taskIds`,
->   progress/footer counts, retried presence, sole-file redirect. LogsPanel
->   no longer subscribes to `useLogListing`.
+>   progress/footer counts, retried presence, sole-file redirect, and the
+>   column facts (`scorers`, `hasSampleLimits`) from the same scan.
+> - `readLogsProgress` — each log's name, task, status and retried mark,
+>   without its header: what the samples page counts tasks from and filters
+>   its rows by.
 > - `readLogsListingMatches` — the find band's data-level backing (match
 >   ids in listing order under the same universe/filter/sort; a shared
 >   `LogsListingDescriptor` keeps it and the row query on one universe).
@@ -38,11 +42,8 @@
 >
 > Still open: chunked listing *ingestion* (the server listing lands in one
 > shot, so a cold first sync on a huge dir still waits on that fetch),
-> keys-first snapshots + `useInfiniteQuery` paging (phases below), the
-> samples listing (still the in-memory `useLogsListingQuery`), and the
-> columns schema (`useScoreSchema` / `hasSampleLimits` in
-> `grid/columns/hooks.tsx`) — the last full-list subscriber on the list
-> page, a candidate for another overview-style aggregate.
+> keys-first snapshots + `useInfiniteQuery` paging (phases below), and the
+> samples listing (still the in-memory `useLogsListingQuery`).
 
 The `/tasks`, `/logs`, and `/samples` pages sort and filter via `Condition` /
 `OrderBy` types copied from scout. Scout ships the condition to its server,
@@ -112,12 +113,15 @@ Indexes currently declared (`schema.ts`):
 - `sample_summaries`: `[file_path+id+epoch]` (PK), `file_path`,
   `summary.completed_at`
 
-Caveat to inherit: **out-of-namespace scopes degrade to cache-only** —
-`applyListing()` in `log_data/logsContent.ts` skips listing persistence when
-listing names don't live under the scope prefix. The degrade is now an
-explicit, session-sticky scope property (`isCacheOnlyListingScope`):
-listings for such scopes read the react-query cache instead of the
-database. Every other read waits for the session's database
+Caveat to inherit: **a listing whose names fall outside its dir is not
+stored.** A view server older than inspect_ai 0.3.247 can send an aliased
+`log_dir` with `file://` names, which no prefix read of the dir would find.
+`applyListing()` in `log_data/logsContent.ts` holds such a listing for the
+session (`unstoredListings`, sticky once seen) and still commits the sync's
+deletes and resets. The list scans read it through `readUnstoredListing`,
+which takes each row's content from the database by name, since previews
+and details are stored under those names as for any log. Every other read
+waits for the session's database
 (`sessionDatabase`), so a list mounted before the database has opened
 shows its stored rows as soon as it has. Single-file mode never mounts the
 log list, so it needs no listing path at all.
@@ -225,26 +229,22 @@ cold sync. Writers do not invalidate listing queries. One listener does
 (`logRowsChanged` in `log_data/databaseListings.ts`). Where the list reads
 IndexedDB, it runs after every commit that changed log rows
 (`OpenDatabase.onLogRowsChanged`, which also hears other tabs, for any log
-dir, so a tab showing another dir rescans while this one backfills). Where
-the list is served from the in-memory row list, it runs when that list
-changes. It refetches one at a time, at most one start per
+dir, so a tab showing another dir rescans while this one backfills). It
+refetches one at a time, at most one start per
 500 ms, and a change that lands during a refetch starts another when it
 finishes. Each refetch starts 100 ms after the change that asked for it,
-so the signals one write raises (its commit, the row list, a reset's
-signal by hand) are read once. A listing sync applies its deletes, resets
-and listing in one commit (`OpenDatabase.applyListing`). The in-memory
-row list resets the changed files before that commit, as it always has,
-and takes the deletes and the listing in one write after it. So no read
-of either sees the files a sync deletes gone before the ones it adds are
-there, and a sync whose commit fails changes neither's membership. The
+so the signals one write raises are read once. A listing sync applies its
+deletes, resets and listing in one commit (`OpenDatabase.applyListing`).
+So no read sees the files a sync deletes gone before the ones it adds are
+there, and a sync whose commit fails changes no list's membership. The
 index route opens a dir's only log, so a count of one too few is not
 harmless.
 
-A dir served from the row list is the exception on a failed commit: the
-database is not its listing's source, so a refused commit is logged and
-the row list still takes the change. There a listing that is not the
-whole dir's adds to the rows already held, since nothing stored says
-which ones it left out.
+A listing the database does not hold is the exception on a failed commit:
+a refused commit is logged and the held listing still takes the change,
+then signals the lists itself, since no commit announces it. There a
+listing that is not the whole dir's adds to the files already held, since
+nothing stored says which ones it left out.
 
 A sync whose read-back succeeds also retries any list whose read had
 failed, since a sync that changes nothing commits nothing. For the same
@@ -261,9 +261,18 @@ snapshot scan itself reruns per refetch.
 Sample lists (`useSamplesListing`) refresh the same way, from a second
 listener (`sampleRowsChanged`) that runs after every commit that wrote
 sample summaries, in any dir or tab. That read is not paged, so a tab on
-the samples page of a large dir rereads it while another tab backfills. The details sink still pushes an open log's rows into
-its file-scope entry before the header flips, so the running-to-complete
-handoff does not wait for a refetch.
+the samples page of a large dir rereads it while another tab backfills.
+
+An open log reads its row and its sample summaries in one transaction
+(`useStoredLog`, `OpenDatabase.readLog`), and a third listener
+(`storedLogsChanged`) rereads it after every commit that wrote a log row.
+Its header and its samples are one result, so a run's final status never
+shows without the samples stored with it. The details sink still shows a
+fetch in that entry ahead of its commit (`showFetched` in
+`logsContent.ts`): without it a log opened during a backfill waits behind
+the backfill's writes, 0.4 to 2.3 s on a dir of 8,000-sample logs where
+the push shows it in 0.3 to 0.75 s. A write the database refuses puts the
+entry back to the stored copy and becomes that log's fetch error.
 
 **Every session has a database.** Dir mode opens the per-origin IndexedDB.
 A single-file session holds the same rows in memory
@@ -274,17 +283,17 @@ different file opened under the same relative name. Both databases write
 through the record functions in `client/database/records.ts`, and
 `database.test.ts` runs against each. What differs is how a file's samples
 read back: IndexedDB returns them in key order, one per key, and
-`MemoryDatabase` returns the log's own list unchanged, so that rereading
-what the sink has just pushed changes nothing on screen (the default
-scorer is the first one met).
+`MemoryDatabase` returns the log's own list unchanged, the order a
+single-file session has always shown (the default scorer is the first one
+met).
 `MemoryDatabase` returns its stored records without copying them, so
 nothing may change a record in place. A single-file session's fetch engine
 is started without the database, having nothing from an earlier visit to
 read through to; the sink writes to it and the listings read it.
 With no listing sync to prune it, the in-memory database drops a log once
-the query cache holds neither that log's entry nor its sample list
+the query cache no longer holds that log's entry
 (`onLogLeftCache`), so a page that shows many logs in turn keeps only the
-recent ones. A fetch that lands after both entries have gone is not pruned
+recent ones. A fetch that lands after the entry has gone is not pruned
 until the log is next shown and left: that takes a read outliving the
 cache's five-minute lifetime, and costs one log's rows.
 

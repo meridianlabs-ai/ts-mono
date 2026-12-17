@@ -9,7 +9,6 @@ import type { VirtualListHandle } from "@tsmono/react/virtual";
 import { formatPercent, formatPrettyDecimal, getOwn } from "@tsmono/util";
 
 import { updateScannerParam } from "../../../router/url";
-import { useStore } from "../../../state/store";
 import { Status, ValidationResults } from "../../../types/api-types";
 import { useSelectedScanner } from "../../hooks/useSelectedScanner";
 
@@ -46,27 +45,14 @@ const ScanResultsRow: FC<{ index: number; entry: ScanResultsOutlineEntry }> = ({
   entry,
 }) => {
   const { data: selectedScanner } = useSelectedScanner();
-  const setSelectedScanner = useStore((state) => state.setSelectedScanner);
-  const setSelectedScanResult = useStore(
-    (state) => state.setSelectedScanResult
-  );
   const [searchParams, setSearchParams] = useSearchParams();
   const handleClick = useCallback(
     (title: string) => {
-      // A result belongs to its scanner; the list then selects the new one's first.
-      if (title !== selectedScanner) setSelectedScanResult(undefined);
-      setSelectedScanner(title);
       setSearchParams(updateScannerParam(searchParams, title), {
         replace: true,
       });
     },
-    [
-      selectedScanner,
-      setSelectedScanner,
-      setSelectedScanResult,
-      searchParams,
-      setSearchParams,
-    ]
+    [searchParams, setSearchParams]
   );
 
   return (

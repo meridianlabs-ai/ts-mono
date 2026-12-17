@@ -14,14 +14,7 @@ import {
   refetchListings,
   serialRefetcher,
 } from "./databaseListings";
-import {
-  applyListing,
-  createLogsContentSink,
-  logsKey,
-  mergePreviews,
-  setListing,
-  writePreviews,
-} from "./logsContent";
+import { applyListing, createLogsContentSink } from "./logsContent";
 import { readLogsListing } from "./logsListingRead";
 import {
   listingChange,
@@ -252,15 +245,15 @@ describe("a mounted log list", () => {
     // Past the pause, so the write's first signal is not held back by it.
     await vi.advanceTimersByTimeAsync(1000);
     const before = fetches.count;
-    // The row list is written first, and a commit can take longer than the
-    // lead: a read for the row list's write would find the old rows.
+    // A commit can take longer than the lead: a read begun before it would
+    // find the old rows.
     const commit = db.writeLogPreviews.bind(db);
     vi.spyOn(db, "writeLogPreviews").mockImplementation(async (previews) => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       await commit(previews);
     });
 
-    const written = writePreviews(db, logDir, { [first]: testLogPreview() });
+    const written = db.writeLogPreviews({ [first]: testLogPreview() });
     await vi.waitFor(() => expect(previewed.at(-1)).toBe(1));
     await written;
     await settled();
@@ -367,7 +360,6 @@ describe("a mounted log list", () => {
 
   test("shows a session's stored rows when it was mounted before the database opened", async () => {
     await releaseDatabase();
-    queryClient.removeQueries({ queryKey: logsKey(logDir) });
     const { rows, unmount } = mountListing();
 
     db = await acquireDatabase();
@@ -376,7 +368,7 @@ describe("a mounted log list", () => {
     unmount();
   });
 
-  describe("served from the row list", () => {
+  describe("of a listing the database does not hold", () => {
     const mountMemoryListing = async () => {
       await applyListing(
         db,
@@ -389,17 +381,16 @@ describe("a mounted log list", () => {
       return listing;
     };
 
-    test("shows a preview merged into the row list", async () => {
+    test("shows a preview stored under a name outside the dir", async () => {
       const { previewed, unmount } = await mountMemoryListing();
 
-      // The cache alone: no commit follows to refresh the list.
-      mergePreviews(memoryDir, { [memoryFile]: testLogPreview() });
+      await db.writeLogPreviews({ [memoryFile]: testLogPreview() });
 
       await vi.waitFor(() => expect(previewed.at(-1)).toBe(1));
       unmount();
     });
 
-    test("drops a file cleared from the row list", async () => {
+    test("drops a file the listing no longer names", async () => {
       const { rows, unmount } = await mountMemoryListing();
 
       await applyListing(
@@ -454,36 +445,10 @@ describe("a mounted log list", () => {
       expect(rows).not.toContain(1);
     });
 
-    test("does not show a deep-linked row alone while the dir's first listing commits", async () => {
-      const dir = `~/deep-linked-${crypto.randomUUID()}`;
-      setListing(dir, [{ name: memoryFile }]);
-      const { rows, unmount } = mountListing(dir);
-      await vi.waitFor(() => expect(rows).toEqual([0]));
-      await settled();
-      await vi.advanceTimersByTimeAsync(1000);
-      rows.length = 0;
-      slowCommit();
-
-      const applied = applyListing(
-        db,
-        dir,
-        listingChange({ listing: [{ name: memoryFile }, { name: other }] })
-      );
-      await vi.advanceTimersByTimeAsync(300);
-      await applied;
-      await settled();
-      unmount();
-
-      expect(rows.at(-1)).toBe(2);
-      expect(rows).not.toContain(1);
-    });
-
-    test("shows rows it already held once the dir turns out to be memory-only", async () => {
-      // A dir of its own each run: once a dir is known to be memory-only
-      // it stays so.
-      const dir = `~/deep-linked-${crypto.randomUUID()}`;
-      // A deep link listed the file before any sync named the dir's files.
-      setListing(dir, [{ name: memoryFile }]);
+    test("shows a listing whose names turn out to be outside the dir, which no commit announces", async () => {
+      // A dir of its own each run: once a dir's listing is known not to be
+      // stored it stays so.
+      const dir = `~/unstored-${crypto.randomUUID()}`;
       const { rows, unmount } = mountListing(dir);
       await vi.waitFor(() => expect(rows).toEqual([0]));
       await settled();

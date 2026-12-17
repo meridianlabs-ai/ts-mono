@@ -15,9 +15,10 @@ import {
 import type { EvalDescriptor } from "../descriptor/types";
 
 import {
+  applySampleFilter,
   bannedShortScoreNames,
   builtinFilterVariables,
-  filterExpression,
+  compileSampleFilter,
   sampleFilterItems,
   sampleVariables,
 } from "./filters";
@@ -82,7 +83,7 @@ describe("bannedShortScoreNames", () => {
   });
 });
 
-describe("filterExpression built-in shadowing", () => {
+describe("compileSampleFilter built-in shadowing", () => {
   const sd = samplesDescriptorWith([
     { name: "epoch", scorer: "grader", scoreType: "numeric" },
   ]);
@@ -93,16 +94,16 @@ describe("filterExpression built-in shadowing", () => {
   });
 
   it("a bare built-in name reads the sample, not a score named after it", () => {
-    expect(filterExpression(sd, s, "epoch == 2").matches).toBe(true);
-    expect(filterExpression(sd, s, "epoch == 99").matches).toBe(false);
+    expect(compileSampleFilter(sd, "epoch == 2")(s).matches).toBe(true);
+    expect(compileSampleFilter(sd, "epoch == 99")(s).matches).toBe(false);
   });
 
   it("the colliding score stays reachable via its qualified name", () => {
-    expect(filterExpression(sd, s, "grader.epoch == 99").matches).toBe(true);
+    expect(compileSampleFilter(sd, "grader.epoch == 99")(s).matches).toBe(true);
   });
 });
 
-describe("filterExpression after score normalization", () => {
+describe("compileSampleFilter after score normalization", () => {
   it.each([
     { name: "null", entry: { value: null } },
     { name: "missing", entry: {} },
@@ -118,7 +119,7 @@ describe("filterExpression after score normalization", () => {
     ]);
 
     for (const expression of ["epoch == 2", "other == 9"]) {
-      const result = filterExpression(descriptor, normalized, expression);
+      const result = compileSampleFilter(descriptor, expression)(normalized);
       expect(result.error).toBeUndefined();
       expect(result.matches).toBe(true);
     }
@@ -146,7 +147,7 @@ describe("sampleFilterItems with built-in collisions", () => {
   });
 });
 
-describe("filterExpression results and errors", () => {
+describe("compileSampleFilter results and errors", () => {
   const sd = samplesDescriptorWith([
     { name: "accuracy", scorer: "grader", scoreType: "numeric" },
   ]);
@@ -154,7 +155,7 @@ describe("filterExpression results and errors", () => {
     metadata: { difficulty: "hard" },
     scores: { grader: testScore({ value: { accuracy: 0.75 } }) },
   });
-  const run = (expression: string) => filterExpression(sd, s, expression);
+  const run = (expression: string) => compileSampleFilter(sd, expression)(s);
 
   it("evaluates sample variables, scores, metadata and functions", () => {
     expect(run("epoch == 2 and accuracy > 0.5").matches).toBe(true);
@@ -164,6 +165,23 @@ describe("filterExpression results and errors", () => {
     );
     expect(run("epoch in (1, 2) and epoch not in (3)").matches).toBe(true);
     expect(run("if has_error then False else True").matches).toBe(true);
+  });
+
+  it("reads an array's properties with `of`", () => {
+    const tagged = sample({ metadata: { tags: ["x", "y", "z"] } });
+    const filter = compileSampleFilter(sd, "length of tags of metadata == 3");
+    expect(filter(tagged)).toEqual({ matches: true, error: undefined });
+  });
+
+  it("reports a value that can't be shown as text, rather than throwing", () => {
+    const odd = sample({ metadata: { source: { toString: "abc" } } });
+    expect(compileSampleFilter(sd, "metadata.source")(odd)).toEqual({
+      matches: false,
+      error: {
+        message: "Cannot convert object to primitive value",
+        severity: "error",
+      },
+    });
   });
 
   it("treats a missing metadata key as absent, not as an error", () => {
@@ -219,5 +237,78 @@ describe("filterExpression results and errors", () => {
   it("reads numbers with a leading zero as JavaScript literals did", () => {
     expect(run("epoch == 02").matches).toBe(true);
     expect(run("epoch * 4 == 010").matches).toBe(true);
+  });
+});
+
+describe("compileSampleFilter across samples", () => {
+  const sd = samplesDescriptorWith([
+    { name: "accuracy", scorer: "grader", scoreType: "numeric" },
+  ]);
+  const scored = sample({
+    input: "alpha",
+    scores: { grader: testScore({ value: { accuracy: 0.75 } }) },
+  });
+  const unscored = sample({ input: "beta", scores: {} });
+
+  it("evaluates each sample against its own values", () => {
+    const filter = compileSampleFilter(sd, 'input_contains("alpha")');
+    expect([unscored, scored, unscored].map((s) => filter(s).matches)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it("reports a missing score only for the samples that lack it", () => {
+    const filter = compileSampleFilter(sd, "accuracy > 0.5");
+    const missing = {
+      matches: false,
+      error: {
+        from: 0,
+        to: 8,
+        message: "Property “accuracy” does not exist.",
+        severity: "warning",
+      },
+    };
+    expect([unscored, scored, unscored].map(filter)).toEqual([
+      missing,
+      { matches: true, error: undefined },
+      missing,
+    ]);
+  });
+});
+
+describe("applySampleFilter", () => {
+  const sd = samplesDescriptorWith([
+    { name: "accuracy", scorer: "grader", scoreType: "numeric" },
+  ]);
+  const scored = sample({
+    id: "scored",
+    scores: { grader: testScore({ value: { accuracy: 0.75 } }) },
+  });
+  const unscored = sample({ id: "unscored", scores: {} });
+
+  it("shows but does not apply a filter that fails on every sample", () => {
+    const error = { from: 6, message: "Syntax error", severity: "error" };
+    expect(applySampleFilter(sd, [scored, unscored], "epoch and")).toEqual({
+      samples: [scored, unscored],
+      error,
+    });
+  });
+
+  it("applies a filter that works on some samples, with no error", () => {
+    expect(
+      compileSampleFilter(sd, "accuracy > 0.5")(unscored).error
+    ).toBeDefined();
+    expect(applySampleFilter(sd, [unscored, scored], "accuracy > 0.5")).toEqual(
+      { samples: [scored], error: undefined }
+    );
+  });
+
+  it("reports nothing when there are no samples", () => {
+    expect(applySampleFilter(sd, [], "epoch and")).toEqual({
+      samples: [],
+      error: undefined,
+    });
   });
 });

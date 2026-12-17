@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 
 import {
   ConfigUpdate,
@@ -6,7 +6,6 @@ import {
   EvalSample,
 } from "@tsmono/inspect-common/types";
 import { effectiveEvalConfig } from "@tsmono/inspect-common/utils";
-import { useMirrorToStore, useUnmount } from "@tsmono/react/hooks";
 import { AsyncData, createLogger, isRecord } from "@tsmono/util";
 
 import { getApi, useLogDir } from "../app_config";
@@ -17,10 +16,12 @@ import {
 import {
   createEvalDescriptor,
   createSamplesDescriptor,
+  type SamplesDescriptor,
 } from "../app/samples/descriptor/samplesDescriptor";
 import { ScoreView } from "../app/samples/header-v2/ViewToggle";
-import { filterSamples } from "../app/samples/sample-tools/filters";
+import { applySampleFilter } from "../app/samples/sample-tools/filters";
 import { sampleIdsEqual } from "../app/shared/sample";
+import { FilterError } from "../app/types";
 import { LogHeader, RunningMetric, SampleSummary } from "../client/api/types";
 import {
   useEvalSampleData,
@@ -268,7 +269,7 @@ const kNoSummaries: SampleSummary[] = [];
 // The settled rows for the derivation hooks below — pure computations over
 // whatever has settled (loading/error render in SamplesTab, which reads the
 // AsyncData binding directly).
-const useSelectedSampleSummariesData = (): SampleSummary[] =>
+export const useSelectedSampleSummariesData = (): SampleSummary[] =>
   useSelectedSampleSummaries().data ?? kNoSummaries;
 
 // Counts the total number of unfiltered sample summaries (both complete and incomplete)
@@ -351,7 +352,7 @@ export const compareSamples = (a: SampleSummary, b: SampleSummary): number => {
   return a.epoch - b.epoch;
 };
 
-// Server summaries usually arrive already sorted; this lets useFilteredSamples
+// Server summaries usually arrive already sorted; this lets filterAndSortSamples
 // skip an O(n log n) clone + sort on every filter/store change.
 export const samplesAreSorted = (samples: SampleSummary[]): boolean =>
   samples.every((curr, i) => {
@@ -359,53 +360,38 @@ export const samplesAreSorted = (samples: SampleSummary[]): boolean =>
     return prev === undefined || compareSamples(prev, curr) <= 0;
   });
 
+interface FilteredSamples {
+  samples: SampleSummary[];
+  error: FilterError | undefined;
+}
+
+/** The samples the filter matches, sorted, and its error if it fails on all. */
+export const filterAndSortSamples = (
+  samplesDescriptor: SamplesDescriptor | undefined,
+  sampleSummaries: SampleSummary[],
+  filter: string
+): FilteredSamples => {
+  const { samples, error } =
+    samplesDescriptor && filter
+      ? applySampleFilter(samplesDescriptor, sampleSummaries, filter)
+      : { samples: sampleSummaries, error: undefined };
+  // Skip the clone + sort when the list is already ordered (the common case).
+  return {
+    samples:
+      samples.length < 2 || samplesAreSorted(samples)
+        ? samples
+        : [...samples].sort(compareSamples),
+    error,
+  };
+};
+
 // Provides the list of filtered and sorted samples
-export const useFilteredSamples = () => {
+export const useFilteredSamples = (): SampleSummary[] => {
   const samplesDescriptor = useSampleDescriptor();
   const sampleSummaries = useSelectedSampleSummariesData();
   const filter = useStore((state) => state.log.filter);
-  const setFilterError = useStore((state) => state.logActions.setFilterError);
-  const clearFilterError = useStore(
-    (state) => state.logActions.clearFilterError
-  );
-
-  const { samples, filterError } = useMemo(() => {
-    // Apply text filter
-    const { result, error, allErrors } =
-      samplesDescriptor && filter
-        ? filterSamples(samplesDescriptor, sampleSummaries, filter)
-        : { result: sampleSummaries, error: undefined, allErrors: false };
-
-    // A filter that errored on every sample is reported rather than applied —
-    // the unfiltered list stays visible under the error annotation.
-    const failedAllSamples = error !== undefined && allErrors;
-
-    const filtered = failedAllSamples ? sampleSummaries : result;
-
-    // Skip the clone + sort when the list is already ordered (the common case).
-    const sorted =
-      filtered.length < 2 || samplesAreSorted(filtered)
-        ? filtered
-        : [...filtered].sort(compareSamples);
-
-    return {
-      samples: sorted,
-      filterError: failedAllSamples ? error : undefined,
-    };
-  }, [samplesDescriptor, sampleSummaries, filter]);
-
-  // Mirrored after commit, not written from the memo: a store write during
-  // render updates SampleFilter mid-render and leaves the memo impure for the
-  // compiler to cache. `null`, not `undefined`, so clearing is mirrored too.
-  useMirrorToStore(filterError ?? null, (error) => {
-    if (error) {
-      setFilterError(error);
-    } else {
-      clearFilterError();
-    }
-  });
-
-  return samples;
+  return filterAndSortSamples(samplesDescriptor, sampleSummaries, filter)
+    .samples;
 };
 
 // Provides the currently selected sample summary
@@ -478,60 +464,6 @@ export const useMessageVisibility = (
   return [visible, setVisible];
 };
 
-export const useSamplePopover = (id: string) => {
-  const setVisiblePopover = useStore(
-    (store) => store.sampleActions.setVisiblePopover
-  );
-  const clearVisiblePopover = useStore(
-    (store) => store.sampleActions.clearVisiblePopover
-  );
-  const visiblePopover = useStore((store) => store.sample.visiblePopover);
-  const timerRef = useRef<number | null>(null);
-
-  const show = useCallback(() => {
-    if (timerRef.current) {
-      return; // Timer already running
-    }
-
-    timerRef.current = window.setTimeout(() => {
-      setVisiblePopover(id);
-      timerRef.current = null;
-    }, 250);
-  }, [id, setVisiblePopover]);
-
-  const hide = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    clearVisiblePopover();
-  }, [clearVisiblePopover]);
-
-  // Clear the timeout when component unmounts
-  useUnmount(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-    }
-  });
-
-  const isShowing = useMemo(() => {
-    return visiblePopover === id;
-  }, [id, visiblePopover]);
-
-  return {
-    show,
-    hide,
-    setShowing: (shouldShow: boolean) => {
-      if (shouldShow) {
-        show();
-      } else {
-        hide();
-      }
-    },
-    isShowing,
-  };
-};
-
 export const useLogsListing = () => {
   const gridStateByScope = useStore(
     (state) => state.logs.listing.gridStateByScope
@@ -539,13 +471,9 @@ export const useLogsListing = () => {
   const patchGridState = useStore(
     (state) => state.logsActions.patchLogsGridState
   );
-  const clearGridState = useStore(
-    (state) => state.logsActions.clearLogsGridState
-  );
 
   return {
     gridStateByScope,
     patchGridState,
-    clearGridState,
   };
 };

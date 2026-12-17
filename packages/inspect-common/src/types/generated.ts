@@ -2220,6 +2220,10 @@ export interface components {
             sandbox?: components["schemas"]["SandboxEnvironmentSpec"] | null;
             /** Scorers */
             scorers?: components["schemas"]["EvalScorer"][] | null;
+            /** Sentinel Endpoints */
+            sentinel_endpoints?: {
+                [key: string]: components["schemas"]["SentinelEndpointConfig"];
+            } | null;
             shards?: components["schemas"]["EvalShards"] | null;
             /** Solver */
             solver?: string | null;
@@ -3779,6 +3783,28 @@ export interface components {
             [key: string]: components["schemas"]["SentinelEntry"];
         };
         /**
+         * SentinelEndpointConfig
+         * @description An endpoint a sentinel's monitors may call through `Host.fetch`, as the eval log records it.
+         *
+         *     A header's value is never recorded, only its name.
+         *
+         *     Experimental: not yet a stable API; may change without notice.
+         */
+        SentinelEndpointConfig: {
+            /** Headers */
+            headers: string[];
+            /** Idempotent */
+            idempotent: boolean;
+            /** Max Retries */
+            max_retries: number;
+            /** Methods */
+            methods: string[];
+            /** Timeout */
+            timeout: number;
+            /** Url */
+            url: string;
+        };
+        /**
          * SentinelEntry
          * @description One configured monitor or protocol.
          *
@@ -3875,6 +3901,8 @@ export interface components {
             explanation?: string | null;
             /** Factory */
             factory: string;
+            /** Fetches */
+            fetches?: components["schemas"]["SentinelFetch"][] | null;
             /** Function */
             function?: string | null;
             /**
@@ -3908,7 +3936,7 @@ export interface components {
              */
             stage: "model_input" | "model_output" | "tool_call" | "tool_result";
             /** Status */
-            status: ("reported" | "cancelled" | "bypassed" | "superseded" | "error" | "unjudged") | string;
+            status: ("reported" | "cancelled" | "bypassed" | "superseded" | "error" | "unjudged" | "abstained") | string;
             /** Step Id */
             step_id: string;
             /** Suspicion */
@@ -3923,6 +3951,26 @@ export interface components {
             working_start: number;
             /** Working Time */
             working_time?: number | null;
+        };
+        /**
+         * SentinelFetch
+         * @description A call a sentinel monitor or protocol made through `Host.fetch` to an endpoint the operator named.
+         *
+         *     Experimental: not yet a stable API; may change without notice.
+         */
+        SentinelFetch: {
+            /** Attempts */
+            attempts: number;
+            /** Endpoint */
+            endpoint: string;
+            /** Error */
+            error?: string | null;
+            /** Method */
+            method: string;
+            /** Status */
+            status?: number | null;
+            /** Time */
+            time: number;
         };
         /**
          * SentinelHumanReviewCounts

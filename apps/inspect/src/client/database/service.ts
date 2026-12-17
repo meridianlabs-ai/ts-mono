@@ -3,7 +3,7 @@ import Dexie from "dexie";
 import { LogHandle } from "@tsmono/inspect-common";
 import { createLogger } from "@tsmono/util";
 
-import { Log, LogPreview } from "../api/types";
+import { Log, LogPreview, SampleSummary } from "../api/types";
 import { PreparedLogDetails } from "../utils/type-utils";
 
 import { MemoryDatabase } from "./memory";
@@ -34,6 +34,12 @@ const log = createLogger("OpenDatabase");
 /** Scope of a sample-summaries read: one log file, or every file under a
  *  path prefix. */
 export type SampleSummariesScope = { file: string } | { prefix: string };
+
+/** What the database holds for one log. `row` is null when it holds none. */
+export interface StoredLog {
+  row: Log | null;
+  summaries: SampleSummary[];
+}
 
 /** Scope of a log-rows read/clear: every file under a dir. The database is
  *  unified across log dirs, so whole-table reads are never correct — every
@@ -186,6 +192,25 @@ class IndexedDatabase {
       log.error(`Error retrieving log row for ${filePath}:`, error);
       return null;
     }
+  }
+
+  /**
+   * A log's row and sample summaries from one transaction, so the summaries
+   * are the ones ingested with that row's header.
+   */
+  async readLog(filePath: string): Promise<StoredLog> {
+    const db = this.db;
+    return db.transaction("r", db.logs, db.sample_summaries, async () => {
+      const record = await db.logs.where("file_path").equals(filePath).first();
+      const summaries = await db.sample_summaries
+        .where("file_path")
+        .equals(filePath)
+        .toArray();
+      return {
+        row: record ? fromLogRecord(record) : null,
+        summaries: summaries.map((stored) => stored.summary),
+      };
+    });
   }
 
   async readLogRows(filePaths: string[]): Promise<Record<string, Log>> {
@@ -355,7 +380,7 @@ class IndexedDatabase {
   /**
    * Wipe every table — the "Clear Local Database" escape hatch. Unlike
    * `clearScope`, this reaches rows persisted under names outside any synced
-   * scope's namespace (see `serveFromRowList` in logsContent).
+   * scope's namespace (see `unstoredListings` in logsContent).
    */
   async clearAllData(): Promise<void> {
     const db = this.db;
@@ -445,7 +470,6 @@ class IndexedDatabase {
     logFiles: number;
     logSummaries: number;
     logHeaders: number;
-    sampleSummaries: number;
   }> {
     const db = this.db;
     const prefix = scopePrefix(scope.prefix);
@@ -458,18 +482,16 @@ class IndexedDatabase {
         .where("[depth+file_path]")
         .between([depth, prefix], [depth, prefix + "\uffff"])
         .count();
-    const [logFiles, previewed, detailed, sampleSummaries] = await Promise.all([
+    const [logFiles, previewed, detailed] = await Promise.all([
       db.logs.where("file_path").startsWith(prefix).count(),
       depthCount("previewed"),
       depthCount("detailed"),
-      db.sample_summaries.where("file_path").startsWith(prefix).count(),
     ]);
 
     return {
       logFiles,
       logSummaries: previewed + detailed,
       logHeaders: detailed,
-      sampleSummaries,
     };
   }
 }

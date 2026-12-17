@@ -31,7 +31,10 @@ describe("normalizeStatus", () => {
 
   it("fills spec defaults: packages, options, scanner params/version", () => {
     expect(status.spec.packages).toEqual({});
-    expect(status.spec.options).toEqual({ max_transcripts: 25 });
+    expect(status.spec.options).toEqual({
+      max_transcripts: 25,
+      record_input: "copy",
+    });
     expect(status.spec.scanners["s1"]).toEqual({
       name: "s1",
       params: {},
@@ -68,6 +71,7 @@ describe("normalizeStatus", () => {
         scanners: {
           s1: {
             validation: {
+              entries: [{ id: "t1", target: true, valid: true }],
               metrics: { tp: 2, fn: 1 },
               metrics_by_key: { label: { tn: 4 } },
             },
@@ -76,12 +80,15 @@ describe("normalizeStatus", () => {
       },
     });
     const validation = normalized.summary.scanners["s1"]?.validation;
-    expect(validation?.entries).toEqual([]);
+    expect(validation?.entries).toEqual([
+      { id: "t1", target: true, valid: true, errored: false },
+    ]);
     expect(validation?.metrics).toEqual({
       tp: 2,
       fp: 0,
       tn: 0,
       fn: 1,
+      errored: 0,
       total: 3,
       accuracy: null,
       precision: null,
@@ -114,7 +121,7 @@ describe("normalizeStatus", () => {
         scan_name: "current",
         timestamp: "2026-01-01T00:00:00Z",
         packages: { inspect_scout: "1.0" },
-        options: { max_transcripts: 5, limit: 10 },
+        options: { max_transcripts: 5, limit: 10, record_input: "copy" },
         scanners: { s1: { name: "s1", params: { k: 1 }, version: 2 } },
         tags: ["a"],
       },
@@ -130,12 +137,13 @@ describe("normalizeStatus", () => {
             model_usage: {},
             metrics: { s1: { mean: 0.5 } },
             validation: {
-              entries: [{ id: "t1", target: true, valid: true }],
+              entries: [{ id: "t1", target: true, valid: true, errored: true }],
               metrics: {
                 tp: 1,
                 fp: 0,
                 tn: 0,
                 fn: 0,
+                errored: 2,
                 total: 1,
                 accuracy: 1,
                 precision: 1,

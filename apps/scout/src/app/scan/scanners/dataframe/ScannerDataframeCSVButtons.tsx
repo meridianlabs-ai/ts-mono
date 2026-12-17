@@ -100,9 +100,10 @@ export const ScannerDataframeCopyCSVButton: FC = () => {
  * Button to download filtered dataframe data as a CSV file.
  * Exports only the currently visible columns from the column selector.
  */
-export const ScannerDataframeDownloadCSVButton: FC = () => {
+export const ScannerDataframeDownloadCSVButton: FC<{
+  scanner: string | undefined;
+}> = ({ scanner }) => {
   const gridApi = useDataframeGridApi();
-  const selectedScanner = useStore((state) => state.selectedScanner);
   const visibleColumns = useStore((state) => state.dataframeFilterColumns);
   const [status, setStatus] = useOperationStatus();
 
@@ -111,7 +112,7 @@ export const ScannerDataframeDownloadCSVButton: FC = () => {
 
     // Hoisted out of the try: React Compiler can't lower value blocks
     // (?? here) inside try/catch and would bail out the component.
-    const scannerName = sanitizeFilename(selectedScanner ?? "scan");
+    const scannerName = sanitizeFilename(scanner ?? "scan");
     // Use visible columns from column selector, falling back to defaults
     const columnKeys = visibleColumns ?? defaultColumns;
 
@@ -125,7 +126,7 @@ export const ScannerDataframeDownloadCSVButton: FC = () => {
       console.error("Failed to export CSV:", e);
       setStatus("error");
     }
-  }, [gridApi, selectedScanner, visibleColumns, setStatus]);
+  }, [gridApi, scanner, visibleColumns, setStatus]);
 
   const icon =
     status === "error"

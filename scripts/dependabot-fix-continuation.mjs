@@ -115,8 +115,24 @@ const gitIdentityArgs = () => {
   ];
 };
 
+// git before 2.44 lets `checkout -B` reset a branch another worktree holds;
+// git 2.36+ refuses a no-op `branch -f` then, mid-rebase included.
+const refuseIfHeldElsewhere = (branch) => {
+  const ref = `refs/heads/${branch}`;
+  const local = run("git", ["show-ref", "--verify", "--quiet", ref], {
+    allowExit: [0, 1],
+  });
+  if (local.status !== 0) return;
+  const head = run("git", ["symbolic-ref", "-q", "HEAD"], {
+    allowExit: [0, 1],
+  });
+  if (head.stdout.trim() === ref) return;
+  run("git", ["branch", "-f", branch, ref]);
+};
+
 const checkoutAndMerge = (branch, defaultBranch) => {
   run("git", ["fetch", "--no-tags", "origin", branch, defaultBranch]);
+  refuseIfHeldElsewhere(branch);
   run("git", ["checkout", "-B", branch, `origin/${branch}`]);
   const merge = run(
     "git",
