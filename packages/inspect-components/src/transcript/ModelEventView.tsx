@@ -12,7 +12,12 @@ import type {
 import { ChatView } from "@tsmono/inspect-components/chat";
 import { MetaDataGrid } from "@tsmono/inspect-components/content";
 import { ModelUsagePanel } from "@tsmono/inspect-components/usage";
-import { ContentCode, CopyButton, ToolButton } from "@tsmono/react/components";
+import {
+  ContentCode,
+  CopyButton,
+  ToolButton,
+  useStickyScroll,
+} from "@tsmono/react/components";
 import { usePrismHighlight, useProperty } from "@tsmono/react/hooks";
 import { Icon } from "@tsmono/react/icons";
 import { formatTime } from "@tsmono/util";
@@ -331,21 +336,13 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
       )}
 
       {call && (
-        <InputPages
+        <APIView
           key={selectedAttemptKey}
           data-name="API"
-          items={requestItems}
-          label="Request items"
-        >
-          {(page) => (
-            <APIView
-              call={call}
-              page={page}
-              requestItems={requestItems}
-              className={styles.container}
-            />
-          )}
-        </InputPages>
+          call={call}
+          requestItems={requestItems}
+          className={styles.container}
+        />
       )}
     </EventPanel>
   );
@@ -363,31 +360,60 @@ function InputPages<T>({
   children: (page: T[] | undefined, last: boolean) => ReactNode;
 }) {
   const [offset, setOffset] = useState(0);
+  const pageStart = useRef<HTMLDivElement>(null);
+  const previous = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const { stickyTop } = useStickyScroll();
   if (!items) return children(undefined, true);
   if (!items.paged) return children(items.slice(0, items.length), true);
 
   const end = Math.min(items.length, offset + pageSize);
   const last = end === items.length;
+  const range = `${label} ${offset + 1}–${end} of ${items.length}`;
+
+  const changePage = (target: number) => {
+    setOffset(target);
+    requestAnimationFrame(() => {
+      const [preferred, fallback] =
+        target > offset ? [next, previous] : [previous, next];
+      const button = preferred.current?.disabled ? fallback : preferred;
+      button.current?.focus({ preventScroll: true });
+      pageStart.current?.scrollIntoView({ block: "start" });
+    });
+  };
+
+  // Leave room for the sticky model header below the transcript toolbar.
+  const pager = (top: boolean) => (
+    <div
+      role="group"
+      aria-label={range}
+      ref={top ? pageStart : undefined}
+      className={clsx("text-size-small", styles.showAllLink)}
+      style={{ scrollMarginTop: `calc(${stickyTop}px + 3em)` }}
+    >
+      <ToolButton
+        ref={top ? previous : undefined}
+        icon="previous"
+        aria-label="Previous page"
+        disabled={offset === 0}
+        onClick={() => changePage(offset - pageSize)}
+      />
+      <span aria-live={top ? "polite" : undefined}>{range}</span>
+      <ToolButton
+        ref={top ? next : undefined}
+        icon="next"
+        aria-label="Next page"
+        disabled={last}
+        onClick={() => changePage(end)}
+      />
+    </div>
+  );
+
   return (
     <>
-      <div className={clsx("text-size-small", styles.showAllLink)}>
-        <ToolButton
-          icon="previous"
-          aria-label="Previous page"
-          disabled={offset === 0}
-          onClick={() => setOffset(offset - pageSize)}
-        />
-        <span>
-          {label} {offset + 1}–{end} of {items.length}
-        </span>
-        <ToolButton
-          icon="next"
-          aria-label="Next page"
-          disabled={last}
-          onClick={() => setOffset(end)}
-        />
-      </div>
+      {pager(true)}
       {children(items.slice(offset, pageSize), last)}
+      {pager(false)}
     </>
   );
 }
@@ -451,7 +477,6 @@ function formatFailureTime(event: ModelEvent): string {
 interface APIViewProps {
   call: ModelCall;
   className?: string;
-  page?: JsonValue[];
   requestItems?: PooledItems<JsonValue>;
 }
 
@@ -480,6 +505,31 @@ function serializeRequest(
 export const APIView: FC<APIViewProps> = ({
   call,
   className,
+  requestItems,
+}) => {
+  const responseCode = useMemo(() => {
+    // JSON.stringify(undefined) is undefined despite the lib typing it string.
+    return call.response === undefined
+      ? ""
+      : JSON.stringify(call.response, undefined, 2);
+  }, [call.response]);
+
+  return (
+    <div className={clsx(className)}>
+      <InputPages items={requestItems} label="Request items">
+        {(page) => (
+          <APIRequest call={call} page={page} requestItems={requestItems} />
+        )}
+      </InputPages>
+      <EventSection title="Response" copyContent={responseCode}>
+        <APICodeCell sourceCode={responseCode} />
+      </EventSection>
+    </div>
+  );
+};
+
+const APIRequest: FC<APIViewProps & { page?: JsonValue[] }> = ({
+  call,
   page,
   requestItems,
 }) => {
@@ -499,28 +549,16 @@ export const APIView: FC<APIViewProps> = ({
     return text;
   };
 
-  const responseCode = useMemo(() => {
-    // JSON.stringify(undefined) is undefined despite the lib typing it string.
-    return call.response === undefined
-      ? ""
-      : JSON.stringify(call.response, undefined, 2);
-  }, [call.response]);
-
   return (
-    <div className={clsx(className)}>
-      <EventSection
-        title="Request"
-        copyContent={tooLarge ? undefined : copyRequest}
-      >
-        {tooLarge && (
-          <div role="status">The full request is too large to copy.</div>
-        )}
-        <APICodeCell sourceCode={requestCode} />
-      </EventSection>
-      <EventSection title="Response" copyContent={responseCode}>
-        <APICodeCell sourceCode={responseCode} />
-      </EventSection>
-    </div>
+    <EventSection
+      title="Request"
+      copyContent={tooLarge ? undefined : copyRequest}
+    >
+      {tooLarge && (
+        <div role="status">The full request is too large to copy.</div>
+      )}
+      <APICodeCell sourceCode={requestCode} />
+    </EventSection>
   );
 };
 

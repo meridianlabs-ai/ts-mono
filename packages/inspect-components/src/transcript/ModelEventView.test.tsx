@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -163,7 +164,12 @@ describe("ModelEventView", () => {
       { messages: [], calls }
     );
     fireEvent.click(screen.getByRole("tab", { name: "API" }));
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    const pager = expectDefined(
+      screen.getAllByRole("group", { name: /Request items/ })[0],
+      "top pager"
+    );
+    pager.scrollIntoView = vi.fn();
+    fireEvent.click(within(pager).getByRole("button", { name: "Next page" }));
     expect(container.textContent).toContain("51–100 of 501");
     expect(container.textContent).not.toContain("entry-499!");
     fireEvent.click(screen.getByRole("button", { name: "Copy to clipboard" }));
@@ -213,7 +219,7 @@ describe("ModelEventView", () => {
     expect(writeText).toHaveBeenCalledOnce();
   });
 
-  it("pages long inputs and requests without mounting the entire history", () => {
+  it("pages long inputs and requests from either end and returns to the top", async () => {
     const data = Array.from({ length: 2000 }, (_, i) => `entry-${i}!`);
     const ranges = Array.from({ length: 2000 }, (): [number, number] => [
       0,
@@ -239,13 +245,43 @@ describe("ModelEventView", () => {
       fireEvent.click(screen.getByRole("tab", { name }));
       expect(container.textContent).toContain("entry-0!");
       expect(container.textContent).not.toContain("entry-1999!");
-      expect(container.textContent).toContain("of 4000000");
-      fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+      const pagers = screen.getAllByRole("group", { name: /1–50 of 4000000/ });
+      expect(pagers).toHaveLength(2);
+      const top = expectDefined(pagers[0], "top pager");
+      const bottom = expectDefined(pagers[1], "bottom pager");
+      const scroll = vi.fn();
+      top.scrollIntoView = scroll;
+      const next = { name: "Next page" };
+      const bottomNext = within(bottom).getByRole("button", next);
+      bottomNext.focus();
+      fireEvent.click(bottomNext);
       expect(container.textContent).not.toContain("entry-0!");
       expect(container.textContent).toContain("entry-50!");
-      fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+      const ranges = screen.getAllByText(/51–100 of 4000000/);
+      expect(ranges).toHaveLength(2);
+      expect(
+        ranges.filter((el) => el.getAttribute("aria-live") === "polite")
+      ).toHaveLength(1);
+      await waitFor(() =>
+        expect(scroll).toHaveBeenCalledWith({ block: "start" })
+      );
+      expect(document.activeElement).toBe(
+        within(top).getByRole("button", next)
+      );
+      const topPrevious = within(top).getByRole("button", {
+        name: "Previous page",
+      });
+      topPrevious.focus();
+      fireEvent.click(topPrevious);
       expect(container.textContent).toContain("entry-0!");
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+      expect(document.activeElement).toBe(
+        within(top).getByRole("button", next)
+      );
     }
+    expect(container.textContent).toMatch(
+      /Request items.*entry-0!.*Request items.*Response/s
+    );
     expect(container.textContent).toContain('"messages"');
     expect(container.textContent).toContain("too large to copy");
     expect(
