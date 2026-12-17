@@ -328,7 +328,7 @@ export const apiScoutServer = (
       const parsed = await asyncJsonParse<
         ScannerInputResponse & {
           scan_events?: unknown;
-          input_storage?: "inline" | "reference" | null;
+          input_storage?: "inline" | "reference" | "unavailable" | null;
         }
       >(raw);
 

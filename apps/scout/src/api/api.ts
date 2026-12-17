@@ -36,7 +36,7 @@ export type { InputReferenceError };
 export interface ScanResultDetail {
   input: ScannerInput;
   scanEvents: Event[];
-  inputStorage?: "inline" | "reference";
+  inputStorage?: "inline" | "reference" | "unavailable";
   inputError?: InputReferenceError;
 }
 
