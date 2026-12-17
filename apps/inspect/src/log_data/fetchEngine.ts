@@ -621,8 +621,13 @@ export class FetchEngine {
 
   private readStoredRows(): Promise<LogHandle[]> {
     const { database, logDir } = this._deps;
+    // Empty unless an earlier read failed. A row this engine fetched since
+    // is its own, and must not pass for one an earlier visit left.
+    const fetched = new Set(this._latestDetailsClaim.keys());
     const reading: Promise<LogHandle[]> = database
-      ? database.readLogs({ prefix: logDir }).then((rows) => rows ?? [])
+      ? database
+          .readLogs({ prefix: logDir })
+          .then((rows) => (rows ?? []).filter((row) => !fetched.has(row.name)))
       : Promise.resolve([]);
     // The next ask reads again.
     reading.catch(() => {

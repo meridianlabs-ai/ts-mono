@@ -86,6 +86,28 @@ describe("a log dir's fetch engine", () => {
     ).toBeUndefined();
   });
 
+  test("a log opened after a failed first database open is kept when the listing does not name it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(OpenDatabase, "open").mockRejectedValueOnce(
+      new Error("idb hiccup")
+    );
+    configFor("dirA");
+    await expect(fetchLog("dirA", "dirA/sub/x.eval")).rejects.toThrow(
+      "idb hiccup"
+    );
+    await fetchLog("dirA", "dirA/sub/x.eval");
+    await vi.waitFor(async () =>
+      expect(await storedNames("dirA")).toEqual(["dirA/sub/x.eval"])
+    );
+
+    await syncLogs("dirA");
+
+    expect(await storedNames("dirA")).toEqual(["dirA/sub/x.eval"]);
+    expect(
+      engineFor("dirA")?.fetchState("dirA/sub/x.eval")?.details_fetch_error
+    ).toBeUndefined();
+  });
+
   test("a sync in flight when the dir changes writes nothing and fetches nothing", async () => {
     const listedA = Promise.withResolvers<LogFilesResponse>();
     const previewsA = vi.fn<ClientAPI["get_log_summaries_settled"]>();
