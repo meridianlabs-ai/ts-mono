@@ -33,6 +33,13 @@ export type RowSlot =
       globalIndex: number;
     };
 
+const lastOrdinal = (row: ViewRow): number =>
+  row.kind === "run"
+    ? row.extent[1]
+    : row.kind === "span" && row.collapsed
+      ? row.span.extent[1]
+      : row.ordinal;
+
 export class RowSpace {
   readonly chunkRows: number[];
   readonly exact: boolean[];
@@ -142,7 +149,12 @@ export class RowSpace {
         this.elidedOverlap(span.begin, span.begin + 1) === 0 &&
         this.skel.hasVisibleContents(i, this.visible)
     ).length;
-    return Math.round((typeRows + runRows) * visibleFrac) + spanRows;
+    // At least one: a chunk with no placeholder never loads to be corrected.
+    const eventRows =
+      typeRows + runRows === 0
+        ? 0
+        : Math.max(1, Math.round((typeRows + runRows) * visibleFrac));
+    return eventRows + spanRows;
   }
 
   private recompute(): void {
@@ -173,34 +185,58 @@ export class RowSpace {
     }
     const [clo, chi] = this.chunkBounds(lo);
     const est = Math.max(at(this.chunkRows, lo), 1);
+    // The first ordinal rowIndexForOrdinal maps back to this slot.
     const estOrdinal = Math.min(
       chi - 1,
-      clo + Math.floor(((offset + 0.5) / est) * (chi - clo))
+      clo + Math.ceil((offset * (chi - clo)) / est)
     );
     return { kind: "placeholder", chunkIdx: lo, estOrdinal, globalIndex };
   }
 
   /**
-   * The ordinal anchor: map an event ordinal to its global row index.
+   * The ordinal anchor: map an event ordinal to its global row index, the
+   * first row that starts at or after it.
    *
    * Two accepted one-row inaccuracies on materialized chunks: an ordinal
-   * covered by a run row that STARTS in the previous chunk anchors one row
-   * late (the containing run row lives in that chunk), and an ordinal past
-   * the chunk's last row (e.g. a trailing span_end) clamps backward to it.
+   * inside a run or collapsed span anchors one row late (`rowIndexShowing`
+   * finds the row that holds it), and an ordinal past the chunk's last row
+   * (e.g. a trailing span_end) clamps backward to it.
    */
   rowIndexForOrdinal(ordinal: number): number {
+    return this.firstRowReaching(ordinal, (row) => row.ordinal);
+  }
+
+  /**
+   * The row that shows an event someone named: its own row, or the run or
+   * collapsed span that holds it, which may start in an earlier chunk. Not
+   * for an ordinal read off the view. A placeholder's estimate can fall
+   * inside such a row without belonging to it, and a row can start inside an
+   * earlier run's extent.
+   */
+  rowIndexShowing(ordinal: number): number {
+    const index = this.firstRowReaching(ordinal, lastOrdinal);
+    const before = index > 0 ? this.slotAt(index - 1) : undefined;
+    return before?.kind === "row" && lastOrdinal(before.row) >= ordinal
+      ? index - 1
+      : index;
+  }
+
+  private firstRowReaching(
+    ordinal: number,
+    end: (row: ViewRow) => number
+  ): number {
     const c = this.events.chunkIndexOf(
       Math.min(ordinal, this.events.knownCount - 1)
     );
     const rows = this.materializedRows.get(c);
     if (rows) {
-      const i = rows.findIndex((row) => row.ordinal >= ordinal);
+      const i = rows.findIndex((row) => end(row) >= ordinal);
       return at(this.prefix, c) + (i === -1 ? Math.max(rows.length - 1, 0) : i);
     }
     const [lo, hi] = this.chunkBounds(c);
     return (
       at(this.prefix, c) +
-      Math.floor(((ordinal - lo) / (hi - lo)) * at(this.chunkRows, c))
+      Math.floor(((ordinal - lo) * at(this.chunkRows, c)) / (hi - lo))
     );
   }
 
