@@ -21,11 +21,11 @@ prioritized work into it or consumes results from the media it feeds.
 The companion contract: **a data hook is called, returns data, and the data
 stays current**. How it is kept fresh — polling, streaming, invalidation,
 cache seeding, making a dir's engine — is the implementing layer's private
-concern. Above log_data exactly two imperative verbs survive: _invalidate_
-(event handlers requesting freshness — `refreshLog`, `invalidateLogListing`) and
-_initialize_ (composition roots). Everything else is declarative
-subscription; no consumer kicks off lower-layer work from a lifecycle
-effect, and no third party mounts a hook to keep data warm for others.
+concern. Above log_data one imperative verb survives: _invalidate_ (event
+handlers requesting freshness — `refreshLog`, `invalidateLogListing`).
+Everything else is declarative subscription; no consumer kicks off
+lower-layer work from a lifecycle effect, and no third party mounts a hook
+to keep data warm for others.
 
 ## Subsystems
 
