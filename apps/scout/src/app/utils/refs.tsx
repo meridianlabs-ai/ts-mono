@@ -6,6 +6,7 @@ import { ChatView } from "@tsmono/inspect-components/chat";
 import {
   TranscriptViewNodes,
   useEventNodes,
+  withEventPools,
 } from "@tsmono/inspect-components/transcript";
 import { MarkdownReference } from "@tsmono/react/components";
 import { getOwn } from "@tsmono/util";
@@ -162,7 +163,7 @@ const referenceTable = (
           <TranscriptView
             collapseKey={collapseKey}
             id={"input-event-preview"}
-            events={[inputData.input]}
+            events={withEventPools([inputData.input], inputData.eventsData)}
           />
         );
       },
@@ -176,7 +177,7 @@ const referenceTable = (
               <TranscriptView
                 collapseKey={collapseKey}
                 id={`input-event-preview-${index}`}
-                events={inputData.input}
+                events={withEventPools(inputData.input, inputData.eventsData)}
               />
             );
           };
@@ -195,7 +196,7 @@ const referenceTable = (
             <TranscriptView
               collapseKey={collapseKey}
               id={"input-event-preview"}
-              events={[event]}
+              events={withEventPools([event], inputData.eventsData)}
             />
           );
         };

@@ -300,6 +300,28 @@ describe("apiScoutStatic", () => {
     expect(detail).toEqual({ input, scanEvents: [] });
   });
 
+  it("retains message and call pools from copied event lists", async () => {
+    const model = {
+      event: "model",
+      model: "m",
+      input: [],
+      input_refs: [[0, 1]],
+      call: { request: {}, call_refs: [[0, 1]] },
+    };
+    const input_data = {
+      messages: [{ role: "user", content: "hello" }],
+      calls: ["request"],
+    };
+    const detail = await readDetail({
+      input_type: "events",
+      input: [model],
+      input_data,
+    });
+
+    expect(detail.input.input).toMatchObject([model]);
+    expect(detail.input.eventsData).toEqual(input_data);
+  });
+
   it("preserves the offline reference notice and scanner events", async () => {
     const inputError = {
       reason: "not_resolved",

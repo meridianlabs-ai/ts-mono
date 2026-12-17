@@ -11,7 +11,7 @@ import type {
 import { ChatView } from "@tsmono/inspect-components/chat";
 import { MetaDataGrid } from "@tsmono/inspect-components/content";
 import { ModelUsagePanel } from "@tsmono/inspect-components/usage";
-import { ContentCode, CopyButton } from "@tsmono/react/components";
+import { ContentCode, CopyButton, ToolButton } from "@tsmono/react/components";
 import { usePrismHighlight, useProperty } from "@tsmono/react/hooks";
 import { Icon } from "@tsmono/react/icons";
 import { formatTime } from "@tsmono/util";
@@ -26,6 +26,12 @@ import { RetryChip } from "./event/RetryChip";
 import { StopReasonBadge } from "./event/StopReasonBadge";
 import { formatTiming, formatTitle, isCancelError } from "./event/utils";
 import styles from "./ModelEventView.module.css";
+import {
+  inputPreview,
+  pooledCall,
+  pooledInput,
+  type PooledItems,
+} from "./modelInput";
 import { recentInputMessages } from "./recentInputMessages";
 import { retryAttemptKey } from "./timeline/retryGrouping";
 import { EventNode, EventNodeContext, EventPanelCallbacks } from "./types";
@@ -65,6 +71,7 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
     attempts?.find((a) => retryAttemptKey(a) === selectedAttemptKey) ??
     successEvent;
   const event = selectedEvent;
+  const call = event.call;
   // An operator/limit/system cancel stamps a sentinel on `error`, but it isn't
   // a genuine failure — surface it as "Cancelled", not a red "FAILED" error.
   const isCancelled = isCancelError(event.error);
@@ -96,7 +103,7 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
     const agentResultsFiltered = !!(event as Record<string, unknown>)
       .agentResultsFiltered;
 
-    return recentInputMessages(event.input, {
+    return recentInputMessages(inputPreview(event), {
       agentResultsFiltered,
       hasToolEvents: context?.hasToolEvents,
       toolEventIds: context?.inputShownElsewhere
@@ -110,7 +117,8 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
     context?.inputShownElsewhere,
   ]);
 
-  const hasHiddenMessages = event.input.length > userMessages.length;
+  const input = pooledInput(event);
+  const hasHiddenMessages = !input && event.input.length > userMessages.length;
   const [showAllMessages, setShowAllMessages] = useState(false);
 
   const toolEventIds = context?.toolEventIds;
@@ -127,7 +135,7 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
       event.pending || isCancelled
         ? outputMessages.filter((m) => !isLivePlaceholderMessage(m))
         : outputMessages;
-    const inputs = showAllMessages ? event.input : userMessages;
+    const inputs = showAllMessages && !input ? event.input : userMessages;
     if (!toolEventIds || !toolProposalIds) return [...inputs, ...outputs];
     return [
       ...inputs.map((m) => withoutToolCallsIn(m, toolEventIds)),
@@ -135,6 +143,7 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
     ];
   }, [
     showAllMessages,
+    input,
     event.input,
     event.pending,
     isCancelled,
@@ -293,16 +302,24 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
       </div>
 
       <div data-name="Messages" className={styles.container}>
-        <ChatView
-          id={`${eventNode.id}-model-input-full`}
-          messages={[...event.input, ...outputMessages]}
-          tools={{
-            collapseToolMessages: context?.hasToolEvents !== false,
-          }}
-          labels={{
-            show: false,
-          }}
-        />
+        <InputPages key={selectedAttemptKey} items={input} label="Messages">
+          {(messages, last) => (
+            <ChatView
+              id={`${eventNode.id}-model-input-full`}
+              messages={[
+                ...(messages ?? event.input),
+                ...(last ? outputMessages : []),
+              ]}
+              tools={{
+                // A tool result can start a page without its call.
+                collapseToolMessages:
+                  context?.hasToolEvents !== false &&
+                  (!input || input.length <= pageSize),
+              }}
+              labels={{ show: false }}
+            />
+          )}
+        </InputPages>
       </div>
 
       {event.tools.length > 1 && (
@@ -311,18 +328,71 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
         </div>
       )}
 
-      {event.call ? (
-        <APIView
+      {call && (
+        <InputPages
+          key={selectedAttemptKey}
           data-name="API"
-          call={event.call}
-          className={styles.container}
-        />
-      ) : (
-        ""
+          items={pooledCall(event)}
+          label="Request items"
+        >
+          {(items) => {
+            const request = items
+              ? { ...call.request, [call.call_key ?? "messages"]: items }
+              : call.request;
+            return (
+              <APIView
+                call={{ ...call, request }}
+                className={styles.container}
+              />
+            );
+          }}
+        </InputPages>
       )}
     </EventPanel>
   );
 };
+
+const pageSize = 50;
+
+function InputPages<T>({
+  items,
+  label,
+  children,
+}: {
+  items?: PooledItems<T>;
+  label: string;
+  children: (page: T[] | undefined, last: boolean) => ReactNode;
+}) {
+  const [offset, setOffset] = useState(0);
+  if (!items) return children(undefined, true);
+
+  const end = Math.min(items.length, offset + pageSize);
+  const last = end === items.length;
+  return (
+    <>
+      {items.length > pageSize && (
+        <div className={clsx("text-size-small", styles.showAllLink)}>
+          <ToolButton
+            icon="previous"
+            aria-label="Previous page"
+            disabled={offset === 0}
+            onClick={() => setOffset(offset - pageSize)}
+          />
+          <span>
+            {label} {offset + 1}–{end} of {items.length}
+          </span>
+          <ToolButton
+            icon="next"
+            aria-label="Next page"
+            disabled={last}
+            onClick={() => setOffset(end)}
+          />
+        </div>
+      )}
+      {children(items.slice(offset, pageSize), last)}
+    </>
+  );
+}
 
 const ProviderIds: FC<{ event: ModelEvent }> = ({ event }) => {
   const responseId = event.output.response_id;

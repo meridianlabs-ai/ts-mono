@@ -47,7 +47,7 @@ export type ValidationResults = S["ValidationResults"];
 export type ScannerInput = Omit<
   ScannerInputResponse,
   "input_data" | "input_error"
->;
+> & { eventsData?: S["EventsData"] };
 
 export type Reference = components["schemas"]["Reference"];
 export type Result = components["schemas"]["Result"];

@@ -27,7 +27,7 @@ import {
   TopicVersions,
 } from "../api";
 import { resolveAttachments } from "../attachmentsHelpers";
-import { expandInputEvents } from "../expandInputEvents";
+import { normalizeScannerInput } from "../expandInputEvents";
 import {
   normalizeStatus,
   normalizeTranscript,
@@ -315,14 +315,7 @@ export const apiScoutStatic = (
         )
       );
       return {
-        input: {
-          input_type: parsed.input_type,
-          input: expandInputEvents(
-            parsed.input,
-            parsed.input_type,
-            parsed.input_data
-          ),
-        },
+        input: normalizeScannerInput(parsed),
         scanEvents: normalizeEvents(parsed.scan_events),
         inputStorage: parsed.input_storage ?? undefined,
         inputError: parsed.input_error ?? undefined,

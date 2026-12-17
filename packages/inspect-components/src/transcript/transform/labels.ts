@@ -6,6 +6,8 @@
 import type { Event } from "@tsmono/inspect-common/types";
 import { getOwn } from "@tsmono/util";
 
+import { modelInput } from "../modelInput";
+
 /**
  * Derive tool-event labels from message labels.
  *
@@ -27,7 +29,7 @@ export const buildToolLabels = (
         : undefined;
       if (label) toolLabels[event.id] = label;
     } else if (event.event === "model") {
-      for (const message of event.input) {
+      for (const message of modelInput(event)) {
         if (message.role !== "tool" || !message.id) continue;
         const label = getOwn(messageLabels, message.id);
         if (label && message.tool_call_id) {
@@ -56,7 +58,7 @@ export const scopeMessageLabels = (
   const present = new Set<string>();
   for (const event of events) {
     if (event.event === "model") {
-      for (const message of event.input) {
+      for (const message of modelInput(event)) {
         if (message.id) present.add(message.id);
       }
       for (const choice of event.output.choices) {

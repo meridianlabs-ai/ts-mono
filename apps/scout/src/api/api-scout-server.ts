@@ -42,7 +42,7 @@ import {
   TopicVersions,
 } from "./api";
 import { resolveAttachments } from "./attachmentsHelpers";
-import { expandInputEvents } from "./expandInputEvents";
+import { normalizeScannerInput } from "./expandInputEvents";
 import {
   normalizeActiveScans,
   normalizeStatus,
@@ -333,14 +333,7 @@ export const apiScoutServer = (
       >(raw);
 
       return {
-        input: {
-          input_type: parsed.input_type,
-          input: expandInputEvents(
-            parsed.input,
-            parsed.input_type,
-            parsed.input_data
-          ),
-        },
+        input: normalizeScannerInput(parsed),
         // Boundary normalization (#555): scan events are written by many
         // inspect_scout versions and can omit required-with-default fields.
         scanEvents: normalizeEvents(parsed.scan_events),

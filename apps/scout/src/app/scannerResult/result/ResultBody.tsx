@@ -3,6 +3,7 @@ import { FC, useRef } from "react";
 import { useSearchParams } from "react-router";
 
 import { ChatViewVirtualList } from "@tsmono/inspect-components/chat";
+import { withEventPools } from "@tsmono/inspect-components/transcript";
 import { NoContentsPanel } from "@tsmono/react/components";
 import { useChromeNavOwnership, useLatestRef } from "@tsmono/react/hooks";
 
@@ -156,7 +157,7 @@ const InputRenderer: FC<InputRendererProps> = ({
     } else if (inputData.input.events.length > 0) {
       return (
         <TimelineEventsView
-          events={inputData.input.events}
+          events={withEventPools(inputData.input.events, inputData.eventsData)}
           timelines={inputData.input.timelines}
           scrollRef={scrollRef}
           id="scan-input-events"
@@ -196,7 +197,7 @@ const InputRenderer: FC<InputRendererProps> = ({
   } else if (isEventsInput(inputData)) {
     return (
       <TimelineEventsView
-        events={inputData.input}
+        events={withEventPools(inputData.input, inputData.eventsData)}
         scrollRef={scrollRef}
         id="scan-input-events"
         collapseKey={collapseKey}
@@ -211,7 +212,7 @@ const InputRenderer: FC<InputRendererProps> = ({
   } else if (isEventInput(inputData)) {
     return (
       <TimelineEventsView
-        events={[inputData.input]}
+        events={withEventPools([inputData.input], inputData.eventsData)}
         scrollRef={scrollRef}
         id="scan-input-events"
         collapseKey={collapseKey}

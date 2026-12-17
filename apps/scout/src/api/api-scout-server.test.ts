@@ -88,3 +88,51 @@ describe("getTranscript", () => {
     ]);
   });
 });
+
+describe("getScannerDataframeDetail", () => {
+  it.each(["inline", "reference"])(
+    "keeps %s inputs pooled and resolves attachments",
+    async (storage) => {
+      const model = {
+        event: "model",
+        model: "m",
+        input: [],
+        input_refs: [[0, 1]],
+        call: { request: {}, call_refs: [[0, 1]], call_key: "contents" },
+      };
+      const api = apiScoutServer({
+        customFetch: () =>
+          Promise.resolve(
+            Response.json({
+              input_type: "transcript",
+              input: { transcript_id: "t1", events: [model] },
+              input_storage: storage,
+              input_data: {
+                messages: [
+                  { role: "user", content: [{ text: "attachment://text" }] },
+                ],
+                calls: [{ contents: "attachment://text" }],
+                attachments: { text: "hello" },
+              },
+            })
+          ),
+        disableSSE: true,
+      });
+
+      const detail = await api.getScannerDataframeDetail(
+        "scans",
+        "scan",
+        "scanner",
+        "uuid"
+      );
+      expect(detail.inputStorage).toBe(storage);
+      expect(detail.input.input).toMatchObject({ events: [model] });
+      expect(detail.input.eventsData).toEqual({
+        messages: [
+          { role: "user", content: [{ type: "text", text: "hello" }] },
+        ],
+        calls: [{ contents: "hello" }],
+      });
+    }
+  );
+});

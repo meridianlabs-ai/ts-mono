@@ -29,6 +29,8 @@ import type {
   ToolChoice,
 } from "@tsmono/inspect-common/types";
 
+import { modelInput } from "../modelInput";
+
 export const retryAttemptKey = (event: ModelEvent): string => {
   if (event.uuid) return `uuid:${event.uuid}`;
   const epoch = Date.parse(event.timestamp);
@@ -63,7 +65,7 @@ function toolsEqual(a: ModelEvent["tools"], b: ModelEvent["tools"]): boolean {
 function isSameCall(failed: ModelEvent, success: ModelEvent): boolean {
   return (
     failed.model === success.model &&
-    failed.input.length === success.input.length &&
+    modelInput(failed).length === modelInput(success).length &&
     toolsEqual(failed.tools, success.tools) &&
     toolChoiceEqual(failed.tool_choice, success.tool_choice)
   );

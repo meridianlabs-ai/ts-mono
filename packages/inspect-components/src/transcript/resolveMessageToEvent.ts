@@ -6,6 +6,7 @@
  * scrolling to an agent card that displays it, or selecting a swimlane first.
  */
 
+import { modelInput } from "./modelInput";
 import type { TimelineEvent, TimelineSpan } from "./timeline/core";
 import { computeFlatSwimlaneRows, isSingleSpan } from "./timeline/swimlaneRows";
 
@@ -309,7 +310,7 @@ function matchEvent(
     // Priority 2: Agent card result via bridge flow
     // Priority 3.5: Tool call bridge — tool-role message whose tool_call_id
     // matches a sibling ToolEvent's id. Redirects to the ToolEvent.
-    for (const msg of event.input) {
+    for (const msg of modelInput(event)) {
       if (msg.role === "tool" && msg.id === messageId) {
         const toolCallId = (msg as { tool_call_id?: string | null })
           .tool_call_id;
@@ -340,7 +341,7 @@ function matchEvent(
     }
 
     // Priority 4: ModelEvent input
-    for (const msg of event.input) {
+    for (const msg of modelInput(event)) {
       if (msg.id === messageId) {
         // Skip if already matched as agent card result or tool bridge
         if (

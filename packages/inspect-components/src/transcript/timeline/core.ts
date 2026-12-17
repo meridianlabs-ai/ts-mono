@@ -17,6 +17,7 @@ import type {
 import { expectDefined, isRecord } from "@tsmono/util";
 
 import { codexToolMarkdown } from "../../chat/tools/tool";
+import { modelInput } from "../modelInput";
 
 // =============================================================================
 // Span Tree Types (internal)
@@ -1373,8 +1374,7 @@ function normalizeSystemPrompt(prompt: string): string {
  * Extract and normalize the system prompt from a single ModelEvent.
  */
 function getSystemPromptForEvent(event: ModelEvent): string | null {
-  const input = event.input;
-  for (const msg of input) {
+  for (const msg of modelInput(event)) {
     if (msg.role === "system") {
       let raw: string;
       if (typeof msg.content === "string") {
@@ -1622,17 +1622,14 @@ function isWarmupCall(event: ModelEvent): boolean {
     return false;
   }
   // Check that the last user message is a single word
-  const input = event.input;
-  for (let i = input.length - 1; i >= 0; i--) {
-    const msg = input[i];
-    if (msg?.role === "user") {
-      if (typeof msg.content === "string") {
-        return msg.content.trim().split(/\s+/).length <= 1;
-      }
-      return false;
-    }
+  let lastUser;
+  for (const msg of modelInput(event)) {
+    if (msg.role === "user") lastUser = msg;
   }
-  return false;
+  return (
+    typeof lastUser?.content === "string" &&
+    lastUser.content.trim().split(/\s+/).length <= 1
+  );
 }
 
 // =============================================================================
@@ -1894,7 +1891,7 @@ function extractAgentResults(parent: TimelineSpan): void {
         if (nextItem.type !== "event") continue;
         if (nextItem.event.event === "model") {
           const modelEvent = nextItem.event;
-          for (const msg of modelEvent.input) {
+          for (const msg of modelInput(modelEvent)) {
             if (msg.role === "tool" && msg.tool_call_id === toolCallId) {
               const text = extractToolEventResult(msg.content);
               if (text) {
