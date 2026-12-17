@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { FC, ReactNode } from "react";
 
+import { compactionError } from "@tsmono/inspect-common/utils";
 import { MetaDataGrid } from "@tsmono/inspect-components/content";
 import { isNewTabClick, PulsingDots } from "@tsmono/react/components";
 import { Icon, IconName } from "@tsmono/react/icons";
@@ -256,6 +257,10 @@ const labelForNode = (node: EventNode): string => {
         return node.event.name;
       case "checkpoint":
         return `checkpoint ${node.event.checkpoint_id}`;
+      case "compaction":
+        return compactionError(node.event) !== undefined
+          ? "compaction failed"
+          : "compaction";
 
       default:
         return node.event.event;

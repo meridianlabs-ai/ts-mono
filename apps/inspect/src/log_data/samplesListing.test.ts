@@ -120,13 +120,13 @@ describe("details ingestion (sink split)", () => {
 });
 
 describe("useSamplesListing", () => {
-  it("file scope: rows appear after ingestion and update on re-ingestion, never emptying between settles (running→complete handoff)", async () => {
+  it("rows appear after ingestion and update on re-ingestion, never emptying between settles", async () => {
     const observedLengths: number[] = [];
     const { result } = renderHook(
       () => {
         const rows = useSamplesListing({
           logDir: LOG_DIR,
-          scope: { file: FILE_A },
+          scope: { prefix: LOG_DIR },
         });
         // A render without settled data shows an empty list — count it as 0
         // so the no-flash invariant below covers loading states too.
@@ -152,8 +152,7 @@ describe("useSamplesListing", () => {
     await waitFor(() => expect(result.current.data).toHaveLength(3));
     expect(result.current.data?.[0]?.log.status).toBe("success");
 
-    // Once rows have landed, no render may see an empty list again — the
-    // finalize handoff must not flash.
+    // Once rows have landed, no render may see an empty list again.
     const firstNonEmpty = observedLengths.findIndex((length) => length > 0);
     expect(firstNonEmpty).toBeGreaterThanOrEqual(0);
     expect(
@@ -205,20 +204,5 @@ describe("useSamplesListing", () => {
     );
     await waitFor(() => expect(result.current.data).toHaveLength(1));
     expect(result.current.data?.[0]?.logFile).toBe(FILE_B);
-  });
-
-  it("db-less ingestion (cache-only writes) still serves an observed file scope", async () => {
-    await releaseDatabase();
-
-    const { result } = renderHook(
-      () => useSamplesListing({ logDir: LOG_DIR, scope: { file: FILE_A } }),
-      { wrapper }
-    );
-
-    await writeDetails(null, LOG_DIR, {
-      [FILE_A]: payload(FILE_A, "success", [summary("s1")]),
-    });
-    await waitFor(() => expect(result.current.data).toHaveLength(1));
-    expect(result.current.data?.[0]?.summary.id).toBe("s1");
   });
 });

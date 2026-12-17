@@ -47,10 +47,10 @@
 //                 error); what sample lists render. Belongs to a Log; lives
 //                 in its own store. Merged from the settled store and, while
 //                 running, the live stream — one list, assembly private.
-// - samples scope Which samples a read covers: one log file (the log view's
-//                 list) or a path prefix (samples mode). useSamplesListing
-//                 rows carry their log's display context — consumers never
-//                 join by name.
+// - samples scope The path prefix a samples-mode read covers.
+//                 useSamplesListing rows carry their log's display context —
+//                 consumers never join by name. The log view's list comes
+//                 with its header, from the stored log.
 // - EvalSample    The complete sample: messages, events, scores. Large;
 //                 fetched on demand, cache-resident only while recently
 //                 viewed.
@@ -77,8 +77,8 @@
 // - passive read  Subscribe to cached data without independently inducing a
 //                 fetch (usePassiveEvalSampleData); a not-resident value
 //                 reads as loading — only a writer landing data settles it.
-// - clear         Destroy the local replica — IndexedDB and the cached
-//                 collections — then request a listing re-sync so mounted
+// - clear         Destroy the local replica — IndexedDB and the queries
+//                 read from it — then request a listing re-sync so mounted
 //                 panels re-acquire. DbStats (useDatabaseStats) counts what
 //                 the replica holds.
 //
@@ -101,12 +101,13 @@ export {
   readLogsListing,
   readLogsListingMatches,
   readLogsOverview,
+  readLogsProgress,
   type LogsOverview,
   type LogsOverviewView,
+  type LogProgress,
 } from "./logsListingRead";
 export { useLogHeader } from "./log";
-export { type LogListingRow, useLogListing } from "./logListing";
-export { resolveLogKey } from "./logsContent";
+export { type LogListingRow } from "./logListing";
 export { useRunningMetrics } from "./pendingSamples";
 export {
   type EvalSampleData,
@@ -149,7 +150,11 @@ export { useSampleMessages } from "./sampleMessages";
 export type { MessageRowsFeed } from "./messageRowsQuery";
 export { useChunkedSample, type ChunkedSampleData } from "./chunkedSampleQuery";
 export { useSampleSummaries } from "./sampleSummaries";
-export { type ScorerMap, scorerMetricKey, useScoreSchema } from "./scoreSchema";
+export {
+  type ScorerMap,
+  scorerMapsEqual,
+  scorerMetricKey,
+} from "./scoreSchema";
 export { FetchEngineController } from "./FetchEngineController";
 export { useDatabaseStats, useLastSyncedAt } from "./useFetchEngineStatus";
 export { useLogsSync } from "./useLogsSync";

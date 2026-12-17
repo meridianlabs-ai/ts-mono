@@ -16,12 +16,10 @@ export interface TranscriptsTableState {
   visibleColumns?: Array<keyof TranscriptInfo>;
 }
 
-// The transcripts list: its source directory and table state.
+// The transcripts list's table state.
 export interface TranscriptsSlice {
-  transcriptsDir?: string;
   transcriptsTableState: TranscriptsTableState;
 
-  setTranscriptsDir: (path: string) => void;
   setTranscriptsTableState: (
     updater:
       | TranscriptsTableState
@@ -38,11 +36,6 @@ export const createTranscriptsSlice: StoreSlice<TranscriptsSlice> = (set) => ({
     columnFilters: {},
   },
 
-  setTranscriptsDir: (path: string) => {
-    set((state) => {
-      state.transcriptsDir = path;
-    });
-  },
   setTranscriptsTableState: (updater) => {
     set((state) => {
       state.transcriptsTableState =

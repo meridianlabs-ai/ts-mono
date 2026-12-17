@@ -114,11 +114,6 @@
   min-width: 0;
 }
 
-.errorBlock {
-  padding: 10px 18px;
-  border-top: 1px dashed var(--bs-border-color);
-}
-
 /* Collapsed state — meta line only. Used both as a standalone band
  * inside SampleSummaryView and (more usefully) as the content of the
  * sticky overlay rendered by `SampleDisplay` when the user has

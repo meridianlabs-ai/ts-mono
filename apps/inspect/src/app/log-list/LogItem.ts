@@ -9,7 +9,6 @@ export interface LogItem {
 
 export interface FolderLogItem extends LogItem {
   type: "folder";
-  itemCount: number;
 }
 
 export interface FileLogItem extends LogItem {

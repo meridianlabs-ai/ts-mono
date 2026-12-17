@@ -18,20 +18,13 @@ export interface SampleSlice {
     collapseEvent: (scope: string, id: string, collapsed: boolean) => void;
     clearCollapsedEvents: () => void;
 
-    setCollapsedIds: (key: string, collapsed: Record<string, true>) => void;
-    collapseId: (key: string, id: string, collapsed: boolean) => void;
-    clearCollapsedIds: (key: string) => void;
     setCollapsedMode: (mode: "collapsed" | "expanded" | null) => void;
 
     setFilteredEventTypes: (types: string[] | null) => void;
 
-    setVisiblePopover: (id: string) => void;
-    clearVisiblePopover: () => void;
-
     setTerminalsViewOpen: (open: boolean) => void;
 
     setSelectedOutlineId: (id: string) => void;
-    clearSelectedOutlineId: () => void;
 
     /** Turn the mode on/off for the sample tab `key`; a different key starts
      *  from an empty selection. */
@@ -65,7 +58,6 @@ export const evidenceSelectionKey = (
   `${handle?.logFile ?? ""}:${handle?.id ?? ""}:${handle?.epoch ?? ""}:${tabId}`;
 
 const initialState: SampleState = {
-  visiblePopover: undefined,
   terminalsViewOpen: false,
 
   collapsedEvents: null,
@@ -76,7 +68,6 @@ const initialState: SampleState = {
     filteredTypes: null,
   },
 
-  collapsedIdBuckets: {},
   selectedOutlineId: undefined,
 
   evidenceSelection: kNoEvidenceSelection,
@@ -124,28 +115,6 @@ export const createSampleSlice = (
           state.sample.collapsedEvents[scope][id] = collapsed;
         });
       },
-      setCollapsedIds: (key: string, collapsed: Record<string, true>) => {
-        set((state) => {
-          state.sample.collapsedIdBuckets[key] = collapsed;
-        });
-      },
-      collapseId: (key: string, id: string, collapsed: boolean) => {
-        set((state) => {
-          if (state.sample.collapsedIdBuckets[key] === undefined) {
-            state.sample.collapsedIdBuckets[key] = {};
-          }
-          if (collapsed) {
-            state.sample.collapsedIdBuckets[key][id] = true;
-          } else {
-            delete state.sample.collapsedIdBuckets[key][id];
-          }
-        });
-      },
-      clearCollapsedIds: (key: string) => {
-        set((state) => {
-          delete state.sample.collapsedIdBuckets[key];
-        });
-      },
       // Collapse-all / expand-all starts over: earlier per-event choices
       // would otherwise win over the new mode.
       setCollapsedMode: (mode: "collapsed" | "expanded" | null) => {
@@ -161,16 +130,6 @@ export const createSampleSlice = (
           state.sample.eventFilter.filteredTypes = types;
         });
       },
-      setVisiblePopover: (id: string) => {
-        set((state) => {
-          state.sample.visiblePopover = id;
-        });
-      },
-      clearVisiblePopover: () => {
-        set((state) => {
-          state.sample.visiblePopover = undefined;
-        });
-      },
       setTerminalsViewOpen: (open: boolean) => {
         set((state) => {
           state.sample.terminalsViewOpen = open;
@@ -179,11 +138,6 @@ export const createSampleSlice = (
       setSelectedOutlineId: (id: string) => {
         set((state) => {
           state.sample.selectedOutlineId = id;
-        });
-      },
-      clearSelectedOutlineId: () => {
-        set((state) => {
-          state.sample.selectedOutlineId = undefined;
         });
       },
       setEvidenceSelectionActive: (key: string, active: boolean) => {

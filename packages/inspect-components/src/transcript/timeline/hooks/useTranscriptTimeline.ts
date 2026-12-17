@@ -41,6 +41,7 @@ import {
   getBranchPrefix,
   getParentKeyFromBranch,
   getSelectedSpans,
+  isCompactionBoundary,
   parseSelection,
   type MinimapSelection,
 } from "../timelineEventNodes";
@@ -354,7 +355,7 @@ export function useTranscriptTimeline(
         const agent = firstSpan.agent;
         let compactionCount = 0;
         for (const item of agent.content) {
-          if (item.type === "event" && item.event.event === "compaction") {
+          if (isCompactionBoundary(item)) {
             compactionCount++;
           }
         }

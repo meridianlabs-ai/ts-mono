@@ -608,6 +608,45 @@ describe("normalizeEvalSample input validation", () => {
     ]);
   });
 
+  it.each([
+    { name: "a string", value: "abc" },
+    { name: "an empty string", value: "" },
+    { name: "an object with a length", value: { length: 1 } },
+    { name: "a number", value: 5 },
+    { name: "a boolean", value: true },
+  ])("clears $name error_retries to null", ({ value }) => {
+    const raw = { id: 1, epoch: 1, input: "q", error_retries: value };
+    const sample = normalizeEvalSample(raw);
+    expect(sample.error_retries).toBeNull();
+    expect(raw.error_retries).toBe(value);
+  });
+
+  it("keeps null and absent error_retries as they are", () => {
+    const nulled = normalizeEvalSample({
+      id: 1,
+      epoch: 1,
+      input: "q",
+      error_retries: null,
+    });
+    expect(nulled.error_retries).toBeNull();
+    const absent = normalizeEvalSample({ id: 1, epoch: 1, input: "q" });
+    expect(absent).not.toHaveProperty("error_retries");
+  });
+
+  it("drops retry errors that aren't objects and fills missing tracebacks", () => {
+    const retries = [null, 1, "x", { message: "boom" }];
+    const sample = normalizeEvalSample({
+      id: 1,
+      epoch: 1,
+      input: "q",
+      error_retries: retries,
+    });
+    expect(sample.error_retries).toEqual([
+      { message: "boom", traceback: "", traceback_ansi: "" },
+    ]);
+    expect(retries).toEqual([null, 1, "x", { message: "boom" }]);
+  });
+
   it("normalizes retry-error events recursively", () => {
     const sample = normalizeEvalSample({
       id: 1,

@@ -1,6 +1,6 @@
 .root {
   display: grid;
-  grid-template-rows: max-content 1fr max-content;
+  grid-template-rows: max-content minmax(0, 1fr) max-content;
   height: 100%;
   width: 100%;
 }
@@ -8,6 +8,8 @@
 .container {
   display: grid;
   grid-template-columns: 200px 1fr;
+  /* Bounded, so the sidebar and the results list each scroll on their own. */
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
   width: 100%;
 }

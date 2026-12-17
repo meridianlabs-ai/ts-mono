@@ -4,34 +4,27 @@ import { useAsyncDataFromQuery } from "@tsmono/react/hooks";
 import { AsyncData } from "@tsmono/util";
 
 import { EvalLogStatus } from "../@types/extraInspect";
-import { sampleIdsEqual } from "../app/shared/sample";
-import {
-  Log,
-  LogHeader,
-  SampleDerived,
-  SampleSummary,
-} from "../client/api/types";
-import { SampleSummariesScope } from "../client/database";
-import { PreparedSampleSummary } from "../client/utils/type-utils";
+import { Log, SampleDerived, SampleSummary } from "../client/api/types";
+import { LogScope } from "../client/database";
 import { queryClient } from "../state/queryClient";
 
-import { currentDatabase } from "./databaseInstance";
+import { sessionDatabase } from "./databaseInstance";
 import { samplesListingKeyRoot } from "./databaseListings";
 
 /**
- * The scoped samples read: sample summaries under a scope — one log file
- * (the log view's sample list) or a path prefix (samples mode) — each row
- * carrying its log's display context, joined here so consumers never join by
- * name. Db-backed queryFns, refetched after each commit that wrote sample
- * summaries (`sampleRowsChanged`; the ingestion sink also pushes observed
- * file scopes), `keepPreviousData` across refetches, GC-able when unobserved.
+ * The scoped samples read: the sample summaries under a path prefix (an
+ * open log reads its own through `useStoredLog`), each row carrying its
+ * log's display context, joined here so consumers never join by name.
+ * Db-backed queryFns, refetched after each commit that wrote sample
+ * summaries (`sampleRowsChanged`), `keepPreviousData` across refetches,
+ * GC-able when unobserved.
  *
  * Paged queryFn shape from day one: `limit`/`cursor` participate in the query
  * key and read, so flipping the listing to pages is a queryFn swap, not a
  * contract change. Phase-2 consumers read one big page.
  */
 
-export type SamplesScope = SampleSummariesScope;
+export type SamplesScope = LogScope;
 
 export interface SamplesListingLogContext {
   created?: string;
@@ -54,8 +47,6 @@ export interface SamplesListingParams {
   cursor?: string;
 }
 
-const EMPTY_ROWS: SamplesListingRow[] = [];
-
 /** The whole key family for a dir. */
 export const samplesListingDirKey = (logDir: string) =>
   [...samplesListingKeyRoot, logDir] as const;
@@ -68,16 +59,6 @@ export const samplesListingKey = (params: SamplesListingParams) =>
     params.cursor ?? null,
   ] as const;
 
-const logContext = (header: LogHeader | undefined): SamplesListingLogContext =>
-  header === undefined
-    ? {}
-    : {
-        created: header.eval.created,
-        task: header.eval.task,
-        model: header.eval.model,
-        status: header.status,
-      };
-
 const rowContext = (row: Log | undefined): SamplesListingLogContext =>
   row === undefined
     ? {}
@@ -87,20 +68,6 @@ const rowContext = (row: Log | undefined): SamplesListingLogContext =>
         model: row.model,
         status: row.status,
       };
-
-/** Assemble listing rows from a prepared payload's parts (the sink's push
- *  path — the db read below produces the same shape). */
-export const toSamplesListingRows = (
-  logFile: string,
-  header: LogHeader,
-  summaries: PreparedSampleSummary[]
-): SamplesListingRow[] =>
-  summaries.map(({ summary, derived }) => ({
-    logFile,
-    summary,
-    derived,
-    log: logContext(header),
-  }));
 
 const pageOf = (
   rows: SamplesListingRow[],
@@ -118,17 +85,7 @@ const pageOf = (
 export const readSamplesListing = async (
   params: SamplesListingParams
 ): Promise<SamplesListingRow[]> => {
-  const db = currentDatabase();
-  if (!db) {
-    // Db-less sessions: the sink's pushes are the only source — behave as a
-    // passive cache container (returning the current value, not []) so a
-    // mount-time fetch settling after a push can't clobber it.
-    return (
-      queryClient.getQueryData<SamplesListingRow[]>(
-        samplesListingKey(params)
-      ) ?? EMPTY_ROWS
-    );
-  }
+  const db = await sessionDatabase();
   const records = await db.readSampleSummaries(params.scope);
   const files = [...new Set(records.map((record) => record.file_path))];
   const rows = await db.readLogRows(files);
@@ -144,11 +101,6 @@ export const readSamplesListing = async (
   );
 };
 
-/**
- * File scopes must use the LISTED name (the key the store and the sink's
- * pushes use) — callers with a route-form file resolve it first
- * (`resolveLogKey`). Prefix scopes are absolute paths.
- */
 export const useSamplesListing = (
   params: SamplesListingParams
 ): AsyncData<SamplesListingRow[]> =>
@@ -162,75 +114,25 @@ export const useSamplesListing = (
 /**
  * Non-React snapshot of a file's settled summaries (no pending merge) — for
  * the running-sample tick/finalize decisions. `logFile` must be the listed
- * name. Reads the store; falls back to the observed file-scope cache entry
- * in db-less sessions.
+ * name.
  */
 export const readSettledSummaries = async (
-  logDir: string,
   logFile: string
 ): Promise<SampleSummary[]> => {
-  const scope: SamplesScope = { file: logFile };
-  const db = currentDatabase();
-  if (db) {
-    const records = await db.readSampleSummaries(scope);
-    return records.map((record) => record.summary);
-  }
-  const cached = queryClient.getQueryData<SamplesListingRow[]>(
-    samplesListingKey({ logDir, scope })
-  );
-  return cached?.map((row) => row.summary) ?? [];
+  const db = await sessionDatabase();
+  const records = await db.readSampleSummaries({ file: logFile });
+  return records.map((record) => record.summary);
 };
 
 /** Whether one settled sample is complete, without materializing its file's
- *  full summary list when IndexedDB is available. */
+ *  full summary list. */
 export const hasCompletedSettledSummary = async (
-  logDir: string,
   logFile: string,
   id: string | number,
   epoch: number
 ): Promise<boolean> => {
-  const db = currentDatabase();
-  if (db) {
-    return db.hasCompletedSampleSummary(logFile, id, epoch);
-  }
-  const summaries = await readSettledSummaries(logDir, logFile);
-  return summaries.some(
-    (summary) =>
-      sampleIdsEqual(summary.id, id) &&
-      summary.epoch === epoch &&
-      summary.completed !== false
-  );
-};
-
-// ---------------------------------------------------------------------------
-// Sink integration (called by the logsContent seam at ingestion time).
-// ---------------------------------------------------------------------------
-
-/**
- * Push fresh rows into a file's observed default-page listing entry WITHOUT
- * creating one (same guard as the per-handle detail pushes). This keeps the
- * log view's running→complete handoff atomic: the status flip (header push)
- * and the settled rows land in the same update, so a sample that existed
- * only in the pending buffer never vanishes while an invalidation refetch is
- * in flight. In db-less sessions this push is the only source of settled
- * rows.
- *
- * `rows` replaces the entry outright — it must be every row for the file,
- * not a delta; use `mergeSampleSummaries` for partial/incremental updates.
- */
-export const pushFileSamples = async (
-  logDir: string,
-  logFile: string,
-  rows: SamplesListingRow[]
-): Promise<void> => {
-  const key = samplesListingKey({ logDir, scope: { file: logFile } });
-  if (!queryClient.getQueryState(key)) {
-    return;
-  }
-  // A mount-time fetch still in flight would commit over this push (it read
-  // the store before these rows existed) — cancel it first.
-  await queryClient.cancelQueries({ queryKey: key, exact: true });
-  queryClient.setQueryData<SamplesListingRow[]>(key, rows);
+  const db = await sessionDatabase();
+  return db.hasCompletedSampleSummary(logFile, id, epoch);
 };
 
 /** Drop every samples listing entry under the dir (clear-all path). */

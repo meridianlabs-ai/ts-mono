@@ -69,9 +69,9 @@ depth), and sample-level
 the freshness mechanism behind them**: poll cadence, enablement mechanics,
 etag threading, engine activation. Mode-independent: alive in dir mode and
 single-file mode alike (the discovery interior is dormant in single-file
-mode). Output flows through the `logsContent` sink into the react-query
-cache, pairing each persistence write with its cache write so the db ⟹ cache
-invariant holds.
+mode). Output flows through the `logsContent` sink into the database. Lists
+and open logs read the database, and its change signals
+(`log_data/databaseListings.ts`) refetch them after each commit.
 
 **Surface** — param-driven data hooks, keyed on explicit
 `(logDir, logFile, …)` arguments and selection-ignorant:
@@ -87,10 +87,12 @@ invariant holds.
   re-syncs on host `refresh-evals` events and periodically).
   `imperativeLogData.invalidateLogListing()` is the invalidation counterpart for
   external freshness events.
-- `useLogListing(logDir)` (`log_data/logListing.ts`) — the listing read: one
-  `LogListingRow` (the Log entity row + retried marking) per file, content
-  filling in as depth increases. Retried dedup and the flush-burst
-  `useDeferredValue` damping are subsystem-private.
+- `readLogsListing` / `readLogsOverview` / `readLogsProgress`
+  (`log_data/logsListingRead.ts`) — the listing reads, database scans the
+  list pages run as queryFns: one `LogListingRow` (the Log entity row +
+  retried marking) per file, the page's aggregates and column facts, and the
+  per-log run state the samples page counts and filters by. Refetched after
+  each commit that changed a log row.
 - `useSamplesListing({logDir, scope, …})` (`log_data/samplesListing.ts`) —
   sample summaries under a scope (one file, or a path prefix), each row
   carrying its log's display context. Db-backed queryFns, refetched after
@@ -99,8 +101,6 @@ invariant holds.
   live sample-summary list for a log. That the list is assembled from two
   sources (the settled summaries store + the pending buffer) with dedup
   and streaming-path normalization is subsystem-private.
-- `useScoreSchema(logDir, scopePrefix?)` (`log_data/scoreSchema.ts`) — the
-  scorer/metric column discovery for a scope, content-stabilized.
 - `useRunningMetrics(logDir, logFile)` (`log_data/pendingSamples.ts`) — a
   running eval's live metrics. That they travel in the pending-samples
   buffer is subsystem-private.
@@ -116,8 +116,9 @@ invariant holds.
   anything that _wants_ the sample uses `useEvalSampleData`.
 - `useLog(logDir, logFile)` (`log_data/log.ts`) — one log at detailed depth:
   its header as `LogDataState<LogHeader>` (`{data, loading, error}`): a
-  per-entity db-backed cache entry (evictable; the Dexie row re-seeds on
-  remount) whose mount demands detailed depth from the engine (read-through:
+  per-entity db-backed cache entry holding the log's stored row and sample
+  summaries from one read (evictable; reread after each commit that wrote a
+  log row) whose mount demands detailed depth from the engine (read-through:
   a cached log settles instantly with a background refresh). `error` is a
   _retrieval_ failure: this session's fetch of the details failed and there
   is no cached header to show. Eval errors are data inside `data`.
@@ -147,7 +148,7 @@ data and it stays current.
 | Activation lifecycle | `activateFetchEngine(config)` — open the per-dir database and start the engine for a resolved config snapshot. Called only by `<FetchEngineController>` (mounted below the config gate), which restarts the engine on a config change — the api and dir always arrive as one snapshot, never read ambiently. Acquisition entry points (`syncLogs`, `fetchLog`) await readiness for their dir (callers racing the first activation wait; a caller for a non-active dir is stale and rejects). The **sole owner of activation truth** (engine started, active config, db handle) and of sync concurrency (a module-local trailing-coalesce serializes overlapping listing syncs; scheduling itself is react-query's). | `log_data/replicationControl.ts`                                                          |
 | Poll mechanics       | Enablement derivations (`shouldPollPendingSamples`, `shouldStreamRunningSample`), cadence (server refresh hint / fixed intervals), etag threading, tick counters, the client-events tick. Polling lifetime = subscriber lifetime; no imperative start/stop.                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `log_data/pendingSamples.ts`, `log_data/runningSampleQuery.ts`, `log_data/useLogsSync.ts` |
 | Fetch engine         | The item-level fetch mechanism: priority `WorkQueue`s, in-flight dedupe (per-item completion promises), read-through cache over the local database, batched sink writes. Framework-free and dependency-injected (`api`, `database`, sink) — unit-testable with fakes (`log_data/fetchEngine.test.ts`); never imports react-query or zustand. Producer-ignorant: it doesn't know who enqueues.                                                                                                                                                                                                                                                                                                                       | `log_data/fetchEngine.ts` (singleton)                                                     |
-| Local log database   | Persistence of Log entity rows + sample summaries (IndexedDB, per-dir). The engine is the sole reader; every write goes through the sink. The shared handle is acquired once by activation (`acquireDatabase`); holding an `OpenDatabase` proves the open succeeded, and sessions without persistence hold `null`.                                                                                                                                                                                                                                                                                                                                                                                                  | inside the engine; instance in `log_data/databaseInstance.ts`                             |
+| Local log database   | Persistence of Log entity rows + sample summaries (IndexedDB, per-dir). The engine is the sole reader; every write goes through the sink. The shared handle is acquired once by activation (`acquireDatabase`); holding an `OpenDatabase` proves the open succeeded. A single-file session's database lives in memory (`OpenDatabase.openInMemory`): the sink writes to it and the listings read it, and its engine is started without one.                                                                                                                                                                                                                                                                         | inside the engine; instance in `log_data/databaseInstance.ts`                             |
 | Discovery            | `syncListing(api, engine)` — list the dir, diff against the engine's known listing (new / changed / deleted), produce the result into the engine (`applyListing`). Calls `api.get_logs` — the collection-level half of the subsystem's backend access. A stateless function: no queues, no lifecycle, no state of its own (serialization is activation's; scheduling is react-query's). UI-ignorant; dormant in single-file mode.                                                                                                                                                                                                                                                                                   | `log_data/listingSync.ts`                                                                 |
 | Engine status        | `syncing` (queue activity), `dbStats`, and each log's fetch state (attempts and errors, kept for the session only and never persisted) — high-frequency ephemeral service status in an engine-owned external store, consumed via `useSyncExternalStore`. Neither zustand nor react-query. `syncing` feeds `useLogsSync`'s busy signal; `dbStats` surfaces as `useDatabaseStats`; a failed details fetch surfaces as `useLogHeader`'s error.                                                                                                                                                                                                                                                                         | `fetchEngine` store, read by `log_data/useFetchEngineStatus.ts`                           |
 | Sample queries       | The completed-EvalSample query (`useSample`, with the error-summary fallback) and the streaming query (`useRunningSample`) — composed with the passive cache read (`usePassiveEvalSample`) by `useEvalSampleData`'s path-selection derivation (`deriveSampleData`).                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `log_data/sampleQuery.ts`, `log_data/runningSampleQuery.ts`, `log_data/sampleData.ts`     |
@@ -210,12 +211,11 @@ from acquisition (engine status flows through its own external store).
 
 - **React-query cache** — the server-data medium: handles, previews, details,
   EvalSamples, running-sample streams, pending samples, flow, eval-set,
-  versions; never in zustand. The log-list
-  collections are fed by acquisition through its sink and read by the UI —
-  two-sided cache entries, so the _medium_ belongs to neither. The accessor
-  code over those entries (`log_data/logsContent.ts` — the sink implementation
-  and the read hooks) lives in acquisition as its output port; consumers read
-  the hooks off the barrel.
+  versions; never in zustand. What acquisition stores comes back through
+  database-backed queries (the list scans, the samples listings, the per-log
+  entry), so the _medium_ belongs to neither side. `log_data/logsContent.ts`
+  is the sink implementation, the only caller of the database's mutators;
+  consumers read the hooks off the barrel.
 - **Loading / error status** — derivations of `AsyncData`, never imperatively
   set. Log-open path: the selected-log query (`LogViewLayout` error panel +
   activity, `ApplicationNavbar` via `useSelectedLogLoading`). Listing path: the
@@ -245,13 +245,13 @@ Lifecycle controllers     AppConfigGate, FetchEngineController,
        │                  effects; no fetching)
        ▼
 Server-data medium        react-query cache ←─ acquisition sink; queries:
-       │                  logs collection, per-entity log, samples listings,
+       │                  log list scans, per-entity log, samples listings,
        │                  sample, running-sample, pending samples,
        │                  logs-sync, client-events, flow, eval-set
        ▼
-Log-data acquisition      surface: data hooks (useLogsSync / useLogListing /
+Log-data acquisition      surface: data hooks (useLogsSync /
        │                  useLog / useSamplesListing / useSampleSummaries /
-       │                  useScoreSchema / useRunningMetrics /
+       │                  useRunningMetrics /
        │                  useEvalSampleData / usePassiveEvalSampleData /
        │                  useDatabaseStats) ·
        │                  imperativeLogData (invalidateLogDetail /
@@ -304,9 +304,9 @@ App configuration         surface: useAppConfig / useLogDir / getAppConfig
 
 ## Boundaries (outside acquisition, by design)
 
-- **Listing reads** — the log-list UI reads the passive `logsContent`
-  collections and filters/sorts client-side. Serving the listing from a
-  server-side query (and retiring the collections as the read path) is a
-  possible future step; the sink is the only coupling that would move.
+- **Listing reads** — the log-list UI runs acquisition's database scans
+  (`log_data/logsListingRead.ts`) as queryFns, which filter and sort there.
+  Serving the listing from a server-side query is a possible future step;
+  those scans are the only coupling that would move.
 - **Active selection** — derived from the router at the UI boundary; acquisition
   receives explicit log/sample parameters and never reads routing or zustand.

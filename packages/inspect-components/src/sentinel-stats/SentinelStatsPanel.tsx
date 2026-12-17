@@ -11,6 +11,7 @@ import { useProperty } from "@tsmono/react/hooks";
 import { Icon } from "@tsmono/react/icons";
 import { formatNumber } from "@tsmono/util";
 
+import { sentinelStageNames } from "../transcript/transform/toolSentinels";
 import type { MetaItem } from "../usage/UsagePanel";
 
 import {
@@ -600,15 +601,7 @@ const SamplesPart: FC<{
   );
 };
 
-/** The stage names the sentinel docs use. */
-const kStageNames: Record<SentinelEvent["stage"], string> = {
-  model_input: "BeforeGenerate",
-  model_output: "AfterGenerate",
-  tool_call: "BeforeToolCall",
-  tool_result: "AfterToolCall",
-};
-
-const kStageOrder: readonly string[] = Object.keys(kStageNames);
+const kStageOrder: readonly string[] = Object.keys(sentinelStageNames);
 
 const kActionOrder: readonly string[] = [
   "reject",
@@ -622,7 +615,7 @@ const isStage = (stage: string): stage is SentinelEvent["stage"] =>
   kStageOrder.includes(stage);
 
 const stageName = (stage: string): string =>
-  isStage(stage) ? kStageNames[stage] : stage;
+  isStage(stage) ? sentinelStageNames[stage] : stage;
 
 const ordered = <T,>(
   record: Record<string, T>,

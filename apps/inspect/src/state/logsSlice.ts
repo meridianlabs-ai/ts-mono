@@ -16,8 +16,6 @@ import { StoreState } from "./store";
 export interface LogsSlice {
   logs: LogsState;
   logsActions: {
-    setSelectedRowIndex: (index: number | null) => void;
-
     /** Merge a partial grid-state update into the scope entry (created with
      *  an empty sort if missing). Merging (not replacing) means a write from
      *  one callback's snapshot can't clobber fields it didn't change —
@@ -26,7 +24,6 @@ export interface LogsSlice {
       scope: string,
       partial: Partial<LogListGridState>
     ) => void;
-    clearLogsGridState: (scope?: string) => void;
     setLogsColumnVisibility: (visibility: Record<string, boolean>) => void;
 
     // SamplesPanel scope only; logViewSamples goes through setSampleListView.
@@ -42,10 +39,7 @@ export interface LogsSlice {
       visibility: Record<string, boolean>
     ) => void;
 
-    /** Persist a TaskSamplesView descriptor for a specific log file. The
-     *  log path is captured by the caller at hook level so a navigation
-     *  that races a pending effect can't redirect the write to a
-     *  different log's bucket. */
+    /** Persist a TaskSamplesView descriptor for a specific log file. */
     setSampleListView: (logFile: string, view: SamplesViewState) => void;
 
     setDisplayedSamples: (samples: Array<DisplayedSample>) => void;
@@ -118,11 +112,6 @@ export const createLogsSlice = (
           state.logs.samplesListState.previousSamplesPath = path;
         });
       },
-      setSelectedRowIndex: (index: number | null) => {
-        set((state) => {
-          state.logs.listing.selectedRowIndex = index;
-        });
-      },
       patchLogsGridState: (
         scope: string,
         partial: Partial<LogListGridState>
@@ -136,15 +125,6 @@ export const createLogsSlice = (
               sorting: [],
               ...partial,
             };
-          }
-        });
-      },
-      clearLogsGridState: (scope?: string) => {
-        set((state) => {
-          if (scope === undefined) {
-            state.logs.listing.gridStateByScope = {};
-          } else {
-            delete state.logs.listing.gridStateByScope[scope];
           }
         });
       },

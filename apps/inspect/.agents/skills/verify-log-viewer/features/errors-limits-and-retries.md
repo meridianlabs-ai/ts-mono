@@ -7,7 +7,7 @@ retry attempt cards, terminal outcome, and error/limit columns.
 ## Sub-features
 
 - `log-error` adds an Error workspace tab and error status/header treatment.
-- `sample-error` adds an Error tab and summary error block for the terminal
+- `sample-error` adds an Error tab and summary error band for the terminal
   sample failure.
 - `sample-limit` shows the limit kind and why it fired from sample-summary data.
 - `sample-retries` renders each retry attempt with cause, events/attachments,

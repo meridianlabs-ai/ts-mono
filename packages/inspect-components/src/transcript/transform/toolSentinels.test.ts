@@ -13,10 +13,13 @@ import {
 } from "@tsmono/inspect-common/testing";
 import type {
   Event,
+  ModelEvent,
   SentinelEvent,
   ToolCall,
 } from "@tsmono/inspect-common/types";
 
+import { buildEventNodes } from "../hooks/useEventNodes";
+import { retryAttemptKey } from "../timeline/retryGrouping";
 import { EventNode } from "../types";
 
 import {
@@ -27,6 +30,7 @@ import {
   kBridgeCheckSpan,
   pairToolSentinels,
   topScore,
+  type RetryAttempts,
   type SentinelNode,
   type SentinelStep,
 } from "./toolSentinels";
@@ -1140,6 +1144,248 @@ describe("pairToolSentinels with sentinel spans", () => {
     const result = pairToolSentinels([span, tool("tool-1", "call_1")]);
     expect(result.hiddenSentinelIds.size).toBe(0);
     expect(result.toolSentinels.size).toBe(0);
+  });
+});
+
+// Both pairings (`recordsExecutionIds` or not) pair generate stages alike.
+describe.each([
+  ["no execution_id", false],
+  ["execution_id", true],
+])(
+  "pairToolSentinels at the generate stages, in a log that records %s",
+  (_, recordsExecutions) => {
+    const generate = (uuid: string, overrides: Partial<ModelEvent> = {}) =>
+      new EventNode(uuid, testModelEvent({ uuid, ...overrides }), 0);
+    const tool = (id: string, callId: string) =>
+      new EventNode(id, testToolEvent({ id: callId }), 0);
+    const sentinelSpan = (id: string, children: EventNode[]) => {
+      const span = new EventNode(
+        id,
+        testSpanBeginEvent({ id, name: "sentinel", type: "sentinel" }),
+        0
+      );
+      span.children = children;
+      return span;
+    };
+    const input = (
+      id: string,
+      stepId: string,
+      overrides: Partial<SentinelEvent> = {}
+    ) => sentinel(id, { stage: "model_input", step_id: stepId, ...overrides });
+    const output = (
+      id: string,
+      stepId: string,
+      overrides: Partial<SentinelEvent> = {}
+    ) => sentinel(id, { stage: "model_output", step_id: stepId, ...overrides });
+    const pair = (nodes: EventNode[], retryAttempts?: RetryAttempts) =>
+      pairToolSentinels(nodes, recordsExecutions, retryAttempts);
+
+    it("pairs the input and output steps recorded around a model call with it and hides every event", () => {
+      const monitor = new EventNode(
+        "mc-1",
+        testModelEvent({ uuid: "mc-1", role: "monitor" }),
+        1
+      );
+      const result = pair([
+        sentinelSpan("span-in", [input("in", "gen-1")]),
+        generate("gen-1"),
+        sentinelSpan("span-out", [monitor, output("out", "gen-1")]),
+      ]);
+
+      const paired = result.modelSentinels.get("gen-1");
+      expect(paired?.before && rowIds(paired.before)).toEqual(["in"]);
+      expect(paired?.after && rowIds(paired.after)).toEqual(["out"]);
+      expect(paired?.after?.modelCalls.map((n) => n.id)).toEqual(["mc-1"]);
+      expect([...result.hiddenSentinelIds].sort()).toEqual(
+        ["in", "mc-1", "out", "span-in", "span-out"].sort()
+      );
+      expect(result.sentinelScrollRedirects.get("in")).toBe("gen-1");
+      expect(result.sentinelScrollRedirects.get("span-out")).toBe("gen-1");
+      expect(result.standaloneSentinels.size).toBe(0);
+      expect(result.toolSentinels.size).toBe(0);
+    });
+
+    it("pairs a remote sentinel's steps, recorded after the model call, with it", () => {
+      const remote = { proxy_url: "http://sidecar", trimmed: false };
+      const result = pair([
+        generate("gen-1"),
+        input("in-monitor", "gen-1", {
+          path: "monitor",
+          kind: "observation",
+          suspicion: 0.2,
+          action: null,
+          remote,
+        }),
+        input("in", "gen-1", { remote }),
+        output("out", "gen-1", { remote }),
+      ]);
+
+      const paired = result.modelSentinels.get("gen-1");
+      expect(paired?.before && rowIds(paired.before)).toEqual([
+        "in",
+        "in-monitor",
+      ]);
+      expect(paired?.after && rowIds(paired.after)).toEqual(["out"]);
+      expect(paired?.before?.remote).toEqual(remote);
+      expect([...result.hiddenSentinelIds].sort()).toEqual(
+        ["in", "in-monitor", "out"].sort()
+      );
+      expect(result.standaloneSentinels.size).toBe(0);
+    });
+
+    it("keeps each generate's steps with its own model call", () => {
+      const result = pair([
+        input("in-1", "gen-1"),
+        generate("gen-1"),
+        output("out-1", "gen-1"),
+        input("in-2", "gen-2"),
+        generate("gen-2"),
+        output("out-2", "gen-2", { action: "terminate" }),
+      ]);
+      expect(result.modelSentinels.get("gen-1")?.before?.id).toBe("in-1");
+      expect(result.modelSentinels.get("gen-1")?.after?.id).toBe("out-1");
+      expect(result.modelSentinels.get("gen-2")?.before?.id).toBe("in-2");
+      expect(result.modelSentinels.get("gen-2")?.after?.verdict).toBe(
+        "terminate"
+      );
+    });
+
+    it("shows an input step that terminated before the model was called as its own row", () => {
+      const result = pair([
+        generate("gen-1"),
+        sentinelSpan("span-in", [
+          input("in", "gen-2", { action: "terminate", explanation: "stop" }),
+        ]),
+      ]);
+      expect(result.modelSentinels.size).toBe(0);
+      expect(result.standaloneSentinels.get("span-in")?.verdict).toBe(
+        "terminate"
+      );
+      expect(result.hiddenSentinelIds.has("span-in")).toBe(false);
+      expect(result.sentinelScrollRedirects.get("in")).toBe("span-in");
+    });
+
+    it("pairs an input step that terminated a call the log recorded with that call", () => {
+      const result = pair([
+        generate("gen-1", { error: "terminated" }),
+        input("in", "gen-1", { action: "terminate" }),
+      ]);
+      const paired = result.modelSentinels.get("gen-1");
+      expect(paired?.before?.verdict).toBe("terminate");
+      expect(paired?.after).toBeUndefined();
+    });
+
+    it("pairs a retried generate's steps with the attempt the transcript keeps", () => {
+      const failedAttempt = testModelEvent({
+        uuid: "gen-1",
+        error: "overloaded",
+      });
+      const success = generate("gen-1-retry");
+      const retryAttempts = new Map([
+        [retryAttemptKey(success.event), [failedAttempt, success.event]],
+      ]);
+      const nodes = [input("in", "gen-1"), success, output("out", "gen-1")];
+
+      const result = pair(nodes, retryAttempts);
+      const paired = result.modelSentinels.get("gen-1-retry");
+      expect(paired?.before?.id).toBe("in");
+      expect(paired?.after?.id).toBe("out");
+      expect(result.sentinelScrollRedirects.get("out")).toBe("gen-1-retry");
+      expect(result.standaloneSentinels.size).toBe(0);
+
+      // Without the attempts nothing names the kept event: rows, as before.
+      const unknown = pair(nodes);
+      expect(unknown.modelSentinels.size).toBe(0);
+      expect([...unknown.standaloneSentinels.keys()]).toEqual(["in", "out"]);
+    });
+
+    it("pairs a retried generate's steps with its first attempt when the transcript keeps every attempt", () => {
+      const result = pair([
+        input("in", "gen-1"),
+        generate("gen-1", { error: "overloaded" }),
+        generate("gen-1-retry"),
+        output("out", "gen-1"),
+      ]);
+      expect(result.modelSentinels.get("gen-1")?.before?.id).toBe("in");
+      expect(result.modelSentinels.get("gen-1")?.after?.id).toBe("out");
+      expect(result.modelSentinels.has("gen-1-retry")).toBe(false);
+    });
+
+    it("shows a second step of a stage for one model call as its own row", () => {
+      const result = pair([
+        generate("gen-1"),
+        sentinelSpan("span-1", [output("out-1", "gen-1")]),
+        sentinelSpan("span-2", [output("out-2", "gen-1")]),
+      ]);
+      expect(result.modelSentinels.get("gen-1")?.after?.id).toBe("out-1");
+      expect(result.standaloneSentinels.get("span-2")?.id).toBe("out-2");
+    });
+
+    it("does not pair a generate step with a monitor's model call or a tool", () => {
+      const monitor = new EventNode(
+        "mc-1",
+        testModelEvent({ uuid: "mc-1", role: "monitor" }),
+        1
+      );
+      const result = pair([
+        sentinelSpan("span-1", [monitor, output("out", "mc-1")]),
+        tool("tool-1", "mc-1"),
+      ]);
+      expect(result.modelSentinels.size).toBe(0);
+      expect(result.toolSentinels.size).toBe(0);
+      expect(result.standaloneSentinels.has("span-1")).toBe(true);
+    });
+
+    it.each(["cancelled", "bypassed", "error", "unjudged"] as const)(
+      "pairs a step whose root is %s like any other",
+      (status) => {
+        const result = pair([
+          generate("gen-1"),
+          output("out", "gen-1", { status, action: null }),
+        ]);
+        expect(result.modelSentinels.get("gen-1")?.after?.verdict).toBe(status);
+      }
+    );
+
+    it("leaves tool-stage steps with their tool beside a model call's", () => {
+      const result = pair([
+        input("in", "gen-1"),
+        generate("gen-1"),
+        output("out", "gen-1"),
+        decision("before", "", "protocol", "proceed"),
+        tool("tool-1", "call_1"),
+      ]);
+      expect(result.modelSentinels.get("gen-1")?.before?.id).toBe("in");
+      expect(result.toolSentinels.get("tool-1")?.before?.id).toBe("before");
+      expect(result.standaloneSentinels.size).toBe(0);
+    });
+  }
+);
+
+describe("pairToolSentinels over a retried generate's events", () => {
+  it("pairs both steps with the attempt that retry grouping keeps", () => {
+    const events: Event[] = [
+      testSentinelEvent({
+        uuid: "in",
+        stage: "model_input",
+        step_id: "gen-1",
+      }),
+      testModelEvent({ uuid: "gen-1", error: "overloaded" }),
+      testModelEvent({ uuid: "gen-1-retry" }),
+      testSentinelEvent({
+        uuid: "out",
+        stage: "model_output",
+        step_id: "gen-1",
+      }),
+    ];
+    const { eventNodes, retryAttempts } = buildEventNodes(events, false);
+    expect(eventNodes.map((n) => n.id)).toEqual(["in", "gen-1-retry", "out"]);
+
+    const result = pairToolSentinels(eventNodes, undefined, retryAttempts);
+    const paired = result.modelSentinels.get("gen-1-retry");
+    expect(paired?.before?.id).toBe("in");
+    expect(paired?.after?.id).toBe("out");
+    expect([...result.hiddenSentinelIds].sort()).toEqual(["in", "out"]);
   });
 });
 

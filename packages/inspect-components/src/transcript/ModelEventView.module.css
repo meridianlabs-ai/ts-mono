@@ -147,3 +147,12 @@
 .providerIdFailed {
   color: var(--bs-danger);
 }
+
+/* A sentinel's checks of the call, above and below the summary's messages. */
+.beforeSummary {
+  margin-bottom: 0.5em;
+}
+
+.afterSummary {
+  margin: 0.5em 0;
+}

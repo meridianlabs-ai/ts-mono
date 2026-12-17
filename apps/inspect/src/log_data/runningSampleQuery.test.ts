@@ -16,10 +16,10 @@ import {
   SampleSummary,
 } from "../client/api/types";
 import { SampleNotFoundError } from "../client/remote/remoteLogFile";
-import { deriveSampleFields } from "../client/utils/derive";
+import { prepareLogDetails } from "../client/utils/type-utils";
 import { queryClient } from "../state/queryClient";
 
-import { setListing } from "./logsContent";
+import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { pendingSamplesKey } from "./pendingSamples";
 import {
   computeBackfilling,
@@ -28,8 +28,11 @@ import {
   streamRunningSampleTick,
 } from "./runningSampleQuery";
 import { sampleQueryKey } from "./sampleQuery";
-import { samplesListingKey, SamplesListingRow } from "./samplesListing";
-import { testClientAPI, testSampleSummary } from "./testFixtures";
+import {
+  testClientAPI,
+  testLogDetails,
+  testSampleSummary,
+} from "./testFixtures";
 
 const LOG_DIR = "/logs";
 
@@ -70,24 +73,20 @@ const makeHandle = (logFile: string): SampleHandle => ({
   logFile,
 });
 
-// Seed the settled summaries the way a db-less sink push lands them: rows in
-// the file-scope samples listing entry (what readSettledSummaries reads).
-const seedLogDetails = (logFile: string, summaries: SampleSummary[]) => {
-  queryClient.setQueryData<SamplesListingRow[]>(
-    samplesListingKey({ logDir: LOG_DIR, scope: { file: logFile } }),
-    summaries.map((summary) => ({
-      logFile,
-      summary,
-      derived: deriveSampleFields(summary),
-      log: {},
-    }))
-  );
+const seedLogDetails = async (logFile: string, summaries: SampleSummary[]) => {
+  const db = await acquireDatabase({ inMemory: true });
+  await db.writeLogDetails({
+    [logFile]: prepareLogDetails(
+      testLogDetails({ sampleSummaries: summaries })
+    ),
+  });
 };
 
 const rawSample = (): EvalSample =>
   testEvalSample({ id: "sample-1", epoch: 1 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await acquireDatabase({ inMemory: true });
   mockApi.get_log_sample.mockReset();
   mockApi.get_log_sample_data.mockReset();
   mockApi.log_message.mockReset();
@@ -101,7 +100,8 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await releaseDatabase();
   queryClient.clear();
 });
 
@@ -209,7 +209,7 @@ describe("streamRunningSampleTick", () => {
 
   it("synthesizes an errored sample from the live summary on a missing EvalSample", async () => {
     const handle = makeHandle("errored.eval");
-    seedLogDetails(handle.logFile, []);
+    await seedLogDetails(handle.logFile, []);
     queryClient.setQueryData(pendingSamplesKey(LOG_DIR, handle.logFile), {
       samples: [
         testSampleSummary({ id: "sample-1", error: "boom", completed: true }),
@@ -227,7 +227,7 @@ describe("streamRunningSampleTick", () => {
 
   it("surfaces a missing EvalSample without a summary error as the query error", async () => {
     const handle = makeHandle("missing.eval");
-    seedLogDetails(handle.logFile, []);
+    await seedLogDetails(handle.logFile, []);
     mockApi.get_log_sample_data.mockResolvedValueOnce({ status: "NotFound" });
     mockApi.get_log_sample.mockResolvedValueOnce(undefined);
 
@@ -238,7 +238,7 @@ describe("streamRunningSampleTick", () => {
 
   it("finalizes when the log summary reports the sample completed", async () => {
     const handle = makeHandle("summary-complete.eval");
-    seedLogDetails(handle.logFile, [
+    await seedLogDetails(handle.logFile, [
       testSampleSummary({ id: "sample-1", completed: true }),
     ]);
     mockApi.get_log_sample_data.mockResolvedValueOnce({
@@ -248,24 +248,6 @@ describe("streamRunningSampleTick", () => {
 
     const result = await streamRunningSampleTick(api, LOG_DIR, handle);
     expect(result.finalized).toBe(true);
-    expect(queryClient.getQueryData(sampleQueryKey(handle))).toBeDefined();
-  });
-
-  it("re-resolves the listed name of a log that appears after streaming starts", async () => {
-    const handle = makeHandle("late.eval");
-    mockApi.get_log_sample_data.mockResolvedValue({ status: "NotModified" });
-
-    const first = await streamRunningSampleTick(api, LOG_DIR, handle);
-    expect(first.finalized).toBe(false);
-
-    setListing(LOG_DIR, [{ name: "/logs/late.eval" }]);
-    seedLogDetails("/logs/late.eval", [
-      testSampleSummary({ id: "sample-1", completed: true }),
-    ]);
-    mockApi.get_log_sample.mockResolvedValueOnce(rawSample());
-
-    const second = await streamRunningSampleTick(api, LOG_DIR, handle);
-    expect(second.finalized).toBe(true);
     expect(queryClient.getQueryData(sampleQueryKey(handle))).toBeDefined();
   });
 

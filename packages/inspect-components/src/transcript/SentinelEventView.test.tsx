@@ -39,6 +39,7 @@ import { formatDateTime } from "@tsmono/util";
 import { SentinelEventView } from "./SentinelEventView";
 import { InMemoryStateWrapper } from "./testHelpers";
 import { ToolEventView } from "./ToolEventView";
+import { RenderedEventNode } from "./TranscriptVirtualList";
 import { pairToolSentinels } from "./transform/toolSentinels";
 import { EventNode, type EventNodeContext } from "./types";
 
@@ -235,7 +236,6 @@ describe("sentinel checks in a tool card", () => {
     expect(open).toEqual(["5 checks", expect.stringContaining("guard/llm")]);
     // The detail of an unflagged decision has no meta line.
     expect(container.querySelector('[class*="meta"]')).toBeNull();
-    expect(container.textContent).not.toContain("before call");
   });
 
   it("names the check under a rewording combinator and shows what the model received", async () => {
@@ -1140,10 +1140,150 @@ describe("SentinelEventView", () => {
         step={standaloneSentinels.get("m1")}
       />
     );
-    expect(container.textContent).toContain("model output");
+    expect(container.textContent).toContain("AfterGenerate");
     expect(screen.getByText("Proceeded")).toBeTruthy();
     fireEvent.click(pill(2));
     expect(screen.getByText("(top)")).toBeTruthy();
+  });
+
+  describe("a generate's steps inside its model call", () => {
+    const generate = new EventNode(
+      "gen-1",
+      testModelEvent({
+        uuid: "gen-1",
+        output: testModelOutput({
+          choices: [
+            testChatCompletionChoice({
+              message: testAssistantMessage({ content: "OUTPUT_TEXT" }),
+            }),
+          ],
+        }),
+      }),
+      0
+    );
+    const renderGenerate = (sentinels: EventNode[]) => {
+      const { modelSentinels, standaloneSentinels } = pairToolSentinels([
+        ...sentinels,
+        generate,
+      ]);
+      expect(standaloneSentinels.size).toBe(0);
+      return renderWithState(
+        <RenderedEventNode node={generate} context={{ modelSentinels }} />
+      );
+    };
+    const follows = (a: Node, b: Node) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    it("shows the input step above the call's messages and the output step below them", () => {
+      renderGenerate([
+        decision("in", "", "threshold", "proceed", {
+          stage: "model_input",
+          step_id: "gen-1",
+          explanation: "INPUT_REASON",
+        }),
+        decision("out", "", "threshold", "reject", {
+          stage: "model_output",
+          step_id: "gen-1",
+          explanation: "OUTPUT_REASON",
+        }),
+      ]);
+      const before = screen.getByText("Proceeded");
+      const output = screen.getByText("OUTPUT_TEXT");
+      const after = screen.getByText("Rejected");
+      expect(follows(before, output)).toBe(true);
+      expect(follows(output, after)).toBe(true);
+      expect(screen.getByText("INPUT_REASON")).toBeTruthy();
+      expect(screen.getByText("OUTPUT_REASON")).toBeTruthy();
+      // A closed inset does not name its stage.
+      expect(screen.queryByText("BeforeGenerate")).toBeNull();
+      expect(screen.queryByText("AfterGenerate")).toBeNull();
+    });
+
+    it("shows a call with no steps as before", () => {
+      renderGenerate([]);
+      expect(screen.getByText("OUTPUT_TEXT")).toBeTruthy();
+      expect(screen.queryByText("Proceeded")).toBeNull();
+    });
+
+    it("opens an output step's checks", () => {
+      renderGenerate([
+        observation("mon", "monitor", "suspicion", 0.4, {
+          stage: "model_output",
+          step_id: "gen-1",
+        }),
+        decision("out", "", "threshold", "proceed", {
+          stage: "model_output",
+          step_id: "gen-1",
+        }),
+      ]);
+      fireEvent.click(pill(2));
+      expect(screen.getByText("(top)")).toBeTruthy();
+    });
+  });
+
+  describe("the stage an open inset names", () => {
+    const generate = new EventNode(
+      "gen-1",
+      testModelEvent({ uuid: "gen-1" }),
+      0
+    );
+    const renderStage = (stage: SentinelEvent["stage"]) => {
+      const generateStage = stage === "model_input" || stage === "model_output";
+      const check = decision("check", "", "threshold", "proceed", {
+        stage,
+        step_id: generateStage ? "gen-1" : "call_1",
+      });
+      if (!generateStage) return renderTool([check]);
+      const { modelSentinels } = pairToolSentinels([check, generate]);
+      return renderWithState(
+        <RenderedEventNode node={generate} context={{ modelSentinels }} />
+      );
+    };
+
+    it.each([
+      ["model_input", "BeforeGenerate"],
+      ["model_output", "AfterGenerate"],
+      ["tool_call", "BeforeToolCall"],
+      ["tool_result", "AfterToolCall"],
+    ] as const)("names %s once its details are open", (stage, label) => {
+      renderStage(stage);
+      expect(screen.queryByText(label)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "details" }));
+      expect(screen.getByText(label)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "details" }));
+      expect(screen.queryByText(label)).toBeNull();
+    });
+
+    it("names the stage of a step of several checks once they are open", () => {
+      renderTool([
+        observation("mon", "monitor", "suspicion", 0.4),
+        decision("root", "", "threshold", "proceed"),
+      ]);
+      expect(screen.queryByText("BeforeToolCall")).toBeNull();
+      fireEvent.click(pill(2));
+      expect(screen.getByText("BeforeToolCall")).toBeTruthy();
+    });
+
+    it("names the stage of a trimmed step, whose detail is always open", () => {
+      renderTool([
+        decision("root", "", "sidecar_guard", "proceed", {
+          function: "",
+          remote: { proxy_url: "http://127.0.0.1:4000", trimmed: true },
+        }),
+      ]);
+      expect(screen.queryByRole("button", { name: "details" })).toBeNull();
+      expect(screen.getByText("BeforeToolCall")).toBeTruthy();
+    });
+
+    it("names a standalone row's stage once, in its title", () => {
+      const row = decision("m1", "", "threshold", "proceed", {
+        stage: "model_output",
+        step_id: "msg_1",
+      });
+      renderWithState(<SentinelEventView eventNode={row} />);
+      fireEvent.click(screen.getByRole("button", { name: "details" }));
+      expect(screen.getAllByText("AfterGenerate")).toHaveLength(1);
+    });
   });
 
   it("gives a standalone step's title the time its root took", () => {

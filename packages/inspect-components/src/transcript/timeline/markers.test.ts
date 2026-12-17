@@ -103,12 +103,13 @@ function makeToolEventNode(
 
 function makeCompactionEventNode(
   startSec: number,
-  options?: { uuid?: string }
+  options?: { uuid?: string; error?: string }
 ): TimelineEvent {
   const event = testCompactionEvent({
     type: "summary",
     tokens_before: 10000,
-    tokens_after: 5000,
+    tokens_after: options?.error ? null : 5000,
+    metadata: options?.error ? { error: options.error } : null,
     timestamp: ts(startSec).toISOString(),
     working_start: startSec,
     uuid: options?.uuid ?? null,
@@ -154,6 +155,11 @@ describe("isErrorEvent", () => {
   it("returns false for CompactionEvent", () => {
     const node = makeCompactionEventNode(0);
     expect(isErrorEvent(node.event)).toBe(false);
+  });
+
+  it("returns true for a failed CompactionEvent", () => {
+    const node = makeCompactionEventNode(0, { error: "provider failed" });
+    expect(isErrorEvent(node.event)).toBe(true);
   });
 });
 
@@ -235,6 +241,25 @@ describe("collectMarkers", () => {
   // ---------------------------------------------------------------------------
   // Depth modes
   // ---------------------------------------------------------------------------
+  describe("failed compaction", () => {
+    it("is an error marker, not a compaction marker", () => {
+      const span = makeSpan("Agent", 0, 30, 1000, [
+        makeCompactionEventNode(5, { uuid: "done" }),
+        makeCompactionEventNode(10, {
+          uuid: "failed",
+          error: "provider failed",
+        }),
+      ]);
+
+      const markers = collectMarkers(span, "direct");
+
+      expect(markers.map((m) => [m.kind, m.reference, m.tooltip])).toEqual([
+        ["compaction", "done", "Context compaction: 10,000 → 5,000 tokens"],
+        ["error", "failed", "Compaction failed: provider failed"],
+      ]);
+    });
+  });
+
   describe("depth modes", () => {
     it("direct: collects only from own events", () => {
       const childSpan = makeSpan("Child", 10, 20, 1000, [

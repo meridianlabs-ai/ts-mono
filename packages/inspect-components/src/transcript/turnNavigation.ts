@@ -1,3 +1,5 @@
+import { modelCallAddsNoTurn } from "@tsmono/inspect-common/utils";
+
 import {
   computeTurnMap,
   outlineFilterVisitors,
@@ -124,10 +126,16 @@ function agentBoundaryName(node: EventNode): string | undefined {
   return undefined;
 }
 
+/** Whether the node is a model call that opens a turn. A call that adds no
+ *  turn (a native compaction request) stays in the turn before it. */
+const opensTurn = (node: EventNode): boolean =>
+  node.event.event === "model" && !modelCallAddsNoTurn(node.event);
+
 /**
- * Resolve an event to the nearest preceding model IN THE SAME AGENT LANE —
- * a plain document-order back-scan would land a main-lane tool that follows
- * a subagent span on the subagent's last turn instead of its own.
+ * Resolve an event to the nearest preceding turn's model IN THE SAME AGENT
+ * LANE — a plain document-order back-scan would land a main-lane tool that
+ * follows a subagent span on the subagent's last turn instead of its own. A
+ * model call that adds no turn (a native compaction request) is no anchor.
  */
 export function resolveEventTurnAnchor(
   flattenedNodes: EventNode[],
@@ -148,8 +156,7 @@ export function resolveEventTurnAnchor(
       sentinelDepth = undefined;
     }
     const laneId = top ? top.laneId : null;
-    const event = node.event;
-    if (event.event === "model" && sentinelDepth === undefined) {
+    if (sentinelDepth === undefined && opensTurn(node)) {
       lastAnchorByLane.set(laneId, node.id);
     }
     if (node.id === eventId) {
@@ -194,8 +201,7 @@ export function focusedTurnNodes(
   if (!target || !last) return [];
   const end = flat.indexOf(last) + 1;
   const isLastTurn =
-    target.event.event === "model" &&
-    !flat.slice(end).some((n) => n.event.event === "model");
+    target.event.event === "model" && !flat.slice(end).some(opensTurn);
   const trailing = isLastTurn
     ? flat.slice(end).filter((n) => kSampleTerminalEvents.has(n.event.event))
     : [];
@@ -206,7 +212,8 @@ export function focusedTurnNodes(
 
 /**
  * Flat-list slice for a focused event: a model's whole turn (up to the next
- * model at same-or-shallower depth), otherwise the event and its descendants.
+ * turn's model at same-or-shallower depth), otherwise the event and its
+ * descendants.
  */
 function turnSlice(flat: EventNode[], eventId: string): EventNode[] {
   const start = flat.findIndex((n) => n.id === eventId);
@@ -220,7 +227,7 @@ function turnSlice(flat: EventNode[], eventId: string): EventNode[] {
     if (!node) break;
     if (node.depth < depth) break;
     if (isModel) {
-      if (node.depth === depth && node.event.event === "model") break;
+      if (node.depth === depth && opensTurn(node)) break;
     } else if (node.depth <= depth) {
       break;
     }

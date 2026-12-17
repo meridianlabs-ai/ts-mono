@@ -459,7 +459,7 @@ export function spliceToTimeline(
     const items = next?.branchedFrom
       ? node.content.slice(0, forkIndex(node, next.branchedFrom) + 1)
       : node.content;
-    for (const item of items) {
+    for (const item of items.flatMap(unwrapUtilityRequest)) {
       content.push(
         item.type === "event"
           ? new TimelineEvent(stripSuffix(item.event, `:${node.id}`, node.id))
@@ -468,9 +468,11 @@ export function spliceToTimeline(
     }
   });
   const events = content.flatMap((c) => (c.type === "event" ? [c.event] : []));
-  if (events.length === content.length) return buildTimeline(events);
+  if (events.length === content.length) {
+    return wrapUtilityRequests(buildTimeline(events));
+  }
   const host = path[0];
-  return {
+  return wrapUtilityRequests({
     name: host.name,
     description: "",
     root: new TimelineSpan({
@@ -479,7 +481,7 @@ export function spliceToTimeline(
       spanType: host.spanType,
       content: rebuildEventRuns(content),
     }),
-  };
+  });
 }
 
 function rebuildEventRuns(
@@ -1507,11 +1509,112 @@ function isAgentTurn(origin: string | null | undefined): boolean {
   return origin === "agent";
 }
 
-/**
- * An agent turn by its recorded origin, or a call that records none.
- */
+/** An agent turn by its recorded origin, or a call that records none. */
 function mayBeTurn(event: ModelEvent): boolean {
   return event.origin == null || isAgentTurn(event.origin);
+}
+
+/**
+ * Whether a model call used a tool: a tool call, or a provider-side tool
+ * use (web search, code execution, remote MCP) recorded in its content, in
+ * any of its choices.
+ */
+function acts(event: ModelEvent): boolean {
+  return event.output.choices.some(({ message }) => {
+    if ((message.tool_calls?.length ?? 0) > 0) {
+      return true;
+    }
+    const content = message.content;
+    return (
+      Array.isArray(content) && content.some((part) => part.type === "tool_use")
+    );
+  });
+}
+
+/**
+ * A timeline with each agent turn recorded with `utility` set that used no
+ * tool shown as a utility span, for display.
+ *
+ * A bridged agent classifies a request as utility (a summary, a title). The
+ * classification comes from the request, which the sandbox can shape, so a
+ * call that acts is not hidden by it, and a span whose every model call
+ * would be hidden keeps its last. Neither timeline builder reads the
+ * classification, since scans and replay read Python's tree, so this also
+ * applies to the timelines a log stores.
+ */
+export function wrapUtilityRequests(timeline: Timeline): Timeline {
+  return { ...timeline, root: wrapUtilityRequestsIn(timeline.root) };
+}
+
+/**
+ * The call a wrapUtilityRequests wrapper holds, so a timeline rebuilt from
+ * shown content (spliceToTimeline) sees the events the builder saw. The
+ * wrapper is known by its shape, which copies of the span keep: its id is
+ * made from its one call, which was recorded in another span.
+ */
+function unwrapUtilityRequest(
+  item: TimelineEvent | TimelineSpan
+): (TimelineEvent | TimelineSpan)[] {
+  if (item.type !== "span" || !item.utility || item.content.length !== 1) {
+    return [item];
+  }
+  const [wrapped] = item.content;
+  return wrapped?.type === "event" &&
+    wrapped.event.event === "model" &&
+    wrapped.event.utility === true &&
+    wrapped.event.uuid != null &&
+    wrapped.event.span_id !== item.id &&
+    item.id === `utility-request-${wrapped.event.uuid}`
+    ? [wrapped]
+    : [item];
+}
+
+function wrapUtilityRequestsIn(span: TimelineSpan): TimelineSpan {
+  if (span.utility) {
+    return span;
+  }
+  const hides = (item: TimelineEvent | TimelineSpan): item is TimelineEvent =>
+    item.type === "event" &&
+    item.event.event === "model" &&
+    item.event.utility === true &&
+    !acts(item.event);
+  const calls = span.content.flatMap((item, index) =>
+    item.type === "event" && item.event.event === "model" ? [index] : []
+  );
+  const kept = calls.every((index) => {
+    const item = span.content[index];
+    return item !== undefined && hides(item);
+  })
+    ? calls.at(-1)
+    : undefined;
+  const content = span.content.map((item, index) => {
+    if (item.type === "span") {
+      return wrapUtilityRequestsIn(item);
+    }
+    if (!hides(item) || index === kept) {
+      return item;
+    }
+    return createTimelineSpan(
+      `utility-request-${item.event.uuid ?? `${span.id}-${index}`}`,
+      "utility",
+      "agent",
+      [item],
+      true
+    );
+  });
+  return new TimelineSpan({
+    id: span.id,
+    name: span.name,
+    spanType: span.spanType,
+    content,
+    branches: span.branches.map(wrapUtilityRequestsIn),
+    branchedFrom: span.branchedFrom,
+    description: span.description,
+    utility: span.utility,
+    toolInvoked: span.toolInvoked,
+    agentResult: span.agentResult,
+    outline: span.outline,
+  });
 }
 
 function isWarmupCall(event: ModelEvent): boolean {
@@ -1925,9 +2028,11 @@ export function buildTimeline(events: Event[]): Timeline {
 
     if (agentNode) {
       agentNode.name = "main";
+      // Results first, while every model call is still in its span's
+      // content: a result can reach only a call then wrapped as utility.
+      extractAgentResults(agentNode);
       wrapUtilityEvents(agentNode);
       classifyUtilityAgents(agentNode);
-      extractAgentResults(agentNode);
 
       // Prepend init span to agent content
       if (initSpanObj) {
@@ -1963,9 +2068,11 @@ export function buildTimeline(events: Event[]): Timeline {
     // No phase spans - treat entire tree as agent
     const agentRoot = buildAgentFromTree(tree);
     if (agentRoot) {
+      // Results first, while every model call is still in its span's
+      // content: a result can reach only a call then wrapped as utility.
+      extractAgentResults(agentRoot);
       wrapUtilityEvents(agentRoot);
       classifyUtilityAgents(agentRoot);
-      extractAgentResults(agentRoot);
       root = agentRoot;
     } else {
       // All content was empty — construct an empty root

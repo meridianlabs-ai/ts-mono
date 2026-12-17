@@ -1,7 +1,7 @@
 import { isRecord } from "@tsmono/util";
 
 import { sampleHandlesEqual } from "../app/shared/sample";
-import { FilterError, LogState, ScoreLabel } from "../app/types";
+import { LogState, ScoreLabel } from "../app/types";
 
 import { StoreState } from "./store";
 
@@ -17,12 +17,6 @@ export interface LogSlice {
     // Set filter criteria
     setFilter: (filter: string) => void;
 
-    // Set the filter error
-    setFilterError: (error: FilterError) => void;
-
-    // Clear the filter error
-    clearFilterError: () => void;
-
     // Record the score-column choice made on `logFile`
     setSelectedScores: (logFile: string, scores: ScoreLabel[]) => void;
 
@@ -30,7 +24,6 @@ export interface LogSlice {
     resetFiltering: () => void;
 
     setFilteredSampleCount: (count: number) => void;
-    clearFilteredSampleCount: () => void;
   };
 }
 
@@ -40,7 +33,6 @@ const initialState = {
 
   // Filter state
   filter: "",
-  filterError: undefined,
 
   scoreSelection: undefined,
 };
@@ -91,15 +83,6 @@ export const createLogSlice = (
         set((state) => {
           state.log.filter = filter;
         }),
-      setFilterError: (error: FilterError) =>
-        set((state) => {
-          state.log.filterError = error;
-        }),
-      clearFilterError: () => {
-        set((state) => {
-          state.log.filterError = undefined;
-        });
-      },
       setSelectedScores: (logFile: string, scores: ScoreLabel[]) =>
         set((state) => {
           state.log.scoreSelection = { logFile, scores };
@@ -107,18 +90,12 @@ export const createLogSlice = (
       resetFiltering: () =>
         set((state) => {
           state.log.filter = "";
-          state.log.filterError = undefined;
           state.log.scoreSelection = undefined;
         }),
 
       setFilteredSampleCount: (count: number) => {
         set((state) => {
           state.log.filteredSampleCount = count;
-        });
-      },
-      clearFilteredSampleCount: () => {
-        set((state) => {
-          state.log.filteredSampleCount = undefined;
         });
       },
     },

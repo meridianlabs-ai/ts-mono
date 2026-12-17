@@ -9,6 +9,7 @@ import {
 } from "@tsmono/react/components";
 import { useScrollDirection } from "@tsmono/react/hooks";
 
+import { kLogViewSamplesTabId } from "../../constants";
 import { refreshLog } from "../../state/actions";
 import {
   useEvalSpec,
@@ -48,10 +49,6 @@ export const LogView: FC = () => {
   const runningMetrics = useSelectedRunningMetrics().data;
 
   // Use individual tab config hooks
-  const samplesTabConfig = useSamplesTabConfig(selectedLogDetails?.status, () =>
-    refreshLog(logFile)
-  );
-
   const intoTabConfig = useInfoTabConfig(
     evalSpec,
     selectedLogDetails?.plan,
@@ -93,8 +90,7 @@ export const LogView: FC = () => {
 
   const jsonTabConfig = useJsonTabConfig(selectedLogDetails);
 
-  const tabs: Record<string, TabDescriptor> = {
-    samples: samplesTabConfig,
+  const otherTabs: Record<string, TabDescriptor> = {
     task: taskTabConfig,
     model: modelsTabConfig,
     ...(sentinelsTabConfig ? { sentinels: sentinelsTabConfig } : {}),
@@ -102,6 +98,22 @@ export const LogView: FC = () => {
     config: intoTabConfig,
     ...(selectedLogDetails?.error ? { error: errorTabConfig } : {}),
     json: jsonTabConfig,
+  };
+
+  const selectedTab = useWorkspaceTab([
+    kLogViewSamplesTabId,
+    ...Object.values(otherTabs).map((tab) => tab.id),
+  ]);
+
+  const samplesTabConfig = useSamplesTabConfig(
+    selectedLogDetails?.status,
+    () => refreshLog(logFile),
+    selectedTab === kLogViewSamplesTabId
+  );
+
+  const tabs: Record<string, TabDescriptor> = {
+    samples: samplesTabConfig,
+    ...otherTabs,
   };
 
   const scrollRefs = Object.values(tabs).flatMap((tab) =>
@@ -112,7 +124,6 @@ export const LogView: FC = () => {
     stayHiddenOnUpScroll: true,
   });
 
-  const selectedTab = useWorkspaceTab(Object.values(tabs).map((tab) => tab.id));
   // A sample's terminals view wants the height: the title shows collapsed
   // while one is mounted (derived, so leaving it shows the scroll state
   // again).

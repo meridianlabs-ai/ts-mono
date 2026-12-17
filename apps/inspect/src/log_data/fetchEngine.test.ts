@@ -256,7 +256,6 @@ const createFakeDb = (initialRows: Log[] = []): FakeDb => {
         logFiles: Object.keys(rows).length,
         logSummaries: 0,
         logHeaders: 0,
-        sampleSummaries: 0,
       }),
   };
 };
@@ -267,10 +266,6 @@ const createFakeDb = (initialRows: Log[] = []): FakeDb => {
 // a real database.
 const createFakeSink = (db?: FakeDb) => {
   const calls = {
-    replaceRows: [] as Log[][],
-    mergeRows: [] as Record<string, Partial<Log>>[],
-    setListing: [] as LogHandle[][],
-    mergePreviews: [] as Record<string, LogPreview>[],
     listed: [] as LogHandle[][],
     writePreviews: [] as Record<string, LogPreview>[],
     writeDetails: [] as Record<string, LogDetails>[],
@@ -279,18 +274,6 @@ const createFakeSink = (db?: FakeDb) => {
     clearAll: 0,
   };
   const sink: LogsContentSink = {
-    replaceRows: (rows) => {
-      calls.replaceRows.push(rows);
-    },
-    mergeRows: (patches) => {
-      calls.mergeRows.push(patches);
-    },
-    setListing: (handles) => {
-      calls.setListing.push(handles);
-    },
-    mergePreviews: (previews) => {
-      calls.mergePreviews.push(previews);
-    },
     applyListing: async ({ deleted, invalidated, listing }) => {
       calls.deleted.push(...deleted);
       if (invalidated.length > 0) {
@@ -378,7 +361,6 @@ describe("FetchEngine.ensure (detailed)", () => {
       expect(sinkCalls.writeDetails).toEqual([
         { "logs/a.eval": makeDetails("logs/a.eval") },
       ]);
-      expect(sinkCalls.mergePreviews.length).toBe(1);
     });
   });
 
@@ -435,12 +417,10 @@ describe("FetchEngine.ensure (detailed)", () => {
       database: createFakeDb([cached]),
     });
 
-    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
 
-    // The hit merges the cached row into the cache (beyond the start() seed).
-    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart + 1);
-    expect(sinkCalls.mergeRows[mergesAtStart]).toEqual({ "a.eval": cached });
+    // Resolved from the stored row, ahead of anything fetched.
+    expect(sinkCalls.writeDetails).toEqual([]);
     // The background refresh still fetches fresh data and writes it through.
     await vi.waitFor(() => {
       expect(fake.detailCalls).toEqual([{ file: "a.eval", cached: false }]);
@@ -458,30 +438,13 @@ describe("FetchEngine.ensure (detailed)", () => {
       database: createFakeDb([cached]),
     });
 
-    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
 
-    // The settle came from the network (fresh, success), not the stale row —
-    // no read-through merge happened.
-    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart);
+    // The settle came from the network (fresh, success), not the stale row.
     expect(sinkCalls.writeDetails).toContainEqual({
       "a.eval": makeDetails("a.eval"),
     });
     expect(fake.detailCalls).toEqual([{ file: "a.eval", cached: false }]);
-  });
-
-  it("resolves against the listing key when given a relative suffix", async () => {
-    const fake = createFakeApi();
-    const { engine } = await createEngine({
-      api: fake.api,
-      database: createFakeDb([listedRow(handle("dir/logs/a.eval", 5))]),
-    });
-
-    await engine.ensure("logs/a.eval", { depth: "detailed", priority: "user" });
-
-    expect(fake.detailCalls).toEqual([
-      { file: "dir/logs/a.eval", cached: false },
-    ]);
   });
 
   it("user-priority fetches front-run queued background work", async () => {
@@ -552,7 +515,7 @@ describe("FetchEngine.ensure (detailed)", () => {
 });
 
 describe("FetchEngine.start", () => {
-  it("hydrates the cache from persisted rows (cache-only seed)", async () => {
+  it("takes the stored rows as its listing, without writing or fetching", async () => {
     const rows = [
       detailedRow(handle("a.eval", 2)),
       listedRow(handle("b.eval", 1)),
@@ -563,10 +526,9 @@ describe("FetchEngine.start", () => {
       database: createFakeDb(rows),
     });
 
-    expect(sinkCalls.replaceRows).toEqual([rows]);
     expect(engine.listing()).toEqual(rows);
-    // Seeding is cache-only: nothing is re-persisted or fetched.
     expect(sinkCalls.writeDetails).toEqual([]);
+    expect(sinkCalls.writePreviews).toEqual([]);
   });
 
   it("a start superseded while its readLogs settles never seeds the new session", async () => {
@@ -597,8 +559,6 @@ describe("FetchEngine.start", () => {
     rowsA.resolve([previewedRow(handle("a.eval", 1))]);
     await startA;
 
-    expect(sinkA.calls.replaceRows).toEqual([]);
-    expect(sinkB.calls.replaceRows).toEqual([[rowB]]);
     expect(engine.listing()).toEqual([rowB]);
   });
 });
@@ -1006,6 +966,496 @@ describe("FetchEngine.applyListing", () => {
       ])
     );
   });
+
+  describe("details fetched before a file changed", () => {
+    const written = (calls: { writeDetails: Record<string, LogDetails>[] }) =>
+      calls.writeDetails.flatMap((batch) =>
+        Object.values(batch).map((details) => details.eval.eval_id)
+      );
+    const versioned = {
+      detailsFor: (file: string, nthCall: number) =>
+        makeDetails(`${file}#${nthCall}`),
+    };
+    const listed = (mtime: number, invalidated: string[] = []) => ({
+      listing: [handle("a.eval", mtime)],
+      invalidated,
+      deleted: [],
+      persistListing: true,
+    });
+
+    it("are not written when they settle while the change is applied", async () => {
+      const fake = createFakeApi({ gated: true, ...versioned });
+      const { sink, calls } = createFakeSink();
+      const { engine } = await createEngine(
+        {
+          api: fake.api,
+          sink: {
+            ...sink,
+            applyListing: async (change) => {
+              if (change.invalidated.includes("a.eval")) {
+                fake.gates.shift()?.resolve();
+                await tick();
+                await tick();
+              }
+              return sink.applyListing(change);
+            },
+          },
+        },
+        { concurrency: 2 }
+      );
+      await engine.applyListing(listed(1));
+      await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+
+      await engine.applyListing(listed(2, ["a.eval"]));
+      await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+      fake.gates[0]?.resolve();
+
+      await vi.waitFor(() => expect(written(calls)).toContain("a.eval#2"));
+      expect(written(calls)).toEqual(["a.eval#2"]);
+    });
+
+    it("are not written when they were waiting to be flushed", async () => {
+      const fake = createFakeApi({ gated: true, ...versioned });
+      const { sink, calls } = createFakeSink();
+      const firstFlush = deferred<void>();
+      let flushes = 0;
+      const { engine } = await createEngine(
+        {
+          api: fake.api,
+          sink: {
+            ...sink,
+            // The first flush stays in flight, so later results wait behind it.
+            writeDetails: async (details) => {
+              flushes += 1;
+              if (flushes === 1) {
+                await firstFlush.promise;
+              }
+              return sink.writeDetails(details);
+            },
+          },
+        },
+        { concurrency: 1 }
+      );
+      const both = (bMtime: number, invalidated: string[] = []) => ({
+        listing: [handle("a.eval", 1), handle("b.eval", bMtime)],
+        invalidated,
+        deleted: [],
+        persistListing: true,
+      });
+      const fetchesOf = (file: string) =>
+        fake.detailCalls.filter((call) => call.file === file).length;
+      const releaseNext = async () => {
+        await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+        fake.gates.shift()?.resolve();
+        await tick();
+      };
+      await engine.applyListing(both(1));
+      await releaseNext();
+      await vi.waitFor(() => expect(flushes).toBe(1));
+      await releaseNext();
+      expect(fetchesOf("b.eval")).toBe(1);
+
+      // b.eval's first result is waiting behind the flush when it changes;
+      // its replacement is still being fetched when the flush ends.
+      await engine.applyListing(both(2, ["b.eval"]));
+      await vi.waitFor(() => expect(fetchesOf("b.eval")).toBe(2));
+      firstFlush.resolve();
+      await tick();
+      await tick();
+
+      expect(written(calls)).not.toContain("b.eval#1");
+      fake.releaseAll();
+      await vi.waitFor(() => expect(written(calls)).toContain("b.eval#2"));
+    });
+
+    /** An engine that already knows a.eval at mtime 1, as after a sync. */
+    const knowing = (
+      fake: ReturnType<typeof createFakeApi>,
+      wrap: (sink: LogsContentSink) => LogsContentSink = (sink) => sink
+    ) => {
+      const database = createFakeDb([listedRow(handle("a.eval", 1))]);
+      const { sink, calls } = createFakeSink(database);
+      return createEngine(
+        { api: fake.api, database, sink: wrap(sink) },
+        { concurrency: 1 }
+      ).then(({ engine }) => ({ engine, calls }));
+    };
+    const waitFor = (engine: FetchEngine, file: string) => {
+      const state = { settled: false };
+      const promise = engine
+        .ensure(file, { depth: "detailed", priority: "user" })
+        .finally(() => {
+          state.settled = true;
+        });
+      return { state, promise };
+    };
+
+    it("leave a waiting caller waiting for the read that replaces them", async () => {
+      const fake = createFakeApi({ gated: true, ...versioned });
+      const { engine, calls } = await knowing(fake);
+      const caller = waitFor(engine, "a.eval");
+      await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+
+      await engine.applyListing(listed(2, ["a.eval"]));
+      fake.gates.shift()?.resolve();
+      await tick();
+      await tick();
+      expect(written(calls)).toEqual([]);
+      expect(caller.state.settled).toBe(false);
+
+      fake.releaseAll();
+      await caller.promise;
+      await vi.waitFor(() => expect(written(calls)).toEqual(["a.eval#2"]));
+    });
+
+    it("are replaced ahead of older backfill work when a caller is waiting", async () => {
+      const fake = createFakeApi({ gated: true, ...versioned });
+      const { engine } = await knowing(fake);
+      // Backfill for files an earlier sync listed is already queued at
+      // High behind the one busy worker.
+      const earlier = ["b.eval", "c.eval"];
+      await engine.applyListing({
+        listing: [handle("a.eval", 1), ...earlier.map((n) => handle(n, 1))],
+        invalidated: earlier,
+        deleted: [],
+        persistListing: true,
+      });
+      await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+      const caller = waitFor(engine, "a.eval");
+      // Let the caller's own read reach the queue before the change removes it.
+      await tick();
+
+      await engine.applyListing({
+        listing: [handle("a.eval", 2), ...earlier.map((n) => handle(n, 1))],
+        invalidated: ["a.eval"],
+        deleted: [],
+        persistListing: true,
+      });
+      fake.gates.shift()?.resolve();
+      await vi.waitFor(() => expect(fake.detailCalls).toHaveLength(2));
+
+      expect(fake.detailCalls[1]?.file).toBe("a.eval");
+      fake.releaseAll();
+      await caller.promise;
+    });
+
+    it("do not take a preview that is being fetched down with them when they succeed", async () => {
+      // Details finishing drops the queued preview they make redundant, but
+      // one already in flight may be newer and still reports.
+      const previews: (() => void)[] = [];
+      const api = testClientAPI({
+        get_log_details: (file) => Promise.resolve(makeDetails(file)),
+        get_log_summaries_settled: (files) =>
+          new Promise((resolve) =>
+            previews.push(() =>
+              resolve(
+                files.map(() => ({
+                  ok: true,
+                  value: testLogPreview({ eval_id: "fetched preview" }),
+                }))
+              )
+            )
+          ),
+      });
+      const { sink, calls } = createFakeSink();
+      const { engine } = await createEngine({ api, sink }, { concurrency: 2 });
+      await engine.applyListing(listed(1, ["a.eval"]));
+      await vi.waitFor(() => expect(previews).toHaveLength(1));
+      await vi.waitFor(() => expect(calls.writeDetails).toHaveLength(1));
+
+      previews[0]?.();
+
+      await vi.waitFor(() =>
+        expect(
+          calls.writePreviews.flatMap((batch) =>
+            Object.values(batch).map((preview) => preview.eval_id)
+          )
+        ).toContain("fetched preview")
+      );
+    });
+
+    it("are replaced ahead of the backfill when a caller is waiting", async () => {
+      const fake = createFakeApi({ gated: true, ...versioned });
+      const { engine } = await knowing(fake);
+      const caller = waitFor(engine, "a.eval");
+      await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+      const others = ["b.eval", "c.eval", "d.eval"];
+
+      await engine.applyListing({
+        listing: [
+          ...others.map((name) => handle(name, 1)),
+          handle("a.eval", 2),
+        ],
+        invalidated: [...others, "a.eval"],
+        deleted: [],
+        persistListing: true,
+      });
+      fake.gates.shift()?.resolve();
+      await vi.waitFor(() => expect(fake.detailCalls).toHaveLength(2));
+
+      expect(fake.detailCalls[1]?.file).toBe("a.eval");
+      fake.releaseAll();
+      await caller.promise;
+    });
+
+    it("are replaced by one read, not two, when a worker is free", async () => {
+      const fake = createFakeApi({ gated: true, ...versioned });
+      const database = createFakeDb([listedRow(handle("a.eval", 1))]);
+      const { sink, calls } = createFakeSink(database);
+      const { engine } = await createEngine({ api: fake.api, database, sink });
+      const caller = waitFor(engine, "a.eval");
+      await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+
+      await engine.applyListing(listed(2, ["a.eval"]));
+      await tick();
+      fake.releaseAll();
+      await caller.promise;
+      await tick();
+
+      expect(fake.detailCalls.map((call) => call.file)).toEqual([
+        "a.eval",
+        "a.eval",
+      ]);
+      expect(written(calls)).toEqual(["a.eval#2"]);
+    });
+
+    it("leave a deletion error for a log that was shown from the cache", async () => {
+      // Its caller was answered from the stored row; only the refresh behind
+      // that answer is still in flight when the file is deleted.
+      const fake = createFakeApi({ gated: true, ...versioned });
+      const database = createFakeDb([detailedRow(handle("a.eval", 1))]);
+      const { sink } = createFakeSink(database);
+      const { engine } = await createEngine({ api: fake.api, database, sink });
+      await engine.ensure("a.eval", { depth: "detailed", priority: "user" });
+      await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+
+      await engine.applyListing({
+        listing: [],
+        invalidated: [],
+        deleted: ["a.eval"],
+        persistListing: true,
+      });
+
+      expect(engine.fetchState("a.eval")?.details_fetch_error).toBe(
+        "Log file deleted: a.eval"
+      );
+      fake.releaseAll();
+    });
+
+    it("are not written when the file was deleted, and its caller is told why", async () => {
+      const fake = createFakeApi({ gated: true, ...versioned });
+      const { engine, calls } = await knowing(fake);
+      const caller = waitFor(engine, "a.eval");
+      await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+
+      await engine.applyListing({
+        listing: [],
+        invalidated: [],
+        deleted: ["a.eval"],
+        persistListing: true,
+      });
+      await expect(caller.promise).rejects.toThrow("Log file deleted: a.eval");
+      fake.releaseAll();
+      await tick();
+      await tick();
+
+      expect(written(calls)).toEqual([]);
+      expect(engine.listing()).toEqual([]);
+      // A view waiting on the header reads its error from here.
+      expect(engine.fetchState("a.eval")?.details_fetch_error).toBe(
+        "Log file deleted: a.eval"
+      );
+    });
+
+    it("are not written when the change failed to apply; the caller gets the next read", async () => {
+      const fake = createFakeApi({ gated: true, ...versioned });
+      const failing = vi.fn<LogsContentSink["applyListing"]>();
+      const { engine, calls } = await knowing(fake, (sink) => ({
+        ...sink,
+        applyListing: failing.mockImplementation((change) =>
+          sink.applyListing(change)
+        ),
+      }));
+      const caller = waitFor(engine, "a.eval");
+      await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+      failing.mockRejectedValueOnce(new Error("quota"));
+
+      await expect(engine.applyListing(listed(2, ["a.eval"]))).rejects.toThrow(
+        "quota"
+      );
+      fake.gates.shift()?.resolve();
+      await tick();
+      await tick();
+      expect(caller.state.settled).toBe(false);
+
+      fake.releaseAll();
+      await caller.promise;
+      expect(written(calls)).toEqual(["a.eval#2"]);
+    });
+
+    it("do not clear the error of the read that replaced them", async () => {
+      // Only the first read waits to be answered; every later one fails.
+      const first = Promise.withResolvers<LogDetails>();
+      let reads = 0;
+      const api = testClientAPI({
+        get_log_details: () => {
+          reads += 1;
+          return reads === 1
+            ? first.promise
+            : Promise.reject(new Error("boom"));
+        },
+        get_log_summaries_settled: (files) =>
+          Promise.resolve(
+            files.map((file) => ({ ok: true, value: makePreview(file) }))
+          ),
+      });
+      const database = createFakeDb([listedRow(handle("a.eval", 1))]);
+      const { sink, calls } = createFakeSink(database);
+      const { engine } = await createEngine(
+        { api, database, sink },
+        { concurrency: 2 }
+      );
+      await engine.applyListing(listed(1));
+      await vi.waitFor(() => expect(reads).toBe(1));
+
+      await engine.applyListing(listed(2, ["a.eval"]));
+      await vi.waitFor(() =>
+        expect(engine.fetchState("a.eval")?.details_fetch_error).toBe("boom")
+      );
+      first.resolve(makeDetails("a.eval#old"));
+      await tick();
+      await tick();
+
+      expect(engine.fetchState("a.eval")?.details_fetch_error).toBe("boom");
+      expect(written(calls)).toEqual([]);
+    });
+
+    it("are not retried for a deleted file, and the reason stays on record", async () => {
+      const fake = createFakeApi({
+        gated: true,
+        ...versioned,
+        failFor: ["a.eval"],
+      });
+      const { engine } = await knowing(fake);
+      const caller = waitFor(engine, "a.eval");
+      await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+
+      await engine.applyListing({
+        listing: [],
+        invalidated: [],
+        deleted: ["a.eval"],
+        persistListing: true,
+      });
+      await expect(caller.promise).rejects.toThrow("Log file deleted: a.eval");
+      fake.gates.shift()?.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      expect(fake.detailCalls).toHaveLength(1);
+      expect(engine.fetchState("a.eval")?.details_fetch_error).toBe(
+        "Log file deleted: a.eval"
+      );
+    });
+
+    it("includes a preview that was being fetched", async () => {
+      const batches: ((eval_id: string) => void)[] = [];
+      const api = testClientAPI({
+        get_log_details: (file) => Promise.resolve(makeDetails(file)),
+        get_log_summaries_settled: (files) =>
+          new Promise((resolve) =>
+            batches.push((eval_id) =>
+              resolve(
+                files.map(() => ({
+                  ok: true,
+                  value: testLogPreview({ eval_id }),
+                }))
+              )
+            )
+          ),
+      });
+      const database = createFakeDb([listedRow(handle("a.eval", 1))]);
+      const { sink, calls } = createFakeSink(database);
+      const { engine } = await createEngine(
+        { api, database, sink },
+        { concurrency: 2 }
+      );
+      await engine.applyListing(listed(1));
+      await vi.waitFor(() => expect(batches).toHaveLength(1));
+
+      await engine.applyListing(listed(2, ["a.eval"]));
+      await vi.waitFor(() => expect(batches).toHaveLength(2));
+      batches[0]?.("before the change");
+      await tick();
+      batches[1]?.("after the change");
+
+      const previewed = () =>
+        calls.writePreviews.flatMap((batch) =>
+          Object.values(batch).map((preview) => preview.eval_id)
+        );
+      await vi.waitFor(() => expect(previewed()).toContain("after the change"));
+      expect(previewed()).not.toContain("before the change");
+    });
+
+    it("leave no preview behind when one was waiting to be flushed", async () => {
+      // After the change the file's own preview can't be fetched, so nothing
+      // newer replaces what the old read left staged.
+      const state = { changed: false };
+      const fake = createFakeApi({
+        gated: true,
+        ...versioned,
+        failSummaryWhen: (file) => state.changed && file === "b.eval",
+      });
+      const { sink, calls } = createFakeSink();
+      const firstFlush = deferred<void>();
+      let flushes = 0;
+      const { engine } = await createEngine(
+        {
+          api: fake.api,
+          sink: {
+            ...sink,
+            // The first flush stays in flight, so later previews wait.
+            writePreviews: async (previews) => {
+              flushes += 1;
+              if (flushes === 1) {
+                await firstFlush.promise;
+              }
+              return sink.writePreviews(previews);
+            },
+          },
+        },
+        { concurrency: 1 }
+      );
+      const both = (bMtime: number, invalidated: string[] = []) => ({
+        listing: [handle("a.eval", 1), handle("b.eval", bMtime)],
+        invalidated,
+        deleted: [],
+        persistListing: true,
+      });
+      await engine.applyListing(both(1));
+      await vi.waitFor(() => expect(flushes).toBe(1));
+      const previewed = () =>
+        calls.writePreviews.flatMap((batch) =>
+          Object.values(batch).map((preview) => preview.eval_id)
+        );
+      const releaseNext = async () => {
+        await vi.waitFor(() => expect(fake.gates).toHaveLength(1));
+        fake.gates.shift()?.resolve();
+        await tick();
+      };
+      await releaseNext();
+      await releaseNext();
+
+      // The preview derived from b.eval's first read is staged behind the
+      // held flush when the file changes.
+      state.changed = true;
+      await engine.applyListing(both(2, ["b.eval"]));
+      firstFlush.resolve();
+      await tick();
+      await tick();
+
+      expect(previewed()).not.toContain("b.eval#1");
+      fake.releaseAll();
+    });
+  });
 });
 
 describe("FetchEngine.applyListing epoch fencing", () => {
@@ -1038,7 +1488,6 @@ describe("FetchEngine.applyListing epoch fencing", () => {
     expect(calls.deleted).toEqual([]);
     expect(calls.reset).toEqual([]);
     expect(calls.listed).toEqual([]);
-    expect(calls.setListing).toEqual([]);
   });
 
   it("stops mutating when a restart lands mid-apply", async () => {
@@ -1084,7 +1533,6 @@ describe("FetchEngine.applyListing epoch fencing", () => {
     expect(result).toEqual([]);
     expect(engine.listing()).toEqual([]);
     expect(secondCalls.listed).toEqual([]);
-    expect(secondCalls.setListing).toEqual([]);
   });
 
   it("a listing sync resolving after a dir switch cannot mutate the new session (regression)", async () => {
@@ -1109,7 +1557,6 @@ describe("FetchEngine.applyListing epoch fencing", () => {
     expect(await sync).toEqual([]);
     expect(engine.listing()).toEqual([]);
     expect(calls.listed).toEqual([]);
-    expect(calls.setListing).toEqual([]);
     expect(calls.reset).toEqual([]);
   });
 });
@@ -1576,20 +2023,17 @@ describe("FetchEngine passive vs active demand (F2)", () => {
   it("a passive fetch on a cache hit enqueues no refresh", async () => {
     const cached = detailedRow(handle("a.eval"));
     const fake = createFakeApi();
-    const { engine, sinkCalls } = await createEngine({
+    const { engine } = await createEngine({
       api: fake.api,
       database: createFakeDb([cached]),
     });
 
-    const mergesAtStart = sinkCalls.mergeRows.length;
     await engine.ensure("a.eval", {
       depth: "detailed",
       priority: "user",
       demand: "passive",
     });
 
-    expect(sinkCalls.mergeRows.length).toBe(mergesAtStart + 1);
-    expect(sinkCalls.mergeRows[mergesAtStart]).toEqual({ "a.eval": cached });
     await tick();
     expect(fake.detailCalls).toEqual([]);
   });
@@ -2088,7 +2532,10 @@ describe("FetchEngine records details that fetch but fail ingestion", () => {
       persistListing: true,
     });
 
-    expect(engine.fetchState("a.eval")).toBeUndefined();
+    // Only the deletion is on record, not the old file's failure.
+    expect(engine.fetchState("a.eval")?.details_fetch_error).toBe(
+      "Log file deleted: a.eval"
+    );
   });
 
   it("drops an ingest failure that resolves after a newer read of the log was claimed", async () => {

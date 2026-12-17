@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  testCompactionEvent,
   testModelEvent,
   testSpanBeginEvent,
 } from "@tsmono/inspect-common/testing";
@@ -89,6 +90,34 @@ describe("OutlineRow collapse chevron", () => {
     expect(container.querySelector("i.bi-chevron-right")).toBeNull();
     fireEvent.click(container.querySelector(`.${styles.toggle}`)!);
     expect(setCollapsed).not.toHaveBeenCalled();
+  });
+});
+
+describe("OutlineRow compaction label", () => {
+  afterEach(() => cleanup());
+
+  it("labels a completed and a failed compaction", () => {
+    render(
+      <>
+        <OutlineRow
+          node={eventNode(testCompactionEvent())}
+          getCollapsed={() => false}
+          setCollapsed={() => {}}
+        />
+        <OutlineRow
+          node={eventNode(
+            testCompactionEvent({ metadata: { error: "provider failed" } })
+          )}
+          getCollapsed={() => false}
+          setCollapsed={() => {}}
+        />
+      </>
+    );
+
+    expect(screen.getByText("compaction", { exact: true })).toBeDefined();
+    expect(
+      screen.getByText("compaction failed", { exact: true })
+    ).toBeDefined();
   });
 });
 
