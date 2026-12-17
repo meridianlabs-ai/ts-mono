@@ -7,6 +7,7 @@ import { encodeBase64Url } from "@tsmono/util";
 
 import { apiScoutServer } from "../../api/api-scout-server";
 import { server } from "../../test/setup-msw";
+import type { ScannerInputResponse } from "../../types/api-types";
 
 import {
   isInvalidationTopic,
@@ -72,6 +73,10 @@ describe("scanDataframeDetailQuery", () => {
     uuid: "u",
   };
   const detailUrl = `/api/v2/scans/${encodeBase64Url(params.scansDir)}/${encodeBase64Url(params.scanPath)}/s/u`;
+  type DetailResponse = ScannerInputResponse & {
+    input_storage?: unknown;
+    scan_events?: unknown;
+  };
 
   it("is not keyed on the scans topic: a written row never changes", () => {
     const { queryKey } = scanDataframeDetailQuery(api, params);
@@ -130,7 +135,7 @@ describe("scanDataframeDetailQuery", () => {
     server.use(
       http.get(detailUrl, () => {
         requests++;
-        return HttpResponse.json({
+        return HttpResponse.json<DetailResponse>({
           input: null,
           input_type: "transcript",
           input_data: null,
@@ -149,6 +154,8 @@ describe("scanDataframeDetailQuery", () => {
     await vi.waitFor(() => {
       expect(observer.getCurrentResult().isSuccess).toBe(true);
     });
+    // Stale, so only the two options keep it from being fetched again.
+    expect(observer.getCurrentResult().isStale).toBe(true);
 
     // What the focus and online managers run on every shown query.
     queryClient.getQueryCache().onFocus();
@@ -156,6 +163,50 @@ describe("scanDataframeDetailQuery", () => {
 
     expect(queryClient.isFetching()).toBe(0);
     expect(requests).toBe(1);
+    unsubscribe();
+  });
+
+  it.each([
+    [
+      "window focus",
+      (queryClient: QueryClient) => queryClient.getQueryCache().onFocus(),
+    ],
+    [
+      "reconnect",
+      (queryClient: QueryClient) => queryClient.getQueryCache().onOnline(),
+    ],
+  ])("refetches a request that failed on %s", async (_, trigger) => {
+    let healthy = false;
+    server.use(
+      http.get(detailUrl, () =>
+        healthy
+          ? HttpResponse.json<DetailResponse>({
+              input: null,
+              input_type: "transcript",
+              input_data: null,
+              scan_events: [],
+            })
+          : new HttpResponse(null, { status: 503 })
+      )
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const observer = new QueryObserver(
+      queryClient,
+      scanDataframeDetailQuery(apiScoutServer(), params)
+    );
+    const unsubscribe = observer.subscribe(() => undefined);
+    await vi.waitFor(() => {
+      expect(observer.getCurrentResult().isError).toBe(true);
+    });
+
+    healthy = true;
+    trigger(queryClient);
+
+    await vi.waitFor(() => {
+      expect(observer.getCurrentResult().isSuccess).toBe(true);
+    });
     unsubscribe();
   });
 });
