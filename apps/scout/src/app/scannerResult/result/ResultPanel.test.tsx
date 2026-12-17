@@ -144,6 +144,19 @@ describe("ResultPanel input stored by reference", () => {
     screen.getByText(message);
     expect(screen.queryByRole("link", { name: "Open sample" })).toBeNull();
   });
+
+  it("has no reference notice for a row recorded with no input", async () => {
+    renderPanel({
+      loading: false,
+      data: {
+        input: { input_type: "transcript", input: null },
+        scanEvents: [],
+        inputStorage: "unavailable",
+      },
+    });
+    await screen.findByText("Unsupported Input Type");
+    expect(screen.queryByText("Input stored by reference")).toBeNull();
+  });
 });
 
 describe("ResultPanel retrying a reference the source could not serve", () => {
