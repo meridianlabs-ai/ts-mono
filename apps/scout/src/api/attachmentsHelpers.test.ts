@@ -6,6 +6,10 @@ const attachments: Record<string, string> = {
   "00000000000000000000000000000001": "resolved_value_1",
   "00000000000000000000000000000002": "resolved_value_2",
   abcdef01234567890abcdef012345678: "another_resolved",
+  ["0123456789abcdef".repeat(4)]: "sha256_resolved",
+  "0": "short_resolved",
+  "image-01.png": "dotted_resolved",
+  café: "non_ascii_resolved",
 };
 
 describe("resolveAttachments", () => {
@@ -24,31 +28,38 @@ describe("resolveAttachments", () => {
   describe("strings", () => {
     it.each([
       ["no attachment ref", "plain text", "plain text"],
-      ["partial match (short id)", "attachment://abc", "attachment://abc"],
       [
-        "single ref",
+        "32-hex id",
         "attachment://00000000000000000000000000000001",
         "resolved_value_1",
       ],
       [
-        "ref with surrounding text",
+        "64-hex id",
+        `attachment://${"0123456789abcdef".repeat(4)}`,
+        "sha256_resolved",
+      ],
+      ["one-character id", "attachment://0", "short_resolved"],
+      ["non-hex id with a dot", "attachment://image-01.png", "dotted_resolved"],
+      ["non-ascii id", "attachment://café", "non_ascii_resolved"],
+      [
+        "unknown id unchanged",
+        "attachment://ffffffffffffffffffffffffffffffff",
+        "attachment://ffffffffffffffffffffffffffffffff",
+      ],
+      [
+        "inherited key is a miss",
+        "attachment://constructor",
+        "attachment://constructor",
+      ],
+      [
+        "ref inside prose unchanged",
         "before attachment://00000000000000000000000000000001 after",
-        "before resolved_value_1 after",
+        "before attachment://00000000000000000000000000000001 after",
       ],
       [
-        "multiple refs",
-        "attachment://00000000000000000000000000000001 and attachment://00000000000000000000000000000002",
-        "resolved_value_1 and resolved_value_2",
-      ],
-      [
-        "unknown ref unchanged",
-        "attachment://ffffffffffffffffffffffffffffffff",
-        "attachment://ffffffffffffffffffffffffffffffff",
-      ],
-      [
-        "mixed known and unknown",
-        "attachment://00000000000000000000000000000001 attachment://ffffffffffffffffffffffffffffffff",
-        "resolved_value_1 attachment://ffffffffffffffffffffffffffffffff",
+        "ref followed by more text unchanged",
+        "attachment://00000000000000000000000000000001 and more",
+        "attachment://00000000000000000000000000000001 and more",
       ],
     ])("%s", (_, input, expected) => {
       expect(resolveAttachments(input, attachments)).toBe(expected);

@@ -40,7 +40,7 @@ import type { LogsListingDescriptor } from "./listing/useLogsListingQuery";
 import { FolderLogItem, PendingTaskItem } from "./LogItem";
 import { LogListFooter } from "./LogListFooter";
 import styles from "./LogsPanel.module.css";
-import { useLogsOverview } from "./useLogsOverview";
+import { useLogDataColumns, useLogsOverview } from "./useLogsOverview";
 
 export type LogsPanelMode = "logs" | "tasks";
 
@@ -99,7 +99,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
     (log: LogListingRow) => fileLogIdentity(log.name, itemView) !== undefined,
     [itemView]
   );
-  const overviewQuery = useLogsOverview({
+  const overviewScope = {
     logDir,
     universe,
     view: {
@@ -107,13 +107,15 @@ export const LogsPanel: FC<LogsPanelProps> = ({
       showRetriedLogs,
       isCandidate,
     },
-  });
+  };
+  const overviewQuery = useLogsOverview(overviewScope);
   const overview = overviewQuery.data;
+  const dataColumns = useLogDataColumns(overviewScope);
 
   const busy = sync.busy;
   // The navbar bar tracks the sync round-trip only — engine background
   // fetching (`busy`) stays in the footer/overlay indications.
-  const navbarLoading = sync.loading || overviewQuery.loading;
+  const navbarLoading = sync.loading;
 
   // Presentation items with no database record: folders (pinned) and the
   // eval set's not-yet-run tasks. File rows come from the listing query.
@@ -122,24 +124,18 @@ export const LogsPanel: FC<LogsPanelProps> = ({
     const folderItems: Array<FolderLogItem | PendingTaskItem> = (
       overview?.folders ?? []
     ).map((folder) => ({
-      id: folder.name,
-      name: folder.name,
+      id: folder,
+      name: folder,
       type: "folder",
       url: logsUrl(
-        join(folder.name, decodeURIComponent(currentDirRelative)),
+        join(folder, decodeURIComponent(currentDirRelative)),
         logDir
       ),
-      itemCount: folder.itemCount,
     }));
     return appendPendingItems(evalSet, new Set(overview?.taskIds), folderItems);
   }, [overview, evalSet, currentDir, logDir]);
 
   const hasRetriedLogs = (overview?.retriedCount ?? 0) > 0;
-
-  // In the folder view, scope the Metrics list to logs under the current
-  // directory so descending into a subfolder shows only that folder's metrics.
-  // The flat tasks view shows columns across the whole set.
-  const scopeDir = mode === "logs" ? currentDir : undefined;
 
   // Shared view-mode state for the scorer columns. The same useProperty
   // scope/key is read by LogListGrid so the grid and popover stay in sync,
@@ -161,7 +157,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
     getComparator,
     getFilterType,
     accessorsKey,
-  } = useLogListColumns(mode, scopeDir, scoresViewMode);
+  } = useLogListColumns(mode, dataColumns, scoresViewMode);
 
   const toRow = useCallback(
     (log: LogListingRow) => {
@@ -177,7 +173,7 @@ export const LogsPanel: FC<LogsPanelProps> = ({
     () => ({
       logDir,
       // Match the row universe: folder mode lists the current directory, the
-      // flat tasks view lists the whole log dir (like `scopeDir` above) — a
+      // flat tasks view lists the whole log dir (like the overview) — a
       // narrower scan prefix would silently drop matching rows outside it.
       prefix: mode === "logs" ? currentDir : logDir,
       universe,
@@ -271,11 +267,23 @@ export const LogsPanel: FC<LogsPanelProps> = ({
 
   // Single-log workspaces skip the pointless one-row list. `replace` keeps
   // this page out of history so back from the log doesn't bounce forward
-  // again. Deliberately not gated on sync settling — see the audit doc.
+  // again.
   const soleItemUrl = soleItemRedirectUrl(overview, logItems, itemView);
   if (maybeShowSingleLog && soleItemUrl) {
     return <Navigate to={soleItemUrl} replace />;
   }
+  // Until the first sync says what the dir holds, a list of at most one item
+  // may be about to give way to that item's page, so it shows as loading.
+  const awaitingSync =
+    maybeShowSingleLog && !overview?.synced && totalRowCount <= 1;
+  const shown = awaitingSync
+    ? { rows: [], totalRowCount: 0, filteredCount: undefined, busy: true }
+    : {
+        rows: listData.rows,
+        totalRowCount,
+        filteredCount: listData.filteredCount,
+        busy: listBusy,
+      };
 
   return (
     <div className={clsx(styles.panel)}>
@@ -351,23 +359,23 @@ export const LogsPanel: FC<LogsPanelProps> = ({
                 (term + matches) belong to one scope and reset together. */}
             <LogListGrid
               key={scopeKey}
-              rows={listData.rows}
-              totalRowCount={totalRowCount}
+              rows={shown.rows}
+              totalRowCount={shown.totalRowCount}
               sorting={listData.sorting}
               columnFilters={listData.columnFilters}
               filter={listData.filter}
               orderBy={listData.orderBy}
-              currentPath={currentDir}
               scopeKey={scopeKey}
               mode={mode}
-              busy={listBusy}
+              busy={shown.busy}
               listing={listing}
+              dataColumns={dataColumns}
             />
           </div>
           <LogListFooter
-            itemCount={totalRowCount}
-            filteredCount={listData.filteredCount}
-            progressText={listBusy ? "Syncing data" : undefined}
+            itemCount={shown.totalRowCount}
+            filteredCount={shown.filteredCount}
+            progressText={shown.busy ? "Syncing data" : undefined}
             progressBar={
               progress.total !== progress.complete ? (
                 <ProgressBar
@@ -392,9 +400,11 @@ const soleItemRedirectUrl = (
   logItems: Array<FolderLogItem | PendingTaskItem>,
   itemView: FileLogItemView
 ): string | undefined => {
-  if ((overview?.fileCount ?? 0) + logItems.length !== 1) return undefined;
+  // Rows an earlier session stored don't say what the dir holds now.
+  if (!overview?.synced) return undefined;
+  if (overview.fileCount + logItems.length !== 1) return undefined;
   if (logItems.length === 1) return logItems[0]?.url;
-  return overview?.soleFileName !== undefined
+  return overview.soleFileName !== undefined
     ? fileLogIdentity(overview.soleFileName, itemView)?.url
     : undefined;
 };

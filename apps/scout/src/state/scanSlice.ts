@@ -9,7 +9,6 @@ export interface ScanSlice {
   selectedScanResult?: string;
 
   // Scan specific properties (clear when switching scans)
-  selectedScanner?: string;
   selectedResultsView?: string;
   selectedFilter?: string;
   groupResultsBy?: ResultGroup;
@@ -21,8 +20,7 @@ export interface ScanSlice {
   dataframeShowFilterColumns?: boolean;
   dataframeFilterColumns?: string[];
 
-  setSelectedScanner: (scanner: string) => void;
-  setSelectedScanResult: (result: string) => void;
+  setSelectedScanResult: (result: string | undefined) => void;
   clearScanState: () => void;
 
   setSelectedResultsView: (view: string) => void;
@@ -47,12 +45,7 @@ export const clearResultsListState = (state: StoreState) => {
 export const createScanSlice: StoreSlice<ScanSlice> = (set) => ({
   highlightLabeled: false,
 
-  setSelectedScanner: (scanner: string) => {
-    set((state) => {
-      state.selectedScanner = scanner;
-    });
-  },
-  setSelectedScanResult: (result: string) =>
+  setSelectedScanResult: (result: string | undefined) =>
     set((state) => {
       state.selectedScanResult = result;
     }),

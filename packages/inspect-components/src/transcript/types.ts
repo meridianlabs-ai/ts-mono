@@ -35,7 +35,11 @@ import type {
 } from "../chat/tools/browserActionUtils";
 
 import type { MakeCiteUrl } from "./citeReferences";
-import type { SentinelStep, ToolSentinels } from "./transform/toolSentinels";
+import type {
+  ModelSentinels,
+  SentinelStep,
+  ToolSentinels,
+} from "./transform/toolSentinels";
 import { SPAN_BEGIN, STEP, TYPE_SUBTASK, TYPE_TOOL } from "./transform/utils";
 
 export interface StateManager {
@@ -312,7 +316,9 @@ export interface EventNodeContext {
   toolSentinels?: Map<string, ToolSentinels>;
   /** Links the cites in a sentinel check's explanation (e.g. `[M22]`) to the messages and events its references name. */
   makeCiteUrl?: MakeCiteUrl;
-  /** Sentinel steps with no tool to render in, keyed by the node that hosts the step's row. */
+  /** Generate-stage sentinel steps paired to their model event via `step_id == ModelEvent.uuid` of the generate's first attempt (see `pairToolSentinels`), rendered inside the model panel before and after its messages. */
+  modelSentinels?: Map<string, ModelSentinels>;
+  /** Sentinel steps with no tool or model event to render in, keyed by the node that hosts the step's row. */
   standaloneSentinels?: Map<string, SentinelStep>;
   /** Retry attempts paired to their successful ModelEvent via `retryAttemptKey(event)`. `ModelEventView` reads from this to render the inline retry chip and swap bodies between attempts. */
   retryAttempts?: Map<string, ModelEvent[]>;

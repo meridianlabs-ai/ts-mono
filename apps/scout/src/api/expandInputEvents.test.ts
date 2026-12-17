@@ -8,7 +8,7 @@ import { expandInputEvents } from "./expandInputEvents";
 
 describe("expandInputEvents", () => {
   it("resolves attachment refs carried in input_data", () => {
-    const id = "c".repeat(32);
+    const id = "image-01.png";
     const input = createTranscript({
       transcript_id: "t1",
       messages: [testUserMessage({ id: "m1", content: `attachment://${id}` })],

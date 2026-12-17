@@ -71,6 +71,7 @@ describe("normalizeStatus", () => {
         scanners: {
           s1: {
             validation: {
+              entries: [{ id: "t1", target: true, valid: true }],
               metrics: { tp: 2, fn: 1 },
               metrics_by_key: { label: { tn: 4 } },
             },
@@ -79,12 +80,15 @@ describe("normalizeStatus", () => {
       },
     });
     const validation = normalized.summary.scanners["s1"]?.validation;
-    expect(validation?.entries).toEqual([]);
+    expect(validation?.entries).toEqual([
+      { id: "t1", target: true, valid: true, errored: false },
+    ]);
     expect(validation?.metrics).toEqual({
       tp: 2,
       fp: 0,
       tn: 0,
       fn: 1,
+      errored: 0,
       total: 3,
       accuracy: null,
       precision: null,
@@ -133,12 +137,13 @@ describe("normalizeStatus", () => {
             model_usage: {},
             metrics: { s1: { mean: 0.5 } },
             validation: {
-              entries: [{ id: "t1", target: true, valid: true }],
+              entries: [{ id: "t1", target: true, valid: true, errored: true }],
               metrics: {
                 tp: 1,
                 fp: 0,
                 tn: 0,
                 fn: 0,
+                errored: 2,
                 total: 1,
                 accuracy: 1,
                 precision: 1,

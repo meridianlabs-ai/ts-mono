@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FC, useMemo, useRef, useState } from "react";
+import { FC, ReactNode, useMemo, useRef, useState } from "react";
 
 import type {
   ChatMessage,
@@ -36,6 +36,10 @@ interface ModelEventViewProps {
   showToolCalls: boolean;
   context?: EventNodeContext;
   eventCallbacks?: EventPanelCallbacks;
+  /** Shown above the summary's messages: the sentinel's checks of the call's input. */
+  beforeSummary?: ReactNode;
+  /** Shown below the summary's messages: the sentinel's checks of the call's output. */
+  afterSummary?: ReactNode;
 }
 
 export const ModelEventView: FC<ModelEventViewProps> = ({
@@ -44,6 +48,8 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
   className,
   context,
   eventCallbacks,
+  beforeSummary,
+  afterSummary,
 }) => {
   const successEvent = eventNode.event;
   const attempts = context?.retryAttempts?.get(retryAttemptKey(successEvent));
@@ -207,6 +213,9 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
       collapsibleContent
     >
       <div data-name="Summary" className={styles.container}>
+        {beforeSummary ? (
+          <div className={styles.beforeSummary}>{beforeSummary}</div>
+        ) : null}
         {context?.inlineExpansionUX &&
           hasHiddenMessages &&
           !showAllMessages && (
@@ -246,6 +255,9 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
             <GeneratingIndicator />
           </div>
         ) : undefined}
+        {afterSummary ? (
+          <div className={styles.afterSummary}>{afterSummary}</div>
+        ) : null}
       </div>
       <div data-name="Info" className={styles.container}>
         <div className={styles.all}>

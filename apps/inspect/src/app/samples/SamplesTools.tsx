@@ -4,22 +4,27 @@ import { useScores, useSelectedScores } from "../../state/hooks";
 import { useStore } from "../../state/store";
 import { NavbarButton } from "../navbar/NavbarButton";
 import { useCurrentLogFile } from "../routing/currentSelection";
+import { FilterError } from "../types";
 
 import { SamplesViewOptionsPopover } from "./list/SamplesViewOptionsPopover";
 import { SampleFilter } from "./sample-tools/sample-filter/SampleFilter";
 import { SelectScorer } from "./sample-tools/SelectScorer";
 
+interface SampleToolsProps {
+  filterError: FilterError | undefined;
+}
+
 // Multi-sample tools: DSL filter + a single "View" dropdown grouping the
 // presentation toggles (multiline, compact scores, colour scales). Scorer
 // selection is handled by the column-chooser popover in `SamplesTab`.
-export const SampleTools: FC = () => {
+export const SampleTools: FC<SampleToolsProps> = ({ filterError }) => {
   const [showViewOptions, setShowViewOptions] = useState(false);
   const [viewButtonEl, setViewButtonEl] = useState<HTMLButtonElement | null>(
     null
   );
   return (
     <Fragment>
-      <SampleFilter />
+      <SampleFilter filterError={filterError} />
       <NavbarButton
         ref={setViewButtonEl}
         label="View"

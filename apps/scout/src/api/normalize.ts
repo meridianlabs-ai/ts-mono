@@ -20,6 +20,7 @@ import type {
   Summary,
   Transcript,
   TranscriptInfo,
+  ValidationEntry,
   ValidationMetrics,
   ValidationResults,
 } from "../types/api-types";
@@ -38,12 +39,14 @@ import type {
  */
 
 export type WireValidationMetrics = Partial<ValidationMetrics>;
+export type WireValidationEntry = Omit<ValidationEntry, "errored"> &
+  Partial<Pick<ValidationEntry, "errored">>;
 
 export interface WireValidationResults extends Omit<
   ValidationResults,
   "entries" | "metrics" | "metrics_by_key"
 > {
-  entries?: ValidationResults["entries"];
+  entries?: WireValidationEntry[];
   metrics?: WireValidationMetrics | null;
   metrics_by_key?: Record<string, WireValidationMetrics> | null;
 }
@@ -141,6 +144,7 @@ const normalizeValidationMetrics = (
     fp,
     tn,
     fn,
+    errored: raw.errored ?? 0,
     total: raw.total ?? tp + fp + tn + fn,
     accuracy: raw.accuracy ?? null,
     precision: raw.precision ?? null,
@@ -154,7 +158,10 @@ const normalizeValidationResults = (
   raw: WireValidationResults
 ): ValidationResults => ({
   ...raw,
-  entries: raw.entries ?? [],
+  entries: (raw.entries ?? []).map((entry) => ({
+    ...entry,
+    errored: entry.errored ?? false,
+  })),
   metrics: raw.metrics ? normalizeValidationMetrics(raw.metrics) : raw.metrics,
   metrics_by_key: raw.metrics_by_key
     ? mapRecord(raw.metrics_by_key, normalizeValidationMetrics)

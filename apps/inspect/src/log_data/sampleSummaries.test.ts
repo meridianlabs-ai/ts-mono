@@ -18,6 +18,7 @@ import { startTestApp } from "../test/testApp";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import { fetchEngine } from "./fetchEngine";
+import { useLogHeader } from "./log";
 import { pendingSamplesKey } from "./pendingSamples";
 import {
   activateFetchEngine,
@@ -194,9 +195,15 @@ describe("useSampleSummaries during a running eval", () => {
     };
     serverInfo = { size: 100 };
 
-    const { result } = renderHook(() => useSampleSummaries(LOG_DIR, FILE), {
-      wrapper,
-    });
+    const shown: (string | number)[][] = [];
+    const { result } = renderHook(
+      () => {
+        const summaries = useSampleSummaries(LOG_DIR, FILE);
+        shown.push(summaries.data?.map((s) => s.id) ?? []);
+        return summaries;
+      },
+      { wrapper }
+    );
 
     await waitFor(
       () => {
@@ -204,6 +211,7 @@ describe("useSampleSummaries during a running eval", () => {
       },
       { timeout: 3000 }
     );
+    const sinceShown = shown.length;
 
     // The run progresses: sample 1 flushes to the log (growing it), sample 2
     // starts.
@@ -232,6 +240,51 @@ describe("useSampleSummaries during a running eval", () => {
     );
     const flushed = result.current.data?.find((s) => s.id === "s1");
     expect(flushed?.completed).toBe(true);
+    // Never off screen between leaving the buffer and arriving from the log.
+    expect(
+      shown.slice(sinceShown).filter((ids) => !ids.includes("s1"))
+    ).toEqual([]);
+  });
+
+  test("a finished run's status never shows without the samples stored with it", async () => {
+    serverDetails = details([]);
+    serverBuffer = {
+      etag: "e1",
+      samples: [createSampleSummary({ id: "s1", completed: false })],
+    };
+    serverInfo = { size: 100 };
+
+    const shown: [string | undefined, (string | number)[]][] = [];
+    const { result } = renderHook(
+      () => {
+        const status = useLogHeader(LOG_DIR, FILE, { demand: "passive" }).data
+          ?.status;
+        const summaries = useSampleSummaries(LOG_DIR, FILE);
+        shown.push([status, summaries.data?.map((s) => s.id) ?? []]);
+        return status;
+      },
+      { wrapper }
+    );
+    await waitFor(() => expect(shown.at(-1)).toEqual(["started", ["s1"]]), {
+      timeout: 3000,
+    });
+
+    serverDetails = {
+      ...details([createSampleSummary({ id: "s1", completed: true })]),
+      status: "success",
+    };
+    serverInfo = { size: 150 };
+    await queryClient.refetchQueries({
+      queryKey: pendingSamplesKey(LOG_DIR, FILE),
+    });
+    await waitFor(() => expect(result.current).toBe("success"), {
+      timeout: 3000,
+    });
+
+    expect(shown.filter(([status]) => status === "success")).not.toEqual([]);
+    expect(
+      shown.filter(([status, ids]) => status === "success" && ids.length === 0)
+    ).toEqual([]);
   });
 
   // Guards against a live failure (validated against `inspect view` with a

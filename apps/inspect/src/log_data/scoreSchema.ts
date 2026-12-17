@@ -1,18 +1,8 @@
-import { useCallback } from "react";
-
-import { useMapAsyncData, useStableValue } from "@tsmono/react/hooks";
-import { AsyncData } from "@tsmono/util";
-
 import { Log } from "../client/api/types";
-import { scopePrefix } from "../client/database";
-
-import { useLogs } from "./logsContent";
 
 /**
- * Scorer/metric column discovery — the answer to "which score columns does
- * this scope offer", derived from the logs' results. That it is computed
- * from row content this subsystem holds (not from any particular payload)
- * is private; consumers get a content-stable map.
+ * Scorer/metric column discovery — the answer to "which score columns do
+ * these logs offer", derived from their results.
  */
 
 export interface ScorerMetricInfo {
@@ -42,19 +32,11 @@ export const scorerMetricKey = (
  * Detect all unique (scorer, reducer, metric) combinations across all logs
  * from their results. Collapsing on metric name alone would merge distinct
  * scorers emitting the same metric (e.g. two "accuracy"s) into one column.
- *
- * @param logs - The directory's Log rows
- * @param scopeDir - When set, only logs under this directory contribute
- *   (folder view scoping)
  */
-export function computeScorerMap(logs: Log[], scopeDir?: string): ScorerMap {
+export function computeScorerMap(logs: Log[]): ScorerMap {
   const info: ScorerMap = {};
-  const prefix = scopeDir ? scopePrefix(scopeDir) : undefined;
 
   for (const log of logs) {
-    if (prefix && !log.name.startsWith(prefix)) {
-      continue;
-    }
     if (log.header?.results?.scores) {
       for (const evalScore of log.header.results.scores) {
         for (const [metricName, metric] of Object.entries(evalScore.metrics)) {
@@ -92,34 +74,3 @@ export function scorerMapsEqual(a: ScorerMap, b: ScorerMap): boolean {
   }
   return true;
 }
-
-/**
- * The score columns available in a scope. Row content gets a new identity
- * on every detail flush while a directory loads, but the scorer
- * columns it implies almost never change — the result is content-stabilized
- * so consumers (and the column defs keyed on it) keep a stable reference
- * across flushes.
- */
-const asyncScorerMapsEqual = (
-  a: AsyncData<ScorerMap>,
-  b: AsyncData<ScorerMap>
-): boolean =>
-  a.loading === b.loading &&
-  a.error === b.error &&
-  (a.data !== undefined && b.data !== undefined
-    ? scorerMapsEqual(a.data, b.data)
-    : a.data === b.data);
-
-export const useScoreSchema = (
-  logDir: string,
-  scopeDir?: string
-): AsyncData<ScorerMap> => {
-  const logs = useLogs(logDir);
-  return useStableValue(
-    useMapAsyncData(
-      logs,
-      useCallback((rows: Log[]) => computeScorerMap(rows, scopeDir), [scopeDir])
-    ),
-    asyncScorerMapsEqual
-  );
-};

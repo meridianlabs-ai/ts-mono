@@ -6,6 +6,7 @@
  */
 
 import type { CompactionEvent, Event } from "@tsmono/inspect-common/types";
+import { compactionError } from "@tsmono/inspect-common/utils";
 import { formatDuration } from "@tsmono/util";
 
 import type { TimelineEvent, TimelineSpan } from "./core";
@@ -47,6 +48,7 @@ export const defaultMarkerConfig: MarkerConfig = {
  * An event is an error if:
  * - It's a ToolEvent with a non-null `.error`
  * - It's a ModelEvent with a non-null `.error`
+ * - It's a CompactionEvent for a compaction that failed (`metadata.error`)
  *
  * Noneable fields are stripped during serialization (`exclude_none=True`), so
  * `null`/missing both manifest as `undefined` at runtime — hence the `!= null`
@@ -64,6 +66,9 @@ export function isErrorEvent(event: Event): boolean {
   }
   if (event.event === "model") {
     return event.error != null;
+  }
+  if (event.event === "compaction") {
+    return compactionError(event) !== undefined;
   }
   return false;
 }
@@ -87,6 +92,9 @@ function errorTooltip(event: Event): string {
     const msg =
       (typeof event.error === "string" ? event.error : null) ?? "Unknown error";
     return `Error (${event.model}): ${msg}`;
+  }
+  if (event.event === "compaction") {
+    return `Compaction failed: ${compactionError(event) || "Unknown error"}`;
   }
   return "Error";
 }
@@ -164,6 +172,7 @@ function shouldDescend(depth: MarkerDepth, currentLevel: number): boolean {
 
 /**
  * Adds a marker for a timeline event if it's an error or compaction event.
+ * A failed compaction is an error, not a compaction marker.
  */
 function addEventMarker(
   eventNode: TimelineEvent,

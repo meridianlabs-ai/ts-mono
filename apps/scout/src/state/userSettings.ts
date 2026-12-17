@@ -22,7 +22,6 @@ interface UserSettingsState {
   setDataframeColumnPresets: (presets: ColumnPreset[]) => void;
   setThemePreference: (themePreference: ThemePreference) => void;
   recordSearchModel: (model: string) => void;
-  clearSearchModelHistory: () => void;
 }
 
 export const useUserSettings = create<UserSettingsState>()(
@@ -54,9 +53,6 @@ export const useUserSettings = create<UserSettingsState>()(
             ),
           ].slice(0, MAX_SEARCH_MODEL_HISTORY),
         }));
-      },
-      clearSearchModelHistory: () => {
-        set({ searchModelHistory: [] });
       },
     }),
     {

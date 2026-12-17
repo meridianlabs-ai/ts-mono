@@ -156,6 +156,11 @@ describe("resolveSample", () => {
     check(resolveSample(sample));
   });
 
+  it("resolves a sample whose error_retries is not a list", () => {
+    const resolved = resolveSample(makeSample({ error_retries: "abc" }));
+    expect(resolved.error_retries).toBeNull();
+  });
+
   it("resolves attachment refs inside error_retries events", () => {
     const sample = makeSample({
       attachments: { abc123: "the real failed message body" },

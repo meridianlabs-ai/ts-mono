@@ -4,17 +4,19 @@ import { AppConfig, getAppConfig } from "../app_config";
 import { OpenDatabase } from "../client/database";
 
 import { acquireDatabase } from "./databaseInstance";
+import { logRowsChanged } from "./databaseListings";
 import { fetchEngine } from "./fetchEngine";
 import { syncListing } from "./listingSync";
 import { createLogsContentSink } from "./logsContent";
 
-// Open the (unified) IndexedDB and mark `logDir`'s sync scope active.
+// Open the session's database and mark `logDir`'s sync scope active.
 // Returns the open handle, or undefined if unavailable.
 export const openLogDirDatabase = async (
-  logDir: string
+  logDir: string,
+  inMemory: boolean
 ): Promise<OpenDatabase | undefined> => {
   try {
-    const database = await acquireDatabase();
+    const database = await acquireDatabase({ inMemory });
     await database.touchSyncScope(logDir);
     return database;
   } catch (e) {
@@ -24,10 +26,11 @@ export const openLogDirDatabase = async (
 };
 
 // Start the engine for a config snapshot — the composition root: the
-// database, api, and per-dir cache sink are wired here. Dir mode also opens
-// the per-dir database; single-file mode starts the engine with no database
-// (`database: null` per FetchEngineDeps — reads miss without probing
-// IndexedDB, writes are cache-only).
+// database, api, and per-dir cache sink are wired here. A single-file
+// session's database is in memory: it runs no listing sync, so nothing would
+// tell it that a copy stored by an earlier visit had gone stale. With
+// nothing from an earlier visit to read through to, its engine gets no
+// database and fetches as it would with none; the sink still writes to it.
 const startEngine = async (config: AppConfig, seq: number): Promise<void> => {
   const { api, logDir } = config;
   // Bump the engine epoch before re-scoping, so an in-flight listing sync
@@ -52,16 +55,7 @@ const startEngine = async (config: AppConfig, seq: number): Promise<void> => {
   // spuriously reject. A per-activation token would subsume neither
   // mechanism — it would be a third.
   const epoch = fetchEngine.epoch();
-  if (config.singleFileMode) {
-    await fetchEngine.start({
-      api,
-      database: null,
-      sink: createLogsContentSink(null, logDir),
-      logDir,
-    });
-    return;
-  }
-  const opened = await openLogDirDatabase(logDir);
+  const opened = await openLogDirDatabase(logDir, config.singleFileMode);
   if (fetchEngine.epoch() !== epoch) {
     // Superseded — but a supersede for the SAME dir (StrictMode remount,
     // failed-start retry) is what the dir-equality contract above is meant to
@@ -80,7 +74,7 @@ const startEngine = async (config: AppConfig, seq: number): Promise<void> => {
   }
   await fetchEngine.start({
     api,
-    database: opened,
+    database: config.singleFileMode ? null : opened,
     sink: createLogsContentSink(opened, logDir),
     logDir,
   });
@@ -279,5 +273,10 @@ export const syncLogs = async (logDir: string): Promise<LogHandle[]> => {
     return [];
   }
   await engineReady(logDir);
-  return serializedSyncListing(logDir);
+  const firstSync = !fetchEngine.synced();
+  const handles = await serializedSyncListing(logDir);
+  // A sync that changes nothing commits nothing, and the lists read before
+  // it still say their rows are an earlier session's (`LogsOverview.synced`).
+  if (firstSync) logRowsChanged();
+  return handles;
 };

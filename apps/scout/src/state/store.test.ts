@@ -323,7 +323,6 @@ describe("persisted state", () => {
     "highlightLabeled",
     "properties",
     "scansTableState",
-    "scopedErrors",
     "searchPanelStates",
     "transcriptCollapsedEvents",
     "transcriptState",
@@ -342,9 +341,12 @@ describe("persisted state", () => {
       ...prev,
       columnOrder: ["location"],
     }));
-    state.setSelectedScanner("scanner-a");
+    state.setSelectedResultsView("dataframe");
     state.setPropertyValue("panel", "open", true);
-    state.setTranscriptsDir("transcripts/dir");
+    state.setTranscriptsTableState((prev) => ({
+      ...prev,
+      columnOrder: ["date"],
+    }));
     state.setTranscriptOutlineId("outline-node");
     state.setSelectedValidationSetUri("validation://set");
     vi.runAllTimers();
@@ -354,18 +356,20 @@ describe("persisted state", () => {
       [
         ...kPersistedKeys,
         "selectedScanLocation",
-        "selectedScanner",
+        "selectedResultsView",
         "selectedValidationSetUri",
         "showFind",
         "transcriptOutlineId",
-        "transcriptsDir",
       ].sort()
     );
-    expect(persisted.selectedScanner).toBe("scanner-a");
+    expect(persisted.selectedResultsView).toBe("dataframe");
     expect(persisted.scansTableState).toMatchObject({
       columnOrder: ["location"],
     });
     expect(persisted.properties).toEqual({ panel: { open: true } });
+    expect(persisted.transcriptsTableState).toMatchObject({
+      columnOrder: ["date"],
+    });
   });
 
   it("fills table state keys an older build's blob lacks or nulled", () => {

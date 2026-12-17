@@ -86,7 +86,7 @@ export function useTranscriptSearchSource(
     const countByItem = cacheLastCall(
       (term: string, rowEventId: (eventId: string) => string) => {
         const counts = new Map<number, number>();
-        // An approval or sentinel shows inside its tool's row, so its
+        // An approval or sentinel shows inside its tool's or model call's row, so its
         // matches count under the item that renders them.
         for (const match of findAllMatches(
           events,

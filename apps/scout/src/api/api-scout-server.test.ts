@@ -60,3 +60,31 @@ describe("connectTopicUpdates (polling)", () => {
     expect(onUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe("getTranscript", () => {
+  it("resolves whole-value attachment refs of any id length", async () => {
+    const customFetch: typeof fetch = (input) =>
+      Promise.resolve(
+        (input instanceof Request ? input.url : input.toString()).endsWith(
+          "/messages-events"
+        )
+          ? Response.json({
+              messages: [
+                { role: "user", content: "attachment://0" },
+                { role: "user", content: "see attachment://0 here" },
+              ],
+              events: [],
+              attachments: { "0": "hello" },
+            })
+          : Response.json({ transcript_id: "t1", metadata: {} })
+      );
+    const api = apiScoutServer({ customFetch, disableSSE: true });
+
+    const transcript = await api.getTranscript("/transcripts", "t1");
+
+    expect(transcript.messages.map((m) => m.content)).toEqual([
+      "hello",
+      "see attachment://0 here",
+    ]);
+  });
+});

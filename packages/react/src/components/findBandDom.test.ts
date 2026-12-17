@@ -80,6 +80,17 @@ describe("scrollRangeIntoView", () => {
     expect(rangeTop).toBe((600 - RANGE_HEIGHT) / 2);
   });
 
+  it("treats the scroller's scroll-padding-top as covered by a sticky header", () => {
+    const outer = scroller({ top: 0, height: 600 });
+    outer.style.scrollPaddingTop = "40px";
+    const range = mountRange(outer);
+    rangeTop = 20;
+
+    scrollRangeIntoView(range);
+
+    expect(rangeTop).toBe(40 + (560 - RANGE_HEIGHT) / 2);
+  });
+
   it("scrolls the outer scroller when an inner one is off screen", () => {
     // A code panel that scrolls on its own, below the outer viewport.
     const outer = scroller({ top: 0, height: 600 });
@@ -171,6 +182,15 @@ describe("isRangeAboveView", () => {
     expect(isRangeAboveView(range)).toBe(true);
     rangeTop = 150;
     expect(isRangeAboveView(range)).toBe(false);
+  });
+
+  it("counts a range under the scroller's scroll-padding-top as above the view", () => {
+    const outer = scroller({ top: 50, height: 600 });
+    outer.style.scrollPaddingTop = "40px";
+    const range = mountRange(outer);
+
+    rangeTop = 60;
+    expect(isRangeAboveView(range)).toBe(true);
   });
 
   it("counts a range above the outer scroller's top as above the view", () => {

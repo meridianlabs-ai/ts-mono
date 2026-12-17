@@ -29,7 +29,6 @@ import {
   ToolEvent,
 } from "@tsmono/inspect-common/types";
 import type { ColumnFilter } from "@tsmono/inspect-components/columnFilter";
-import type { VirtualListStateSnapshot } from "@tsmono/react/virtual";
 
 import { SampleSummary } from "../client/api/types";
 
@@ -41,17 +40,9 @@ export interface AppState {
     transcriptFilter: boolean;
     options: boolean;
   };
-  scrollPositions: Record<string, number>;
-  listPositions: Record<string, VirtualListStateSnapshot>;
-  visibleRanges: Record<
-    string,
-    { startIndex: number; endIndex: number; totalCount: number }
-  >;
-  collapsed: Record<string, boolean>;
   messages: Record<string, boolean>;
   propertyBags: Record<string, Record<string, unknown>>;
   displayMode?: "rendered" | "raw";
-  logsSampleView: boolean;
 }
 
 export interface DisplayedSample {
@@ -108,7 +99,6 @@ export interface LogListGridState {
 }
 
 export interface LogsListing {
-  selectedRowIndex?: number | null;
   // Grid state stored independently per scope (Tasks vs Folders, each folder,
   // etc.). Switching between scopes loads that scope's own state; switching
   // back restores it. Keyed by `${mode}::${currentDir}`.
@@ -126,7 +116,6 @@ export interface LogState {
   highlightedSample?: SampleHandle;
 
   filter: string;
-  filterError?: FilterError;
 
   /** The user's score-column choice, valid only for the log it was made on. */
   scoreSelection?: { logFile: string; scores: ScoreLabel[] };
@@ -152,13 +141,11 @@ export interface EvidenceSelectionState {
 }
 
 export interface SampleState {
-  visiblePopover?: string;
   /** A sample's shared terminals view is mounted: the log and sample headers
    *  collapse to give it the height. */
   terminalsViewOpen: boolean;
 
   collapsedEvents: Record<string, Record<string, boolean>> | null;
-  collapsedIdBuckets: Record<string, Record<string, boolean>>;
   collapsedMode: "collapsed" | "expanded" | null;
   eventFilter: EventFilter;
 
@@ -210,8 +197,8 @@ export interface SampleFilter {
 }
 
 export interface FilterError {
-  from: number;
-  to: number;
+  from?: number;
+  to?: number;
   message: string;
   severity: "warning" | "error";
 }

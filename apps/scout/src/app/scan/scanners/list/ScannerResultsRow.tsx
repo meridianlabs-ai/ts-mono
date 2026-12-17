@@ -31,18 +31,18 @@ interface ScannerResultsRowProps {
   index: number;
   summary: ScanResultSummary;
   gridDescriptor: GridDescriptor;
+  selected: boolean;
 }
 
 const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
   summary,
   gridDescriptor,
+  selected,
 }) => {
   // Path information
   const { scansDir, scanPath } = useScanRoute();
   const [searchParams] = useSearchParams();
 
-  // selected scan result
-  const selectedScanResult = useStore((state) => state.selectedScanResult);
   const setSelectedScanResult = useStore(
     (state) => state.setSelectedScanResult
   );
@@ -80,7 +80,7 @@ const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
       className={clsx(
         styles.row,
         !isNavigable ? styles.disabled : "",
-        selectedScanResult === summary.identifier ? styles.selected : "",
+        selected ? styles.selected : "",
         hasExplanation ? "" : styles.noExplanation
       )}
       role="presentation"
@@ -202,9 +202,7 @@ const ScannerResultsRowComponent: FC<ScannerResultsRowProps> = ({
       className={clsx(styles.link)}
       role="button"
       tabIndex={0}
-      aria-current={
-        selectedScanResult === summary.identifier ? "true" : undefined
-      }
+      aria-current={selected ? "true" : undefined}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       style={{ cursor: "pointer" }}
