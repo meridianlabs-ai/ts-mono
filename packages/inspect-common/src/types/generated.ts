@@ -4800,9 +4800,14 @@ export interface components {
          *     ```python
          *     ChatCompletionToolParam(
          *         type="function",
-         *         function=tool.model_dump(mode="json", exclude_none=True),
+         *         function=tool.model_dump(
+         *             mode="json", exclude_none=True, exclude={"options"}
+         *         ),
          *     )
          *     ```
+         *
+         *     Leave out `options`, as shown: they tell the provider how to send the
+         *     tool and are not part of the function definition.
          *
          *     In some cases the field names don't match up exactly. In that case
          *     call `model_dump()` on the `parameters` field. For example, in the
