@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  testAssistantMessage,
   testModelCall,
   testModelEvent,
   testModelOutput,
@@ -19,12 +26,17 @@ import {
   makeReactiveStateHooks,
   ResizeObserverStub,
 } from "@tsmono/react/testing";
+import { expectDefined } from "@tsmono/util";
 
 import { ModelEventView } from "./ModelEventView";
 import { withEventPools } from "./modelInput";
 import { EventNode } from "./types";
 
-const renderModel = (event: ModelEvent, pools?: EventsData) => {
+const renderModel = (
+  event: ModelEvent,
+  pools?: EventsData,
+  inlineExpansionUX = false
+) => {
   const [bound] = withEventPools([event], pools);
   if (bound?.event !== "model") throw new Error("expected a model event");
   return render(
@@ -34,6 +46,7 @@ const renderModel = (event: ModelEvent, pools?: EventsData) => {
           <ModelEventView
             eventNode={new EventNode<ModelEvent>("model-1", bound, 0)}
             showToolCalls={true}
+            context={{ inlineExpansionUX }}
           />
         </ContentTrustProvider>
       </ComponentNavigationProvider>
@@ -96,6 +109,110 @@ describe("ModelEventView", () => {
     expect(container.textContent).not.toContain("skipped");
   });
 
+  it("keeps inline expansion and both full tabs for ordinary pooled inputs", () => {
+    const messages = Array.from({ length: 51 }, (_, i) =>
+      testUserMessage({ id: String(i), content: `question-${i}!` })
+    );
+    const history = [
+      testUserMessage({ id: "start", content: "earlier turn" }),
+      testAssistantMessage(),
+      ...messages,
+    ];
+    const { container } = renderModel(
+      testModelEvent({
+        input_refs: [[0, history.length]],
+        call: testModelCall({ call_refs: [[0, 500]] }),
+      }),
+      {
+        messages: history,
+        calls: Array.from({ length: 500 }, (_, i) => `call-${i}!`),
+      },
+      true
+    );
+    expect(container.textContent).toContain("question-0!");
+    expect(container.textContent).not.toContain("earlier turn");
+    fireEvent.click(screen.getByRole("button", { name: "Show all messages" }));
+    expect(container.textContent).toContain("earlier turn");
+    fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
+    expect(container.textContent).toContain("question-50!");
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "API" }));
+    expect(container.textContent).toContain("call-499!");
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+  });
+
+  it("copies the entire request from a later page, preserving the key and range order", async () => {
+    const calls = Array.from({ length: 500 }, (_, i) => ({
+      text: `entry-${i}!`,
+    }));
+    const writeText = vi
+      .fn<(text: string) => Promise<void>>()
+      .mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const { container } = renderModel(
+      testModelEvent({
+        call: testModelCall({
+          request: { model: "preserved" },
+          call_key: "contents",
+          call_refs: [
+            [499, 500],
+            [0, 500],
+          ],
+        }),
+      }),
+      { messages: [], calls }
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "API" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(container.textContent).toContain("51–100 of 501");
+    expect(container.textContent).not.toContain("entry-499!");
+    fireEvent.click(screen.getByRole("button", { name: "Copy to clipboard" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    const [text] = expectDefined(writeText.mock.calls[0], "clipboard write");
+    expect(JSON.parse(text)).toEqual({
+      model: "preserved",
+      contents: [calls[499], ...calls],
+    });
+  });
+
+  it("refuses a large UTF-8 request without copying its page or disabling response copy", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    renderModel(
+      testModelEvent({
+        call: testModelCall({
+          call_refs: [
+            [0, 50],
+            ...Array.from({ length: 451 }, (): [number, number] => [50, 51]),
+          ],
+          response: { ok: true },
+        }),
+      }),
+      {
+        messages: [],
+        calls: [
+          ...Array.from({ length: 50 }, () => "small"),
+          "é".repeat(20 * 1024),
+        ],
+      }
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "API" }));
+    const [requestCopy] = screen.getAllByRole("button", {
+      name: "Copy to clipboard",
+    });
+    fireEvent.click(expectDefined(requestCopy, "request copy button"));
+    expect(screen.getByRole("status").textContent).toContain(
+      "too large to copy"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy to clipboard" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        JSON.stringify({ ok: true }, null, 2)
+      )
+    );
+    expect(writeText).toHaveBeenCalledOnce();
+  });
+
   it("pages long inputs and requests without mounting the entire history", () => {
     const data = Array.from({ length: 2000 }, (_, i) => `entry-${i}!`);
     const ranges = Array.from({ length: 2000 }, (): [number, number] => [
@@ -130,6 +247,10 @@ describe("ModelEventView", () => {
       expect(container.textContent).toContain("entry-0!");
     }
     expect(container.textContent).toContain('"messages"');
+    expect(container.textContent).toContain("too large to copy");
+    expect(
+      screen.queryByRole("button", { name: "Copy to clipboard" })
+    ).toBeNull();
   });
 
   it("omits the section for events logged without provider ids", () => {

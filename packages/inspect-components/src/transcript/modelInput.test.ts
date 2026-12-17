@@ -93,6 +93,27 @@ describe("pooled model events", () => {
     expect(JSON.stringify(events)).toBe(JSON.stringify([event]));
   });
 
+  it.each([
+    [500, 1],
+    [501, 0],
+  ])(
+    "searches the same summary shown for %i pooled messages",
+    (length, matches) => {
+      const events = withEventPools(
+        [testModelEvent({ uuid: "turn", input_refs: [[0, length]] })],
+        {
+          messages: Array.from({ length }, (_, i) =>
+            testUserMessage({ content: i === 0 ? "first question" : "more" })
+          ),
+          calls: [],
+        }
+      );
+      expect(
+        findAllMatches(events, "first question", new Map([["turn", "row"]]))
+      ).toHaveLength(matches);
+    }
+  );
+
   it("does not group calls with different pooled input lengths as retries", () => {
     const events = withEventPools(
       [

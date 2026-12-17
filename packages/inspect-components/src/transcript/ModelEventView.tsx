@@ -3,6 +3,7 @@ import { FC, ReactNode, useMemo, useRef, useState } from "react";
 
 import type {
   ChatMessage,
+  JsonValue,
   ModelCall,
   ModelEvent,
   ToolChoice,
@@ -93,9 +94,9 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
   const showStopReason =
     !!firstChoice && (!!stopDetails || firstChoice.stop_reason !== "stop");
 
-  // For any user messages which immediately preceded this model call, including a
-  // panel and display those user messages (exclude tool_call messages as they
-  // are already shown in the tool call above)
+  const input = pooledInput(event);
+  const preview = inputPreview(event, input);
+  const requestItems = pooledCall(event);
   const userMessages = useMemo<ChatMessage[]>(() => {
     // When agent tool results have been filtered from input (shown on AgentCard
     // instead), the trailing assistant message is the previous model call's output
@@ -103,7 +104,7 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
     const agentResultsFiltered = !!(event as Record<string, unknown>)
       .agentResultsFiltered;
 
-    return recentInputMessages(inputPreview(event), {
+    return recentInputMessages(preview, {
       agentResultsFiltered,
       hasToolEvents: context?.hasToolEvents,
       toolEventIds: context?.inputShownElsewhere
@@ -112,13 +113,14 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
     });
   }, [
     event,
+    preview,
     context?.hasToolEvents,
     context?.toolEventIds,
     context?.inputShownElsewhere,
   ]);
 
-  const input = pooledInput(event);
-  const hasHiddenMessages = !input && event.input.length > userMessages.length;
+  const hasHiddenMessages =
+    !input?.paged && preview.length > userMessages.length;
   const [showAllMessages, setShowAllMessages] = useState(false);
 
   const toolEventIds = context?.toolEventIds;
@@ -135,7 +137,8 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
       event.pending || isCancelled
         ? outputMessages.filter((m) => !isLivePlaceholderMessage(m))
         : outputMessages;
-    const inputs = showAllMessages && !input ? event.input : userMessages;
+    const inputs =
+      showAllMessages && hasHiddenMessages ? preview : userMessages;
     if (!toolEventIds || !toolProposalIds) return [...inputs, ...outputs];
     return [
       ...inputs.map((m) => withoutToolCallsIn(m, toolEventIds)),
@@ -143,8 +146,8 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
     ];
   }, [
     showAllMessages,
-    input,
-    event.input,
+    hasHiddenMessages,
+    preview,
     event.pending,
     isCancelled,
     outputMessages,
@@ -313,8 +316,7 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
               tools={{
                 // A tool result can start a page without its call.
                 collapseToolMessages:
-                  context?.hasToolEvents !== false &&
-                  (!input || input.length <= pageSize),
+                  context?.hasToolEvents !== false && !input?.paged,
               }}
               labels={{ show: false }}
             />
@@ -332,20 +334,17 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
         <InputPages
           key={selectedAttemptKey}
           data-name="API"
-          items={pooledCall(event)}
+          items={requestItems}
           label="Request items"
         >
-          {(items) => {
-            const request = items
-              ? { ...call.request, [call.call_key ?? "messages"]: items }
-              : call.request;
-            return (
-              <APIView
-                call={{ ...call, request }}
-                className={styles.container}
-              />
-            );
-          }}
+          {(page) => (
+            <APIView
+              call={call}
+              page={page}
+              requestItems={requestItems}
+              className={styles.container}
+            />
+          )}
         </InputPages>
       )}
     </EventPanel>
@@ -365,30 +364,29 @@ function InputPages<T>({
 }) {
   const [offset, setOffset] = useState(0);
   if (!items) return children(undefined, true);
+  if (!items.paged) return children(items.slice(0, items.length), true);
 
   const end = Math.min(items.length, offset + pageSize);
   const last = end === items.length;
   return (
     <>
-      {items.length > pageSize && (
-        <div className={clsx("text-size-small", styles.showAllLink)}>
-          <ToolButton
-            icon="previous"
-            aria-label="Previous page"
-            disabled={offset === 0}
-            onClick={() => setOffset(offset - pageSize)}
-          />
-          <span>
-            {label} {offset + 1}–{end} of {items.length}
-          </span>
-          <ToolButton
-            icon="next"
-            aria-label="Next page"
-            disabled={last}
-            onClick={() => setOffset(end)}
-          />
-        </div>
-      )}
+      <div className={clsx("text-size-small", styles.showAllLink)}>
+        <ToolButton
+          icon="previous"
+          aria-label="Previous page"
+          disabled={offset === 0}
+          onClick={() => setOffset(offset - pageSize)}
+        />
+        <span>
+          {label} {offset + 1}–{end} of {items.length}
+        </span>
+        <ToolButton
+          icon="next"
+          aria-label="Next page"
+          disabled={last}
+          onClick={() => setOffset(end)}
+        />
+      </div>
       {children(items.slice(offset, pageSize), last)}
     </>
   );
@@ -453,12 +451,53 @@ function formatFailureTime(event: ModelEvent): string {
 interface APIViewProps {
   call: ModelCall;
   className?: string;
+  page?: JsonValue[];
+  requestItems?: PooledItems<JsonValue>;
 }
 
-export const APIView: FC<APIViewProps> = ({ call, className }) => {
+// Limit both the number of references collected and their serialized size.
+// A small pool can repeat a large attachment many times.
+const maxCopyItems = 100_000;
+const maxCopyBytes = 16 * 1024 * 1024;
+
+function serializeRequest(
+  call: ModelCall,
+  items: PooledItems<JsonValue>
+): string | undefined {
+  const contents: JsonValue[] = [];
+  const request = { ...call.request, [call.call_key ?? "messages"]: contents };
+  const encoder = new TextEncoder();
+  let bytes = encoder.encode(JSON.stringify(request)).length;
+  for (const item of items) {
+    bytes +=
+      encoder.encode(JSON.stringify(item)).length + (contents.length ? 1 : 0);
+    if (bytes > maxCopyBytes) return undefined;
+    contents.push(item);
+  }
+  return JSON.stringify(request);
+}
+
+export const APIView: FC<APIViewProps> = ({
+  call,
+  className,
+  page,
+  requestItems,
+}) => {
   const requestCode = useMemo(() => {
-    return JSON.stringify(call.request, undefined, 2);
-  }, [call.request]);
+    const request = page
+      ? { ...call.request, [call.call_key ?? "messages"]: page }
+      : call.request;
+    return JSON.stringify(request, undefined, 2);
+  }, [call.request, call.call_key, page]);
+
+  const [overByteLimit, setOverByteLimit] = useState(false);
+  const tooLarge = overByteLimit || (requestItems?.length ?? 0) > maxCopyItems;
+  const copyRequest = () => {
+    if (!requestItems?.paged) return requestCode;
+    const text = serializeRequest(call, requestItems);
+    if (text === undefined) setOverByteLimit(true);
+    return text;
+  };
 
   const responseCode = useMemo(() => {
     // JSON.stringify(undefined) is undefined despite the lib typing it string.
@@ -469,7 +508,13 @@ export const APIView: FC<APIViewProps> = ({ call, className }) => {
 
   return (
     <div className={clsx(className)}>
-      <EventSection title="Request" copyContent={requestCode}>
+      <EventSection
+        title="Request"
+        copyContent={tooLarge ? undefined : copyRequest}
+      >
+        {tooLarge && (
+          <div role="status">The full request is too large to copy.</div>
+        )}
         <APICodeCell sourceCode={requestCode} />
       </EventSection>
       <EventSection title="Response" copyContent={responseCode}>

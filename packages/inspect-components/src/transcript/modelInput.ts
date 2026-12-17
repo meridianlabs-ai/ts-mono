@@ -62,6 +62,10 @@ export class PooledItems<T> {
     );
   }
 
+  get paged(): boolean {
+    return this.length > 500;
+  }
+
   slice(offset: number, limit: number): T[] {
     const items: T[] = [];
     for (const [from, to] of this.ranges) {
@@ -156,10 +160,12 @@ export function modelInput(event: ModelEvent) {
 }
 
 // Find and the Summary tab must agree about which messages are visible.
-export function inputPreview(event: ModelEvent): ChatMessage[] {
-  const input = pooledInput(event);
+export function inputPreview(
+  event: ModelEvent,
+  input = pooledInput(event)
+): ChatMessage[] {
+  if (!input) return event.input;
+  if (!input.paged) return input.slice(0, input.length);
   const limit = 20;
-  return input
-    ? input.slice(Math.max(0, input.length - limit), limit)
-    : event.input;
+  return input.slice(input.length - limit, limit);
 }
