@@ -68,6 +68,7 @@ export const OutlineRow: FC<OutlineRowProps> = ({
         style={{ paddingLeft: `${node.depth * 0.75}em` }}
         data-unsearchable={true}
         role="button"
+        aria-current={selected || undefined}
         tabIndex={0}
         onClick={(e) => {
           // A new-tab gesture on the label link opens the event in another
