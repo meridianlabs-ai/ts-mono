@@ -24,6 +24,10 @@ export function expandInputEvents(
   inputType: ScannerInputResponse["input_type"],
   inputData: ScannerInputResponse["input_data"]
 ): ScannerInputResponse["input"] {
+  // Preserve missing reference inputs even for list types, whose normalizers
+  // would otherwise turn null into an empty list and hide the notice.
+  if (input == null) return input;
+
   const attachments = inputAttachments(inputData);
   const withAttachmentsResolved = (value: ScannerInputResponse["input"]) =>
     attachments && Object.keys(attachments).length > 0

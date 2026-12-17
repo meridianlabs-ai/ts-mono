@@ -277,6 +277,12 @@ see [Paths in a bundle](#paths-in-a-bundle)), so the viewer's
 }
 ```
 
+For a result recorded by reference, `input` and `input_data` are null.
+The bundle includes `"input_storage": "reference"` and an `input_error` object
+with `reason` set to `"not_resolved"` and a displayable `message`. The viewer
+still displays `scan_events`. Copied results and older bundles omit both
+reference fields.
+
 ## Top-level files
 
 - `config.json` — the `AppConfig` the live server would return from

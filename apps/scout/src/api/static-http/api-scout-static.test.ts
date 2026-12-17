@@ -275,6 +275,52 @@ describe("apiScoutStatic", () => {
     expect(status).toMatchObject({ complete: true });
   });
 
+  const readDetail = async (row: object) => {
+    const scanPath = "scans/test";
+    server.use(
+      http.get(
+        `${baseUrl}/scans/items/${encodeBase64Url(scanPath)}/details/scanner/uuid.json.zst`,
+        () => HttpResponse.arrayBuffer(compress(row))
+      )
+    );
+    return apiScoutStatic({ bundleBaseUrl: baseUrl }).getScannerDataframeDetail(
+      "/scans",
+      scanPath,
+      "scanner",
+      "uuid"
+    );
+  };
+
+  it("reads copied details from bundles without reference fields", async () => {
+    const input = {
+      input_type: "message",
+      input: { role: "user", content: "hello" },
+    };
+    const detail = await readDetail(input);
+    expect(detail).toEqual({ input, scanEvents: [] });
+  });
+
+  it("preserves the offline reference notice and scanner events", async () => {
+    const inputError = {
+      reason: "not_resolved",
+      message: "This bundle does not include the referenced input.",
+    };
+    const detail = await readDetail({
+      input_type: "events",
+      input: null,
+      input_data: null,
+      input_storage: "reference",
+      input_error: inputError,
+      scan_events: [{ event: "step", action: "begin", name: "solve" }],
+    });
+    expect(detail).toMatchObject({
+      input: { input_type: "events", input: null },
+      inputStorage: "reference",
+      inputError,
+      scanEvents: [{ event: "step", working_start: 0 }],
+    });
+  });
+
   it("rejects mutations with StaticBundleError", async () => {
     const api = apiScoutStatic({ bundleBaseUrl: baseUrl });
     await expect(
