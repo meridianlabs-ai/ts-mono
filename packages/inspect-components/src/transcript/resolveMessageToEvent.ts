@@ -6,7 +6,7 @@
  * scrolling to an agent card that displays it, or selecting a swimlane first.
  */
 
-import { modelInput } from "./modelInput";
+import { pooledInput } from "./modelInput";
 import type { TimelineEvent, TimelineSpan } from "./timeline/core";
 import { computeFlatSwimlaneRows, isSingleSpan } from "./timeline/swimlaneRows";
 
@@ -240,17 +240,15 @@ function walkContent(
   for (const item of content) {
     if (item.type === "event") {
       // Check this event for message ID matches
-      const matches = matchEvent(
+      const match = matchEvent(
         messageId,
         item,
         agentContext,
         agentSpanIds,
         toolCallIdToUuid
       );
-      for (const m of matches) {
-        if (!best || m.priority < best.priority) {
-          best = m;
-        }
+      if (match && (!best || match.priority < best.priority)) {
+        best = match;
       }
     } else {
       // TimelineSpan — determine context for recursion
@@ -279,8 +277,7 @@ function walkContent(
 // =============================================================================
 
 /**
- * Check a single event for message ID matches. Returns all matches found
- * (there can be multiple, e.g. same ID in input and output).
+ * Return the best match within one event, breaking ties in message order.
  */
 function matchEvent(
   messageId: string,
@@ -288,105 +285,74 @@ function matchEvent(
   agentContext: string | null,
   agentSpanIds: ReadonlySet<string>,
   toolCallIdToUuid: ReadonlyMap<string, string>
-): Match[] {
+): Match | null {
   const event = item.event;
-  const matches: Match[] = [];
+  const uuid = event.uuid;
+  if (!uuid) return null;
 
   if (event.event === "model") {
-    const uuid = event.uuid;
-    if (!uuid) return matches;
-
-    // Priority 1: ModelEvent output
-    for (const choice of event.output.choices) {
-      if (choice.message.id === messageId) {
-        matches.push({
-          priority: PRIORITY_MODEL_OUTPUT,
-          eventId: uuid,
-          agentSpanId: agentContext,
-        });
-      }
-    }
-
-    // Priority 2: Agent card result via bridge flow
-    // Priority 3.5: Tool call bridge — tool-role message whose tool_call_id
-    // matches a sibling ToolEvent's id. Redirects to the ToolEvent.
-    for (const msg of modelInput(event)) {
-      if (msg.role === "tool" && msg.id === messageId) {
-        const toolCallId = (msg as { tool_call_id?: string | null })
-          .tool_call_id;
-        if (toolCallId) {
-          // Check agent card result first (highest priority of the two)
-          const candidateSpanId = `agent-${toolCallId}`;
-          if (agentSpanIds.has(candidateSpanId)) {
-            matches.push({
-              priority: PRIORITY_AGENT_CARD_RESULT,
-              eventId: candidateSpanId,
-              agentSpanId: agentContext,
-            });
-            continue; // Don't also match as model input or tool bridge
-          }
-
-          // Check tool call bridge — redirect to the tool event that produced this result
-          const toolUuid = toolCallIdToUuid.get(toolCallId);
-          if (toolUuid) {
-            matches.push({
-              priority: PRIORITY_TOOL_CALL_BRIDGE,
-              eventId: toolUuid,
-              agentSpanId: agentContext,
-            });
-            continue; // Don't also match as model input
-          }
-        }
-      }
-    }
-
-    // Priority 4: ModelEvent input
-    for (const msg of modelInput(event)) {
-      if (msg.id === messageId) {
-        // Skip if already matched as agent card result or tool bridge
-        if (
-          matches.some(
-            (m) =>
-              (m.priority === PRIORITY_AGENT_CARD_RESULT ||
-                m.priority === PRIORITY_TOOL_CALL_BRIDGE) &&
-              m.eventId !== uuid
-          )
-        ) {
-          continue;
-        }
-        matches.push({
-          priority: PRIORITY_MODEL_INPUT,
-          eventId: uuid,
-          agentSpanId: agentContext,
-        });
-        break; // One input match is sufficient
-      }
-    }
-  } else if (event.event === "tool") {
-    const uuid = event.uuid;
-    if (!uuid) return matches;
-
-    // Priority 2: Agent card result via span-based flow
-    // ToolEvent with agent_span_id matching an agent span
     if (
-      event.message_id === messageId &&
-      event.agent_span_id &&
-      agentSpanIds.has(event.agent_span_id)
+      event.output.choices.some((choice) => choice.message.id === messageId)
     ) {
-      matches.push({
+      return {
+        priority: PRIORITY_MODEL_OUTPUT,
+        eventId: uuid,
+        agentSpanId: agentContext,
+      };
+    }
+
+    // Duplicate IDs can bridge to different tools. Keep the first bridge
+    // unless a later message links to a higher-priority agent card.
+    let best: Match | null = null;
+    for (const msg of pooledInput(event)?.lookup() ?? event.input) {
+      if (msg.id !== messageId) continue;
+      best ??= {
+        priority: PRIORITY_MODEL_INPUT,
+        eventId: uuid,
+        agentSpanId: agentContext,
+      };
+      if (msg.role === "tool" && msg.tool_call_id) {
+        const spanId = `agent-${msg.tool_call_id}`;
+        if (agentSpanIds.has(spanId)) {
+          return {
+            priority: PRIORITY_AGENT_CARD_RESULT,
+            eventId: spanId,
+            agentSpanId: agentContext,
+          };
+        }
+        const toolUuid = toolCallIdToUuid.get(msg.tool_call_id);
+        if (toolUuid && best.priority === PRIORITY_MODEL_INPUT) {
+          best = {
+            priority: PRIORITY_TOOL_CALL_BRIDGE,
+            eventId: toolUuid,
+            agentSpanId: agentContext,
+          };
+        }
+      }
+      if (
+        !agentSpanIds.size &&
+        (!toolCallIdToUuid.size || best.priority === PRIORITY_TOOL_CALL_BRIDGE)
+      ) {
+        break;
+      }
+    }
+    return best;
+  }
+
+  if (event.event === "tool" && event.message_id === messageId) {
+    if (event.agent_span_id && agentSpanIds.has(event.agent_span_id)) {
+      return {
         priority: PRIORITY_AGENT_CARD_RESULT,
         eventId: event.agent_span_id,
         agentSpanId: agentContext,
-      });
-    } else if (event.message_id === messageId) {
-      // Priority 3: Regular ToolEvent.message_id match
-      matches.push({
-        priority: PRIORITY_TOOL_MESSAGE_ID,
-        eventId: uuid,
-        agentSpanId: agentContext,
-      });
+      };
     }
+    return {
+      priority: PRIORITY_TOOL_MESSAGE_ID,
+      eventId: uuid,
+      agentSpanId: agentContext,
+    };
   }
 
-  return matches;
+  return null;
 }

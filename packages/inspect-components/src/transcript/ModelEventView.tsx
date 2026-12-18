@@ -77,6 +77,9 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
     attempts?.find((a) => retryAttemptKey(a) === selectedAttemptKey) ??
     successEvent;
   const event = selectedEvent;
+  const pageId = attempts
+    ? `${eventNode.id}-${selectedAttemptKey}`
+    : eventNode.id;
   const call = event.call;
   // An operator/limit/system cancel stamps a sentinel on `error`, but it isn't
   // a genuine failure — surface it as "Cancelled", not a red "FAILED" error.
@@ -310,10 +313,10 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
       </div>
 
       <div data-name="Messages" className={styles.container}>
-        <InputPages key={selectedAttemptKey} items={input} label="Messages">
+        <InputPages id={pageId} items={input} label="Messages">
           {(messages, offset, last) => (
             <ChatView
-              id={`${eventNode.id}-model-input-full${offset ? `-${offset}` : ""}`}
+              id={`${pageId}-model-input-full${offset ? `-${offset}` : ""}`}
               messages={[
                 ...(messages ?? event.input),
                 ...(last ? outputMessages : []),
@@ -338,6 +341,7 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
       {call && (
         <APIView
           key={selectedAttemptKey}
+          id={pageId}
           data-name="API"
           call={call}
           requestItems={requestItems}
@@ -351,15 +355,21 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
 const pageSize = 50;
 
 function InputPages<T>({
+  id,
   items,
   label,
   children,
 }: {
+  id: string;
   items?: PooledItems<T>;
-  label: string;
+  label: "Messages" | "Request items";
   children: (page: T[] | undefined, offset: number, last: boolean) => ReactNode;
 }) {
-  const [offset, setOffset] = useState(0);
+  const [savedOffset, setOffset] = useProperty<number>(
+    id,
+    label === "Messages" ? "messagesOffset" : "requestOffset",
+    { defaultValue: 0 }
+  );
   const pageStart = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLButtonElement>(null);
   const next = useRef<HTMLButtonElement>(null);
@@ -367,6 +377,8 @@ function InputPages<T>({
   if (!items) return children(undefined, 0, true);
   if (!items.paged) return children(items.slice(0, items.length), 0, true);
 
+  const lastOffset = Math.floor((items.length - 1) / pageSize) * pageSize;
+  const offset = Math.min(savedOffset, lastOffset);
   const end = Math.min(items.length, offset + pageSize);
   const last = end === items.length;
   const range = `${label} ${offset + 1}–${end} of ${items.length}`;
@@ -483,48 +495,74 @@ interface APIViewProps {
 const maxCopyItems = 100_000;
 const maxRequestBytes = 16 * 1024 * 1024;
 
-// Repeated attachments can exceed the engine's string limit even on one page.
-// Count JSON tokens before joining them, including indentation for the preview.
+// A single item or request field can contain many copies of one attachment.
+// Stop a probe early using a lower bound. JSON.stringify handles escaping,
+// punctuation and layout. Measure UTF-8 once on the final text.
+function requestLength(value: JsonValue, indent: 0 | 2): number {
+  let remaining = maxRequestBytes;
+  const levels = indent ? new WeakMap<object, number>() : undefined;
+
+  function guard(this: object, key: string, item: JsonValue) {
+    const spaces = levels?.get(this) ?? 0;
+    if (item !== null && typeof item === "object") {
+      levels?.set(item, spaces + indent);
+    }
+    remaining -= spaces + (Array.isArray(this) ? 0 : key.length);
+    if (typeof item === "string") {
+      remaining -= item.length + 2;
+    } else if (typeof item === "number" && Number.isFinite(item)) {
+      remaining -= String(item).length;
+    } else {
+      remaining--;
+    }
+    if (remaining < 0) throw new RangeError("Request too large");
+    return item;
+  }
+  return JSON.stringify(value, guard, indent).length;
+}
+
 function serializeRequest(
   call: ModelCall,
   items: JsonValue[],
   indent: 0 | 2
 ): string | undefined {
-  const request = { ...call.request, [call.call_key ?? "messages"]: items };
-  const encoder = new TextEncoder();
-  let remaining = maxRequestBytes;
-
-  function fits(value: JsonValue, depth: number): boolean {
-    if (value === null || typeof value !== "object") {
-      if (typeof value === "string" && value.length > remaining) return false;
-      remaining -= encoder.encode(JSON.stringify(value)).length;
-      return remaining >= 0;
+  const key = call.call_key ?? "messages";
+  // Measure the request with a zero as the placeholder for each entry. Wrap each
+  // distinct item at the same depth so its indentation matches the request.
+  const placeholders = Array<number>(items.length).fill(0);
+  const baseline = JSON.stringify({ "": [0] }, undefined, indent).length;
+  const costs = new Map<JsonValue, number>();
+  try {
+    let left =
+      maxRequestBytes -
+      requestLength({ ...call.request, [key]: placeholders }, indent);
+    if (left < 0) return undefined;
+    for (const item of items) {
+      let cost = costs.get(item);
+      if (cost === undefined) {
+        cost = requestLength({ "": [item] }, indent) - baseline;
+        costs.set(item, cost);
+      }
+      left -= cost;
+      if (left < 0) return undefined;
     }
-
-    const count = Array.isArray(value)
-      ? value.length
-      : Object.keys(value).length;
-    remaining -= 2 + Math.max(0, count - 1); // Brackets and commas
-    if (indent && count) {
-      // A new line for each entry and one for the closing bracket.
-      remaining -= count * (1 + (depth + 1) * indent) + 1 + depth * indent;
-    }
-    if (remaining < 0) return false;
-    if (Array.isArray(value))
-      return value.every((item) => fits(item, depth + 1));
-    for (const [key, item] of Object.entries(value)) {
-      remaining -= indent ? 2 : 1; // Colon and optional space
-      if (!fits(key, depth + 1) || !fits(item, depth + 1)) return false;
-    }
-    return true;
+    const text = JSON.stringify(
+      { ...call.request, [key]: items },
+      undefined,
+      indent
+    );
+    return new TextEncoder().encode(text).byteLength <= maxRequestBytes
+      ? text
+      : undefined;
+  } catch (error) {
+    // A deeply nested value can also exceed the engine's stack limit.
+    if (error instanceof RangeError) return undefined;
+    throw error;
   }
-
-  return fits(request, 0)
-    ? JSON.stringify(request, undefined, indent)
-    : undefined;
 }
 
-export const APIView: FC<APIViewProps> = ({
+export const APIView: FC<APIViewProps & { id: string }> = ({
+  id,
   call,
   className,
   requestItems,
@@ -538,7 +576,7 @@ export const APIView: FC<APIViewProps> = ({
 
   return (
     <div className={clsx(className)}>
-      <InputPages items={requestItems} label="Request items">
+      <InputPages id={id} items={requestItems} label="Request items">
         {(page, offset) => (
           <APIRequest
             call={call}

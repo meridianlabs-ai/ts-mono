@@ -1,11 +1,7 @@
 import clsx from "clsx";
 import { FC, memo, ReactNode, useState } from "react";
 
-import type {
-  ContentImage,
-  ContentText,
-  ContentToolUse,
-} from "@tsmono/inspect-common/types";
+import type { ContentToolUse } from "@tsmono/inspect-common/types";
 import {
   CopyButton,
   ExpandablePanel,
@@ -275,10 +271,7 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
                 output={
                   typeof message.content === "string"
                     ? message.content
-                    : message.content.filter(
-                        (c): c is ContentText | ContentImage =>
-                          c.type === "text" || c.type === "image"
-                      )
+                    : message.content.filter((c) => c.type !== "tool_use")
                 }
               />
             )

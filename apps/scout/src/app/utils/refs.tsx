@@ -169,15 +169,17 @@ const referenceTable = (
       },
     };
   } else if (isEventsInput(inputData)) {
+    let events: Event[] | undefined;
     return inputData.input.reduce<Record<string, () => ReactNode>>(
       (acc, event, index) => {
         if (event.uuid) {
           acc[event.uuid] = () => {
+            events ??= withEventPools(inputData.input, inputData.eventsData);
             return (
               <TranscriptView
                 collapseKey={collapseKey}
                 id={`input-event-preview-${index}`}
-                events={withEventPools(inputData.input, inputData.eventsData)}
+                events={events}
               />
             );
           };

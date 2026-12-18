@@ -87,56 +87,59 @@ export class PooledItems<T> {
   }
 
   find(matches: (item: T) => boolean): T | undefined {
-    return this.search(matches, 1);
+    for (const item of this.lookup(1)) {
+      if (matches(item)) return item;
+    }
+    return undefined;
   }
 
   findLast(matches: (item: T) => boolean): T | undefined {
-    return this.search(matches, -1);
+    for (const item of this.lookup(-1)) {
+      if (matches(item)) return item;
+    }
+    return undefined;
   }
 
-  private search(matches: (item: T) => boolean, step: 1 | -1): T | undefined {
+  // Lookups can skip repeated pool positions. Replay and Copy must keep them.
+  // Only track visited positions if doing so can save a full pool scan.
+  *lookup(step: 1 | -1 = 1): Generator<T> {
     const { pool, ranges } = this;
     const reverse = step === -1;
-    let scanned = 0;
-    let nearest: Int32Array | undefined;
+    let skips: Map<number, number> | undefined;
     for (let r = 0; r < ranges.length; r++) {
       const range = ranges.at(reverse ? -1 - r : r);
       if (!range) continue;
       const [start, end] = range;
       if (start >= end) continue;
-      const first = reverse ? end - 1 : start;
-      if (nearest) {
-        const i = nearest[first];
-        if (i !== undefined && i >= start && i < end) return pool[i];
-        continue;
-      }
-
-      // Scan in logical order so early matches across range boundaries need no index.
-      for (let i = first; i >= start && i < end; i += step) {
-        const item = pool[i];
-        if (item !== undefined && matches(item)) return item;
-      }
-      if (end - start === pool.length) return undefined;
-      scanned += end - start;
-      if (scanned < pool.length || scanned === this.length) continue;
-
-      // After a pool's worth of work, index in reverse. Skipping the last range
-      // keeps the total predicate calls below two pool scans, even for overlapping ranges.
-      nearest = new Int32Array(pool.length);
-      let match = -1;
-      for (
-        let i = reverse ? 0 : pool.length - 1;
-        i >= 0 && i < pool.length;
-        i -= step
-      ) {
-        if (i < start || i >= end) {
+      const full = end - start === pool.length;
+      if (!full && this.length > 2 * pool.length) skips ??= new Map();
+      const stop = reverse ? start - 1 : end;
+      let i = reverse ? end - 1 : start;
+      while (i >= start && i < end) {
+        const jump = skips?.get(i);
+        if (jump === undefined) {
           const item = pool[i];
-          if (item !== undefined && matches(item)) match = i;
+          if (item !== undefined) yield item;
         }
-        nearest[i] = match;
+        // On the next visit we can jump over this whole run, even when
+        // the next range starts partway through it.
+        if (
+          skips &&
+          (jump === undefined || (reverse ? jump > stop : jump < stop))
+        ) {
+          skips.set(i, stop);
+        }
+        i = jump ?? i + step;
       }
+      if (full || skips?.size === pool.length) return;
     }
-    return undefined;
+  }
+
+  // A later message can overwrite a label for the same tool call.
+  inLastOccurrenceOrder(): Iterable<T> {
+    return this.length <= 2 * this.pool.length
+      ? this
+      : Array.from(this.lookup(-1)).reverse();
   }
 
   *[Symbol.iterator](): Generator<T> {
@@ -163,17 +166,15 @@ export function withoutAgentResults(
 ): ModelEvent | undefined {
   const pooled = pooledInput(event);
   if (pooled) {
-    for (const message of pooled) {
-      if (isAgentResult(message, ids)) {
-        const filtered = {
-          ...event,
-          [hiddenTools]: new Set(ids),
-          agentResultsFiltered: true,
-        };
-        return filtered;
-      }
+    if (!pooled.find((message) => isAgentResult(message, ids))) {
+      return undefined;
     }
-    return undefined;
+    const filtered = {
+      ...event,
+      [hiddenTools]: new Set(ids),
+      agentResultsFiltered: true,
+    };
+    return filtered;
   }
   const input = event.input.filter((message) => !isAgentResult(message, ids));
   const filtered = { ...event, input, agentResultsFiltered: true };

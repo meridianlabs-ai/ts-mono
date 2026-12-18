@@ -1884,20 +1884,22 @@ function extractAgentResults(parent: TimelineSpan): void {
       ) {
         if (nextItem.type !== "event") continue;
         if (nextItem.event.event === "model") {
-          const modelEvent = nextItem.event;
-          for (const msg of modelInput(modelEvent)) {
-            if (msg.role === "tool" && msg.tool_call_id === toolCallId) {
-              const text = extractToolEventResult(msg.content);
-              if (text) {
-                item.agentResult = codexResultText(
-                  msg.function ?? undefined,
-                  msg.content,
-                  text
-                );
-              }
-            }
+          const msg = modelInput(nextItem.event).findLast(
+            (message) =>
+              message.role === "tool" &&
+              message.tool_call_id === toolCallId &&
+              !!extractToolEventResult(message.content)
+          );
+          if (msg?.role !== "tool") continue;
+          const text = extractToolEventResult(msg.content);
+          if (text) {
+            item.agentResult = codexResultText(
+              msg.function ?? undefined,
+              msg.content,
+              text
+            );
+            break;
           }
-          if (item.agentResult) break;
         }
       }
     }

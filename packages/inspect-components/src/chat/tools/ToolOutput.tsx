@@ -18,6 +18,7 @@ import {
 import { CappedText, kMaxInlineChars } from "../../content/cappedText";
 import { useDisplayMode } from "../../content/DisplayModeContext";
 import { MediaReference } from "../../media/MediaReference";
+import { reasoningText } from "../contentText";
 import { ContentDocumentView } from "../documents/ContentDocumentView";
 import { JsonMessageContent } from "../JsonMessageContent";
 
@@ -73,8 +74,9 @@ export const ToolOutput: FC<ToolOutputProps> = ({
           outputs.push(<MediaReference source={out.image} key={key} />);
         }
       } else if (out.type === "reasoning") {
-        if (out.reasoning) {
-          outputs.push(<ToolTextOutput text={out.reasoning} key={key} />);
+        const shown = reasoningText(out);
+        if (shown) {
+          outputs.push(<ToolTextOutput text={shown.text} key={key} />);
         }
       } else if (out.type === "data") {
         outputs.push(

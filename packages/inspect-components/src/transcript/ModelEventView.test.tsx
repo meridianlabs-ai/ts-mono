@@ -189,6 +189,49 @@ describe("ModelEventView", () => {
       model: "preserved",
       contents: [calls[499], ...calls],
     });
+    fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
+    fireEvent.click(screen.getByRole("tab", { name: "API" }));
+    expect(container.textContent).toContain("51–100 of 501");
+    expect(container.textContent).toContain("entry-49!");
+  });
+
+  it("measures repeated request items once before the native copy", async () => {
+    let reads = 0;
+    const tokens = [110, 120, 130];
+    const item = {
+      get tokens() {
+        reads++;
+        return tokens;
+      },
+    };
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    renderModel(
+      testModelEvent({
+        call: testModelCall({
+          call_refs: Array.from({ length: 501 }, () => [0, 1]),
+          call_key: "__proto__",
+          request: { model: "preserved" },
+        }),
+      }),
+      { messages: [], calls: [item] }
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "API" }));
+    reads = 0;
+    fireEvent.click(
+      expectDefined(
+        screen.getAllByRole("button", { name: "Copy to clipboard" })[0],
+        "request copy"
+      )
+    );
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    expect(writeText).toHaveBeenCalledWith(
+      JSON.stringify({
+        model: "preserved",
+        ["__proto__"]: Array.from({ length: 501 }, () => ({ tokens })),
+      })
+    );
+    expect(reads).toBeLessThanOrEqual(502);
   });
 
   it("refuses a large UTF-8 request without copying its page or disabling response copy", async () => {
@@ -227,6 +270,30 @@ describe("ModelEventView", () => {
       )
     );
     expect(writeText).toHaveBeenCalledOnce();
+  });
+
+  it("copies compact JSON when only the indentation makes the preview too large", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const item = Array<number>(4000).fill(0);
+    renderModel(
+      testModelEvent({
+        call: testModelCall({
+          call_key: "",
+          call_refs: Array.from({ length: 500 }, () => [0, 1]),
+        }),
+      }),
+      { messages: [], calls: [item] }
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "API" }));
+    expect(screen.getByRole("status").textContent).toContain(
+      "too large to display"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy to clipboard" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    expect(writeText).toHaveBeenCalledWith(
+      JSON.stringify({ "": Array.from({ length: 500 }, () => item) })
+    );
   });
 
   it("keeps the response and next page available when the first request page is too large", async () => {
@@ -311,6 +378,48 @@ describe("ModelEventView", () => {
       screen.getByRole("button", { name: "more..." });
     }
   );
+
+  it("shows structured tool results both beside their calls and across pages", () => {
+    const messages: EventsData["messages"] = Array.from({ length: 501 }, () =>
+      testUserMessage()
+    );
+    for (const i of [1, 49]) {
+      const call = testToolCall({ id: String(i) });
+      messages[i] = testAssistantMessage({ tool_calls: [call] });
+      messages[i + 1] = testToolMessage({
+        tool_call_id: call.id,
+        content: [
+          { type: "data", data: { answer: `result-${i}` } },
+          { type: "reasoning", reasoning: `reason-${i}`, redacted: false },
+          {
+            type: "reasoning",
+            reasoning: "opaque",
+            redacted: true,
+            summary: `summary-${i}`,
+          },
+          {
+            type: "document",
+            filename: `doc-${i}.pdf`,
+            mime_type: "application/pdf",
+            document: "doc",
+            citations: false,
+          },
+        ],
+      });
+    }
+    const { container } = renderModel(
+      testModelEvent({ input_refs: [[0, messages.length]] }),
+      { messages, calls: [] }
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
+    for (const i of [1, 49]) {
+      if (i === 49) nextPage();
+      for (const part of ["result", "reason", "summary", "doc"]) {
+        expect(container.textContent).toContain(`${part}-${i}`);
+      }
+      expect(container.textContent).not.toContain("opaque");
+    }
+  });
 
   it("shows tool failures on the same page as the call and across a page break", () => {
     const messages: EventsData["messages"] = Array.from({ length: 501 }, () =>

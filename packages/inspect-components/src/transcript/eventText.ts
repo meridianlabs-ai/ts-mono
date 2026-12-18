@@ -172,6 +172,9 @@ export const extractEventFields = (
             (msg) => msg.role === "user" || msg.role === "system"
           );
       for (const msg of input) {
+        if (msg.role === "tool" && msg.error) {
+          fields.push(["error", msg.error.message]);
+        }
         for (const text of contentTexts(msg.content)) {
           fields.push([msg.role, text]);
         }

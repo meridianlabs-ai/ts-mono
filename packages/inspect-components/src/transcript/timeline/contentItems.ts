@@ -167,16 +167,15 @@ function findEventByMessageId(items: ContentItem[], messageId: string): number {
     const item = items[i];
     if (!item || item.type !== "event") continue;
     const event = item.eventNode.event;
-    if (event.event === "model") {
-      for (const msg of modelInput(event)) {
-        if (typeof msg.id === "string" && msg.id === messageId) {
-          // Walk backward to find the previous event item
-          for (let j = i - 1; j >= 0; j--) {
-            if (items[j]?.type === "event") return j;
-          }
-          return i;
-        }
+    if (
+      event.event === "model" &&
+      modelInput(event).find((msg) => msg.id === messageId)
+    ) {
+      // Walk backward to find the previous event item
+      for (let j = i - 1; j >= 0; j--) {
+        if (items[j]?.type === "event") return j;
       }
+      return i;
     }
   }
   return -1;

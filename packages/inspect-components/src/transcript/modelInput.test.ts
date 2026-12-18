@@ -7,6 +7,7 @@ import {
   testModelOutput,
   testSystemMessage,
   testToolCall,
+  testToolEvent,
   testToolMessage,
   testUserMessage,
 } from "@tsmono/inspect-common/testing";
@@ -14,9 +15,10 @@ import {
 import { modelInput, PooledItems, withEventPools } from "./modelInput";
 import { resolveMessageToEvent } from "./resolveMessageToEvent";
 import { findAllMatches } from "./search/sampleSearch";
+import { buildContentItems } from "./timeline/contentItems";
 import { buildTimeline, TimelineEvent } from "./timeline/core";
 import { groupRetryAttempts } from "./timeline/retryGrouping";
-import { makeSpan } from "./timeline/testHelpers";
+import { makeSpan, rawEventBuilders } from "./timeline/testHelpers";
 import { collectRawEvents } from "./timeline/timelineEventNodes";
 import { buildToolLabels, scopeMessageLabels } from "./transform/labels";
 
@@ -58,6 +60,42 @@ describe("pooled model events", () => {
     expect(split.find(matches)).toBe(0);
     expect(split.findLast(matches)).toBe(0);
     expect(reads).toBe(4);
+  });
+
+  it("skips overlapping ranges without losing late matches in either direction", () => {
+    const pool = Array.from({ length: 10 }, (_, i) => i);
+    const repeated = Array.from({ length: 100 }, () => [
+      [1, 6],
+      [4, 9],
+    ]).flat();
+    const items = new PooledItems(pool, [
+      ...repeated,
+      [9, 10],
+      [0, 1],
+      ...repeated,
+    ]);
+    let reads = 0;
+    const match = (n: number) => {
+      reads++;
+      return n === 0 || n === 9;
+    };
+    expect(items.find(match)).toBe(9);
+    expect(items.findLast(match)).toBe(0);
+    expect(reads).toBeLessThanOrEqual(4 * pool.length);
+
+    const shortTail = new PooledItems(pool, [
+      [0, 9],
+      [0, 1],
+      [0, 1],
+    ]);
+    reads = 0;
+    expect(
+      shortTail.find((n) => {
+        reads++;
+        return n === 9;
+      })
+    ).toBeUndefined();
+    expect(reads).toBeLessThanOrEqual(shortTail.length);
   });
 
   it("bounds timeline role lookups when input ranges repeat", () => {
@@ -172,6 +210,112 @@ describe("pooled model events", () => {
     ]);
     expect(filtered).toMatchObject({ agentResultsFiltered: true });
     expect(modelInput(model).length).toBe(4);
+  });
+
+  it("bounds agent, citation, branch and label lookups while preserving range order", () => {
+    const { base, spanBegin, spanEnd } = rawEventBuilders();
+    let reads = 0;
+    const messages = ["first", "last", ""].map((content) => ({
+      ...testToolMessage({ content }),
+      get tool_call_id() {
+        reads++;
+        return "cmd";
+      },
+      get id() {
+        reads++;
+        return content || "empty";
+      },
+    }));
+    const events = withEventPools(
+      [
+        spanBegin("agent-cmd", "helper", "agent", null),
+        testModelEvent({ ...base(), uuid: "inside", span_id: "agent-cmd" }),
+        spanEnd("agent-cmd"),
+        testModelEvent({
+          ...base(),
+          uuid: "outer",
+          input_refs: [
+            ...Array.from({ length: 1000 }, (): [number, number] => [0, 3]),
+            [0, 1],
+            [2, 3],
+          ],
+        }),
+      ],
+      { messages, calls: [] }
+    );
+    const { root } = buildTimeline(events);
+    expect(root.content[0]).toMatchObject({
+      id: "agent-cmd",
+      agentResult: "first",
+    });
+    expect(resolveMessageToEvent("last", root)?.eventId).toBe("agent-cmd");
+    expect(resolveMessageToEvent("absent", root)).toBeUndefined();
+    const branch = makeSpan("branch", 0, 1, 0, []);
+    branch.branchedFrom = "absent";
+    root.branches.push(branch);
+    expect(buildContentItems(root).at(-1)?.type).toBe("branch_card");
+    const labels = scopeMessageLabels(events, {
+      first: "1",
+      last: "2",
+      absent: "3",
+    });
+    expect(labels).toEqual({ first: "1", last: "2" });
+    expect(buildToolLabels(events, labels)).toEqual({ cmd: "1" });
+    expect(reads).toBeLessThan(100);
+  });
+
+  it("uses the first cited tool in range order unless an agent has the same message ID", () => {
+    const events = withEventPools(
+      [
+        testToolEvent({ id: "first", uuid: "event-1" }),
+        testToolEvent({ id: "second", uuid: "event-2" }),
+        testModelEvent({
+          uuid: "model",
+          input_refs: [
+            [1, 2],
+            [0, 3],
+          ],
+        }),
+      ],
+      {
+        messages: ["first", "second", "helper"].map((tool_call_id) =>
+          testToolMessage({ id: "shared", tool_call_id })
+        ),
+        calls: [],
+      }
+    );
+    const root = makeSpan(
+      "root",
+      0,
+      1,
+      0,
+      events.map((event) => new TimelineEvent(event))
+    );
+    expect(resolveMessageToEvent("shared", root)?.eventId).toBe("event-2");
+    root.content.unshift(
+      makeSpan("agent-helper", 0, 1, 0, [], { spanType: "agent" })
+    );
+    expect(resolveMessageToEvent("shared", root)?.eventId).toBe("agent-helper");
+  });
+
+  it("finds an error shown in Summary even when the tool has no event", () => {
+    const events = withEventPools(
+      [testModelEvent({ uuid: "turn", input_refs: [[0, 501]] })],
+      {
+        messages: [
+          ...Array.from({ length: 500 }, () => testUserMessage()),
+          testToolMessage({
+            tool_call_id: "no-event",
+            content: "",
+            error: { type: "timeout", message: "unique-timeout" },
+          }),
+        ],
+        calls: [],
+      }
+    );
+    expect(
+      findAllMatches(events, "unique-timeout", new Map([["turn", "row"]]))
+    ).toHaveLength(1);
   });
 
   it("keeps message links, tool labels, and Find aligned through timeline copies", () => {
