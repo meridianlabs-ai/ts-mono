@@ -533,12 +533,10 @@ const APIRequest: FC<APIViewProps & { page?: JsonValue[] }> = ({
   page,
   requestItems,
 }) => {
-  const requestCode = useMemo(() => {
-    const request = page
-      ? { ...call.request, [call.call_key ?? "messages"]: page }
-      : call.request;
-    return JSON.stringify(request, undefined, 2);
-  }, [call.request, call.call_key, page]);
+  const request = page
+    ? { ...call.request, [call.call_key ?? "messages"]: page }
+    : call.request;
+  const requestCode = JSON.stringify(request, undefined, 2);
 
   const [overByteLimit, setOverByteLimit] = useState(false);
   const tooLarge = overByteLimit || (requestItems?.length ?? 0) > maxCopyItems;
