@@ -28,6 +28,7 @@ import {
   parseToolSearchCatalog,
   type ToolSearchNamespaceEntry,
 } from "./tools/tool";
+import { ToolCallErrorView } from "./tools/ToolCallErrorView";
 import { ToolOutput } from "./tools/ToolOutput";
 import { ToolSearchView } from "./tools/ToolSearchView";
 import { ChatViewDisplayOptions, ChatViewLinkingOptions } from "./types";
@@ -65,6 +66,7 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
 
   const [mouseOver, setMouseOver] = useState(false);
 
+  const toolError = message.role === "tool" ? message.error : undefined;
   const isNonSubagentTool =
     message.role === "tool" &&
     message.function !== "Task" &&
@@ -106,7 +108,7 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
       "tool_calls" in message &&
       Array.isArray(message.tool_calls) &&
       message.tool_calls.length > 0;
-    if (!hasVisibleContent && !hasToolCalls) {
+    if (!hasVisibleContent && !hasToolCalls && !toolError) {
       return null;
     }
   }
@@ -262,6 +264,7 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
                 : 15
           }
         >
+          {toolError && <ToolCallErrorView error={toolError} />}
           {isNonSubagentTool ? (
             toolSearchNamespaces ? (
               <ToolSearchView namespaces={toolSearchNamespaces} />

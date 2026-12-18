@@ -311,9 +311,9 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
 
       <div data-name="Messages" className={styles.container}>
         <InputPages key={selectedAttemptKey} items={input} label="Messages">
-          {(messages, last) => (
+          {(messages, offset, last) => (
             <ChatView
-              id={`${eventNode.id}-model-input-full`}
+              id={`${eventNode.id}-model-input-full${offset ? `-${offset}` : ""}`}
               messages={[
                 ...(messages ?? event.input),
                 ...(last ? outputMessages : []),
@@ -357,15 +357,15 @@ function InputPages<T>({
 }: {
   items?: PooledItems<T>;
   label: string;
-  children: (page: T[] | undefined, last: boolean) => ReactNode;
+  children: (page: T[] | undefined, offset: number, last: boolean) => ReactNode;
 }) {
   const [offset, setOffset] = useState(0);
   const pageStart = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLButtonElement>(null);
   const next = useRef<HTMLButtonElement>(null);
   const { stickyTop } = useStickyScroll();
-  if (!items) return children(undefined, true);
-  if (!items.paged) return children(items.slice(0, items.length), true);
+  if (!items) return children(undefined, 0, true);
+  if (!items.paged) return children(items.slice(0, items.length), 0, true);
 
   const end = Math.min(items.length, offset + pageSize);
   const last = end === items.length;
@@ -412,7 +412,7 @@ function InputPages<T>({
   return (
     <>
       {pager(true)}
-      {children(items.slice(offset, pageSize), last)}
+      {children(items.slice(offset, pageSize), offset, last)}
       {pager(false)}
     </>
   );
@@ -480,26 +480,48 @@ interface APIViewProps {
   requestItems?: PooledItems<JsonValue>;
 }
 
-// Limit both the number of references collected and their serialized size.
-// A small pool can repeat a large attachment many times.
 const maxCopyItems = 100_000;
-const maxCopyBytes = 16 * 1024 * 1024;
+const maxRequestBytes = 16 * 1024 * 1024;
 
+// Repeated attachments can exceed the engine's string limit even on one page.
+// Count JSON tokens before joining them, including indentation for the preview.
 function serializeRequest(
   call: ModelCall,
-  items: PooledItems<JsonValue>
+  items: JsonValue[],
+  indent: 0 | 2
 ): string | undefined {
-  const contents: JsonValue[] = [];
-  const request = { ...call.request, [call.call_key ?? "messages"]: contents };
+  const request = { ...call.request, [call.call_key ?? "messages"]: items };
   const encoder = new TextEncoder();
-  let bytes = encoder.encode(JSON.stringify(request)).length;
-  for (const item of items) {
-    bytes +=
-      encoder.encode(JSON.stringify(item)).length + (contents.length ? 1 : 0);
-    if (bytes > maxCopyBytes) return undefined;
-    contents.push(item);
+  let remaining = maxRequestBytes;
+
+  function fits(value: JsonValue, depth: number): boolean {
+    if (value === null || typeof value !== "object") {
+      if (typeof value === "string" && value.length > remaining) return false;
+      remaining -= encoder.encode(JSON.stringify(value)).length;
+      return remaining >= 0;
+    }
+
+    const count = Array.isArray(value)
+      ? value.length
+      : Object.keys(value).length;
+    remaining -= 2 + Math.max(0, count - 1); // Brackets and commas
+    if (indent && count) {
+      // A new line for each entry and one for the closing bracket.
+      remaining -= count * (1 + (depth + 1) * indent) + 1 + depth * indent;
+    }
+    if (remaining < 0) return false;
+    if (Array.isArray(value))
+      return value.every((item) => fits(item, depth + 1));
+    for (const [key, item] of Object.entries(value)) {
+      remaining -= indent ? 2 : 1; // Colon and optional space
+      if (!fits(key, depth + 1) || !fits(item, depth + 1)) return false;
+    }
+    return true;
   }
-  return JSON.stringify(request);
+
+  return fits(request, 0)
+    ? JSON.stringify(request, undefined, indent)
+    : undefined;
 }
 
 export const APIView: FC<APIViewProps> = ({
@@ -517,8 +539,13 @@ export const APIView: FC<APIViewProps> = ({
   return (
     <div className={clsx(className)}>
       <InputPages items={requestItems} label="Request items">
-        {(page) => (
-          <APIRequest call={call} page={page} requestItems={requestItems} />
+        {(page, offset) => (
+          <APIRequest
+            call={call}
+            page={page}
+            offset={offset}
+            requestItems={requestItems}
+          />
         )}
       </InputPages>
       <EventSection title="Response" copyContent={responseCode}>
@@ -528,21 +555,22 @@ export const APIView: FC<APIViewProps> = ({
   );
 };
 
-const APIRequest: FC<APIViewProps & { page?: JsonValue[] }> = ({
+const APIRequest: FC<APIViewProps & { page?: JsonValue[]; offset: number }> = ({
   call,
   page,
+  offset,
   requestItems,
 }) => {
-  const request = page
-    ? { ...call.request, [call.call_key ?? "messages"]: page }
-    : call.request;
-  const requestCode = JSON.stringify(request, undefined, 2);
+  const requestCode = page
+    ? serializeRequest(call, page, 2)
+    : JSON.stringify(call.request, undefined, 2);
 
   const [overByteLimit, setOverByteLimit] = useState(false);
   const tooLarge = overByteLimit || (requestItems?.length ?? 0) > maxCopyItems;
   const copyRequest = () => {
-    if (!requestItems?.paged) return requestCode;
-    const text = serializeRequest(call, requestItems);
+    if (!requestItems || (!requestItems.paged && requestCode !== undefined))
+      return requestCode;
+    const text = serializeRequest(call, Array.from(requestItems), 0);
     if (text === undefined) setOverByteLimit(true);
     return text;
   };
@@ -555,7 +583,11 @@ const APIRequest: FC<APIViewProps & { page?: JsonValue[] }> = ({
       {tooLarge && (
         <div role="status">The full request is too large to copy.</div>
       )}
-      <APICodeCell sourceCode={requestCode} />
+      {requestCode === undefined ? (
+        <div role="status">The request preview is too large to display.</div>
+      ) : (
+        <APICodeCell key={offset} sourceCode={requestCode} />
+      )}
     </EventSection>
   );
 };

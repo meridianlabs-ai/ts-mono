@@ -14,6 +14,7 @@ import {
   testModelCall,
   testModelEvent,
   testModelOutput,
+  testToolCall,
   testToolMessage,
   testUserMessage,
 } from "@tsmono/inspect-common/testing";
@@ -24,6 +25,7 @@ import {
 } from "@tsmono/react/components";
 import { ComponentStateProvider } from "@tsmono/react/state";
 import {
+  CapturingResizeObserver,
   makeReactiveStateHooks,
   ResizeObserverStub,
 } from "@tsmono/react/testing";
@@ -53,6 +55,15 @@ const renderModel = (
       </ComponentNavigationProvider>
     </ComponentStateProvider>
   );
+};
+
+const nextPage = () => {
+  const top = expectDefined(
+    screen.getAllByRole("group", { name: /1–50 of 501/ })[0],
+    "top pager"
+  );
+  top.scrollIntoView = vi.fn();
+  fireEvent.click(within(top).getByRole("button", { name: "Next page" }));
 };
 
 const renderInfoTab = (event: ModelEvent) => {
@@ -142,7 +153,7 @@ describe("ModelEventView", () => {
     expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
   });
 
-  it("copies the entire request from a later page, preserving the key and range order", async () => {
+  it("highlights each page and copies the entire request in range order", async () => {
     const calls = Array.from({ length: 500 }, (_, i) => ({
       text: `entry-${i}!`,
     }));
@@ -164,13 +175,12 @@ describe("ModelEventView", () => {
       { messages: [], calls }
     );
     fireEvent.click(screen.getByRole("tab", { name: "API" }));
-    const pager = expectDefined(
-      screen.getAllByRole("group", { name: /Request items/ })[0],
-      "top pager"
-    );
-    pager.scrollIntoView = vi.fn();
-    fireEvent.click(within(pager).getByRole("button", { name: "Next page" }));
+    const highlighted = (text: string) =>
+      screen.getByText(text, { selector: ".token.string" });
+    await waitFor(() => highlighted('"entry-499!"'));
+    nextPage();
     expect(container.textContent).toContain("51–100 of 501");
+    await waitFor(() => highlighted('"entry-49!"'));
     expect(container.textContent).not.toContain("entry-499!");
     fireEvent.click(screen.getByRole("button", { name: "Copy to clipboard" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
@@ -217,6 +227,102 @@ describe("ModelEventView", () => {
       )
     );
     expect(writeText).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the response and next page available when the first request page is too large", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const { container } = renderModel(
+      testModelEvent({
+        call: testModelCall({
+          call_refs: [
+            ...Array.from({ length: 50 }, (): [number, number] => [0, 1]),
+            [1, 452],
+          ],
+          response: { ok: true },
+        }),
+      }),
+      {
+        messages: [],
+        calls: [
+          { content: "é".repeat(180 * 1024) },
+          ...Array.from({ length: 451 }, () => "small entry"),
+        ],
+      }
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "API" }));
+    expect(screen.getByRole("status").textContent).toContain(
+      "too large to display"
+    );
+    const responseCopy = screen
+      .getAllByRole("button", { name: "Copy to clipboard" })
+      .at(-1);
+    fireEvent.click(expectDefined(responseCopy, "response copy"));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        JSON.stringify({ ok: true }, null, 2)
+      )
+    );
+    nextPage();
+    expect(container.textContent).toContain("small entry");
+    expect(container.textContent).not.toContain("too large to display");
+  });
+
+  it("keeps expanded messages local to their page", ({ onTestFinished }) => {
+    const style = document.documentElement.style;
+    const previous = style.fontSize;
+    style.fontSize = "16px";
+    onTestFinished(() => {
+      style.fontSize = previous;
+    });
+    class MessageObserver extends CapturingResizeObserver {
+      override observe(element?: Element) {
+        if (element?.textContent.startsWith("Long message")) {
+          Object.defineProperty(element, "scrollHeight", { value: 800 });
+          this.resize(element, 800);
+        }
+      }
+    }
+    vi.stubGlobal("ResizeObserver", MessageObserver);
+    const messages = Array.from({ length: 501 }, (_, i) =>
+      testUserMessage({
+        id: String(i),
+        content: i % 50 === 0 ? `Long message ${i}` : "short",
+      })
+    );
+    renderModel(testModelEvent({ input_refs: [[0, messages.length]] }), {
+      messages,
+      calls: [],
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
+    fireEvent.click(screen.getByRole("button", { name: "more..." }));
+    screen.getByRole("button", { name: "less..." });
+    nextPage();
+    screen.getByText("Long message 50");
+    screen.getByRole("button", { name: "more..." });
+  });
+
+  it("shows tool failures on the same page as the call and across a page break", () => {
+    const messages: EventsData["messages"] = Array.from({ length: 501 }, () =>
+      testUserMessage()
+    );
+    for (const i of [1, 49]) {
+      const call = testToolCall({ id: String(i) });
+      messages[i] = testAssistantMessage({ tool_calls: [call] });
+      messages[i + 1] = testToolMessage({
+        content: "",
+        tool_call_id: call.id,
+        error: { type: "timeout", message: `Timeout ${i}` },
+      });
+    }
+    renderModel(testModelEvent({ input_refs: [[0, messages.length]] }), {
+      messages,
+      calls: [],
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
+    screen.getByText("Timeout 1");
+    nextPage();
+    screen.getByText("Timeout 49");
   });
 
   it("pages long inputs and requests from either end and returns to the top", async () => {
