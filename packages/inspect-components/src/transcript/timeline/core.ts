@@ -1374,30 +1374,27 @@ function normalizeSystemPrompt(prompt: string): string {
  * Extract and normalize the system prompt from a single ModelEvent.
  */
 function getSystemPromptForEvent(event: ModelEvent): string | null {
-  for (const msg of modelInput(event)) {
-    if (msg.role === "system") {
-      let raw: string;
-      if (typeof msg.content === "string") {
-        raw = msg.content;
-      } else if (Array.isArray(msg.content)) {
-        const parts: string[] = [];
-        for (const c of msg.content) {
-          if ("text" in c && typeof c.text === "string") {
-            parts.push(c.text);
-          }
-        }
-        raw = parts.join("\n");
-      } else {
-        return null;
+  const msg = modelInput(event).find((message) => message.role === "system");
+  if (!msg) return null;
+  let raw: string;
+  if (typeof msg.content === "string") {
+    raw = msg.content;
+  } else if (Array.isArray(msg.content)) {
+    const parts: string[] = [];
+    for (const c of msg.content) {
+      if ("text" in c && typeof c.text === "string") {
+        parts.push(c.text);
       }
-      // Null rather than "" for prompts that are empty after normalization
-      // (e.g. only the billing header) — keeps empty prompts out of
-      // primary-trajectory comparisons and prompt inheritance.
-      const normalized = normalizeSystemPrompt(raw);
-      return normalized ? normalized : null;
     }
+    raw = parts.join("\n");
+  } else {
+    return null;
   }
-  return null;
+  // Null rather than "" for prompts that are empty after normalization
+  // (e.g. only the billing header) — keeps empty prompts out of
+  // primary-trajectory comparisons and prompt inheritance.
+  const normalized = normalizeSystemPrompt(raw);
+  return normalized ? normalized : null;
 }
 
 /**
@@ -1622,10 +1619,7 @@ function isWarmupCall(event: ModelEvent): boolean {
     return false;
   }
   // Check that the last user message is a single word
-  let lastUser;
-  for (const msg of modelInput(event)) {
-    if (msg.role === "user") lastUser = msg;
-  }
+  const lastUser = modelInput(event).findLast((msg) => msg.role === "user");
   return (
     typeof lastUser?.content === "string" &&
     lastUser.content.trim().split(/\s+/).length <= 1

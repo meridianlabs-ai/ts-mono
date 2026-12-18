@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  testAssistantMessage,
+  testChatCompletionChoice,
   testModelEvent,
+  testModelOutput,
+  testSystemMessage,
+  testToolCall,
   testToolMessage,
   testUserMessage,
 } from "@tsmono/inspect-common/testing";
@@ -24,6 +29,85 @@ describe("pooled model events", () => {
     expect(items.length).toBe(4);
     expect(Array.from(items)).toEqual(["C", "A", "B", "A"]);
     expect(items.slice(1, 2)).toEqual(["A", "B"]);
+  });
+
+  it("bounds timeline role lookups when input ranges repeat", () => {
+    let reads = 0;
+    const messages = Array.from({ length: 32 }, () => ({
+      ...testAssistantMessage(),
+      get role(): "assistant" {
+        reads++;
+        return "assistant";
+      },
+    }));
+    const events = withEventPools(
+      [
+        testModelEvent({
+          config: { max_tokens: 1 },
+          input_refs: Array.from({ length: 1000 }, () => [0, messages.length]),
+        }),
+      ],
+      { messages, calls: [] }
+    );
+    const { root } = buildTimeline(events);
+    expect(root.content[0]?.type).toBe("event");
+    expect(reads).toBeLessThanOrEqual(2 * messages.length);
+  });
+
+  it("classifies utility calls by the first system and last user in range order", () => {
+    const messages = [
+      testSystemMessage({ content: "helper" }),
+      testUserMessage({ content: "warmup" }),
+      testSystemMessage({ content: "main" }),
+      testUserMessage({ content: "real question" }),
+    ];
+    const events = withEventPools(
+      [
+        testModelEvent({
+          uuid: "primary",
+          input_refs: [[2, 4]],
+          output: testModelOutput({
+            choices: [
+              testChatCompletionChoice({
+                message: testAssistantMessage({ tool_calls: [testToolCall()] }),
+              }),
+            ],
+          }),
+        }),
+        testModelEvent({
+          uuid: "same",
+          input_refs: [
+            [-2, 4],
+            [0, 3],
+            [3, 4],
+          ],
+          config: { max_tokens: 1 },
+        }),
+        testModelEvent({
+          uuid: "warmup",
+          input_refs: [
+            [2, 4],
+            [1, 3],
+            [1, 2],
+          ],
+          config: { max_tokens: 1 },
+        }),
+        testModelEvent({
+          uuid: "foreign",
+          input_refs: [
+            [3, 4],
+            [0, 4],
+          ],
+        }),
+      ],
+      { messages, calls: [] }
+    );
+    const { root } = buildTimeline(events);
+    expect(
+      root.content.map((item) =>
+        item.type === "span" ? item.id : item.event.uuid
+      )
+    ).toEqual(["primary", "same", "utility-warmup", "utility-foreign"]);
   });
 
   it("omits results already displayed in agent cards without expanding repeated ranges", () => {
