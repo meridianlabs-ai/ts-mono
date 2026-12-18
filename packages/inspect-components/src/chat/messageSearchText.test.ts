@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { testAssistantMessage } from "@tsmono/inspect-common/testing";
+import {
+  testAssistantMessage,
+  testToolMessage,
+} from "@tsmono/inspect-common/testing";
 import type { ContentToolUse } from "@tsmono/inspect-common/types";
 import {
   plainContentPolicy,
@@ -150,6 +153,52 @@ describe("messageSearchText", () => {
     expect(finds(texts, "out text")).toBe(true);
     expect(finds(texts, "err text")).toBe(true);
     expect(finds(texts, "return_code")).toBe(false);
+  });
+
+  it("finds the visible parts of standalone and grouped tool results", () => {
+    const result = testToolMessage({
+      content: [
+        {
+          type: "data",
+          data: {
+            nested: { answer: "mango", hidden: ["secret"] },
+            picture: "data:image/png;base64,AAAA",
+          },
+        },
+        {
+          type: "document",
+          filename: "notes.pdf",
+          document: "payload",
+          mime_type: "application/pdf",
+          citations: false,
+        },
+      ],
+    });
+    for (const row of [
+      { message: result, toolMessages: [] },
+      { message: testAssistantMessage(), toolMessages: [result] },
+    ]) {
+      const texts = messageSearchText(row, richContentPolicy);
+      expect(texts).toContain("mango");
+      expect(texts).toContain("notes.pdf");
+      expect(texts.join(" ")).not.toMatch(/secret|payload|base64/);
+    }
+  });
+
+  it("keeps standalone output alongside an error and hides the grouped output", () => {
+    const message = testToolMessage({
+      content: "partial result",
+      error: { type: "timeout", message: "timed out" },
+    });
+    expect(
+      messageSearchText({ message, toolMessages: [] }, plainContentPolicy)
+    ).toEqual(["timed out", "partial result"]);
+    const grouped = messageSearchText(
+      { message: testAssistantMessage(), toolMessages: [message] },
+      plainContentPolicy
+    );
+    expect(grouped).toContain("timed out");
+    expect(grouped).not.toContain("partial result");
   });
 
   // The chat view never shows the `<image />` placeholder, so Find can't land

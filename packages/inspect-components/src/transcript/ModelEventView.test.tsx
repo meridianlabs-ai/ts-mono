@@ -379,6 +379,34 @@ describe("ModelEventView", () => {
     }
   );
 
+  it("leaves collapsed arrays unread in repeated grouped tool results", () => {
+    const chunks = Array<string>(16);
+    Object.defineProperty(chunks, 0, {
+      get() {
+        throw new Error("read hidden chunk");
+      },
+    });
+    const call = testToolCall({ id: "lookup", function: "lookup" });
+    const messages = [
+      testAssistantMessage({ content: "", tool_calls: [call] }),
+      testToolMessage({
+        tool_call_id: call.id,
+        content: [{ type: "data", data: { chunks } }],
+      }),
+    ];
+    renderModel(
+      testModelEvent({
+        input_refs: [
+          [0, 2],
+          [0, 2],
+        ],
+      }),
+      { messages, calls: [] }
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
+    expect(screen.getAllByText("Array(16)")).toHaveLength(2);
+  });
+
   it("shows structured tool results both beside their calls and across pages", () => {
     const messages: EventsData["messages"] = Array.from({ length: 501 }, () =>
       testUserMessage()

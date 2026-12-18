@@ -175,7 +175,8 @@ export const extractEventFields = (
         if (msg.role === "tool" && msg.error) {
           fields.push(["error", msg.error.message]);
         }
-        for (const text of contentTexts(msg.content)) {
+        const shown = find && msg.role === "tool" ? "tool" : undefined;
+        for (const text of contentTexts(msg.content, { shown })) {
           fields.push([msg.role, text]);
         }
       }
