@@ -5,6 +5,7 @@ import {
   testChatCompletionChoice,
   testCommunicationEvent,
   testInfoEvent,
+  testMessageEvent,
   testModelCall,
   testModelEvent,
   testModelOutput,
@@ -298,6 +299,11 @@ describe.each(["attachment://", "tc://"])("%s positions", (protocol) => {
           sample: { input: value, target: ref },
           state: { s: value },
         }),
+    },
+    {
+      name: "a message event's message",
+      event: (value) =>
+        testMessageEvent({ message: testUserMessage({ content: value }) }),
     },
     {
       name: "info data",
