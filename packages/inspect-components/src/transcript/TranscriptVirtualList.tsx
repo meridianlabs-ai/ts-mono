@@ -164,6 +164,7 @@ const RenderedEventNodeInner: FC<RenderedEventNodeProps> = ({
         <MessageEventView
           eventNode={eventNodeOf(node, "message")}
           className={className}
+          context={context}
         />
       );
 

@@ -64,6 +64,8 @@ export const scopeMessageLabels = (
       }
     } else if (event.event === "tool" && event.message_id) {
       present.add(event.message_id);
+    } else if (event.event === "message" && event.message.id) {
+      present.add(event.message.id);
     }
   }
 

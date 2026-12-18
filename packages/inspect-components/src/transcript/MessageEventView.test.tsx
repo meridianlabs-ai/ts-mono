@@ -14,9 +14,9 @@ import { ComponentStateProvider } from "@tsmono/react/state";
 import { makeStateHooks, ResizeObserverStub } from "@tsmono/react/testing";
 
 import { MessageEventView } from "./MessageEventView";
-import { EventNode } from "./types";
+import { EventNode, type EventNodeContext } from "./types";
 
-const renderView = (message: ChatMessage) =>
+const renderView = (message: ChatMessage, context?: EventNodeContext) =>
   render(
     <ComponentStateProvider hooks={makeStateHooks()}>
       <ComponentNavigationProvider navigation={{ navigate: () => {} }}>
@@ -28,6 +28,7 @@ const renderView = (message: ChatMessage) =>
               0
             )
           }
+          context={context}
         />
       </ComponentNavigationProvider>
     </ComponentStateProvider>
@@ -61,5 +62,12 @@ describe("MessageEventView", () => {
     renderView(testToolMessage({ content: "tool result" }));
     expect(screen.getByText(/Message: tool/)).toBeDefined();
     expect(screen.getByText("tool result")).toBeDefined();
+  });
+
+  it("shows a scanner's citation label for its message", () => {
+    renderView(testUserMessage({ id: "cited", content: "Any update?" }), {
+      messageLabels: { cited: "M2" },
+    });
+    expect(screen.getByText("M2")).toBeDefined();
   });
 });
