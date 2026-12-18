@@ -268,39 +268,49 @@ describe("ModelEventView", () => {
     expect(container.textContent).not.toContain("too large to display");
   });
 
-  it("keeps expanded messages local to their page", ({ onTestFinished }) => {
-    const style = document.documentElement.style;
-    const previous = style.fontSize;
-    style.fontSize = "16px";
-    onTestFinished(() => {
-      style.fontSize = previous;
-    });
-    class MessageObserver extends CapturingResizeObserver {
-      override observe(element?: Element) {
-        if (element?.textContent.startsWith("Long message")) {
-          Object.defineProperty(element, "scrollHeight", { value: 800 });
-          this.resize(element, 800);
+  it.for(["message", "tool input"])(
+    "keeps an expanded %s local to its page",
+    (kind, { onTestFinished }) => {
+      const style = document.documentElement.style;
+      const previous = style.fontSize;
+      style.fontSize = "16px";
+      onTestFinished(() => {
+        style.fontSize = previous;
+      });
+      class MessageObserver extends CapturingResizeObserver {
+        override observe(element?: Element) {
+          if (element?.textContent.startsWith("Long message")) {
+            Object.defineProperty(element, "scrollHeight", { value: 800 });
+            this.resize(element, 800);
+          }
         }
       }
+      vi.stubGlobal("ResizeObserver", MessageObserver);
+      const messages = Array.from({ length: 501 }, (_, i) => {
+        const id = String(i);
+        if (i % 50 !== 0) return testUserMessage({ id, content: "short" });
+        const content = `Long message ${i}`;
+        if (kind === "message") return testUserMessage({ id, content });
+        return testAssistantMessage({
+          id,
+          content: "",
+          tool_calls: [
+            testToolCall({ id, function: "bash", arguments: { cmd: content } }),
+          ],
+        });
+      });
+      renderModel(testModelEvent({ input_refs: [[0, messages.length]] }), {
+        messages,
+        calls: [],
+      });
+      fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
+      fireEvent.click(screen.getByRole("button", { name: "more..." }));
+      screen.getByRole("button", { name: "less..." });
+      nextPage();
+      expect(document.body.textContent).toContain("Long message 50");
+      screen.getByRole("button", { name: "more..." });
     }
-    vi.stubGlobal("ResizeObserver", MessageObserver);
-    const messages = Array.from({ length: 501 }, (_, i) =>
-      testUserMessage({
-        id: String(i),
-        content: i % 50 === 0 ? `Long message ${i}` : "short",
-      })
-    );
-    renderModel(testModelEvent({ input_refs: [[0, messages.length]] }), {
-      messages,
-      calls: [],
-    });
-    fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
-    fireEvent.click(screen.getByRole("button", { name: "more..." }));
-    screen.getByRole("button", { name: "less..." });
-    nextPage();
-    screen.getByText("Long message 50");
-    screen.getByRole("button", { name: "more..." });
-  });
+  );
 
   it("shows tool failures on the same page as the call and across a page break", () => {
     const messages: EventsData["messages"] = Array.from({ length: 501 }, () =>

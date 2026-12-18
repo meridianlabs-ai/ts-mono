@@ -114,10 +114,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       <MessageLabel label={rowLabel} />
     ) : undefined;
 
+  const messageId = `${parentName}-chat-messages-${index}`;
   if (!skipChatMessage) {
     views.push(
       <ChatMessage
-        id={`${parentName}-chat-messages-${index}`}
+        id={messageId}
         message={resolvedMessage.message}
         display={display}
         linking={linking}
@@ -175,7 +176,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       } else {
         views.push(
           <ClientToolCall
-            id={`${index}-tool-call-${idx}`}
+            id={`${messageId}-tool-call-${idx}`}
             key={`tool-call-${idx}`}
             tool={name}
             title={resolvedToolView?.title || title}

@@ -97,36 +97,43 @@ export class PooledItems<T> {
   private search(matches: (item: T) => boolean, step: 1 | -1): T | undefined {
     const { pool, ranges } = this;
     const reverse = step === -1;
-    // Only index when replaying the ranges would cost more than scanning the pool.
+    let scanned = 0;
     let nearest: Int32Array | undefined;
-    if (this.length > pool.length) {
+    for (let r = 0; r < ranges.length; r++) {
+      const range = ranges.at(reverse ? -1 - r : r);
+      if (!range) continue;
+      const [start, end] = range;
+      if (start >= end) continue;
+      const first = reverse ? end - 1 : start;
+      if (nearest) {
+        const i = nearest[first];
+        if (i !== undefined && i >= start && i < end) return pool[i];
+        continue;
+      }
+
+      // Scan in logical order so early matches across range boundaries need no index.
+      for (let i = first; i >= start && i < end; i += step) {
+        const item = pool[i];
+        if (item !== undefined && matches(item)) return item;
+      }
+      if (end - start === pool.length) return undefined;
+      scanned += end - start;
+      if (scanned < pool.length || scanned === this.length) continue;
+
+      // After a pool's worth of work, index in reverse. Skipping the last range
+      // keeps the total predicate calls below two pool scans, even for overlapping ranges.
       nearest = new Int32Array(pool.length);
       let match = -1;
-      // Walk against the search direction to record the nearest match at or beyond each position.
       for (
         let i = reverse ? 0 : pool.length - 1;
         i >= 0 && i < pool.length;
         i -= step
       ) {
-        const item = pool[i];
-        if (item !== undefined && matches(item)) match = i;
-        nearest[i] = match;
-      }
-    }
-
-    for (let r = 0; r < ranges.length; r++) {
-      const range = ranges.at(reverse ? -1 - r : r);
-      if (!range) continue;
-      const [start, end] = range;
-      const first = reverse ? end - 1 : start;
-      if (nearest) {
-        const i = nearest[first];
-        if (i !== undefined && i >= start && i < end) return pool[i];
-      } else {
-        for (let i = first; i >= start && i < end; i += step) {
+        if (i < start || i >= end) {
           const item = pool[i];
-          if (item !== undefined && matches(item)) return item;
+          if (item !== undefined && matches(item)) match = i;
         }
+        nearest[i] = match;
       }
     }
     return undefined;

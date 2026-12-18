@@ -31,6 +31,35 @@ describe("pooled model events", () => {
     expect(items.slice(1, 2)).toEqual(["A", "B"]);
   });
 
+  it("stops at early matches in either direction even when ranges repeat", () => {
+    const pool = Array.from({ length: 1000 }, (_, i) => i);
+    const items = new PooledItems(pool, [
+      [0, 0],
+      [0, pool.length],
+      [0, 1],
+      [2, 1],
+    ]);
+    let reads = 0;
+    const matches = (item: number) => {
+      reads++;
+      return item === 0;
+    };
+    expect(items.find(matches)).toBe(0);
+    expect(items.findLast(matches)).toBe(0);
+    expect(reads).toBe(2);
+
+    const split = new PooledItems(pool, [
+      [1, 2],
+      [0, pool.length],
+      [0, 1],
+      [1, 2],
+    ]);
+    reads = 0;
+    expect(split.find(matches)).toBe(0);
+    expect(split.findLast(matches)).toBe(0);
+    expect(reads).toBe(4);
+  });
+
   it("bounds timeline role lookups when input ranges repeat", () => {
     let reads = 0;
     const messages = Array.from({ length: 32 }, () => ({
