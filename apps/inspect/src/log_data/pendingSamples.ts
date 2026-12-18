@@ -19,7 +19,7 @@ import {
 } from "../client/api/types";
 import { queryClient } from "../state/queryClient";
 
-import { fetchEngine } from "./fetchEngine";
+import { engineFor } from "./engineSession";
 import { useLogHeader } from "./log";
 
 const kDefaultRefreshSeconds = 2;
@@ -103,11 +103,25 @@ const refreshDetailsOnChange = async (
   if (queryClient.getQueryData<string>(key) === signature) {
     return;
   }
-  await fetchEngine.ensure(logFile, {
-    depth: "detailed",
-    priority: "elevated",
-    fresh: true,
-  });
+  const engine = engineFor(logDir);
+  // The dir was left mid-tick, here or during the read below. The signature
+  // stays unrecorded, so a return to the dir reads the details.
+  if (!engine) {
+    return;
+  }
+  try {
+    await engine.ensure(logFile, {
+      depth: "detailed",
+      priority: "elevated",
+      fresh: true,
+    });
+  } catch (error) {
+    // A left dir's engine is stopped, which rejects this read.
+    if (engineFor(logDir) === engine) {
+      throw error;
+    }
+    return;
+  }
   queryClient.setQueryData(key, signature);
 };
 

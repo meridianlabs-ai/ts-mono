@@ -12,6 +12,12 @@ const load = async () => {
   return { OpenDatabase, ...instance };
 };
 
+const loadWithApp = async () => {
+  const loaded = await load();
+  const { startTestApp } = await import("../test/testApp");
+  return { ...loaded, startTestApp };
+};
+
 // One log open under two dirs: each holds an entry for it.
 const loadWithEntries = async () => {
   const loaded = await load();
@@ -80,33 +86,32 @@ describe("acquireDatabase", () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
 
-  test("a reader waiting before the open gets the database it opens", async () => {
-    const { acquireDatabase, sessionDatabase } = await load();
-    const waiting = sessionDatabase();
+  test("a reader opens the session's database where the config says to", async () => {
+    const { OpenDatabase, acquireDatabase, sessionDatabase, startTestApp } =
+      await loadWithApp();
+    const open = vi.spyOn(OpenDatabase, "open");
+    startTestApp({ singleFileMode: false });
 
-    const db = await acquireDatabase();
+    const db = await sessionDatabase();
 
-    expect(await waiting).toBe(db);
-    expect(await sessionDatabase()).toBe(db);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(await acquireDatabase()).toBe(db);
   });
 
-  test("a reader waits through a failed open for the one that succeeds", async () => {
-    const { OpenDatabase, acquireDatabase, sessionDatabase } = await load();
-    vi.spyOn(OpenDatabase, "open").mockRejectedValueOnce(new Error("hiccup"));
-    const got = vi.fn();
-    const waiting = sessionDatabase().then(got);
+  test("a reader in a single-file session opens a database in memory", async () => {
+    const { OpenDatabase, sessionDatabase, startTestApp } = await loadWithApp();
+    const open = vi.spyOn(OpenDatabase, "open");
+    startTestApp({ singleFileMode: true });
 
-    await expect(acquireDatabase()).rejects.toThrow("hiccup");
-    await Promise.resolve();
-    expect(got).not.toHaveBeenCalled();
+    const db = await sessionDatabase();
 
-    const db = await acquireDatabase();
-    await waiting;
-    expect(got).toHaveBeenCalledWith(db);
+    expect(open).not.toHaveBeenCalled();
+    expect(await sessionDatabase()).toBe(db);
+    expect(await indexedDB.databases()).toEqual([]);
   });
 
   test("releasing during an open waits for it and leaves no handle installed", async () => {
-    const { acquireDatabase, releaseDatabase, sessionDatabase } = await load();
+    const { acquireDatabase, releaseDatabase } = await load();
 
     const inFlight = acquireDatabase();
     await releaseDatabase();
@@ -115,7 +120,6 @@ describe("acquireDatabase", () => {
     const released = await inFlight;
     const fresh = await acquireDatabase();
     expect(fresh).not.toBe(released);
-    expect(await sessionDatabase()).toBe(fresh);
   });
 
   describe("a log the query cache no longer holds an entry for", () => {

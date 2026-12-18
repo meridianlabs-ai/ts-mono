@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { testEvalSpec } from "@tsmono/inspect-common/testing";
+import { expectDefined } from "@tsmono/util";
 
 import {
   ClientAPI,
@@ -10,10 +11,9 @@ import {
   SampleSummary,
 } from "../client/api/types";
 import { queryClient } from "../state/queryClient";
+import { startTestApp, stopTestApp } from "../test/testApp";
 
-import { acquireDatabase, releaseDatabase } from "./databaseInstance";
-import { fetchEngine } from "./fetchEngine";
-import { createLogsContentSink } from "./logsContent";
+import { engineFor } from "./engineSession";
 import {
   fetchPendingSamples,
   nextPendingSamples,
@@ -108,12 +108,12 @@ describe("fetchPendingSamples", () => {
     });
 
   /**
-   * An api serving `response` from the buffer, with the real fetch engine
-   * started over it (as the replicator does below the gate), so details
-   * re-reads are observable as `get_log_details` calls. A fresh re-read
+   * An api serving `response` from the buffer, with the session's fetch
+   * engine over it, so details re-reads are observable as `get_log_details`
+   * calls. A fresh re-read
    * bypasses the remote-file snapshot: `get_log_details(file, false)`.
    */
-  const apiWith = async (
+  const apiWith = (
     response: PendingSampleResponse,
     info: { size: number } = { size: 100 }
   ) => {
@@ -125,15 +125,7 @@ describe("fetchPendingSamples", () => {
       get_log_info: vi.fn(() => Promise.resolve(currentInfo)),
       get_log_details: getDetails,
     });
-    await fetchEngine.start({
-      api,
-      database: null,
-      sink: createLogsContentSink(
-        await acquireDatabase({ inMemory: true }),
-        LOG_DIR
-      ),
-      logDir: LOG_DIR,
-    });
+    startTestApp({ logDir: LOG_DIR, api });
     return {
       api,
       getPending,
@@ -145,9 +137,7 @@ describe("fetchPendingSamples", () => {
   };
 
   afterEach(async () => {
-    fetchEngine.stop();
-    await releaseDatabase();
-    queryClient.clear();
+    await stopTestApp();
     vi.restoreAllMocks();
   });
 
@@ -157,14 +147,17 @@ describe("fetchPendingSamples", () => {
       pending(["a"], { etag: "etag-1" })
     );
     const fresh = pending(["a", "b"], { etag: "etag-2" });
-    const { api, getPending, getDetails } = await apiWith({
+    const { api, getPending, getDetails } = apiWith({
       status: "OK",
       pendingSamples: fresh,
     });
 
     // Pass-through spy: on a running log the engine reads the network either
     // way, so `fresh` is only visible as the demand it's given.
-    const ensure = vi.spyOn(fetchEngine, "ensure");
+    const ensure = vi.spyOn(
+      expectDefined(engineFor(LOG_DIR), "engine"),
+      "ensure"
+    );
 
     const result = await fetchPendingSamples(api, LOG_DIR, LOG_FILE);
 
@@ -181,7 +174,7 @@ describe("fetchPendingSamples", () => {
   it("skips the details re-read when the file is unchanged since the last read", async () => {
     const prev = pending(["a"], { etag: "etag-1" });
     queryClient.setQueryData(pendingSamplesKey(LOG_DIR, LOG_FILE), prev);
-    const { api, getDetails } = await apiWith({ status: "NotModified" });
+    const { api, getDetails } = apiWith({ status: "NotModified" });
 
     await fetchPendingSamples(api, LOG_DIR, LOG_FILE);
     getDetails.mockClear();
@@ -191,8 +184,37 @@ describe("fetchPendingSamples", () => {
     expect(getDetails).not.toHaveBeenCalled();
   });
 
+  it("a tick whose dir was left reads no details, and a return to the dir does", async () => {
+    const { api, getDetails } = apiWith({ status: "NotModified" });
+    startTestApp({ logDir: "/elsewhere" });
+
+    await fetchPendingSamples(api, LOG_DIR, LOG_FILE);
+    expect(getDetails).not.toHaveBeenCalled();
+    startTestApp({ logDir: LOG_DIR, api });
+    await fetchPendingSamples(api, LOG_DIR, LOG_FILE);
+
+    expect(getDetails).toHaveBeenCalledWith(LOG_FILE, false);
+  });
+
+  it("a tick whose details read was in flight when the dir was left leaves no error, and a return to the dir reads the details", async () => {
+    const { api, getDetails } = apiWith({ status: "NotModified" });
+    const held = Promise.withResolvers<LogDetails>();
+    getDetails.mockReturnValueOnce(held.promise);
+    const tick = fetchPendingSamples(api, LOG_DIR, LOG_FILE);
+    await vi.waitFor(() => expect(getDetails).toHaveBeenCalled());
+
+    startTestApp({ logDir: "/elsewhere" });
+    engineFor("/elsewhere");
+    await tick;
+    getDetails.mockClear();
+    startTestApp({ logDir: LOG_DIR, api });
+    await fetchPendingSamples(api, LOG_DIR, LOG_FILE);
+
+    expect(getDetails).toHaveBeenCalledWith(LOG_FILE, false);
+  });
+
   it("re-reads details on a NotModified tick when the file changed", async () => {
-    const { api, getDetails, setSize } = await apiWith({
+    const { api, getDetails, setSize } = apiWith({
       status: "NotModified",
     });
 
@@ -205,7 +227,7 @@ describe("fetchPendingSamples", () => {
   });
 
   it("retries the re-read on the next tick when it fails", async () => {
-    const { api, getDetails } = await apiWith({ status: "NotModified" });
+    const { api, getDetails } = apiWith({ status: "NotModified" });
     // Every attempt fails, so the engine's own retries give up and the
     // tick's re-read rejects.
     getDetails.mockRejectedValue(new Error("read failed"));
@@ -225,7 +247,7 @@ describe("fetchPendingSamples", () => {
       pendingSamplesKey(LOG_DIR, LOG_FILE),
       pending(["a"])
     );
-    const { api, getDetails } = await apiWith({ status: "NotFound" });
+    const { api, getDetails } = apiWith({ status: "NotFound" });
     let refreshed = false;
     getDetails.mockImplementation(() => {
       refreshed = true;
@@ -239,7 +261,7 @@ describe("fetchPendingSamples", () => {
   });
 
   it("polls with no etag when nothing is cached", async () => {
-    const { api, getPending } = await apiWith({ status: "NotModified" });
+    const { api, getPending } = apiWith({ status: "NotModified" });
 
     const result = await fetchPendingSamples(api, LOG_DIR, LOG_FILE);
 
