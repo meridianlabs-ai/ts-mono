@@ -1,12 +1,13 @@
 import clsx from "clsx";
 import { FC } from "react";
 
-import { ErrorPanel, NoContentsPanel } from "@tsmono/react/components";
-import { AsyncData } from "@tsmono/util";
+import { NoContentsPanel, NonIdealState } from "@tsmono/react/components";
+import { ApiError, AsyncData, isRetryableHttpStatus } from "@tsmono/util";
 
 import { ScanResultDetail } from "../../../api/api";
 import { ScanResultData } from "../../types";
 
+import { RetryInput } from "./InputReferenceNotice";
 import { ResultBody } from "./ResultBody";
 import styles from "./ResultPanel.module.css";
 import { ResultSidebar } from "./ResultSidebar";
@@ -26,9 +27,16 @@ export const ResultPanel: FC<ResultPanelProps> = ({
   <div className={clsx(styles.container, "text-size-base")}>
     <ResultSidebar inputData={detail.data?.input} resultData={resultData} />
     {detail.error ? (
-      <ErrorPanel
+      <NonIdealState
+        icon="error"
         title="Error Loading Input"
-        error={{ message: detail.error.message }}
+        description={detail.error.message}
+        action={
+          detail.error instanceof ApiError &&
+          !isRetryableHttpStatus(detail.error.status) ? undefined : (
+            <RetryInput />
+          )
+        }
       />
     ) : !resultData.uuid ? (
       <NoContentsPanel text="No input for this result" />

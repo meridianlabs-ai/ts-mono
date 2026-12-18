@@ -137,10 +137,8 @@ export interface ScoutApiV2 {
   // around as a value (destructured, used as a prop) rather than invoked on the
   // api object; this keeps @typescript-eslint/unbound-method satisfied.
   downloadScan?: (scansDir: string, scanPath: string) => Promise<Blob>;
-  // Where to view a transcript whose scan input is stored by reference and
-  // could not be shown inline, for hosts that have such a page. The URL is
-  // rendered as a link href without validation, so the host must build it from
-  // its own routes and encode transcriptId (untrusted row data).
+  // Return a root-relative path or an absolute HTTP(S) URL for the sample.
+  // Encode transcriptId as untrusted route data. The viewer applies its link policy.
   inputReferenceUrl?: (transcriptId: string) => string | undefined;
 
   storage: ClientStorage;

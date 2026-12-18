@@ -5,10 +5,14 @@ import { type PropsWithChildren, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ComponentNavigationProvider } from "@tsmono/react/components";
+import { trustContentSetting } from "@tsmono/inspect-components/content";
+import {
+  ComponentNavigationProvider,
+  ContentTrustProvider,
+} from "@tsmono/react/components";
 import { ComponentStateProvider } from "@tsmono/react/state";
 import { makeStateHooks } from "@tsmono/react/testing";
-import { AsyncData, encodeBase64Url, loading } from "@tsmono/util";
+import { ApiError, AsyncData, encodeBase64Url, loading } from "@tsmono/util";
 
 import type {
   InputReferenceError,
@@ -76,11 +80,15 @@ const renderPanel = (
   data: ScanResultData = resultData
 ) =>
   renderWithProviders(
-    <ResultPanel
-      inputCollapseKey="test-input"
-      resultData={data}
-      detail={detail}
-    />,
+    <ContentTrustProvider
+      value={trustContentSetting(data.transcriptTrustContent)}
+    >
+      <ResultPanel
+        inputCollapseKey="test-input"
+        resultData={data}
+        detail={detail}
+      />
+    </ContentTrustProvider>,
     api
   );
 
@@ -103,6 +111,13 @@ describe("ResultPanel", () => {
     await screen.findByText("The agent gave up early.");
     screen.getByText("Error Loading Input");
     screen.getByText("Internal Server Error");
+    screen.getByRole("button", { name: "Retry" });
+  });
+
+  it("omits Retry when the server denies access", async () => {
+    renderPanel({ loading: false, error: new ApiError(403, "Access denied") });
+    await screen.findByText("Access denied");
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 });
 
@@ -122,18 +137,36 @@ describe("ResultPanel input stored by reference", () => {
   it("explains why the input is missing and links to the sample", async () => {
     const message =
       "The sample is 412.0 MiB, over this server's 16.0 MiB limit for referenced inputs.";
-    renderPanel(referenceDetail({ reason: "too_large", message }), {
-      ...apiScoutServer(),
-      inputReferenceUrl: (transcriptId) =>
-        `/permalink/sample/${encodeURIComponent(transcriptId)}`,
-    });
+    renderPanel(
+      referenceDetail({ reason: "too_large", message }),
+      {
+        ...apiScoutServer(),
+        inputReferenceUrl: (transcriptId) =>
+          `/permalink/sample/${encodeURIComponent(transcriptId)}`,
+      },
+      { ...resultData, transcriptId: "a/b c" }
+    );
     await screen.findByText("Input stored by reference");
     screen.getByText(message);
     expect(
       screen.getByRole("link", { name: "Open sample" }).getAttribute("href")
-    ).toBe("/permalink/sample/transcript-1");
+    ).toBe(`${window.location.origin}/permalink/sample/a%2Fb%20c`);
     expect(screen.queryByText("Unsupported Input Type")).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it.each([
+    ["data:text/plain,sample", true],
+    ["//other.example/sample", true],
+    ["/permalink/sample/transcript-1", false],
+  ])("withholds the sample link for %s with trust %s", async (url, trust) => {
+    renderPanel(
+      referenceDetail({ reason: "too_large", message: "Too large." }),
+      { ...apiScoutServer(), inputReferenceUrl: () => url },
+      { ...resultData, transcriptTrustContent: trust }
+    );
+    await screen.findByText("Too large.");
+    expect(screen.queryByRole("link", { name: "Open sample" })).toBeNull();
   });
 
   it("omits the link when the host cannot open samples", async () => {
@@ -178,7 +211,7 @@ describe("ResultPanel retrying a reference the source could not serve", () => {
     );
   };
 
-  it("refetches the input and shows it once the source recovers", async () => {
+  it("still offers Retry after a 503 and shows the recovered input", async () => {
     const row = {
       input_type: "transcript",
       input_data: null,
@@ -186,15 +219,16 @@ describe("ResultPanel retrying a reference the source could not serve", () => {
       scan_events: [],
     };
     const responses = [
-      {
+      HttpResponse.json({
         ...row,
         input: null,
         input_error: {
           reason: "unavailable",
           message: "Timed out reading the sample.",
         },
-      },
-      {
+      }),
+      new HttpResponse(null, { status: 503 }),
+      HttpResponse.json({
         ...row,
         input: {
           transcript_id: "transcript-1",
@@ -203,13 +237,13 @@ describe("ResultPanel retrying a reference the source could not serve", () => {
           timelines: [],
           metadata: {},
         },
-      },
+      }),
     ];
     let requests = 0;
     server.use(
       http.get(
         `/api/v2/scans/${encodeBase64Url(params.scansDir)}/${encodeBase64Url(params.scanPath)}/${params.scanner}/${params.uuid}`,
-        () => HttpResponse.json(responses[requests++])
+        () => responses[requests++]
       )
     );
 
@@ -217,8 +251,11 @@ describe("ResultPanel retrying a reference the source could not serve", () => {
     await screen.findByText("Timed out reading the sample.");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
+    await screen.findByText("Error Loading Input");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
     await screen.findByText("No transcript input available");
-    expect(requests).toBe(2);
+    expect(requests).toBe(3);
   });
 });
 

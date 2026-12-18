@@ -1,6 +1,7 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { FC } from "react";
 
+import { ExternalLink } from "@tsmono/inspect-components/content";
 import { NonIdealState, ToolButton } from "@tsmono/react/components";
 
 import { InputReferenceError } from "../../../api/api";
@@ -17,9 +18,12 @@ export const InputReferenceNotice: FC<InputReferenceNoticeProps> = ({
   inputError,
 }) => {
   const api = useApi();
-  const queryClient = useQueryClient();
-  const retrying = useIsFetching(unresolvedScanDataframeDetails) > 0;
   const url = transcriptId ? api.inputReferenceUrl?.(transcriptId) : undefined;
+  // Hosts can return a root-relative route. ExternalLink requires an absolute URL.
+  const href =
+    url?.startsWith("/") && !url.startsWith("//")
+      ? window.location.origin + url
+      : url;
   // Only a source outage is transient; the other reasons recur on a refetch.
   const canRetry = inputError?.reason === "unavailable";
   return (
@@ -29,27 +33,29 @@ export const InputReferenceNotice: FC<InputReferenceNoticeProps> = ({
         inputError?.message ?? "This server did not resolve the input."
       }
       action={
-        canRetry || url ? (
+        canRetry || href ? (
           <>
-            {canRetry && (
-              <ToolButton
-                label={retrying ? "Retrying…" : "Retry"}
-                disabled={retrying}
-                onClick={() => {
-                  queryClient
-                    .refetchQueries(unresolvedScanDataframeDetails)
-                    .catch(console.error);
-                }}
-              />
-            )}{" "}
-            {url && (
-              <a href={url} target="_blank" rel="noreferrer">
-                Open sample
-              </a>
-            )}
+            {canRetry && <RetryInput />}{" "}
+            {href && <ExternalLink href={href}>Open sample</ExternalLink>}
           </>
         ) : undefined
       }
+    />
+  );
+};
+
+export const RetryInput: FC = () => {
+  const queryClient = useQueryClient();
+  const retrying = useIsFetching(unresolvedScanDataframeDetails) > 0;
+  return (
+    <ToolButton
+      label={retrying ? "Retrying…" : "Retry"}
+      disabled={retrying}
+      onClick={() => {
+        queryClient
+          .refetchQueries(unresolvedScanDataframeDetails)
+          .catch(console.error);
+      }}
     />
   );
 };

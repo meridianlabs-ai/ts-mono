@@ -210,9 +210,8 @@ export const scanDataframeDetailQuery = (
     // A failed reference resolution (e.g. a source read timeout) may succeed
     // later, so only a response without input_error stays fresh.
     staleTime: (query) => (query.state.data?.inputError ? 0 : Infinity),
-    // A stale failure is fetched again on the next visit or by Retry. A focus
-    // or reconnect refetch would re-resolve the reference each time. A request
-    // that failed has no data, and is still fetched again on either.
+    // A cached reference failure suppresses automatic refetches even after
+    // a transport error. Retry and the next visit can still refresh it.
     refetchOnWindowFocus: (query) => !query.state.data?.inputError,
     refetchOnReconnect: (query) => !query.state.data?.inputError,
   });
