@@ -279,6 +279,8 @@ export type TranscriptState = Record<string, TranscriptEventState>;
  * Merged from scout (hasToolEvents) and inspect (turnInfo).
  */
 export interface EventNodeContext {
+  /** Scopes model call state when different transcripts reuse event ids. */
+  transcriptKey?: string;
   hasToolEvents?: boolean;
   /** Ids of the tool events at this node's level. When set, a model event
    *  leaves out (from its summary) only the tool calls and tool messages

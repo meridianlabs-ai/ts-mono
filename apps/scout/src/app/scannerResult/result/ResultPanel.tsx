@@ -1,13 +1,12 @@
 import clsx from "clsx";
 import { FC } from "react";
 
-import { NoContentsPanel, NonIdealState } from "@tsmono/react/components";
-import { ApiError, AsyncData, isRetryableHttpStatus } from "@tsmono/util";
+import { NoContentsPanel } from "@tsmono/react/components";
 
-import { ScanResultDetail } from "../../../api/api";
+import type { ScanDetailState } from "../../server/useScanDataframeDetail";
 import { ScanResultData } from "../../types";
 
-import { RetryInput } from "./InputReferenceNotice";
+import { InputNotice } from "./InputNotice";
 import { ResultBody } from "./ResultBody";
 import styles from "./ResultPanel.module.css";
 import { ResultSidebar } from "./ResultSidebar";
@@ -16,7 +15,7 @@ interface ResultPanelProps {
   /** Names the result's input transcript for its collapse choices. */
   inputCollapseKey: string;
   resultData: ScanResultData;
-  detail: AsyncData<ScanResultDetail>;
+  detail: ScanDetailState;
 }
 
 export const ResultPanel: FC<ResultPanelProps> = ({
@@ -27,15 +26,12 @@ export const ResultPanel: FC<ResultPanelProps> = ({
   <div className={clsx(styles.container, "text-size-base")}>
     <ResultSidebar inputData={detail.data?.input} resultData={resultData} />
     {detail.error ? (
-      <NonIdealState
-        icon="error"
-        title="Error Loading Input"
-        description={detail.error.message}
-        action={
-          detail.error instanceof ApiError &&
-          !isRetryableHttpStatus(detail.error.status) ? undefined : (
-            <RetryInput />
-          )
+      <InputNotice
+        error={detail.error}
+        transcriptId={
+          detail.data?.inputStorage === "reference"
+            ? resultData.transcriptId
+            : undefined
         }
       />
     ) : !resultData.uuid ? (

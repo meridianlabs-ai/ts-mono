@@ -67,8 +67,10 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
   const attempts = context?.retryAttempts?.get(retryAttemptKey(successEvent));
   const successKey = retryAttemptKey(successEvent);
 
+  const stateKey = (id: string) =>
+    context?.transcriptKey ? JSON.stringify([context.transcriptKey, id]) : id;
   const [selectedAttemptKey, setSelectedAttemptKey] = useProperty<string>(
-    eventNode.id,
+    stateKey(eventNode.id),
     "selectedAttempt",
     { defaultValue: successKey }
   );
@@ -80,6 +82,7 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
   const pageId = attempts
     ? `${eventNode.id}-${selectedAttemptKey}`
     : eventNode.id;
+  const pageKey = stateKey(pageId);
   const call = event.call;
   // An operator/limit/system cancel stamps a sentinel on `error`, but it isn't
   // a genuine failure — surface it as "Cancelled", not a red "FAILED" error.
@@ -313,7 +316,7 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
       </div>
 
       <div data-name="Messages" className={styles.container}>
-        <InputPages id={pageId} items={input} label="Messages">
+        <InputPages id={pageKey} items={input} label="Messages">
           {(messages, offset, last) => (
             <ChatView
               id={`${pageId}-model-input-full${offset ? `-${offset}` : ""}`}
@@ -340,8 +343,8 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
 
       {call && (
         <APIView
-          key={selectedAttemptKey}
-          id={pageId}
+          key={pageKey}
+          id={pageKey}
           data-name="API"
           call={call}
           requestItems={requestItems}

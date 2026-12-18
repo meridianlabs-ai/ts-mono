@@ -247,11 +247,19 @@ describe("ResultPanel retrying a reference the source could not serve", () => {
       )
     );
 
-    renderWithProviders(<LiveResultPanel />);
+    renderWithProviders(
+      <ContentTrustProvider value="trusted">
+        <LiveResultPanel />
+      </ContentTrustProvider>,
+      { ...apiScoutServer(), inputReferenceUrl: (id) => `/sample/${id}` }
+    );
     await screen.findByText("Timed out reading the sample.");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
     await screen.findByText("Error Loading Input");
+    expect(
+      screen.getByRole("link", { name: "Open sample" }).getAttribute("href")
+    ).toBe(`${window.location.origin}/sample/transcript-1`);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
     await screen.findByText("No transcript input available");

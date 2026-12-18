@@ -98,6 +98,27 @@ describe("pooled model events", () => {
     expect(reads).toBeLessThanOrEqual(shortTail.length);
   });
 
+  it("checks a repeated subset once even in a much larger pool", () => {
+    const pool = Array.from({ length: 20_000 }, (_, i) => i);
+    const items = new PooledItems(
+      pool,
+      Array.from({ length: 2000 }, () => [0, 20])
+    );
+    let reads = 0;
+    const missing = (n: number) => {
+      reads++;
+      return n === 20;
+    };
+    expect(items.find(missing)).toBeUndefined();
+    expect(items.findLast(missing)).toBeUndefined();
+    expect(reads).toBe(40);
+    expect(Array.from(items.inLastOccurrenceOrder())).toEqual(
+      pool.slice(0, 20)
+    );
+    expect(items.length).toBe(40_000);
+    expect(items.slice(19, 3)).toEqual([19, 0, 1]);
+  });
+
   it("bounds timeline role lookups when input ranges repeat", () => {
     let reads = 0;
     const messages = Array.from({ length: 32 }, () => ({

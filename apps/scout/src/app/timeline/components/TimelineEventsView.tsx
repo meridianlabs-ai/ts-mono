@@ -225,20 +225,17 @@ export const TimelineEventsView: FC<TimelineEventsViewProps> = ({
     scrollRef.current?.scrollTo({ top: 0 });
   }, [scrollRef]);
 
-  const eventNodeContext = useMemo<
-    Partial<EventNodeContext> | undefined
-  >(() => {
+  const eventNodeContext = useMemo<Partial<EventNodeContext>>(() => {
     const hasMessageLabels =
       messageLabels && Object.keys(messageLabels).length > 0;
     const hasEventLabels = eventLabels && Object.keys(eventLabels).length > 0;
 
-    if (!hasMessageLabels && !hasEventLabels) return undefined;
-
     return {
+      transcriptKey: collapseKey,
       ...(hasMessageLabels ? { messageLabels } : {}),
       ...(hasEventLabels ? { eventLabels } : {}),
     };
-  }, [messageLabels, eventLabels]);
+  }, [collapseKey, messageLabels, eventLabels]);
 
   // ---------------------------------------------------------------------------
   // Render

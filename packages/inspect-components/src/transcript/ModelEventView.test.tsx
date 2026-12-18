@@ -33,23 +33,25 @@ import { expectDefined } from "@tsmono/util";
 
 import { ModelEventView } from "./ModelEventView";
 import { withEventPools } from "./modelInput";
-import { EventNode } from "./types";
+import { groupRetryAttempts } from "./timeline/retryGrouping";
+import { EventNode, type EventNodeContext } from "./types";
 
 const renderModel = (
   event: ModelEvent,
   pools?: EventsData,
-  inlineExpansionUX = false
+  context: EventNodeContext = {},
+  hooks = makeReactiveStateHooks()
 ) => {
   const [bound] = withEventPools([event], pools);
   if (bound?.event !== "model") throw new Error("expected a model event");
   return render(
-    <ComponentStateProvider hooks={makeReactiveStateHooks()}>
+    <ComponentStateProvider hooks={hooks}>
       <ComponentNavigationProvider navigation={{ navigate: () => {} }}>
         <ContentTrustProvider value="trusted">
           <ModelEventView
             eventNode={new EventNode<ModelEvent>("model-1", bound, 0)}
             showToolCalls={true}
-            context={{ inlineExpansionUX }}
+            context={context}
           />
         </ContentTrustProvider>
       </ComponentNavigationProvider>
@@ -139,7 +141,7 @@ describe("ModelEventView", () => {
         messages: history,
         calls: Array.from({ length: 500 }, (_, i) => `call-${i}!`),
       },
-      true
+      { inlineExpansionUX: true }
     );
     expect(container.textContent).toContain("question-0!");
     expect(container.textContent).not.toContain("earlier turn");
@@ -193,6 +195,60 @@ describe("ModelEventView", () => {
     fireEvent.click(screen.getByRole("tab", { name: "API" }));
     expect(container.textContent).toContain("51–100 of 501");
     expect(container.textContent).toContain("entry-49!");
+  });
+
+  it("remembers pages separately for each result, attempt and tab", () => {
+    const hooks = makeReactiveStateHooks();
+    const pools = {
+      messages: Array.from({ length: 501 }, () => testUserMessage()),
+      calls: Array.from({ length: 501 }, (_, i) => i),
+    };
+    const event = testModelEvent({
+      uuid: "reused",
+      input_refs: [[0, 501]],
+      call: testModelCall({ call_refs: [[0, 501]] }),
+    });
+    const failed = { ...event, uuid: "prior", error: "timeout" };
+    const { attempts } = groupRetryAttempts(
+      withEventPools([failed, event], pools)
+    );
+    const open = (transcriptKey: string) =>
+      renderModel(
+        event,
+        pools,
+        { transcriptKey, retryAttempts: attempts },
+        hooks
+      );
+    const tab = (name: string) =>
+      fireEvent.click(screen.getByRole("tab", { name }));
+
+    const first = open("result-a");
+    tab("Messages");
+    nextPage();
+    tab("API");
+    nextPage();
+    tab("Messages");
+    expect(first.container.textContent).toContain("Messages 51–100");
+    fireEvent.click(screen.getByRole("button", { name: /1 prior retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Attempt 1/ }));
+    expect(first.container.textContent).toContain("Messages 1–50");
+    first.unmount();
+
+    const second = open("result-b");
+    screen.getByRole("button", { name: /1 prior retry/ });
+    tab("Messages");
+    expect(second.container.textContent).toContain("Messages 1–50");
+    tab("API");
+    expect(second.container.textContent).toContain("Request items 1–50");
+    second.unmount();
+
+    const restored = open("result-a");
+    fireEvent.click(screen.getByRole("button", { name: /attempt 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Attempt 2/ }));
+    tab("API");
+    expect(restored.container.textContent).toContain("Request items 51–100");
+    tab("Messages");
+    expect(restored.container.textContent).toContain("Messages 51–100");
   });
 
   it("measures repeated request items once before the native copy", async () => {

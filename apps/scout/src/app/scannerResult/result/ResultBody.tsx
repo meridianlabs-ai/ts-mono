@@ -21,7 +21,7 @@ import {
   ScanResultData,
 } from "../../types";
 
-import { InputReferenceNotice } from "./InputReferenceNotice";
+import { InputNotice } from "./InputNotice";
 import styles from "./ResultBody.module.css";
 
 export interface ResultBodyProps {
@@ -226,10 +226,7 @@ const InputRenderer: FC<InputRendererProps> = ({
     );
   } else if (inputStorage === "reference") {
     return (
-      <InputReferenceNotice
-        transcriptId={resultData?.transcriptId}
-        inputError={inputError}
-      />
+      <InputNotice transcriptId={resultData?.transcriptId} error={inputError} />
     );
   } else {
     return <div>Unsupported Input Type</div>;

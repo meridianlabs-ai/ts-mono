@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { skipToken } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { skipToken, useQueryClient } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it } from "vitest";
 
@@ -17,6 +17,7 @@ import {
   isTranscriptInput,
 } from "../types";
 
+import { unresolvedScanDataframeDetails } from "./queries";
 import { useScanDataframeDetail } from "./useScanDataframeDetail";
 
 const scansDir = "/scans";
@@ -295,6 +296,47 @@ it("requests input_storage and maps an unresolved reference row", async () => {
     },
   });
   expect(result.current.data?.scanEvents).toHaveLength(2);
+});
+
+it("keeps scan events on a failed retry only for the same row", async () => {
+  server.use(
+    http.get(detailUrl, () =>
+      HttpResponse.json({
+        input: null,
+        input_type: "transcript",
+        input_data: null,
+        input_storage: "reference",
+        input_error: { reason: "unavailable", message: "Timed out" },
+        scan_events: legacyDetailResponse.scan_events,
+      })
+    )
+  );
+  const { result, rerender } = renderHook(
+    (id: string) => ({
+      client: useQueryClient(),
+      detail: useScanDataframeDetail({ scansDir, scanPath, scanner, uuid: id }),
+    }),
+    { initialProps: uuid, wrapper: createTestWrapper() }
+  );
+  await waitFor(() =>
+    expect(result.current.detail.data?.scanEvents).toHaveLength(2)
+  );
+
+  const unavailable = () => new HttpResponse(null, { status: 503 });
+  server.use(
+    http.get(detailUrl, unavailable),
+    http.get(`${detailUrl}-other`, unavailable)
+  );
+  await act(async () => {
+    await result.current.client.refetchQueries(unresolvedScanDataframeDetails);
+  });
+  await waitFor(() => expect(result.current.detail.error).toBeDefined());
+  expect(result.current.detail.data?.scanEvents).toHaveLength(2);
+
+  rerender(`${uuid}-other`);
+  expect(result.current.detail.data).toBeUndefined();
+  await waitFor(() => expect(result.current.detail.error).toBeDefined());
+  expect(result.current.detail.data).toBeUndefined();
 });
 
 it("leaves inputStorage unset for scans that predate the column", async () => {

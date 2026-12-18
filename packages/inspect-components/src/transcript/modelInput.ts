@@ -35,6 +35,7 @@ export class PooledItems<T> {
   readonly length: number;
 
   private readonly ranges: Range[];
+  private readonly mayRepeat: boolean;
 
   constructor(
     private readonly pool: T[],
@@ -50,16 +51,21 @@ export class PooledItems<T> {
       return offsets?.[pos] ?? pos;
     }
     this.ranges = [];
+    this.length = 0;
+    this.mayRepeat = false;
+    let previousEnd = 0;
     if (Array.isArray(ranges)) {
       for (const range of ranges) {
-        if (isRange(range))
-          this.ranges.push([boundary(range[0]), boundary(range[1])]);
+        if (!isRange(range)) continue;
+        const start = boundary(range[0]);
+        const end = boundary(range[1]);
+        if (start >= end) continue;
+        if (start < previousEnd) this.mayRepeat = true;
+        previousEnd = end;
+        this.ranges.push([start, end]);
+        this.length += end - start;
       }
     }
-    this.length = this.ranges.reduce(
-      (n, [from, to]) => n + Math.max(0, to - from),
-      0
-    );
   }
 
   get paged(): boolean {
@@ -69,7 +75,7 @@ export class PooledItems<T> {
   slice(offset: number, limit: number): T[] {
     const items: T[] = [];
     for (const [from, to] of this.ranges) {
-      const size = Math.max(0, to - from);
+      const size = to - from;
       if (offset >= size) {
         offset -= size;
         continue;
@@ -101,7 +107,7 @@ export class PooledItems<T> {
   }
 
   // Lookups can skip repeated pool positions. Replay and Copy must keep them.
-  // Only track visited positions if doing so can save a full pool scan.
+  // Ordered disjoint ranges need no bookkeeping, whatever the pool size.
   *lookup(step: 1 | -1 = 1): Generator<T> {
     const { pool, ranges } = this;
     const reverse = step === -1;
@@ -110,9 +116,8 @@ export class PooledItems<T> {
       const range = ranges.at(reverse ? -1 - r : r);
       if (!range) continue;
       const [start, end] = range;
-      if (start >= end) continue;
       const full = end - start === pool.length;
-      if (!full && this.length > 2 * pool.length) skips ??= new Map();
+      if (!full && this.mayRepeat) skips ??= new Map();
       const stop = reverse ? start - 1 : end;
       let i = reverse ? end - 1 : start;
       while (i >= start && i < end) {
@@ -137,9 +142,7 @@ export class PooledItems<T> {
 
   // A later message can overwrite a label for the same tool call.
   inLastOccurrenceOrder(): Iterable<T> {
-    return this.length <= 2 * this.pool.length
-      ? this
-      : Array.from(this.lookup(-1)).reverse();
+    return this.mayRepeat ? Array.from(this.lookup(-1)).reverse() : this;
   }
 
   *[Symbol.iterator](): Generator<T> {

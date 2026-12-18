@@ -3,20 +3,20 @@ import { FC } from "react";
 
 import { ExternalLink } from "@tsmono/inspect-components/content";
 import { NonIdealState, ToolButton } from "@tsmono/react/components";
+import { ApiError, isRetryableHttpStatus } from "@tsmono/util";
 
 import { InputReferenceError } from "../../../api/api";
 import { useApi } from "../../../state/store";
 import { unresolvedScanDataframeDetails } from "../../server/queries";
 
-interface InputReferenceNoticeProps {
+import styles from "./InputNotice.module.css";
+
+interface InputNoticeProps {
   transcriptId?: string;
-  inputError?: InputReferenceError;
+  error?: Error | InputReferenceError;
 }
 
-export const InputReferenceNotice: FC<InputReferenceNoticeProps> = ({
-  transcriptId,
-  inputError,
-}) => {
+export const InputNotice: FC<InputNoticeProps> = ({ transcriptId, error }) => {
   const api = useApi();
   const url = transcriptId ? api.inputReferenceUrl?.(transcriptId) : undefined;
   // Hosts can return a root-relative route. ExternalLink requires an absolute URL.
@@ -24,14 +24,16 @@ export const InputReferenceNotice: FC<InputReferenceNoticeProps> = ({
     url?.startsWith("/") && !url.startsWith("//")
       ? window.location.origin + url
       : url;
-  // Only a source outage is transient; the other reasons recur on a refetch.
-  const canRetry = inputError?.reason === "unavailable";
+  const loadFailed = error instanceof Error;
+  const canRetry = loadFailed
+    ? !(error instanceof ApiError) || isRetryableHttpStatus(error.status)
+    : error?.reason === "unavailable";
   return (
     <NonIdealState
-      title="Input stored by reference"
-      description={
-        inputError?.message ?? "This server did not resolve the input."
-      }
+      className={styles.notice}
+      icon={loadFailed ? "error" : undefined}
+      title={loadFailed ? "Error Loading Input" : "Input stored by reference"}
+      description={error?.message ?? "This server did not resolve the input."}
       action={
         canRetry || href ? (
           <>
@@ -44,7 +46,7 @@ export const InputReferenceNotice: FC<InputReferenceNoticeProps> = ({
   );
 };
 
-export const RetryInput: FC = () => {
+const RetryInput: FC = () => {
   const queryClient = useQueryClient();
   const retrying = useIsFetching(unresolvedScanDataframeDetails) > 0;
   return (
