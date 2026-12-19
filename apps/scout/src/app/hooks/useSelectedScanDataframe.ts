@@ -20,7 +20,7 @@ export const useSelectedScanDataframe = (
           scansDir: resolvedScansDir,
           scanPath,
           scanner: scanner.data,
-          excludeColumns: ["input", "scan_events"],
+          excludeColumns: ["input", "input_data", "scan_events"],
         }
       : skipToken
   );
