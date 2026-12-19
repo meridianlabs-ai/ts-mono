@@ -161,6 +161,19 @@ describe("eventsToMarkdown", () => {
     );
   });
 
+  it("includes a failed tool message event's error", () => {
+    const out = eventsToMarkdown([
+      testMessageEvent({
+        message: testToolMessage({
+          content: "",
+          function: "bash",
+          error: { type: "timeout", message: "Command TIMEDOUT" },
+        }),
+      }),
+    ]);
+    expect(out).toContain("Command TIMEDOUT");
+  });
+
   it("puts code-like single-line fields in inline code", () => {
     const out = eventsToMarkdown([
       testToolEvent({
@@ -1087,6 +1100,21 @@ describe("eventSearchText", () => {
       testMessageEvent({ message: testUserMessage({ content: "Any update?" }) })
     );
     expect(fields).toEqual([["user", "Any update?"]]);
+  });
+
+  test("message: includes a failed tool message's error", () => {
+    const texts = eventSearchText(
+      makeNode(
+        testMessageEvent({
+          message: testToolMessage({
+            content: "",
+            function: "bash",
+            error: { type: "timeout", message: "Command TIMEDOUT" },
+          }),
+        })
+      )
+    );
+    expect(texts).toContain("Command TIMEDOUT");
   });
 
   test("span_begin: includes name and type as separate values", () => {
