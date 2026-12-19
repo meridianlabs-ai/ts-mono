@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryObserver, skipToken } from "@tanstack/react-query";
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryObserver,
+  skipToken,
+} from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -130,83 +136,75 @@ describe("scanDataframeDetailQuery", () => {
     ).toBe(2);
   });
 
-  it("does not refetch a failed resolution on window focus or reconnect", async () => {
-    let requests = 0;
+  it.each([
+    ["window focus", (focused: boolean) => focusManager.setFocused(focused)],
+    ["reconnect", (online: boolean) => onlineManager.setOnline(online)],
+  ])("refetches only the transport failure on %s", async (_, setActive) => {
+    const row: DetailResponse = {
+      input: null,
+      input_type: "transcript",
+      input_data: null,
+      scan_events: [],
+    };
+    let resolutionRequests = 0;
+    let transportRequests = 0;
     server.use(
       http.get(detailUrl, () => {
-        requests++;
+        resolutionRequests++;
         return HttpResponse.json<DetailResponse>({
-          input: null,
-          input_type: "transcript",
-          input_data: null,
+          ...row,
           input_storage: "reference",
-          scan_events: [],
           input_error: { reason: "too_large", message: "Too large." },
         });
-      })
-    );
-    const queryClient = new QueryClient();
-    const observer = new QueryObserver(
-      queryClient,
-      scanDataframeDetailQuery(apiScoutServer(), params)
-    );
-    const unsubscribe = observer.subscribe(() => undefined);
-    await vi.waitFor(() => {
-      expect(observer.getCurrentResult().isSuccess).toBe(true);
-    });
-    // Stale, so only the two options keep it from being fetched again.
-    expect(observer.getCurrentResult().isStale).toBe(true);
-
-    // What the focus and online managers run on every shown query.
-    queryClient.getQueryCache().onFocus();
-    queryClient.getQueryCache().onOnline();
-
-    expect(queryClient.isFetching()).toBe(0);
-    expect(requests).toBe(1);
-    unsubscribe();
-  });
-
-  it.each([
-    [
-      "window focus",
-      (queryClient: QueryClient) => queryClient.getQueryCache().onFocus(),
-    ],
-    [
-      "reconnect",
-      (queryClient: QueryClient) => queryClient.getQueryCache().onOnline(),
-    ],
-  ])("refetches a request that failed on %s", async (_, trigger) => {
-    let healthy = false;
-    server.use(
-      http.get(detailUrl, () =>
-        healthy
-          ? HttpResponse.json<DetailResponse>({
-              input: null,
-              input_type: "transcript",
-              input_data: null,
-              scan_events: [],
-            })
-          : new HttpResponse(null, { status: 503 })
+      }),
+      http.get(`${detailUrl}-transport`, () =>
+        ++transportRequests === 1
+          ? new HttpResponse(null, { status: 503 })
+          : HttpResponse.json<DetailResponse>(row)
       )
     );
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
     });
-    const observer = new QueryObserver(
-      queryClient,
-      scanDataframeDetailQuery(apiScoutServer(), params)
+    const serverApi = apiScoutServer();
+    const unresolved = new QueryObserver(
+      client,
+      scanDataframeDetailQuery(serverApi, params)
     );
-    const unsubscribe = observer.subscribe(() => undefined);
-    await vi.waitFor(() => {
-      expect(observer.getCurrentResult().isError).toBe(true);
-    });
+    const transport = new QueryObserver(
+      client,
+      scanDataframeDetailQuery(serverApi, {
+        ...params,
+        uuid: `${params.uuid}-transport`,
+      })
+    );
+    const wasOnline = onlineManager.isOnline();
+    client.mount();
+    const stopUnresolved = unresolved.subscribe(() => undefined);
+    const stopTransport = transport.subscribe(() => undefined);
+    try {
+      await vi.waitFor(() => {
+        expect(unresolved.getCurrentResult().isSuccess).toBe(true);
+        expect(transport.getCurrentResult().isError).toBe(true);
+      });
+      expect(unresolved.getCurrentResult().isStale).toBe(true);
 
-    healthy = true;
-    trigger(queryClient);
+      setActive(false);
+      setActive(true);
 
-    await vi.waitFor(() => {
-      expect(observer.getCurrentResult().isSuccess).toBe(true);
-    });
-    unsubscribe();
+      // The successful refetch proves the client has handled the event.
+      await vi.waitFor(() => {
+        expect(transport.getCurrentResult().isSuccess).toBe(true);
+      });
+      expect(transportRequests).toBe(2);
+      expect(resolutionRequests).toBe(1);
+      expect(client.isFetching()).toBe(0);
+    } finally {
+      stopTransport();
+      stopUnresolved();
+      client.unmount();
+      focusManager.setFocused(undefined);
+      onlineManager.setOnline(wasOnline);
+    }
   });
 });
