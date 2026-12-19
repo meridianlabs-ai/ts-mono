@@ -2898,9 +2898,9 @@ export interface components {
          *     them: a `ModelEvent` carries its input and output, and a `ToolEvent`
          *     names the message its result became (`ToolEvent.message_id`). This event
          *     records a message that no such event carries, such as a user turn added
-         *     after the final model call, the text of an error fed back to the model,
-         *     or a prompt that was never answered, so that the conversation can be
-         *     rebuilt from the transcript's events alone.
+         *     after the final model call, an error recorded as a message after the
+         *     model's final response, or a prompt that was never answered, so that the
+         *     conversation can be rebuilt from the transcript's events alone.
          */
         MessageEvent: {
             /**
