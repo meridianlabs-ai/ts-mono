@@ -244,7 +244,7 @@ describe("ResultPanel input stored by reference", () => {
     expect(screen.queryByRole("link", { name: "Open sample" })).toBeNull();
   });
 
-  it("has no reference notice for a row recorded with no input", async () => {
+  it("explains when no input was recorded for a result", async () => {
     renderPanel({
       loading: false,
       data: {
@@ -253,7 +253,7 @@ describe("ResultPanel input stored by reference", () => {
         inputStorage: "unavailable",
       },
     });
-    await screen.findByText("Unsupported Input Type");
+    await screen.findByText("No input recorded for this result");
     expect(screen.queryByText("Input stored by reference")).toBeNull();
   });
 });

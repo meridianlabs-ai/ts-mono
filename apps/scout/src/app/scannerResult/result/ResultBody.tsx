@@ -223,6 +223,8 @@ const InputRenderer: FC<InputRendererProps> = ({
     return (
       <InputNotice transcriptId={resultData?.transcriptId} error={inputError} />
     );
+  } else if (inputData.input == null) {
+    return <NoContentsPanel text="No input recorded for this result" />;
   } else {
     return <div>Unsupported Input Type</div>;
   }
