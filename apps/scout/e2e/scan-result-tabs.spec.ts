@@ -176,3 +176,19 @@ test("a score citation in the result value previews the score alongside chat", a
   await page.locator('a[data-ref-id="score1"]').hover();
   await expect(page.getByText("Cited score detail")).toBeVisible();
 });
+
+test("an Events link falls back to Result when the row has no detail UUID", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(
+    network,
+    "legacy",
+    [createScanResultRow("old-row", { uuid: null })],
+    { input_type: "transcript", input: null }
+  );
+  const route = scanResultsRoute("legacy").replace("?", "/old-row?");
+  await page.goto(route + "&tab=transcript");
+  await expect(page.getByText("No input for this result")).toBeVisible();
+  await expect(page.getByText("old-row explanation")).toBeVisible();
+});

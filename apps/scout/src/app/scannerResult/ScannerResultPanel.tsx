@@ -149,6 +149,8 @@ export const ScannerResultPanel: FC = () => {
     useSelectedScanResultData(scanResultUuid);
 
   const detail = useSelectedScanResultDetail(selectedResult?.uuid);
+  // skipToken reports loading even for a row without a detail UUID.
+  const detailLoading = !!selectedResult?.uuid && detail.loading;
   const inputData = detail.data?.input;
   const detailScanEvents = detail.data?.scanEvents;
 
@@ -209,7 +211,7 @@ export const ScannerResultPanel: FC = () => {
     searchParams,
     [
       defaultTab,
-      ...(showEvents || detail.loading ? [kTabIdTranscript] : []),
+      ...(showEvents || detailLoading ? [kTabIdTranscript] : []),
       kTabIdMetadata,
       kTabIdInfo,
       kTabIdJson,
@@ -424,12 +426,7 @@ export const ScannerResultPanel: FC = () => {
       </ScansNavbar>
       <LoadingBar
         loading={
-          scanLoading ||
-          resultLoading ||
-          // A row without a uuid has no detail to load (skipToken reports
-          // loading).
-          (detail.loading && !!selectedResult?.uuid) ||
-          hasTranscriptLoading
+          scanLoading || resultLoading || detailLoading || hasTranscriptLoading
         }
       />
       {/* Untrusted until the result (and so its transcript's trust) loads. */}
