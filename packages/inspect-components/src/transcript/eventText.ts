@@ -13,7 +13,6 @@ import {
 import { fenced, inlineCode, quoted } from "../content/markdownBlocks";
 
 import { eventTitle } from "./event/utils";
-import { inputPreview } from "./modelInput";
 import { recentInputMessages } from "./recentInputMessages";
 import { formatModifiedCall, formatSuspicion } from "./transform/toolSentinels";
 import type { EventType } from "./types";
@@ -162,21 +161,17 @@ export const extractEventFields = (
         }
       }
       const input = find
-        ? recentInputMessages(inputPreview(modelEvent), {
+        ? recentInputMessages(modelEvent.input, {
             // The timeline sets this on its own copy of the event, never on these.
             agentResultsFiltered: false,
             hasToolEvents: undefined,
             toolEventIds: find.events,
           })
-        : inputPreview(modelEvent).filter(
+        : modelEvent.input.filter(
             (msg) => msg.role === "user" || msg.role === "system"
           );
       for (const msg of input) {
-        if (msg.role === "tool" && msg.error) {
-          fields.push(["error", msg.error.message]);
-        }
-        const shown = find && msg.role === "tool" ? "tool" : undefined;
-        for (const text of contentTexts(msg.content, { shown })) {
+        for (const text of contentTexts(msg.content)) {
           fields.push([msg.role, text]);
         }
       }

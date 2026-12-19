@@ -6,8 +6,6 @@
  * they forked from (matched by UUID).
  */
 
-import { modelInput } from "../modelInput";
-
 import type { TimelineEvent, TimelineSpan } from "./core";
 
 // =============================================================================
@@ -167,15 +165,17 @@ function findEventByMessageId(items: ContentItem[], messageId: string): number {
     const item = items[i];
     if (!item || item.type !== "event") continue;
     const event = item.eventNode.event;
-    if (
-      event.event === "model" &&
-      modelInput(event).find((msg) => msg.id === messageId)
-    ) {
-      // Walk backward to find the previous event item
-      for (let j = i - 1; j >= 0; j--) {
-        if (items[j]?.type === "event") return j;
+    if (event.event === "model") {
+      const input = event.input as Array<Record<string, unknown>>;
+      for (const msg of input) {
+        if (typeof msg.id === "string" && msg.id === messageId) {
+          // Walk backward to find the previous event item
+          for (let j = i - 1; j >= 0; j--) {
+            if (items[j]?.type === "event") return j;
+          }
+          return i;
+        }
       }
-      return i;
     }
   }
   return -1;

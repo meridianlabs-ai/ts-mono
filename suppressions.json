@@ -448,6 +448,11 @@
       "count": 1
     }
   },
+  "packages/inspect-components/src/transcript/timeline/timelineEventNodes.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
   "packages/inspect-components/src/transcript/TranscriptViewNodes.tsx": {
     "tsmono/no-raw-use-effect": {
       "count": 2

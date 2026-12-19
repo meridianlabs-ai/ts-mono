@@ -8,7 +8,7 @@ import styles from "./EventSection.module.css";
 interface EventSectionProps {
   title: string;
   children: ReactNode;
-  copyContent?: string | (() => string | undefined);
+  copyContent?: string;
   className?: string;
 }
 

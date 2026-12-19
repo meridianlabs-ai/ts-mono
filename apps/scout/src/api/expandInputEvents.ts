@@ -17,7 +17,10 @@ export function normalizeScannerInput(row: ScannerInputResponse): ScannerInput {
   let eventsData: ScannerInput["eventsData"];
   if (input_data) {
     const messages = normalizeChatMessages(input_data.messages);
-    const pools = { messages, calls: input_data.calls };
+    const pools = {
+      messages,
+      calls: Array.isArray(input_data.calls) ? input_data.calls : [],
+    };
     if (
       Array.isArray(input_data.messages) &&
       messages.length !== input_data.messages.length

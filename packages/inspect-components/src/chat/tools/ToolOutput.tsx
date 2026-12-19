@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import { FC, ReactNode, useContext, useId } from "react";
+import { FC, ReactNode } from "react";
 
-import type { Content, ContentData } from "@tsmono/inspect-common/types";
+import type { Content } from "@tsmono/inspect-common/types";
 import {
   ANSIDisplay,
   ChunkedText,
@@ -16,13 +16,8 @@ import {
 } from "@tsmono/util";
 
 import { CappedText, kMaxInlineChars } from "../../content/cappedText";
-import {
-  DisplayModeContext,
-  useDisplayMode,
-  type DisplayModeContextType,
-} from "../../content/DisplayModeContext";
+import { useDisplayMode } from "../../content/DisplayModeContext";
 import { MediaReference } from "../../media/MediaReference";
-import { reasoningText } from "../contentText";
 import { ContentDocumentView } from "../documents/ContentDocumentView";
 import { JsonMessageContent } from "../JsonMessageContent";
 
@@ -42,23 +37,22 @@ export const ToolOutput: FC<ToolOutputProps> = ({
   className,
   onDownloadFile,
 }) => {
-  const scope = useId();
-  const view = useContext(DisplayModeContext);
+  // If there is no output, don't show the tool
   if (!output) {
     return null;
   }
 
+  // First process an array or object into a string
   const outputs: ReactNode[] = [];
   if (Array.isArray(output)) {
     output.forEach((out, idx) => {
       const key = `tool-output-${idx}`;
-      const id = `${scope}-${key}`;
       if (out.type === "text") {
         outputs.push(<ToolTextOutput text={out.text} key={key} />);
       } else if (out.type === "document") {
         outputs.push(
           <ContentDocumentView
-            id={id}
+            id={key}
             document={out}
             key={key}
             onDownloadFile={onDownloadFile}
@@ -79,17 +73,12 @@ export const ToolOutput: FC<ToolOutputProps> = ({
           outputs.push(<MediaReference source={out.image} key={key} />);
         }
       } else if (out.type === "reasoning") {
-        const shown = reasoningText(out);
-        if (shown) {
-          outputs.push(<ToolTextOutput text={shown.text} key={key} />);
+        if (out.reasoning) {
+          outputs.push(<ToolTextOutput text={out.reasoning} key={key} />);
         }
       } else if (out.type === "data") {
         outputs.push(
-          view?.displayMode === "raw" ? (
-            <ToolTextOutput text={rawToolData(view, out.data)} key={key} />
-          ) : (
-            <JsonMessageContent id={`${id}-json`} json={out.data} key={key} />
-          )
+          <ToolTextOutput text={JSON.stringify(out.data)} key={key} />
         );
       }
     });
@@ -101,29 +90,6 @@ export const ToolOutput: FC<ToolOutputProps> = ({
   return <div className={clsx(styles.output, className)}>{outputs}</div>;
 };
 
-// Release serialized records when the reader leaves Raw, even if the pool stays cached.
-const rawDataByView = new WeakMap<
-  DisplayModeContextType,
-  WeakMap<ContentData["data"], string>
->();
-
-function rawToolData(
-  view: DisplayModeContextType,
-  data: ContentData["data"]
-): string {
-  let records = rawDataByView.get(view);
-  if (!records) {
-    records = new WeakMap();
-    rawDataByView.set(view, records);
-  }
-  let text = records.get(data);
-  if (text === undefined) {
-    text = JSON.stringify(data);
-    records.set(data, text);
-  }
-  return text;
-}
-
 interface ToolTextOutputProps {
   text: string;
 }
@@ -132,14 +98,13 @@ interface ToolTextOutputProps {
  * Renders the ToolTextOutput component.
  */
 const ToolTextOutput: FC<ToolTextOutputProps> = ({ text }) => {
-  const id = useId();
   const displayMode = useDisplayMode();
   const plain = usePlainText();
 
   if (displayMode === "rendered") {
     const obj = parseJsonRecord(text);
     if (obj) {
-      return <JsonMessageContent id={`${id}-json`} json={obj} />;
+      return <JsonMessageContent id={`1-json`} json={obj} />;
     }
   }
 

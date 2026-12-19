@@ -3,15 +3,19 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { type PropsWithChildren, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  testModelEvent,
+  testUserMessage,
+} from "@tsmono/inspect-common/testing";
 import { trustContentSetting } from "@tsmono/inspect-components/content";
 import {
   ComponentNavigationProvider,
   ContentTrustProvider,
 } from "@tsmono/react/components";
 import { ComponentStateProvider } from "@tsmono/react/state";
-import { makeStateHooks } from "@tsmono/react/testing";
+import { makeStateHooks, ResizeObserverStub } from "@tsmono/react/testing";
 import { ApiError, AsyncData, encodeBase64Url, loading } from "@tsmono/util";
 
 import type {
@@ -24,6 +28,7 @@ import { ApiProvider } from "../../../state/store";
 import {
   createAppConfig,
   createScanResultData,
+  createTranscript,
 } from "../../../test/objectFactories";
 import { server } from "../../../test/setup-msw";
 import { createTestWrapper } from "../../../test/test-utils";
@@ -34,7 +39,11 @@ import type { ScanResultData } from "../../types";
 
 import { ResultPanel } from "./ResultPanel";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 // The sidebar reads the loaded app config synchronously.
 const AppConfigGate = ({ children }: PropsWithChildren) => {
@@ -112,6 +121,63 @@ describe("ResultPanel", () => {
     screen.getByText("Error Loading Input");
     screen.getByText("Internal Server Error");
     screen.getByRole("button", { name: "Retry" });
+  });
+
+  it.each([true, false])(
+    "keeps the result and respects sample link trust (%s) when input events cannot be displayed",
+    async (trust) => {
+      const input_refs = Array.from({ length: 2000 }, (): [number, number] => [
+        0, 2000,
+      ]);
+      renderPanel(
+        {
+          loading: false,
+          data: {
+            input: {
+              input_type: "events",
+              input: [testModelEvent({ input_refs })],
+              eventsData: {
+                messages: Array.from({ length: 2000 }, () => testUserMessage()),
+                calls: [],
+              },
+            },
+            scanEvents: [],
+          },
+        },
+        { ...apiScoutServer(), inputReferenceUrl: () => "/sample/test" },
+        { ...resultData, transcriptTrustContent: trust }
+      );
+      await screen.findByText("The agent gave up early.");
+      screen.getByText("Input events unavailable for display");
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+      expect(
+        screen.queryAllByRole("link", { name: "Open sample" })
+      ).toHaveLength(trust ? 1 : 0);
+    }
+  );
+
+  it("keeps chat available when a sibling model event cannot be displayed", async () => {
+    vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+    Element.prototype.scrollTo = function () {};
+    renderPanel({
+      loading: false,
+      data: {
+        input: {
+          input_type: "transcript",
+          input: createTranscript({
+            messages: [testUserMessage({ content: "Top-level chat" })],
+            events: [testModelEvent({ input_refs: [[0, 1]] })],
+          }),
+        },
+        scanEvents: [],
+      },
+    });
+    await screen.findByText("The agent gave up early.");
+    await screen.findByText("Top-level chat");
+    expect(
+      screen.queryByText("Input events unavailable for display")
+    ).toBeNull();
   });
 
   it("omits Retry when the server denies access", async () => {
@@ -210,6 +276,25 @@ describe("ResultPanel retrying a reference the source could not serve", () => {
       />
     );
   };
+
+  it("retries a plain JSON-RPC failure from the webview", async () => {
+    const getScannerDataframeDetail = vi
+      .fn<ScoutApiV2["getScannerDataframeDetail"]>()
+      .mockRejectedValueOnce({ code: -32000, message: "Connection lost" })
+      .mockResolvedValueOnce({
+        input: { input_type: "transcript", input: createTranscript() },
+        scanEvents: [],
+      });
+    renderWithProviders(<LiveResultPanel />, {
+      ...apiScoutServer(),
+      getScannerDataframeDetail,
+    });
+    await screen.findByText("Connection lost");
+    screen.getByText("Error Loading Input");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("No transcript input available");
+    expect(getScannerDataframeDetail).toHaveBeenCalledTimes(2);
+  });
 
   it("still offers Retry after a 503 and shows the recovered input", async () => {
     const row = {

@@ -223,7 +223,7 @@ export const normalizeActiveScans = (
 /**
  * A transcript's own fields plus its messages/events/timelines, whichever
  * endpoint they arrived from. Transcript endpoints supply `eventsData` for
- * expansion. Scan details retain the pools separately for paged display.
+ * expansion. Scan details retain the pools until an event view is requested.
  */
 export const normalizeTranscript = (
   raw: WireTranscript,

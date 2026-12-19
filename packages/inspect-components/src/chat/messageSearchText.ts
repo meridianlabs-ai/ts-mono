@@ -11,16 +11,18 @@ export const messageSearchText = (
   resolved: ResolvedMessage,
   policy: ContentRenderingPolicy
 ): string[] => {
-  const { message, toolMessages } = resolved;
-  const texts = contentTexts(message.content, {
-    shown: message.role === "tool" ? "tool" : policy,
-  });
-  if (message.role === "tool" && message.error) {
-    texts.unshift(message.error.message);
-  }
+  const texts: string[] = [];
 
-  if (message.role === "assistant" && message.tool_calls) {
-    for (const toolCall of message.tool_calls) {
+  // Extract text from main message content
+  texts.push(...contentTexts(resolved.message.content, { shown: policy }));
+
+  // Extract tool call info from assistant messages
+  if (
+    resolved.message.role === "assistant" &&
+    "tool_calls" in resolved.message &&
+    resolved.message.tool_calls
+  ) {
+    for (const toolCall of resolved.message.tool_calls) {
       if (toolCall.function) {
         texts.push(toolCall.function);
       }
@@ -29,17 +31,14 @@ export const messageSearchText = (
   }
 
   // Extract text from tool response messages
-  for (const toolMsg of toolMessages) {
+  for (const toolMsg of resolved.toolMessages) {
     // Tool function name (displayed as "tool: function_name")
     if (toolMsg.function) {
       texts.push(toolMsg.function);
     }
-    if (toolMsg.error) {
+    texts.push(...contentTexts(toolMsg.content, { shown: policy }));
+    if (toolMsg.error?.message) {
       texts.push(toolMsg.error.message);
-    } else {
-      for (const text of contentTexts(toolMsg.content, { shown: "tool" })) {
-        texts.push(text);
-      }
     }
   }
 

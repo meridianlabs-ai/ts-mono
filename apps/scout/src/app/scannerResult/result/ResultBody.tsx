@@ -3,7 +3,6 @@ import { FC, useRef } from "react";
 import { useSearchParams } from "react-router";
 
 import { ChatViewVirtualList } from "@tsmono/inspect-components/chat";
-import { withEventPools } from "@tsmono/inspect-components/transcript";
 import { NoContentsPanel } from "@tsmono/react/components";
 import { useChromeNavOwnership, useLatestRef } from "@tsmono/react/hooks";
 
@@ -20,6 +19,7 @@ import {
   isTranscriptInput,
   ScanResultData,
 } from "../../types";
+import { eventsForDisplay } from "../../utils/scannerEvents";
 
 import { InputNotice } from "./InputNotice";
 import styles from "./ResultBody.module.css";
@@ -154,22 +154,8 @@ const InputRenderer: FC<InputRendererProps> = ({
           labels={{ highlight: highlightLabeled, messageLabels: labels }}
         />
       );
-    } else if (inputData.input.events.length > 0) {
-      return (
-        <TimelineEventsView
-          events={withEventPools(inputData.input.events, inputData.eventsData)}
-          timelines={inputData.input.timelines}
-          scrollRef={scrollRef}
-          id="scan-input-events"
-          collapseKey={collapseKey}
-          initialEventId={initialEventId}
-          initialMessageId={initialMessageId}
-          headroomHidden={headroomHidden}
-          onHeadroomSetHidden={onHeadroomSetHidden}
-          onHeadroomResetAnchor={onHeadroomResetAnchor}
-        />
-      );
-    } else {
+    }
+    if (!inputData.input.events.length) {
       return <NoContentsPanel text="No transcript input available" />;
     }
   } else if (isMessagesInput(inputData)) {
@@ -194,31 +180,40 @@ const InputRenderer: FC<InputRendererProps> = ({
         initialMessageId={initialMessageId}
       />
     );
-  } else if (isEventsInput(inputData)) {
-    return (
-      <TimelineEventsView
-        events={withEventPools(inputData.input, inputData.eventsData)}
-        scrollRef={scrollRef}
-        id="scan-input-events"
-        collapseKey={collapseKey}
-        initialEventId={initialEventId}
-        initialMessageId={initialMessageId}
-        timeline={false}
-        headroomHidden={headroomHidden}
-        onHeadroomSetHidden={onHeadroomSetHidden}
-        onHeadroomResetAnchor={onHeadroomResetAnchor}
-      />
+  }
+
+  if (
+    isTranscriptInput(inputData) ||
+    isEventsInput(inputData) ||
+    isEventInput(inputData)
+  ) {
+    const transcript = isTranscriptInput(inputData);
+    const events = eventsForDisplay(
+      transcript
+        ? inputData.input.events
+        : isEventsInput(inputData)
+          ? inputData.input
+          : [inputData.input],
+      inputData.eventsData
     );
-  } else if (isEventInput(inputData)) {
+    if (!events) {
+      return (
+        <InputNotice
+          displayUnavailable
+          transcriptId={resultData?.transcriptId}
+        />
+      );
+    }
     return (
       <TimelineEventsView
-        events={withEventPools([inputData.input], inputData.eventsData)}
+        events={events}
+        timelines={transcript ? inputData.input.timelines : undefined}
+        timeline={transcript ? "auto" : false}
         scrollRef={scrollRef}
         id="scan-input-events"
         collapseKey={collapseKey}
         initialEventId={initialEventId}
         initialMessageId={initialMessageId}
-        timeline={false}
         headroomHidden={headroomHidden}
         onHeadroomSetHidden={onHeadroomSetHidden}
         onHeadroomResetAnchor={onHeadroomResetAnchor}

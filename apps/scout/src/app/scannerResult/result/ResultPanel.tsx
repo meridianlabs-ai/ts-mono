@@ -27,7 +27,7 @@ export const ResultPanel: FC<ResultPanelProps> = ({
     <ResultSidebar inputData={detail.data?.input} resultData={resultData} />
     {detail.error ? (
       <InputNotice
-        error={detail.error}
+        loadError={detail.error}
         transcriptId={
           detail.data?.inputStorage === "reference"
             ? resultData.transcriptId

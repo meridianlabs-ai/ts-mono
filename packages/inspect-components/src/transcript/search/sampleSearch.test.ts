@@ -21,7 +21,6 @@ import type {
   ModelEvent,
 } from "@tsmono/inspect-common/types";
 
-import { withEventPools } from "../modelInput";
 import { TimelineEvent, TimelineSpan } from "../timeline/core";
 import type { SwimlaneRow } from "../timeline/swimlaneRows";
 
@@ -316,70 +315,6 @@ describe("findAllMatches: what model call and tool panels draw", () => {
     const events = [first, second];
     expect(matchedEvents(events, "persimmon")).toEqual(["m1"]);
     expect(matchedEvents(events, "quince")).toEqual(["m2"]);
-  });
-
-  it("finds visible tool fields and filenames in the paged Summary without visiting hidden data", () => {
-    const chunks = Array<string>(16);
-    Object.defineProperty(chunks, 0, {
-      get() {
-        throw new Error("read hidden chunk");
-      },
-    });
-    const message = testToolMessage({
-      tool_call_id: call.id,
-      content: [
-        {
-          type: "data",
-          data: {
-            nested: { fruit: "mango", details: { secret: "unseen" } },
-            chunks,
-          },
-        },
-        {
-          type: "document",
-          filename: "notes.pdf",
-          document: "bytes",
-          mime_type: "application/pdf",
-          citations: false,
-        },
-        {
-          type: "reasoning",
-          reasoning: "encrypted",
-          redacted: true,
-          summary: "explanation",
-        },
-      ],
-    });
-    const events = withEventPools(
-      [testModelEvent({ uuid: "m2", input_refs: [[0, 501]] })],
-      {
-        messages: [
-          ...Array.from({ length: 499 }, () => testUserMessage()),
-          step,
-          message,
-        ],
-        calls: [],
-      }
-    );
-    for (const shown of [
-      "fruit",
-      "mango",
-      "Array(16)",
-      "notes.pdf",
-      "explanation",
-    ]) {
-      expect(matchedEvents(events, shown)).toEqual(["m2"]);
-    }
-    for (const hidden of [
-      "unseen",
-      "bytes",
-      "encrypted",
-      "<data />",
-      "<document />",
-    ]) {
-      expect(matchedEvents(events, hidden)).toEqual([]);
-    }
-    expect(matchedEvents([toolRun, ...events], "mango")).toEqual([]);
   });
 
   it("skips a tool event's argument name, which its panel doesn't draw", () => {

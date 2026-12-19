@@ -1,13 +1,7 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render as renderUi,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, render as renderUi, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ContentData } from "@tsmono/inspect-common/types";
 import { ComponentStateProvider } from "@tsmono/react/state";
 import {
   makeStateHooks,
@@ -141,68 +135,6 @@ describe("ClientToolCall errors", () => {
 
     expect(container.textContent).toContain("click timed out");
     expect(container.querySelector("img")).not.toBeNull();
-  });
-});
-
-describe("structured tool results", () => {
-  it("keeps keyboard navigation in the current result and part", () => {
-    const data: ContentData = {
-      type: "data",
-      data: { outer: { inner: true } },
-    };
-    const { getAllByRole } = render(
-      <ComponentStateProvider hooks={makeStateHooks()}>
-        <ToolOutput output={[data, data]} />
-        <ToolOutput output={[data]} />
-        <ToolOutput output='{"outer":{"inner":true}}' />
-        <ToolOutput output='{"outer":{"inner":true}}' />
-      </ComponentStateProvider>
-    );
-    const outer = getAllByRole("button", { name: "outer:" });
-    const inner = getAllByRole("button", { name: "inner:" });
-    expect(outer).toHaveLength(5);
-    outer.forEach((key, i) => {
-      fireEvent.keyUp(key, { key: "ArrowDown" });
-      expect(document.activeElement).toBe(inner[i]);
-    });
-  });
-
-  it("reveals hidden characters in untrusted data", () => {
-    const { container } = renderUi(
-      <ComponentStateProvider hooks={makeStateHooks()}>
-        <ToolOutput
-          output={[{ type: "data", data: { answer: "visible\u202evalue" } }]}
-        />
-      </ComponentStateProvider>
-    );
-    expect(container.textContent).toContain("visible⟨U+202E⟩value");
-  });
-
-  it("serializes shared data once in Raw and preserves whitespace and precision", () => {
-    let reads = 0;
-    const block: ContentData = {
-      type: "data",
-      data: {
-        get value() {
-          reads++;
-          return "  exact  ";
-        },
-        n: 0.000001,
-        missing: null,
-      },
-    };
-    const { container } = render(
-      <ComponentStateProvider hooks={makeStateHooks()}>
-        <DisplayModeContext.Provider value={{ displayMode: "raw" }}>
-          <ToolOutput output={[block]} />
-          <ToolOutput output={[block]} />
-        </DisplayModeContext.Provider>
-      </ComponentStateProvider>
-    );
-    expect(container.textContent).toBe(
-      '{"value":"  exact  ","n":0.000001,"missing":null}'.repeat(2)
-    );
-    expect(reads).toBe(1);
   });
 });
 

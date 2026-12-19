@@ -9,8 +9,7 @@ import styles from "./CopyButton.module.css";
 interface CopyButtonProps {
   icon?: IconName;
   title?: string;
-  /** A lazy value can decline the copy by returning undefined. */
-  value: string | (() => string | undefined);
+  value: string;
   className?: string;
   ariaLabel?: string;
 }
@@ -28,10 +27,7 @@ export const CopyButton: FC<CopyButtonProps> = ({
     <button
       type="button"
       className={clsx("copy-button", styles.copyButton, className)}
-      onClick={() => {
-        const text = typeof value === "function" ? value() : value;
-        if (text !== undefined) copy(text);
-      }}
+      onClick={() => copy(value)}
       aria-label={ariaLabel}
       disabled={copied}
       title={title}

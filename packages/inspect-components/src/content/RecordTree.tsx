@@ -12,16 +12,12 @@ import { CopyButton, ExpandablePanel } from "@tsmono/react/components";
 import { useCollapsibleIds } from "@tsmono/react/hooks";
 import { Icon } from "@tsmono/react/icons";
 import { VirtualList } from "@tsmono/react/virtual";
+import { isRecord } from "@tsmono/util";
 
 import { copyValueText } from "./copyText";
 import { resolveStoreKeys } from "./record_processors/store";
+import { RecordProcessor } from "./record_processors/types";
 import styles from "./RecordTree.module.css";
-import {
-  toTreeItems,
-  treeCollapseRule,
-  treeItemValue,
-  type MetadataItem,
-} from "./recordTreeItems";
 import { RenderedContent } from "./RenderedContent";
 
 const kRecordTreeKey = "record-tree-key";
@@ -49,12 +45,14 @@ export const RecordTree: FC<RecordTreeProps> = ({
   record,
   className,
   scrollRef,
-  defaultExpandLevel,
+  defaultExpandLevel = 1,
   processStore = false,
   useBorders = true,
   copyButton = false,
 }) => {
-  // Only explicit choices persist. Find uses the same defaults as a newly mounted tree.
+  // Collapse state — persisted user choices only. Defaults are applied on
+  // the fly at render time by `isItemCollapsed`, so we never bootstrap
+  // defaults into persisted state.
   const [collapsedIds, setCollapsed, clearIds] = useCollapsibleIds(id);
 
   // Clear the collapsed ids when the component unmounts
@@ -65,13 +63,37 @@ export const RecordTree: FC<RecordTreeProps> = ({
     };
   }, [clearIds, id]);
 
+  // Merge persisted choice with the default-collapse rule.
+  // Rule: collapse items with children when they are deeper than
+  // `defaultExpandLevel`, or when they have more than 5 direct children.
+  const isItemCollapsed = useCallback(
+    (
+      itemId: string,
+      hasChildren: boolean,
+      depth: number,
+      childCount: number | undefined
+    ): boolean => {
+      const explicit = collapsedIds?.[itemId];
+      if (explicit !== undefined) return explicit;
+      if (!hasChildren) return false;
+      return (
+        depth >= defaultExpandLevel ||
+        (childCount !== undefined && childCount > 5)
+      );
+    },
+    [collapsedIds, defaultExpandLevel]
+  );
+
+  // Tree-ify the record (creates a flat list of items with depth property).
+  // Each item carries its effective `isCollapsed` state so render and
+  // recursion decisions share a single source of truth.
   const items = useMemo(() => {
     return toTreeItems(
       record,
-      treeCollapseRule(collapsedIds, defaultExpandLevel),
+      isItemCollapsed,
       processStore ? [resolveStoreKeys] : []
     );
-  }, [record, collapsedIds, defaultExpandLevel, processStore]);
+  }, [record, isItemCollapsed, processStore]);
 
   // Keyboard handling for tree
   const keyUpHandler = useCallback(
@@ -137,7 +159,8 @@ export const RecordTree: FC<RecordTreeProps> = ({
       return null;
     }
 
-    const showValue = treeItemValue(item) !== null;
+    const showValue =
+      item.value !== null && (!item.hasChildren || item.isCollapsed);
 
     return (
       <div
@@ -239,5 +262,178 @@ export const RecordTree: FC<RecordTreeProps> = ({
       itemSearchText={null}
       className={clsx(className, "samples-list")}
     />
+  );
+};
+
+interface MetadataItem {
+  id: string;
+  key: string;
+  value: string | number | boolean | null;
+  /** Original (untruncated) value backing this row — objects and arrays
+   *  keep their full subtree here while `value` holds the display label. */
+  rawValue: unknown;
+  depth: number;
+  hasChildren: boolean;
+  childCount?: number;
+  isCollapsed: boolean;
+}
+
+type IsCollapsedFn = (
+  itemId: string,
+  hasChildren: boolean,
+  depth: number,
+  childCount: number | undefined
+) => boolean;
+
+export const toTreeItems = (
+  record: Record<string, unknown>,
+  isCollapsed: IsCollapsedFn,
+  recordProcessors: RecordProcessor[] = [],
+  currentDepth = 0,
+  currentPath: string[] = []
+): MetadataItem[] => {
+  // Apply any record processors
+  if (recordProcessors.length > 0) {
+    for (const processor of recordProcessors) {
+      record = processor(record);
+    }
+  }
+
+  const result: MetadataItem[] = [];
+
+  Object.entries(record).forEach(([key, value], index) => {
+    const itemSegment = index.toString();
+    result.push(
+      ...processNodeRecursive(
+        key,
+        value,
+        currentDepth,
+        currentPath,
+        itemSegment,
+        isCollapsed
+      )
+    );
+  });
+
+  return result;
+};
+
+const processNodeRecursive = (
+  key: string,
+  value: unknown,
+  depth: number,
+  parentPath: string[],
+  thisPath: string,
+  isCollapsed: IsCollapsedFn
+): MetadataItem[] => {
+  const items: MetadataItem[] = [];
+  const currentItemPath = [...parentPath, thisPath];
+  const id = `${depth}.${currentItemPath.join(".")}`;
+
+  if (isPrimitiveOrNull(value)) {
+    items.push({
+      id,
+      key,
+      value: value === undefined ? null : value,
+      rawValue: value,
+      depth,
+      hasChildren: false,
+      isCollapsed: false,
+    });
+    return items;
+  }
+
+  // For non-primitives (objects, arrays, functions, etc.)
+  let displayValue: string | number | boolean | null;
+  let processChildren: boolean;
+  let childCount: number | undefined;
+
+  if (Array.isArray(value)) {
+    processChildren = true;
+    childCount = value.length;
+    displayValue = `Array(${value.length})`;
+  } else if (typeof value === "object") {
+    processChildren = true;
+    childCount = Object.keys(value).length;
+    displayValue = `Object(${Object.keys(value).length})`;
+  } else if (
+    typeof value === "function" ||
+    typeof value === "symbol" ||
+    typeof value === "bigint"
+  ) {
+    // Other types with a meaningful toString. Treated as leaf nodes.
+    displayValue = value.toString();
+    processChildren = false;
+  } else {
+    displayValue = null;
+    processChildren = false;
+  }
+
+  const collapsed = processChildren
+    ? isCollapsed(id, true, depth, childCount)
+    : false;
+
+  // Add the item
+  items.push({
+    id,
+    key,
+    value: displayValue,
+    rawValue: value,
+    depth,
+    hasChildren: processChildren,
+    childCount,
+    isCollapsed: collapsed,
+  });
+
+  // Process children
+  if (processChildren && !collapsed) {
+    const childDepth = depth + 1;
+    if (Array.isArray(value)) {
+      if (value.length > 0) {
+        value.forEach((element, index) => {
+          const elementKey = `[${index}]`;
+          const elementIdentifier = `[${index}]`;
+          items.push(
+            ...processNodeRecursive(
+              elementKey,
+              element,
+              childDepth,
+              currentItemPath,
+              elementIdentifier,
+              isCollapsed
+            )
+          );
+        });
+      }
+    } else if (isRecord(value)) {
+      // Process object properties
+      Object.entries(value).forEach(([childKey, childValue], index) => {
+        const childIdentifier = index.toString();
+        items.push(
+          ...processNodeRecursive(
+            childKey,
+            childValue,
+            childDepth,
+            currentItemPath,
+            childIdentifier,
+            isCollapsed
+          )
+        );
+      });
+    }
+  }
+
+  return items;
+};
+
+const isPrimitiveOrNull = (
+  value: unknown
+): value is string | number | boolean | null | undefined => {
+  return (
+    value === null ||
+    value === undefined ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
   );
 };

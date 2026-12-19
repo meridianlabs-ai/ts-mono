@@ -1,12 +1,5 @@
-import type {
-  Content,
-  ContentData,
-  ContentReasoning,
-} from "@tsmono/inspect-common/types";
+import type { Content, ContentReasoning } from "@tsmono/inspect-common/types";
 import type { ContentRenderingPolicy } from "@tsmono/react/components";
-import { base64DataUriMimeType, formatNumber } from "@tsmono/util";
-
-import { toTreeItems, treeItemValue } from "../content/recordTreeItems";
 
 import { serverToolTexts } from "./server-tools/serverToolView";
 
@@ -27,12 +20,14 @@ export const reasoningText = (
  * The text strings a message's content holds, one per part, for find and the
  * transcript's text exports. Media never contribute their base64 payloads:
  * exports get an `<image />`-style placeholder, and server tool calls give
- * their raw arguments and result. Find passes the content policy for
- * ordinary messages or "tool" for results drawn by ToolOutput.
+ * their raw arguments and result. `shown`, the content policy the chat view
+ * renders under, limits the strings to what that view shows (no placeholders;
+ * server tool calls as `ServerToolCall` parses them), for the Messages tab's
+ * Find.
  */
 export const contentTexts = (
   content: string | readonly Content[],
-  { shown }: { shown?: ContentRenderingPolicy | "tool" } = {}
+  { shown }: { shown?: ContentRenderingPolicy } = {}
 ): string[] => {
   if (typeof content === "string") return [content];
   const texts: string[] = [];
@@ -47,7 +42,6 @@ export const contentTexts = (
         break;
       }
       case "tool_use":
-        if (shown === "tool") break;
         if (shown) {
           texts.push(...serverToolTexts(item, shown));
           break;
@@ -66,32 +60,9 @@ export const contentTexts = (
       case "video":
       case "data":
       case "document":
-        if (!shown) {
-          texts.push(`<${item.type} />`);
-        } else if (shown === "tool" && item.type === "document") {
-          texts.push(item.filename);
-        } else if (shown === "tool" && item.type === "data") {
-          appendToolDataTexts(texts, item.data);
-        }
+        if (!shown) texts.push(`<${item.type} />`);
         break;
     }
   }
   return texts;
 };
-
-// Offscreen rows start with the tree's defaults. Mounted rows use DOM matches.
-function appendToolDataTexts(texts: string[], data: ContentData["data"]) {
-  for (const row of toTreeItems(data)) {
-    texts.push(`${row.key}:`);
-    const value = treeItemValue(row);
-    if (value === null) continue;
-    if (typeof value === "string") {
-      if (/^\s*data:/i.test(value) && base64DataUriMimeType(value)) continue;
-      texts.push(value.trim());
-    } else {
-      texts.push(
-        typeof value === "number" ? formatNumber(value) : String(value)
-      );
-    }
-  }
-}

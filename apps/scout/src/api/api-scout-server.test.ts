@@ -90,6 +90,30 @@ describe("getTranscript", () => {
 });
 
 describe("getScannerDataframeDetail", () => {
+  it.each([undefined, null, "invalid"])(
+    "normalizes a %j calls pool to an empty list",
+    async (calls) => {
+      const api = apiScoutServer({
+        customFetch: () =>
+          Promise.resolve(
+            Response.json({
+              input_type: "events",
+              input: [],
+              input_data: { messages: [], calls },
+            })
+          ),
+        disableSSE: true,
+      });
+      const { input } = await api.getScannerDataframeDetail(
+        "scans",
+        "scan",
+        "scanner",
+        "uuid"
+      );
+      expect(input.eventsData).toEqual({ messages: [], calls: [] });
+    }
+  );
+
   it("keeps pool indices aligned when a malformed message is discarded", async () => {
     const api = apiScoutServer({
       customFetch: () =>

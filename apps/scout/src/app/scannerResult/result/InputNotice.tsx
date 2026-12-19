@@ -13,10 +13,41 @@ import styles from "./InputNotice.module.css";
 
 interface InputNoticeProps {
   transcriptId?: string;
-  error?: Error | InputReferenceError;
+  loadError?: Error;
+  error?: InputReferenceError;
+  displayUnavailable?: boolean;
 }
 
-export const InputNotice: FC<InputNoticeProps> = ({ transcriptId, error }) => {
+function noticeContent({
+  loadError,
+  error,
+  displayUnavailable,
+}: InputNoticeProps) {
+  if (displayUnavailable)
+    return {
+      title: "Input events unavailable for display",
+      description:
+        "The model history is incomplete or exceeds the viewer’s display limit.",
+      canRetry: false,
+    };
+  if (loadError !== undefined)
+    return {
+      title: "Error Loading Input",
+      description: loadError.message,
+      canRetry:
+        !(loadError instanceof ApiError) ||
+        isRetryableHttpStatus(loadError.status),
+    };
+  return {
+    title: "Input stored by reference",
+    description: error?.message ?? "This server did not resolve the input.",
+    canRetry: error?.reason === "unavailable",
+  };
+}
+
+export const InputNotice: FC<InputNoticeProps> = (props) => {
+  const { transcriptId, loadError } = props;
+  const { title, description, canRetry } = noticeContent(props);
   const api = useApi();
   const url = transcriptId ? api.inputReferenceUrl?.(transcriptId) : undefined;
   // Hosts can return a root-relative route. ExternalLink requires an absolute URL.
@@ -24,16 +55,12 @@ export const InputNotice: FC<InputNoticeProps> = ({ transcriptId, error }) => {
     url?.startsWith("/") && !url.startsWith("//")
       ? window.location.origin + url
       : url;
-  const loadFailed = error instanceof Error;
-  const canRetry = loadFailed
-    ? !(error instanceof ApiError) || isRetryableHttpStatus(error.status)
-    : error?.reason === "unavailable";
   return (
     <NonIdealState
       className={styles.notice}
-      icon={loadFailed ? "error" : undefined}
-      title={loadFailed ? "Error Loading Input" : "Input stored by reference"}
-      description={error?.message ?? "This server did not resolve the input."}
+      icon={loadError ? "error" : undefined}
+      title={title}
+      description={description}
       action={
         canRetry || href ? (
           <>

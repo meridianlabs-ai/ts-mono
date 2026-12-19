@@ -76,7 +76,6 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = ({
         events={events}
         scrollRef={scrollRef}
         listId={id}
-        eventNodeContext={{ transcriptKey: collapseKey }}
         timeline={{ showSwimlanes: false }}
         collapseState={{
           transcript: collapsedEvents[scope],

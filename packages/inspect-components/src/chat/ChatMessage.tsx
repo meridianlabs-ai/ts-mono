@@ -1,7 +1,11 @@
 import clsx from "clsx";
 import { FC, memo, ReactNode, useState } from "react";
 
-import type { ContentToolUse } from "@tsmono/inspect-common/types";
+import type {
+  ContentImage,
+  ContentText,
+  ContentToolUse,
+} from "@tsmono/inspect-common/types";
 import {
   CopyButton,
   ExpandablePanel,
@@ -24,7 +28,6 @@ import {
   parseToolSearchCatalog,
   type ToolSearchNamespaceEntry,
 } from "./tools/tool";
-import { ToolCallErrorView } from "./tools/ToolCallErrorView";
 import { ToolOutput } from "./tools/ToolOutput";
 import { ToolSearchView } from "./tools/ToolSearchView";
 import { ChatViewDisplayOptions, ChatViewLinkingOptions } from "./types";
@@ -62,7 +65,6 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
 
   const [mouseOver, setMouseOver] = useState(false);
 
-  const toolError = message.role === "tool" ? message.error : undefined;
   const isNonSubagentTool =
     message.role === "tool" &&
     message.function !== "Task" &&
@@ -104,7 +106,7 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
       "tool_calls" in message &&
       Array.isArray(message.tool_calls) &&
       message.tool_calls.length > 0;
-    if (!hasVisibleContent && !hasToolCalls && !toolError) {
+    if (!hasVisibleContent && !hasToolCalls) {
       return null;
     }
   }
@@ -260,7 +262,6 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
                 : 15
           }
         >
-          {toolError && <ToolCallErrorView error={toolError} />}
           {isNonSubagentTool ? (
             toolSearchNamespaces ? (
               <ToolSearchView namespaces={toolSearchNamespaces} />
@@ -271,7 +272,10 @@ export const ChatMessage: FC<ChatMessageProps> = memo(function ChatMessage({
                 output={
                   typeof message.content === "string"
                     ? message.content
-                    : message.content.filter((c) => c.type !== "tool_use")
+                    : message.content.filter(
+                        (c): c is ContentText | ContentImage =>
+                          c.type === "text" || c.type === "image"
+                      )
                 }
               />
             )
