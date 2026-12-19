@@ -127,6 +127,7 @@ describe("getScannerDataframeDetail", () => {
               input_refs: [
                 [1, 2],
                 [-3, 3],
+                [-1.5, 3],
               ],
             },
             input_data: {
@@ -151,6 +152,7 @@ describe("getScannerDataframeDetail", () => {
       input_refs: [
         [0, 1],
         [0, 2],
+        [-1.5, 2],
       ],
     });
     expect(

@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  testModelCall,
   testModelEvent,
   testScore,
   testScoreEvent,
@@ -30,12 +31,12 @@ describe("toMarkdownRefs", () => {
     ["events", false],
     ["events", true],
   ] as const)(
-    "previews the cited score in %s input (oversized sibling %s)",
-    async (input_type, oversized) => {
+    "previews the cited score in %s input (missing API pool %s)",
+    async (input_type, missingPool) => {
       // The preview's virtual list needs a viewport and scrollTo in jsdom.
       Element.prototype.scrollTo = function () {};
       vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-      const messages = Array.from({ length: 100 }, () => testUserMessage());
+      const messages = [testUserMessage()];
       const read = vi.fn(() => testUserMessage({ content: "Pooled evidence" }));
       Object.defineProperty(messages, 0, { get: read });
       const events = [
@@ -45,10 +46,8 @@ describe("toMarkdownRefs", () => {
         }),
         testModelEvent({
           uuid: "model1",
-          input_refs: Array.from(
-            { length: oversized ? 2000 : 1 },
-            (): [number, number] => [0, oversized ? 100 : 1]
-          ),
+          input_refs: [[0, 1]],
+          call: testModelCall({ call_refs: [[0, 1]] }),
         }),
       ];
       const [score, model] = toMarkdownRefs(
@@ -65,7 +64,7 @@ describe("toMarkdownRefs", () => {
             input_type === "events"
               ? events
               : createTranscript({ events, messages: [testUserMessage()] }),
-          eventsData: { messages, calls: [] },
+          eventsData: { messages, calls: missingPool ? [] : [{}] },
         },
         "scan"
       );
@@ -73,15 +72,15 @@ describe("toMarkdownRefs", () => {
       render(
         <ComponentStateProvider hooks={makeStateHooks()}>
           {score?.citePreview?.()}
-          {oversized && model?.citePreview?.()}
+          {missingPool && model?.citePreview?.()}
         </ComponentStateProvider>,
         { wrapper: createTestWrapper() }
       );
       await screen.findByText("Cited score detail");
-      if (input_type === "events" && !oversized)
+      if (input_type === "events" && !missingPool)
         screen.getByText("Pooled evidence");
       else expect(read).not.toHaveBeenCalled();
-      if (oversized) screen.getByText("This event cannot be previewed.");
+      if (missingPool) screen.getByText("This event cannot be previewed.");
     }
   );
 

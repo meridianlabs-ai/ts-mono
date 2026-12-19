@@ -54,7 +54,7 @@ function reindexMessages(input: unknown, offsets: number[]): unknown {
   const refs = input.input_refs.map((range: unknown) =>
     Array.isArray(range)
       ? range.map((i: unknown) =>
-          typeof i === "number"
+          typeof i === "number" && Number.isSafeInteger(i)
             ? i < 0
               ? (offsets.at(i - 1) ?? 0)
               : (offsets[i] ?? i)

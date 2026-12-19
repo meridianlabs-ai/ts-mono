@@ -26,8 +26,7 @@ function noticeContent({
   if (displayUnavailable)
     return {
       title: "Input events unavailable for display",
-      description:
-        "The model history is incomplete or exceeds the viewer’s display limit.",
+      description: "The model history has invalid or missing references.",
       canRetry: false,
     };
   if (loadError !== undefined)

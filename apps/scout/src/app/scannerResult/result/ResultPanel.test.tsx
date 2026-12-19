@@ -124,22 +124,15 @@ describe("ResultPanel", () => {
   });
 
   it.each([true, false])(
-    "keeps the result and respects sample link trust (%s) when input events cannot be displayed",
+    "keeps the result and respects sample link trust (%s) when a history pool is missing",
     async (trust) => {
-      const input_refs = Array.from({ length: 2000 }, (): [number, number] => [
-        0, 2000,
-      ]);
       renderPanel(
         {
           loading: false,
           data: {
             input: {
               input_type: "events",
-              input: [testModelEvent({ input_refs })],
-              eventsData: {
-                messages: Array.from({ length: 2000 }, () => testUserMessage()),
-                calls: [],
-              },
+              input: [testModelEvent({ input_refs: [[0, 1]] })],
             },
             scanEvents: [],
           },
@@ -149,6 +142,7 @@ describe("ResultPanel", () => {
       );
       await screen.findByText("The agent gave up early.");
       screen.getByText("Input events unavailable for display");
+      screen.getByText("The model history has invalid or missing references.");
       expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
       expect(
         screen.queryAllByRole("link", { name: "Open sample" })
