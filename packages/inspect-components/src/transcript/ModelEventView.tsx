@@ -26,9 +26,16 @@ import { RetryChip } from "./event/RetryChip";
 import { StopReasonBadge } from "./event/StopReasonBadge";
 import { formatTiming, formatTitle, isCancelError } from "./event/utils";
 import styles from "./ModelEventView.module.css";
-import { recentInputMessages } from "./recentInputMessages";
+import { modelPanelInput, recentInputMessages } from "./recentInputMessages";
 import { retryAttemptKey } from "./timeline/retryGrouping";
 import { EventNode, EventNodeContext, EventPanelCallbacks } from "./types";
+
+const OmittedInputs: FC<{ count: number }> = ({ count }) => (
+  <div role="status">
+    This panel omits {count.toLocaleString()} input messages because the list is
+    too large to display.
+  </div>
+);
 
 interface ModelEventViewProps {
   eventNode: EventNode<ModelEvent>;
@@ -110,8 +117,12 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
     context?.inputShownElsewhere,
   ]);
 
-  const hasHiddenMessages = event.input.length > userMessages.length;
   const [showAllMessages, setShowAllMessages] = useState(false);
+  const fullInput = modelPanelInput(event.input);
+  const hasHiddenMessages =
+    fullInput !== undefined && fullInput.length > userMessages.length;
+  const summaryInput =
+    showAllMessages && fullInput ? fullInput : modelPanelInput(userMessages);
 
   const toolEventIds = context?.toolEventIds;
   // The output names a call by the model's id; a bridge's scaffold may name
@@ -127,19 +138,17 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
       event.pending || isCancelled
         ? outputMessages.filter((m) => !isLivePlaceholderMessage(m))
         : outputMessages;
-    const inputs = showAllMessages ? event.input : userMessages;
+    const inputs = summaryInput ?? [];
     if (!toolEventIds || !toolProposalIds) return [...inputs, ...outputs];
     return [
       ...inputs.map((m) => withoutToolCallsIn(m, toolEventIds)),
       ...outputs.map((m) => withoutToolCallsIn(m, toolProposalIds)),
     ];
   }, [
-    showAllMessages,
-    event.input,
+    summaryInput,
     event.pending,
     isCancelled,
     outputMessages,
-    userMessages,
     toolEventIds,
     toolProposalIds,
   ]);
@@ -231,6 +240,7 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
               </button>
             </div>
           )}
+        {!summaryInput && <OmittedInputs count={userMessages.length} />}
         <ChatView
           id={`${eventNode.id}-model-output`}
           messages={summaryMessages}
@@ -293,9 +303,12 @@ export const ModelEventView: FC<ModelEventViewProps> = ({
       </div>
 
       <div data-name="Messages" className={styles.container}>
+        {!fullInput && <OmittedInputs count={event.input.length} />}
         <ChatView
           id={`${eventNode.id}-model-input-full`}
-          messages={[...event.input, ...outputMessages]}
+          messages={
+            fullInput ? [...fullInput, ...outputMessages] : outputMessages
+          }
           tools={{
             collapseToolMessages: context?.hasToolEvents !== false,
           }}

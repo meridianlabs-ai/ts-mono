@@ -295,6 +295,26 @@ describe("extractEventFields — model error / traceback", () => {
 });
 
 describe("eventsToStr — model input", () => {
+  it("keeps omitted history in exported text and leaves it out of Find", () => {
+    const event = testModelEvent({
+      uuid: "huge",
+      input: Array.from({ length: 20_000 }, () =>
+        testUserMessage({ content: "omitted" })
+      ),
+      output: testModelOutput({
+        choices: [
+          testChatCompletionChoice({
+            message: testAssistantMessage({ content: "visible" }),
+          }),
+        ],
+      }),
+    });
+    const rows = new Map([["huge", "main"]]);
+    expect(findAllMatches([event], "omitted", rows)).toHaveLength(0);
+    expect(findAllMatches([event], "visible", rows)).toHaveLength(1);
+    expect(eventsToStr([event])).toContain("omitted");
+  });
+
   it("keeps the system and user messages from before the last turn", () => {
     const text = eventsToStr([
       testModelEvent({
