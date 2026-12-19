@@ -6,6 +6,7 @@ import { ChatViewVirtualList } from "@tsmono/inspect-components/chat";
 import { NoContentsPanel } from "@tsmono/react/components";
 import { useChromeNavOwnership, useLatestRef } from "@tsmono/react/hooks";
 
+import { InputReferenceError, ScanResultDetail } from "../../../api/api";
 import { useStore } from "../../../state/store";
 import { ScannerInput } from "../../../types/api-types";
 import { ColumnHeader } from "../../components/ColumnHeader";
@@ -18,19 +19,25 @@ import {
   isTranscriptInput,
   ScanResultData,
 } from "../../types";
+import { eventsForDisplay } from "../../utils/scannerEvents";
 
+import { InputNotice } from "./InputNotice";
 import styles from "./ResultBody.module.css";
 
 export interface ResultBodyProps {
   inputCollapseKey: string;
   resultData: ScanResultData;
   inputData: ScannerInput;
+  inputStorage?: ScanResultDetail["inputStorage"];
+  inputError?: InputReferenceError;
 }
 
 export const ResultBody: FC<ResultBodyProps> = ({
   inputCollapseKey,
   resultData,
   inputData,
+  inputStorage,
+  inputError,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [searchParams] = useSearchParams();
@@ -69,6 +76,8 @@ export const ResultBody: FC<ResultBodyProps> = ({
           collapseKey={inputCollapseKey}
           resultData={resultData}
           inputData={inputData}
+          inputStorage={inputStorage}
+          inputError={inputError}
           scrollRef={scrollRef}
           initialMessageId={initialMessageId}
           initialEventId={initialEventId}
@@ -87,6 +96,8 @@ interface InputRendererProps {
   collapseKey: string;
   resultData?: ScanResultData;
   inputData: ScannerInput;
+  inputStorage?: ScanResultDetail["inputStorage"];
+  inputError?: InputReferenceError;
   scrollRef: React.RefObject<HTMLDivElement | null>;
   initialMessageId?: string | null;
   initialEventId?: string | null;
@@ -110,6 +121,8 @@ const InputRenderer: FC<InputRendererProps> = ({
   collapseKey,
   resultData,
   inputData,
+  inputStorage,
+  inputError,
   className,
   scrollRef,
   initialMessageId,
@@ -141,22 +154,8 @@ const InputRenderer: FC<InputRendererProps> = ({
           labels={{ highlight: highlightLabeled, messageLabels: labels }}
         />
       );
-    } else if (inputData.input.events.length > 0) {
-      return (
-        <TimelineEventsView
-          events={inputData.input.events}
-          timelines={inputData.input.timelines}
-          scrollRef={scrollRef}
-          id="scan-input-events"
-          collapseKey={collapseKey}
-          initialEventId={initialEventId}
-          initialMessageId={initialMessageId}
-          headroomHidden={headroomHidden}
-          onHeadroomSetHidden={onHeadroomSetHidden}
-          onHeadroomResetAnchor={onHeadroomResetAnchor}
-        />
-      );
-    } else {
+    }
+    if (!inputData.input.events.length) {
       return <NoContentsPanel text="No transcript input available" />;
     }
   } else if (isMessagesInput(inputData)) {
@@ -181,35 +180,48 @@ const InputRenderer: FC<InputRendererProps> = ({
         initialMessageId={initialMessageId}
       />
     );
-  } else if (isEventsInput(inputData)) {
+  }
+
+  if (
+    isTranscriptInput(inputData) ||
+    isEventsInput(inputData) ||
+    isEventInput(inputData)
+  ) {
+    const transcript = isTranscriptInput(inputData);
+    const events = eventsForDisplay(
+      transcript
+        ? inputData.input.events
+        : isEventsInput(inputData)
+          ? inputData.input
+          : [inputData.input],
+      inputData.eventsData
+    );
+    if (!events) {
+      return (
+        <InputNotice
+          displayUnavailable
+          transcriptId={resultData?.transcriptId}
+        />
+      );
+    }
     return (
       <TimelineEventsView
-        events={inputData.input}
+        events={events}
+        timelines={transcript ? inputData.input.timelines : undefined}
+        timeline={transcript ? "auto" : false}
         scrollRef={scrollRef}
         id="scan-input-events"
         collapseKey={collapseKey}
         initialEventId={initialEventId}
         initialMessageId={initialMessageId}
-        timeline={false}
         headroomHidden={headroomHidden}
         onHeadroomSetHidden={onHeadroomSetHidden}
         onHeadroomResetAnchor={onHeadroomResetAnchor}
       />
     );
-  } else if (isEventInput(inputData)) {
+  } else if (inputStorage === "reference") {
     return (
-      <TimelineEventsView
-        events={[inputData.input]}
-        scrollRef={scrollRef}
-        id="scan-input-events"
-        collapseKey={collapseKey}
-        initialEventId={initialEventId}
-        initialMessageId={initialMessageId}
-        timeline={false}
-        headroomHidden={headroomHidden}
-        onHeadroomSetHidden={onHeadroomSetHidden}
-        onHeadroomResetAnchor={onHeadroomResetAnchor}
-      />
+      <InputNotice transcriptId={resultData?.transcriptId} error={inputError} />
     );
   } else {
     return <div>Unsupported Input Type</div>;
