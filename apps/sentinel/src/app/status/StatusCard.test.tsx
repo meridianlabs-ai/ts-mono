@@ -36,3 +36,20 @@ it("shows the error alone when there is no status yet", () => {
   expect(screen.getByTestId("error-panel").textContent).toContain("boom");
   expect(screen.queryByText("Serving")).toBeNull();
 });
+
+it("does not show a stack trace in the error panel", () => {
+  const error = new Error("boom");
+  error.stack = "Error: boom\n    at secretFrame (internal.ts:1:1)";
+  render(<StatusCard status={undefined} error={error} />);
+  const text = screen.getByTestId("error-panel").textContent;
+  expect(text).toContain("boom");
+  expect(text).not.toContain("secretFrame");
+});
+
+it("keeps the card header while loading and on error", () => {
+  const { unmount } = render(<StatusCard status={undefined} error={null} />);
+  expect(screen.getByText("Status")).toBeTruthy();
+  unmount();
+  render(<StatusCard status={undefined} error={new Error("boom")} />);
+  expect(screen.getByText("Status")).toBeTruthy();
+});

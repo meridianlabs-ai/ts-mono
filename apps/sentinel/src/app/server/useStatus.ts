@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { useApi } from "../../state/api";
 import type { UiStatus } from "../../types/api-types";
@@ -11,8 +12,20 @@ export interface Polled<T> {
   updatedAt: number;
 }
 
-// Unlike useAsyncDataFromQuery, this keeps the last data when a refetch fails.
+interface HeldError {
+  error: Error;
+  at: number;
+}
+
+// Unlike useAsyncDataFromQuery, this keeps the last data when a refetch fails,
+// and holds the last error until a fetch succeeds. react-query clears `error`
+// when a refetch starts with no data, which would flash the loading bar.
 export const useStatus = (): Polled<UiStatus> => {
-  const { data, error, dataUpdatedAt } = useQuery(statusOptions(useApi()));
-  return { data, error, updatedAt: dataUpdatedAt };
+  const query = useQuery(statusOptions(useApi()));
+  const [held, setHeld] = useState<HeldError | null>(null);
+  if (query.error && held?.error !== query.error) {
+    setHeld({ error: query.error, at: query.errorUpdatedAt });
+  }
+  const error = held && held.at > query.dataUpdatedAt ? held.error : null;
+  return { data: query.data, error, updatedAt: query.dataUpdatedAt };
 };

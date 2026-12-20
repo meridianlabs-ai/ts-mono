@@ -8,5 +8,7 @@ export const statusOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["status"] as const,
     queryFn: () => api.getStatus(),
+    // The interval is the retry: a failed poll is simply followed by the next.
+    retry: false,
     refetchInterval: STATUS_REFETCH_MS,
   });
