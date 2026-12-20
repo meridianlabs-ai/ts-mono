@@ -43,7 +43,7 @@ export interface components {
              * Notice
              * @default null
              */
-            notice?: string | null;
+            notice: string | null;
         };
     };
     responses: never;

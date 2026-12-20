@@ -102,9 +102,9 @@ Changes that require new or modified Python API endpoints.
    ```bash
    .venv/bin/python scripts/export_openapi_schema.py
    ```
-3. Regenerate TypeScript types (the `types:generate` script lives in `apps/scout`, not the monorepo root):
+3. Regenerate TypeScript types (the `types:generate` script lives in the app's own folder, `apps/scout` or `apps/sentinel`, not the monorepo root):
    ```bash
-   cd <submodule-path>/apps/scout
+   cd <submodule-path>/apps/<app>
    pnpm types:generate
    ```
 4. Develop the frontend against the new types (`pnpm dev`)
