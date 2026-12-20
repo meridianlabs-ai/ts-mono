@@ -30,13 +30,6 @@
   flex-wrap: wrap;
   gap: 0.25rem;
   font-size: 0.8rem;
-  /* base.css's #e3eaf1 pill has no dark variant. */
-  --bs-nav-pills-link-active-bg: #e3eaf1;
-  --bs-nav-pills-link-active-color: var(--bs-body-color);
-}
-
-:global([data-bs-theme="dark"]) .tabs {
-  --bs-nav-pills-link-active-bg: var(--bs-secondary-bg);
 }
 
 .tab {
@@ -48,8 +41,16 @@
   color: var(--bs-body-color);
 }
 
+/* Set here rather than through --bs-nav-pills-link-active-bg: base.css
+   overrides that variable in dark with a colour that barely shows. */
 .tab:global(.active) {
+  background-color: #e3eaf1;
+  color: var(--bs-body-color);
   font-weight: 600;
+}
+
+:global([data-bs-theme="dark"]) .tab:global(.active) {
+  background-color: var(--bs-secondary-bg);
 }
 
 .server {
