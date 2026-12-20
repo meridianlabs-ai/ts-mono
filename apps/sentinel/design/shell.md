@@ -13,7 +13,7 @@ server change: everything it shows comes from `GET /api/status`
 | Header, left | Shield icon, "Sentinel › Health" | fixed |
 | Header, middle | Tabs: Overview, Configuration | the router |
 | Header, right | "Serving" (green) or "Out of service" (red) chip | `serving` |
-| | "Up 3d 4h" | now minus `started` |
+| | "Up 3d 4h" (omitted if `started` does not parse) | now minus `started` |
 | | `host · listen` in monospace | `host`, `listen` |
 | Notice band | Warning icon, the notice text, a dismiss button | `notice` |
 | Footer, right | "Updated 2s ago", Live / Paused | the status query's last success |
@@ -31,10 +31,13 @@ yet; they show no sample data.
 ## Live and Paused
 
 Live is the default. It is React state in the shell; the first page with
-data of its own will get it through a context, so its queries follow it. In Live the
-status refetches every 5 seconds. Paused turns off the interval and the
-refetch on window focus and reconnect, so nothing on screen changes,
-including the header. Paused is not remembered: a reload starts Live.
+data of its own will get it through a context, so its queries follow it. In
+Live the status refetches every 5 seconds. Paused turns off the interval and
+the refetch on window focus and reconnect, so the server's values on screen
+(chip, host, address, notice) stay as they are. Uptime and "Updated" are
+clocks and keep counting. Switching back to Live fetches at once rather than
+waiting for the next interval. Paused is not remembered: a reload starts
+Live.
 
 "Updated Ns ago" counts up once a second from the last successful fetch. It
 keeps counting while Paused, because the data really is getting older. Today
@@ -55,20 +58,29 @@ follow that page's data too.
 
 - **Notice dismissal** (open question 6): hidden until the notice's text
   changes, kept in memory only. A reload shows it again. A changed notice
-  is new news, and the app persists nothing.
+  is new news, and the app persists nothing. The shell holds the dismissed
+  text, so a page without the band does not forget it.
 - **Refresh interval** (open question 3): 5 seconds for the status, which is
   cheap. Each page picks its own interval when it is built.
-- **Paused freezes the header too.** The spec says Paused "freezes what is
-  shown"; the header is shown, so it freezes.
+- **What Paused freezes.** The spec says Paused "freezes what is shown". It
+  freezes everything the server reported, header included; uptime and
+  "Updated" are clocks, not data, and keep counting.
 - **Where "unreachable" is said.** The footer, beside "Updated", since that
   is where the age of the data is. The spec does not say.
 - **A stale chip.** After a failure the chip keeps its last value; the
   footer message makes clear it is old.
 - **The status card from stage 1 is removed.** Its contents now live in the
   header.
-- **The tab highlight in dark mode.** base.css's `#e3eaf1` has no dark
-  variant; dark uses `--bs-secondary-bg`.
+- **The tab highlight.** Set directly on the active tab: `#e3eaf1` in light,
+  as base.css uses, and `--bs-secondary-bg` in dark, where base.css has no
+  value of its own (its dark pill colour is barely visible on the header).
 - **Dark mode needs `@tsmono/theme/vscode`.** In dark, the theme routes
   `--bs-*` through `--vscode-*` values that only that stylesheet defines, as
   Scout and Inspect import it. Without it the header, band and footer had
   no background in dark.
+
+## Known limits
+
+- Uptime compares the browser's clock with the server's `started`, so a
+  browser clock that is off mis-states it.
+- The shell shows no first-load indicator; each page owns its loading state.
