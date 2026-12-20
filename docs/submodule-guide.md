@@ -1,10 +1,11 @@
 # Submodule Guide
 
-This monorepo is consumed by parent repos (e.g., `inspect_scout`, `inspect_ai`) as a **git submodule**. This guide covers the submodule workflow for frontend contributors working in a parent repo.
+This monorepo is consumed by parent repos (e.g., `inspect_scout`, `inspect_ai`, `inspect_sentinel`) as a **git submodule**. This guide covers the submodule workflow for frontend contributors working in a parent repo.
 
 > Examples below use `inspect_scout` paths. The same patterns apply to any parent repo that embeds this monorepo as a submodule — just substitute the path:
 > - **inspect_scout:** `src/inspect_scout/_view/ts-mono/`
 > - **inspect_ai:** `src/inspect_ai/_view/ts-mono/`
+> - **inspect_sentinel:** `src/inspect_sentinel/_view/ts-mono/` (the mount is added with inspect_sentinel's `--ui-port` support)
 
 ## How It Works
 

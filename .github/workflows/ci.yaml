@@ -184,10 +184,12 @@ jobs:
           filters: |
             scout:
               - '!apps/inspect/**'
+              - '!apps/sentinel/**'
               - '!docs/**'
               - '!**/*.md'
             inspect:
               - '!apps/scout/**'
+              - '!apps/sentinel/**'
               - '!docs/**'
               - '!**/*.md'
 

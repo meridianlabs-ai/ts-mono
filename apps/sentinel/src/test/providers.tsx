@@ -1,0 +1,28 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { FC, ReactNode } from "react";
+
+import type { SentinelUiApi } from "../api/api";
+import { ApiProvider } from "../state/api";
+
+import { STATUS } from "./fixtures";
+
+export const fakeApi = (
+  overrides: Partial<SentinelUiApi> = {}
+): SentinelUiApi => ({
+  getStatus: () => Promise.resolve(STATUS),
+  ...overrides,
+});
+
+export const withProviders = (
+  api: SentinelUiApi,
+  client: QueryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+): FC<{ children: ReactNode }> => {
+  const Wrapper: FC<{ children: ReactNode }> = ({ children }) => (
+    <QueryClientProvider client={client}>
+      <ApiProvider api={api}>{children}</ApiProvider>
+    </QueryClientProvider>
+  );
+  return Wrapper;
+};
