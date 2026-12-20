@@ -16,16 +16,20 @@ For repo setup (corepack, pnpm, install), see the
 Run commands from this directory, or from the repo root with
 `pnpm <command> --filter=sentinel`:
 
-| Command           | Description                                                             |
-| ----------------- | ----------------------------------------------------------------------- |
-| `pnpm dev`        | Start the Vite dev server on :5179                                      |
-| `pnpm build`      | Build the app (copied into the Python repo when running as a submodule) |
-| `pnpm preview`    | Serve the production build locally                                      |
-| `pnpm test`       | Run unit tests (vitest)                                                 |
-| `pnpm test:watch` | Run tests in watch mode                                                 |
-| `pnpm lint`       | Lint (`lint:fix` to auto-fix)                                           |
-| `pnpm typecheck`  | Type check                                                              |
-| `pnpm format`     | Format with Prettier                                                    |
+| Command               | Description                                                              |
+| --------------------- | ------------------------------------------------------------------------ |
+| `pnpm dev`            | Start the Vite dev server on :5179                                       |
+| `pnpm build`          | Build the app (copied into the Python repo when running as a submodule)  |
+| `pnpm preview`        | Serve the production build locally                                       |
+| `pnpm test`           | Run unit tests (vitest)                                                  |
+| `pnpm test:watch`     | Run tests in watch mode                                                  |
+| `pnpm lint`           | Lint (`lint:fix` to auto-fix)                                            |
+| `pnpm typecheck`      | Type check                                                               |
+| `pnpm format`         | Format with Prettier                                                     |
+| `pnpm types:generate` | Generate `src/types/generated.ts` from inspect_sentinel's `openapi.json` |
+
+After the Python API changes, run `pnpm types:generate` (submodule mode only) and
+commit the updated `src/types/generated.ts`.
 
 ## Running against a local server
 

@@ -85,6 +85,7 @@ API types are generated from OpenAPI schemas exported by the Python repos —
 no schema copies are committed here:
 
 - **`apps/scout`** generates from inspect_scout's `openapi.json`
+- **`apps/sentinel`** generates from inspect_sentinel's `openapi.json`
 - **`packages/inspect-common`** generates from inspect_ai's
   `inspect-openapi.json`
 
