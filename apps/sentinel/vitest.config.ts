@@ -1,0 +1,13 @@
+import { defineConfig } from "vitest/config";
+
+import { splitTestEnvironments } from "@tsmono/vitest-config";
+
+export default splitTestEnvironments(
+  defineConfig({
+    test: {
+      include: ["src/**/*.test.{ts,tsx}"],
+      setupFiles: ["src/test/setup-msw.ts"],
+    },
+  }),
+  import.meta.dirname
+);
