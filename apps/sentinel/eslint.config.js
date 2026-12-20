@@ -4,7 +4,13 @@ import reactConfig from "@tsmono/eslint-config/react";
 
 export default tseslint.config(
   {
-    ignores: ["dist/", "node_modules/", "*.config.?s"],
+    ignores: [
+      "dist/",
+      "node_modules/",
+      "scripts/",
+      "*.config.?s",
+      "src/types/generated.ts",
+    ],
   },
   ...reactConfig,
   {
