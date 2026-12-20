@@ -1,0 +1,70 @@
+# Shell
+
+The frame every page of the health UI sits in: header, notice band, page
+content, footer. It implements "Shell" in inspect_sentinel's
+`design/health-ui.md` (step 3.1 of `design/health-ui-plan.md`). It needs no
+server change: everything it shows comes from `GET /api/status`
+(`UiStatus`: `serving`, `started`, `host`, `listen`, `notice`).
+
+## What it shows
+
+| Part | Shows | From |
+|---|---|---|
+| Header, left | Shield icon, "Sentinel › Health" | fixed |
+| Header, middle | Tabs: Overview, Configuration | the router |
+| Header, right | "Serving" (green) or "Out of service" (red) chip | `serving` |
+| | "Up 3d 4h" | now minus `started` |
+| | `host · listen` in monospace | `host`, `listen` |
+| Notice band | Warning icon, the notice text, a dismiss button | `notice` |
+| Footer, right | "Updated 2s ago", Live / Paused | the status query's last success |
+
+The header and footer stay put; only the content area scrolls.
+
+## Routes and tabs
+
+The router uses the URL hash (`#/overview`, `#/configuration`), as Scout
+does, so the server only ever has to serve `index.html` at `/`. `#/` and any
+unknown path go to Overview. Only the two tabs in scope are shown (the plan's
+answer to open question 2). Their pages say plainly that they are not built
+yet; they show no sample data.
+
+## Live and Paused
+
+Live is the default. It is React state in the shell, shared with pages
+through a context, so each page's queries can follow it later. In Live the
+status refetches every 5 seconds. Paused turns off the interval and the
+refetch on window focus and reconnect, so nothing on screen changes,
+including the header. Paused is not remembered: a reload starts Live.
+
+"Updated Ns ago" counts up once a second from the last successful fetch. It
+keeps counting while Paused, because the data really is getting older. Today
+the only data is the status; when a page adds its own route, the footer will
+follow that page's data too.
+
+## When the server can't be reached
+
+- After a success, a failed fetch leaves everything on screen and the footer
+  reads "Server unreachable" (in red) beside "Updated Ns ago". The message
+  clears on the next success.
+- If no fetch has ever succeeded, the header shows no chip, uptime or
+  address (there is nothing true to show) and the footer reads "Server
+  unreachable". The page content is unaffected.
+- A 401 still sends the browser to `login`, as before.
+
+## Calls where health-ui.md is silent or open
+
+- **Notice dismissal** (open question 6): hidden until the notice's text
+  changes, kept in memory only. A reload shows it again. A changed notice
+  is new news, and the app persists nothing.
+- **Refresh interval** (open question 3): 5 seconds for the status, which is
+  cheap. Each page picks its own interval when it is built.
+- **Paused freezes the header too.** The spec says Paused "freezes what is
+  shown"; the header is shown, so it freezes.
+- **Where "unreachable" is said.** The footer, beside "Updated", since that
+  is where the age of the data is. The spec does not say.
+- **A stale chip.** After a failure the chip keeps its last value; the
+  footer message makes clear it is old.
+- **The status card from stage 1 is removed.** Its contents now live in the
+  header.
+- **The tab highlight in dark mode.** base.css's `#e3eaf1` has no dark
+  variant; dark uses `--bs-secondary-bg`.
