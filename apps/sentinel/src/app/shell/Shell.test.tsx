@@ -1,0 +1,263 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { createMemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { apiServer } from "../../api/api-server";
+import { App } from "../../App";
+import { STATUS } from "../../test/fixtures";
+import { withProviders } from "../../test/providers";
+import { server } from "../../test/setup-msw";
+import type { UiStatus } from "../../types/api-types";
+import { routes } from "../routes";
+import { STATUS_REFETCH_MS } from "../server/queries";
+
+type Answer = UiStatus | "down" | "hang";
+
+const STARTED = Date.parse(STATUS.started);
+const NOTICE = "TLS certificate expires in 23 days, on Jan 9 2027";
+
+// Answers each request with the next entry, repeating the last. "hang" never
+// answers, to hold a request in flight.
+const answer = (...answers: Answer[]) => {
+  let calls = 0;
+  server.use(
+    http.get("*/api/status", () => {
+      const next = answers[Math.min(calls++, answers.length - 1)];
+      if (next === "hang") return new Promise<never>(() => undefined);
+      return next === "down" || next === undefined
+        ? HttpResponse.error()
+        : HttpResponse.json<UiStatus>(next);
+    })
+  );
+  return () => calls;
+};
+
+// Timers are fake and do not follow real time, so every wait is explicit.
+// MSW answers over a few real event-loop turns, which fake timers do not
+// run, so those turns are yielded with the clock held still; the answer then
+// lands at an exact fake time. React needs the clock to move by 1ms to render.
+const realSetTimeout = setTimeout;
+const settle = async () => {
+  for (let i = 0; i < 10; i++) {
+    await act(async () => {
+      await new Promise((resolve) => realSetTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  }
+  await act(() => vi.advanceTimersByTimeAsync(1));
+};
+const advance = async (ms: number) => {
+  await act(() => vi.advanceTimersByTimeAsync(ms));
+  await settle();
+};
+const nextPoll = () => advance(STATUS_REFETCH_MS);
+
+const renderApp = async (path = "/") => {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(<App router={router} />, { wrapper: withProviders(apiServer()) });
+  await settle();
+  return router;
+};
+
+const header = () => screen.getByRole("banner");
+const footer = () => screen.getByRole("contentinfo");
+const refresh = () =>
+  within(within(footer()).getByRole("group", { name: "Refresh" }));
+const unreachable = () => within(footer()).queryByText("Server unreachable");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(STARTED + ((3 * 24 + 4) * 60 + 5) * 60_000);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("header", () => {
+  it("shows Serving, the uptime, the host and the listen address", async () => {
+    answer(STATUS);
+    await renderApp();
+    expect(within(header()).getByText("Serving")).toBeTruthy();
+    expect(within(header()).getByText("Up 3d 4h")).toBeTruthy();
+    expect(
+      within(header()).getByText("sentinel-1 · 127.0.0.1:8900")
+    ).toBeTruthy();
+  });
+
+  it("shows Out of service when the server is not serving", async () => {
+    answer({ ...STATUS, serving: false });
+    await renderApp();
+    expect(within(header()).getByText("Out of service")).toBeTruthy();
+    expect(within(header()).queryByText("Serving")).toBeNull();
+  });
+
+  it("shows no uptime when the start time does not parse", async () => {
+    answer({ ...STATUS, started: "not a time" });
+    await renderApp();
+    expect(within(header()).getByText("Serving")).toBeTruthy();
+    expect(within(header()).queryByText(/^Up /)).toBeNull();
+  });
+
+  it("opens on Overview and moves between the tabs", async () => {
+    answer(STATUS);
+    const router = await renderApp("/");
+    const nav = within(screen.getByRole("navigation", { name: "Sections" }));
+    expect(screen.getByText(/Overview page is not built/)).toBeTruthy();
+    expect(
+      nav.getByRole("link", { name: "Overview" }).getAttribute("aria-current")
+    ).toBe("page");
+
+    fireEvent.click(nav.getByRole("link", { name: "Configuration" }));
+    await settle();
+    expect(screen.getByText(/Configuration page is not built/)).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/configuration");
+    expect(
+      nav.getByRole("link", { name: "Overview" }).getAttribute("aria-current")
+    ).toBeNull();
+  });
+
+  it("sends an unknown path to Overview", async () => {
+    answer(STATUS);
+    const router = await renderApp("/nope/at/all");
+    expect(screen.getByText(/Overview page is not built/)).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/overview");
+  });
+});
+
+describe("notice band", () => {
+  it.each(["/overview", "/configuration"])(
+    "shows the notice on %s",
+    async (path) => {
+      answer({ ...STATUS, notice: NOTICE });
+      await renderApp(path);
+      expect(screen.getByText(NOTICE)).toBeTruthy();
+    }
+  );
+
+  it("shows no band when there is no notice", async () => {
+    answer(STATUS);
+    await renderApp();
+    expect(within(header()).getByText("Serving")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("stays dismissed until the notice changes", async () => {
+    const changed = "TLS certificate expires in 22 days, on Jan 9 2027";
+    answer(
+      { ...STATUS, notice: NOTICE },
+      { ...STATUS, notice: NOTICE },
+      { ...STATUS, notice: changed }
+    );
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss notice" }));
+    expect(screen.queryByText(NOTICE)).toBeNull();
+
+    await nextPoll();
+    expect(screen.queryByText(NOTICE)).toBeNull();
+
+    await nextPoll();
+    expect(screen.getByText(changed)).toBeTruthy();
+  });
+});
+
+describe("footer", () => {
+  it("counts up from the last update", async () => {
+    answer(STATUS);
+    await renderApp();
+    expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
+    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
+    await advance(10_000);
+    expect(within(footer()).getByText("Updated 10s ago")).toBeTruthy();
+  });
+
+  it("stops fetching while Paused, keeping the last status on screen", async () => {
+    const calls = answer(STATUS, { ...STATUS, serving: false });
+    await renderApp();
+    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
+    await nextPoll();
+    await nextPoll();
+    expect(calls()).toBe(1);
+    expect(within(header()).getByText("Serving")).toBeTruthy();
+  });
+
+  it("fetches at once on returning to Live", async () => {
+    const calls = answer(STATUS, { ...STATUS, serving: false });
+    await renderApp();
+    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
+    await nextPoll();
+    fireEvent.click(refresh().getByRole("button", { name: "Live" }));
+    await settle();
+    expect(calls()).toBe(2);
+    expect(within(header()).getByText("Out of service")).toBeTruthy();
+  });
+
+  it.each([
+    ["focus", () => window.dispatchEvent(new Event("visibilitychange"))],
+    [
+      "reconnect",
+      () => {
+        window.dispatchEvent(new Event("offline"));
+        window.dispatchEvent(new Event("online"));
+      },
+    ],
+  ])("refetches on %s in Live but not in Paused", async (_, fire) => {
+    const calls = answer(STATUS);
+    await renderApp();
+    expect(calls()).toBe(1);
+
+    act(fire);
+    await settle();
+    expect(calls()).toBe(2);
+
+    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
+    act(fire);
+    await settle();
+    expect(calls()).toBe(2);
+  });
+});
+
+describe("when the server can't be reached", () => {
+  it("keeps the last status and says so, until a fetch succeeds", async () => {
+    answer(STATUS, "down", STATUS);
+    await renderApp();
+    expect(unreachable()).toBeNull();
+
+    await nextPoll();
+    expect(unreachable()).toBeTruthy();
+    expect(within(header()).getByText("Serving")).toBeTruthy();
+    expect(within(footer()).getByText("Updated 5s ago")).toBeTruthy();
+
+    await nextPoll();
+    expect(unreachable()).toBeNull();
+  });
+
+  it("shows no server details when it has never answered", async () => {
+    answer("down");
+    await renderApp();
+    expect(unreachable()).toBeTruthy();
+    expect(within(header()).queryByText("Serving")).toBeNull();
+    expect(within(header()).queryByText(/^Up /)).toBeNull();
+    expect(within(footer()).queryByText(/Updated/)).toBeNull();
+  });
+
+  it("keeps saying so while the next poll is in flight", async () => {
+    const calls = answer("down", "hang");
+    await renderApp();
+    expect(unreachable()).toBeTruthy();
+
+    await nextPoll();
+    expect(calls()).toBe(2);
+    expect(unreachable()).toBeTruthy();
+  });
+});

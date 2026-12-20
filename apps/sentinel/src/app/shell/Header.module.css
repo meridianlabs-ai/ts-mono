@@ -1,0 +1,90 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  background-color: var(--bs-light);
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+
+.icon {
+  font-size: 1.1rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.tabs {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.tab {
+  padding: 0.25rem 0.75rem;
+  color: var(--bs-secondary-color);
+}
+
+.tab:hover {
+  color: var(--bs-body-color);
+}
+
+/* Set here rather than through --bs-nav-pills-link-active-bg: base.css
+   overrides that variable in dark with a colour that barely shows. */
+.tab:global(.active) {
+  background-color: #e3eaf1;
+  color: var(--bs-body-color);
+  font-weight: 600;
+}
+
+:global([data-bs-theme="dark"]) .tab:global(.active) {
+  background-color: var(--bs-secondary-bg);
+}
+
+.server {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+}
+
+.chip {
+  padding: 1px 6px;
+  border: 1px solid;
+  border-radius: var(--bs-border-radius);
+  font-weight: 600;
+}
+
+.serving {
+  background-color: var(--bs-success-bg-subtle);
+  border-color: var(--bs-success-border-subtle);
+  color: var(--bs-success-text-emphasis);
+}
+
+.outOfService {
+  background-color: var(--bs-danger-bg-subtle);
+  border-color: var(--bs-danger-border-subtle);
+  color: var(--bs-danger-text-emphasis);
+}
+
+.secondary {
+  color: var(--bs-secondary-color);
+}
+
+.mono {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+}
