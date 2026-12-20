@@ -30,8 +30,8 @@ yet; they show no sample data.
 
 ## Live and Paused
 
-Live is the default. It is React state in the shell, shared with pages
-through a context, so each page's queries can follow it later. In Live the
+Live is the default. It is React state in the shell; the first page with
+data of its own will get it through a context, so its queries follow it. In Live the
 status refetches every 5 seconds. Paused turns off the interval and the
 refetch on window focus and reconnect, so nothing on screen changes,
 including the header. Paused is not remembered: a reload starts Live.
@@ -68,3 +68,7 @@ follow that page's data too.
   header.
 - **The tab highlight in dark mode.** base.css's `#e3eaf1` has no dark
   variant; dark uses `--bs-secondary-bg`.
+- **Dark mode needs `@tsmono/theme/vscode`.** In dark, the theme routes
+  `--bs-*` through `--vscode-*` values that only that stylesheet defines, as
+  Scout and Inspect import it. Without it the header, band and footer had
+  no background in dark.
