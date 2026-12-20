@@ -30,6 +30,8 @@ checklist behind. Git history keeps the original.
 - **pnpm only** — never npm or yarn
 - **Workspace deps**: `"workspace:*"` protocol
 - **`@tsmono/util`**: barrel export — import from the package, not individual files
+- **`@tsmono/react` is declared side-effect free**: a module imported only for
+  what it does on load must be listed in its `package.json` `sideEffects`
 - **Tooling defaults are fully strict** — new packages get strictest rules
 
 ## Before you push

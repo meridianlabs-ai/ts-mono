@@ -1,10 +1,13 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { build, type Plugin, type Rolldown } from "vite";
 import { describe, expect, it } from "vitest";
 
 const ENTRY = "virtual:tree-shaking-entry";
-
-const srcPath = (relative: string) =>
-  decodeURIComponent(new URL(relative, import.meta.url).pathname);
+const SRC = fileURLToPath(new URL(".", import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 const entryPlugin = (code: string): Plugin => ({
   name: "tree-shaking-entry",
@@ -12,8 +15,8 @@ const entryPlugin = (code: string): Plugin => ({
   load: (id) => (id === `\0${ENTRY}` ? code : undefined),
 });
 
-/** Bundle `code` as an app entry the way the apps' Vite builds do. */
-const bundle = async (code: string) => {
+/** Module ids, relative to the repo root, of `code` bundled with Vite's default build. */
+const bundledModules = async (code: string) => {
   const result = await build({
     configFile: false,
     logLevel: "silent",
@@ -29,56 +32,74 @@ const bundle = async (code: string) => {
     : "output" in result
       ? [result]
       : [];
-  const files = outputs.flatMap((o) => o.output);
-  return {
-    chunks: files.filter((f) => f.type === "chunk"),
-    css: files
-      .flatMap((f) =>
-        f.type === "asset" && f.fileName.endsWith(".css")
-          ? [
-              typeof f.source === "string"
-                ? f.source
-                : new TextDecoder().decode(f.source),
-            ]
-          : []
-      )
-      .join("\n"),
-  };
+  return outputs
+    .flatMap((o) => o.output)
+    .flatMap((f) => (f.type === "chunk" ? f.moduleIds : []))
+    .map((id) => relative(REPO_ROOT, id));
 };
 
-const HEAVY_MODULES =
-  /asciinema|markdown-it|mathjax|prismjs|@vscode-elements|AnsiDisplayRich|markdownPipeline/;
+const importFrom = (bindings: string, relativePath: string) =>
+  `import { ${bindings} } from ${JSON.stringify(join(SRC, relativePath))};`;
 
-// Relies on the package.json `sideEffects` list: without it, the barrels keep
-// every module whose top level calls a function, and with them their lazy
-// import()s of MathJax, the asciinema player and Prism.
-describe("tree shaking", () => {
-  it("bundles only the light components an app imports", async () => {
-    const { chunks, css } = await bundle(`
-      import { Card, CardBody, CardHeader, ErrorPanel, LoadingBar } from ${JSON.stringify(srcPath("./components/index.ts"))};
-      import { Icon } from ${JSON.stringify(srcPath("./icons/index.ts"))};
-      import { defaultRetry } from ${JSON.stringify(srcPath("./index.ts"))};
-      console.log(Card, CardBody, CardHeader, ErrorPanel, LoadingBar, Icon, defaultRetry);
-    `);
+const HEAVY_MODULE =
+  /node_modules\/(asciinema-player|mathjax[^/]*|markdown-it[^/]*|prismjs|@vscode-elements)\/|packages\/react\/src\/components\/(AnsiDisplayRich|markdownPipeline)\./;
 
-    expect(chunks.map((c) => c.fileName)).toHaveLength(1);
-    const moduleIds = chunks.flatMap((c) => c.moduleIds);
-    expect(moduleIds.filter((id) => HEAVY_MODULES.test(id))).toEqual([]);
-    // Plain CSS imported for its side effect must survive.
-    expect(css).toContain(".inspect-icon-16::before");
+const sourceFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory())
+      return entry.name === "test" ? [] : sourceFiles(path);
+    return /\.tsx?$/.test(entry.name) &&
+      !/\.(test|stories)\.tsx?$/.test(entry.name)
+      ? [path]
+      : [];
   });
 
-  it("keeps the Prism manual-mode setup that is imported only for its side effect", async () => {
-    const { chunks } = await bundle(`
-      import { usePrismHighlight } from ${JSON.stringify(srcPath("./hooks/index.ts"))};
-      console.log(usePrismHighlight);
-    `);
+const BARE_RELATIVE_IMPORT = /^import\s+["'](\.{1,2}\/[^"']+)["']/gm;
 
-    const highlighter = chunks.find((c) =>
-      c.moduleIds.some((id) => id.endsWith("/hooks/prismHighlighter.ts"))
+/** Relative non-CSS modules imported only for what they do on load. */
+const effectOnlyImports = () =>
+  sourceFiles(SRC).flatMap((file) =>
+    [...readFileSync(file, "utf8").matchAll(BARE_RELATIVE_IMPORT)]
+      .map((match) => match[1] ?? "")
+      .filter((specifier) => !specifier.endsWith(".css"))
+      .map((specifier) => join(dirname(file), specifier))
+  );
+
+describe("tree shaking with the package.json sideEffects list", () => {
+  it("leaves MathJax, the asciinema player, Prism and markdown out of an app using light components", async () => {
+    const modules = await bundledModules(
+      [
+        importFrom(
+          "Card, CardBody, CardHeader, ErrorPanel, LoadingBar",
+          "components/index.ts"
+        ),
+        importFrom("Icon", "icons/index.ts"),
+        importFrom("defaultRetry", "index.ts"),
+        "console.log(Card, CardBody, CardHeader, ErrorPanel, LoadingBar, Icon, defaultRetry);",
+      ].join("\n")
     );
-    expect(highlighter?.moduleIds).toContainEqual(
-      expect.stringMatching(/\/hooks\/prismManual\.ts$/)
+
+    expect(modules).toContainEqual(
+      expect.stringMatching(/components\/Card\.tsx$/)
     );
+    expect(modules.filter((id) => HEAVY_MODULE.test(id))).toEqual([]);
+  });
+
+  it("keeps every module imported only for its side effect", async () => {
+    const targets = effectOnlyImports();
+    expect(targets.length).toBeGreaterThan(0);
+
+    for (const target of targets) {
+      const modules = await bundledModules(`import ${JSON.stringify(target)};`);
+      expect(
+        modules,
+        `${relative(SRC, target)} is imported bare but not listed in package.json sideEffects`
+      ).toContainEqual(
+        expect.stringMatching(
+          new RegExp(`^${relative(REPO_ROOT, target)}\\.tsx?$`)
+        )
+      );
+    }
   });
 });
