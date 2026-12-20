@@ -1,5 +1,6 @@
 // Floors every unit so an age or an uptime is never overstated.
-export const formatElapsed = (ms: number): string => {
+export const formatElapsed = (ms: number): string | undefined => {
+  if (!Number.isFinite(ms)) return undefined;
   const total = Math.max(0, Math.floor(ms / 1000));
   const days = Math.floor(total / 86400);
   const hours = Math.floor((total % 86400) / 3600);

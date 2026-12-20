@@ -8,6 +8,8 @@ const H = 60 * M;
 const D = 24 * H;
 
 it.each([
+  [NaN, undefined],
+  [Infinity, undefined],
   [-5 * S, "0s"],
   [0, "0s"],
   [2.9 * S, "2s"],
@@ -17,6 +19,6 @@ it.each([
   [H, "1h 0m"],
   [4 * H + 7 * M, "4h 7m"],
   [3 * D + 4 * H + 59 * M, "3d 4h"],
-])("formats %i ms as %s", (ms, expected) => {
+])("formats %s ms as %s", (ms, expected) => {
   expect(formatElapsed(ms)).toBe(expected);
 });
