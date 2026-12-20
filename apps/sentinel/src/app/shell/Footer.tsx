@@ -35,10 +35,12 @@ export const Footer: FC<FooterProps> = ({
     {updatedAt !== undefined && (
       <span>Updated {formatElapsed(now - updatedAt)} ago</span>
     )}
-    <SegmentedControl
-      segments={SEGMENTS}
-      selectedId={live ? "live" : "paused"}
-      onSegmentChange={(id) => onLiveChange(id === "live")}
-    />
+    <div role="group" aria-label="Refresh">
+      <SegmentedControl
+        segments={SEGMENTS}
+        selectedId={live ? "live" : "paused"}
+        onSegmentChange={(id) => onLiveChange(id === "live")}
+      />
+    </div>
   </footer>
 );

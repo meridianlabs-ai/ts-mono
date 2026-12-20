@@ -21,13 +21,26 @@ const showsNotice = (handle: unknown): boolean =>
 
 export const Shell: FC = () => {
   const [live, setLive] = useState(true);
-  const { data, error, updatedAt } = useStatus(live);
+  const { data, error, updatedAt, refetch } = useStatus(live);
   const now = useNow(1000);
-  const notice = useMatches().some((match) => showsNotice(match.handle));
+  // Held here, not in the band, so a page without the band keeps it dismissed.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const pageShowsNotice = useMatches().some((match) =>
+    showsNotice(match.handle)
+  );
+  const notice = data?.notice ?? null;
+
+  const handleLiveChange = (next: boolean): void => {
+    setLive(next);
+    if (next) refetch();
+  };
+
   return (
     <div className={styles.shell}>
       <Header status={data} now={now} />
-      {notice && <NoticeBand notice={data?.notice ?? null} />}
+      {pageShowsNotice && notice !== null && notice !== dismissed && (
+        <NoticeBand notice={notice} onDismiss={() => setDismissed(notice)} />
+      )}
       <main className={styles.content}>
         <Outlet />
       </main>
@@ -36,7 +49,7 @@ export const Shell: FC = () => {
         unreachable={error !== null}
         now={now}
         live={live}
-        onLiveChange={setLive}
+        onLiveChange={handleLiveChange}
       />
     </div>
   );

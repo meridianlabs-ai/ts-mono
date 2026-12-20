@@ -10,6 +10,7 @@ export interface Polled<T> {
   data: T | undefined;
   error: Error | null;
   updatedAt: number;
+  refetch: () => void;
 }
 
 interface HeldError {
@@ -27,5 +28,9 @@ export const useStatus = (live: boolean): Polled<UiStatus> => {
     setHeld({ error: query.error, at: query.errorUpdatedAt });
   }
   const error = held && held.at > query.dataUpdatedAt ? held.error : null;
-  return { data: query.data, error, updatedAt: query.dataUpdatedAt };
+  const refetch = (): void => {
+    // A failed refetch lands in the query's error; the promise never rejects.
+    query.refetch().catch(() => undefined);
+  };
+  return { data: query.data, error, updatedAt: query.dataUpdatedAt, refetch };
 };
