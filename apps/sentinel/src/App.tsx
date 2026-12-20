@@ -9,6 +9,7 @@ import { FC } from "react";
 import { Icon } from "@tsmono/react/icons";
 
 import styles from "./App.module.css";
+import { StatusSection } from "./app/status/StatusSection";
 
 export const App: FC = () => (
   <div className={styles.app}>
@@ -18,6 +19,8 @@ export const App: FC = () => (
       <span aria-hidden="true">›</span>
       <span>Health</span>
     </header>
-    <main className={styles.main} />
+    <main className={styles.main}>
+      <StatusSection />
+    </main>
   </div>
 );

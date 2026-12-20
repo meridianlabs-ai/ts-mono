@@ -1,0 +1,28 @@
+.state {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.stale {
+  margin-top: 0.5rem;
+  color: var(--bs-danger);
+}
+
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0.75rem 0 0;
+}
+
+.details dt {
+  color: var(--inspect-text-secondary, var(--bs-secondary));
+}
+
+.details dd {
+  margin: 0;
+}
+
+.mono {
+  font-family: var(--bs-font-monospace);
+}

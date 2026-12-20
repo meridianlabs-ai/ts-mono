@@ -2,18 +2,10 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
+import { STATUS } from "../test/fixtures";
 import { server } from "../test/setup-msw";
-import type { UiStatus } from "../types/api-types";
 
 import { apiServer } from "./api-server";
-
-const STATUS = {
-  serving: true,
-  started: "2026-01-02T03:04:05Z",
-  host: "box",
-  listen: "127.0.0.1:8900",
-  notice: null,
-} satisfies UiStatus;
 
 describe("apiServer", () => {
   it("reads the status", async () => {
