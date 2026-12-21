@@ -4,6 +4,8 @@ import type {
   UiCallsBucket,
   UiConfiguration,
   UiEndpoint,
+  UiEndpoints,
+  UiEndpointUse,
   UiInFlight,
   UiModelRoles,
   UiModelRoleUse,
@@ -118,6 +120,31 @@ export const MODEL_ROLES = {
   ],
   other: NO_OTHER,
 } satisfies UiModelRoles;
+
+/** An endpoint's row; never called, so with no times, unless given. */
+export const endpointUse = (
+  name: string,
+  fields: Partial<Omit<UiEndpointUse, "name">> = {}
+): UiEndpointUse => ({
+  name,
+  calls: 0,
+  errors: 0,
+  p50: null,
+  p95: null,
+  ...fields,
+});
+
+export const ENDPOINTS = {
+  since: "2026-06-01T09:00:00Z",
+  endpoints: [
+    endpointUse("moderation", {
+      calls: 4_210,
+      errors: 2,
+      p50: 0.18,
+      p95: 0.64,
+    }),
+  ],
+} satisfies UiEndpoints;
 
 /** The tests' clock: the time each test file sets. */
 export const NOW = Date.parse("2026-06-01T12:00:00Z");

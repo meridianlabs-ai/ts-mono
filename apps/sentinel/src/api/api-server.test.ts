@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
   calls,
   CONFIGURATION,
+  ENDPOINTS,
+  endpointUse,
   IN_FLIGHT,
   MODEL_ROLES,
   modelRole,
@@ -421,6 +423,54 @@ describe("apiServer", () => {
     );
   });
 
+  it("reads the endpoints, including ones never called or never timed", async () => {
+    const body = {
+      ...ENDPOINTS,
+      endpoints: [
+        ...ENDPOINTS.endpoints,
+        endpointUse("idle"),
+        // every call refused before it was sent: errors, but no time
+        endpointUse("refused", { calls: 3, errors: 3 }),
+        endpointUse("even", { calls: 1, p50: 1000, p95: 1000 }),
+      ],
+    };
+    server.use(http.get("*/api/endpoints", () => HttpResponse.json(body)));
+    await expect(apiServer().getEndpoints()).resolves.toEqual(body);
+  });
+
+  it.each([
+    ["no endpoint configured", { ...ENDPOINTS, endpoints: [] }],
+    ["a host it doesn't count", { ...ENDPOINTS, endpoints: null }],
+  ])("reads endpoints with %s", async (_, body) => {
+    server.use(http.get("*/api/endpoints", () => HttpResponse.json(body)));
+    await expect(apiServer().getEndpoints()).resolves.toEqual(body);
+  });
+
+  const [endpoint] = ENDPOINTS.endpoints;
+  const endpoints = (...rows: unknown[]) => ({ ...ENDPOINTS, endpoints: rows });
+  it.each([
+    ["no since", { endpoints: ENDPOINTS.endpoints }],
+    ["a since that is not a time", { ...ENDPOINTS, since: "soon" }],
+    ["no endpoints", { since: ENDPOINTS.since }],
+    ["endpoints that are not a list", { ...ENDPOINTS, endpoints: {} }],
+    ["more errors than calls", endpoints({ ...endpoint, errors: 5_000 })],
+    ["a negative count", endpoints({ ...endpoint, calls: -1 })],
+    ["a fractional count", endpoints({ ...endpoint, errors: 1.5 })],
+    ["a missing count", endpoints({ ...endpoint, errors: undefined })],
+    ["a p50 without a p95", endpoints({ ...endpoint, p95: null })],
+    ["a p95 without a p50", endpoints({ ...endpoint, p50: null })],
+    ["a p50 above the p95", endpoints({ ...endpoint, p50: 2 })],
+    ["a negative time", endpoints({ ...endpoint, p50: -1 })],
+    ["a missing time", endpoints({ ...endpoint, p95: undefined })],
+    ["an endpoint with no name", endpoints({ ...endpoint, name: null })],
+    ["an endpoint named twice", endpoints(endpoint, endpointUse("moderation"))],
+  ])("rejects endpoints with %s", async (_, body) => {
+    server.use(http.get("*/api/endpoints", () => HttpResponse.json(body)));
+    await expect(apiServer().getEndpoints()).rejects.toThrow(
+      /Unexpected response shape/
+    );
+  });
+
   it.each([
     ["status", () => apiServer().getStatus()],
     ["configuration", () => apiServer().getConfiguration()],
@@ -428,6 +478,7 @@ describe("apiServer", () => {
     ["calls", () => apiServer().getCalls("1h")],
     ["monitors", () => apiServer().getMonitors()],
     ["model-roles", () => apiServer().getModelRoles()],
+    ["endpoints", () => apiServer().getEndpoints()],
   ])(
     "reports a %s body that is not JSON as an unexpected response",
     async (path, get) => {

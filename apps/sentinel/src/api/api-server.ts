@@ -8,6 +8,8 @@ import type {
   UiCallsBucket,
   UiConfiguration,
   UiEndpoint,
+  UiEndpoints,
+  UiEndpointUse,
   UiGenerateSetting,
   UiInFlight,
   UiModelRole,
@@ -379,6 +381,30 @@ const isUiModelRoles = (value: unknown): value is UiModelRoles =>
       hasConsistentPools(value.roles) &&
       isUiModelUse(value.other));
 
+// Errors are among the calls. Both times are read from one row's bins, so
+// they are null together, where no call was sent and returned or raised, and
+// p50 never passes p95. A row with calls may still have no times, as when
+// every call was cancelled or refused before it was sent.
+const isUiEndpointUse = (value: unknown): value is UiEndpointUse =>
+  isRecord(value) &&
+  typeof value.name === "string" &&
+  isCount(value.calls) &&
+  isCount(value.errors) &&
+  value.errors <= value.calls &&
+  (value.p50 === null
+    ? value.p95 === null
+    : isSeconds(value.p50) && isSeconds(value.p95) && value.p50 <= value.p95);
+
+// Each endpoint is named once, as the configuration names them. A host the
+// server doesn't count has no rows: null, not empty.
+const isUiEndpoints = (value: unknown): value is UiEndpoints =>
+  isRecord(value) &&
+  isTime(value.since) &&
+  isNullableList(value.endpoints, isUiEndpointUse) &&
+  (value.endpoints === null ||
+    new Set(value.endpoints.map((endpoint) => endpoint.name)).size ===
+      value.endpoints.length);
+
 export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   const fetchFn = customFetch ?? fetch;
 
@@ -412,5 +438,6 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
       getJson(`api/calls?window=${window}`, (body) => isUiCalls(body, window)),
     getMonitors: () => getJson("api/monitors", isUiMonitors),
     getModelRoles: () => getJson("api/model-roles", isUiModelRoles),
+    getEndpoints: () => getJson("api/endpoints", isUiEndpoints),
   };
 };
