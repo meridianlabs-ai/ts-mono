@@ -1,0 +1,8 @@
+/* Sections stack top to bottom, as the reference lays them out. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 1440px;
+  margin: 0 auto;
+}

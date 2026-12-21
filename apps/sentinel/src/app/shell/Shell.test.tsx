@@ -53,6 +53,7 @@ const renderApp = async (path = "/") => {
   return router;
 };
 
+const overview = () => screen.getByRole("region", { name: "Calls in flight" });
 const header = () => screen.getByRole("banner");
 const footer = () => screen.getByRole("contentinfo");
 const refresh = () =>
@@ -98,7 +99,7 @@ describe("header", () => {
     answer(STATUS);
     const router = await renderApp("/");
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
-    expect(screen.getByText(/Overview page is not built/)).toBeTruthy();
+    expect(overview()).toBeTruthy();
     expect(
       nav.getByRole("link", { name: "Overview" }).getAttribute("aria-current")
     ).toBe("page");
@@ -115,7 +116,7 @@ describe("header", () => {
   it("sends an unknown path to Overview", async () => {
     answer(STATUS);
     const router = await renderApp("/nope/at/all");
-    expect(screen.getByText(/Overview page is not built/)).toBeTruthy();
+    expect(overview()).toBeTruthy();
     expect(router.state.location.pathname).toBe("/overview");
   });
 });

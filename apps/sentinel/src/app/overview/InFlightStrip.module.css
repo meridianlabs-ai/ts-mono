@@ -1,0 +1,111 @@
+/* One bordered row of cells that wraps when narrow; the 1px gap over the
+   border-coloured background draws the rules between cells. */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin: 0;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  overflow: hidden;
+  background-color: var(--bs-border-color);
+  font-size: 0.8rem;
+}
+
+.stale {
+  opacity: 0.55;
+}
+
+.cell {
+  flex: 1 1 150px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background-color: var(--bs-body-bg);
+}
+
+.label {
+  font-weight: 600;
+  cursor: help;
+}
+
+.count {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Takes the row's spare width and gives it to the bar. */
+.judging {
+  flex: 999 1 420px;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.judgingValue {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.bar {
+  flex: 1 1 auto;
+  min-width: 2rem;
+  height: 10px;
+  border-radius: 2px;
+  overflow: hidden;
+  background-color: var(--bs-secondary-bg);
+}
+
+.fill {
+  height: 100%;
+  background-color: var(--bs-primary);
+}
+
+/* Room for "999 of 999", so the bar's length holds still as counts change. */
+.ratio {
+  min-width: 8ch;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.of {
+  color: var(--bs-secondary-color);
+}
+
+.full .fill {
+  background-color: var(--bs-warning);
+}
+
+.full .count {
+  color: var(--bs-warning-text-emphasis);
+}
+
+.waiting {
+  background-color: var(--bs-primary-bg-subtle);
+}
+
+.waiting .count {
+  color: var(--bs-primary-text-emphasis);
+}
+
+.none .count {
+  color: var(--bs-secondary-color);
+  font-weight: 400;
+}
+
+.placeholder {
+  display: inline-block;
+  width: 1.5em;
+  height: 0.8em;
+  border-radius: 2px;
+  background-color: var(--bs-secondary-bg);
+}
