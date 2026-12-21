@@ -1,9 +1,9 @@
-# Configuration page: Settings card
+# Configuration page
 
-Implements "Configuration > Left column: Settings" in inspect_sentinel's
-`design/health-ui.md`. The right column (Process, Sentinel, Model roles,
-Endpoints) is a later step; the page is already a wrapping row of two
-columns (60% / 40%, stacking when narrow) with only the left one filled.
+Implements "Configuration" in inspect_sentinel's `design/health-ui.md`: the
+Settings card on the left, and on the right four cards stacked (Process,
+Sentinel, Model roles, Endpoints). The two columns are 60% / 40% and stack,
+Settings first, when the page is too narrow for both.
 
 ## What it shows and where from
 
@@ -80,10 +80,55 @@ retried once, after a second, before the error shows. A 401 or other 4xx is
 not retried, nor is an answer of the wrong shape, which would only come back
 the same.
 
+## The right column
+
+Its four cards read the same `GET /api/configuration` as the Settings card,
+so the answer is fetched once. They draw nothing until it has arrived: the
+loading message and any error show once, in the Settings card, never five
+times. All use one key and value layout with one label width, so labels and
+values line up from card to card. Everything is shown as text: nothing the
+server sends becomes a link or HTML.
+
+- **Process.** Started (UTC, with how long ago), host, the versions of
+  inspect_sentinel, inspect_ai and Python, the record log id ("none" without
+  a record log), and the command line with a copy button. The command line is
+  written as a shell would read it back: an argument with a space or a shell
+  character is quoted. A value the server replaced with `…` stays `…`. A
+  server started from Python says "Started from Python".
+- **Sentinel.** The sentinel as a tree of nested lists. Each monitor or
+  protocol shows its instance name, its registry name when that differs, its
+  kind, its version when there is one, and the stages it watches as small
+  chips. Its params follow as key and value lines, text as itself and
+  anything else as compact JSON on one line, cut short with the whole value
+  in the tooltip. Nested monitors and protocols are indented under the name of
+  the param that holds them, such as "monitors". A node whose kind or stages
+  the server doesn't know shows none, rather than a guess.
+- **Model roles.** A table of each role and its model, then "Every judge
+  model": the `generate_config` settings by key. Timeouts are in units, as in
+  the Settings card; `extra_headers` is the header names; a range is written
+  "min 2, max 20"; a setting the server withholds says "set (hidden)". No
+  roles or no settings each say "none". For a host other than the server's
+  own the card says "Not available for this host" and nothing else.
+- **Endpoints.** Each endpoint by name, then its URL as written (`${NAME}`
+  unreplaced), methods, timeout in units, retries, idempotent (yes / no) and
+  header names ("none" without any). With no endpoints the card is left out,
+  as the spec says.
+
+Never shown, because the server never sends it: a header's value (an
+endpoint's or one in `extra_headers`), a withheld setting's value, a model
+role's own config, an environment variable's value, or what any file holds.
+
+**An older server.** The schema makes every field of the answer required,
+and the app ships inside the server it talks to. An answer missing the right
+column's fields is therefore the wrong shape: the Settings card shows its
+usual "Could not load the settings" error, rather than half a page.
+
 ## Narrow screens
 
 As the spec says, the table keeps a minimum width (560px) and scrolls
 sideways inside its card; the page itself never scrolls sideways. The card
 header wraps the control under the title when it has to. The body's 450px
 minimum, inherited from Scout's scaffold, is gone, so at 400px nothing on the
-page scrolls sideways.
+page scrolls sideways. In the right column, long values (a URL, a path, the
+command line) wrap anywhere rather than widen the card, and below 480px the
+label column narrows.
