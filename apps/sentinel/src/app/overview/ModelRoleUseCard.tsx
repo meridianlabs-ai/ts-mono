@@ -19,8 +19,8 @@ import {
   sharedTitle,
   tokensTitle,
   type Connections,
-} from "./modelRoles";
-import styles from "./ModelRolesCard.module.css";
+} from "./modelRoleUse";
+import styles from "./ModelRoleUseCard.module.css";
 import { Breakable, ScrollingTable, Since, StaleNote } from "./OverviewTable";
 import table from "./Tables.module.css";
 
@@ -40,7 +40,7 @@ const HELP = {
 };
 
 /** The Overview's Model roles card: each judge model role's use since the start. */
-export const ModelRolesCard: FC = () => {
+export const ModelRoleUseCard: FC = () => {
   const { data, failing } = useModelRoles();
   const loading = data === undefined && !failing;
   const stale = data !== undefined && failing;
@@ -219,8 +219,9 @@ const OtherRow: FC<{ other: UiModelUse }> = ({ other }) => (
   </tr>
 );
 
-// A bar only against a fixed limit: an adaptive pool's limit of the moment
-// isn't known, so a bar against its ceiling would read emptier than it is.
+// A bar only against a fixed limit of at least 1: an adaptive pool's limit of
+// the moment isn't known, so a bar against its ceiling would read emptier
+// than it is, and a limit below 1 (mistyped) has no scale to draw against.
 const ConnectionsFigure: FC<{ connections: Connections }> = ({
   connections,
 }) => {
@@ -231,44 +232,61 @@ const ConnectionsFigure: FC<{ connections: Connections }> = ({
       {formatCount(connections.inFlight)}
     </span>
   );
-  if (connections.kind !== "fixed") {
+  const limit = connections.kind === "fixed" ? connections.limit : null;
+  const figures = (
+    <span className={styles.ratio} aria-hidden="true">
+      {inFlight}
+      {limit !== null && (
+        <>
+          {" "}
+          <span className={styles.limit}>/ {formatCount(limit)}</span>
+        </>
+      )}
+    </span>
+  );
+  const note =
+    connections.kind === "adaptive"
+      ? `adapts, up to ${formatCount(connections.upTo)}`
+      : connections.kind === "unknown"
+        ? "limit not known"
+        : null;
+  if (connections.kind !== "fixed" || connections.limit < 1) {
     return (
       <>
         <span className={styles.figure} title={text}>
           <span aria-hidden="true" className={styles.noBar} />
-          <span className={styles.ratio}>{inFlight}</span>
+          {figures}
+          <span className="visually-hidden">{text}</span>
         </span>
-        {connections.kind === "adaptive" && (
-          <span className={styles.note} title={text}>
-            adapts, up to {formatCount(connections.upTo)}
+        {note && (
+          <span aria-hidden="true" className={styles.note} title={text}>
+            {note}
           </span>
         )}
       </>
     );
   }
-  const { limit, state } = connections;
+  const { state } = connections;
   return (
     <span className={styles.figure} title={text} data-state={state}>
       <span
         role="meter"
         aria-label="Connections"
         aria-valuemin={0}
-        aria-valuemax={limit}
+        aria-valuemax={connections.limit}
         // aria-valuenow must lie within the range; the text carries the truth.
-        aria-valuenow={Math.min(connections.inFlight, limit)}
+        aria-valuenow={Math.min(connections.inFlight, connections.limit)}
         aria-valuetext={text}
         className={clsx(styles.bar, state !== "under" && styles.full)}
       >
         <span
           className={styles.fill}
           style={{
-            width: `${Math.min(connections.inFlight / limit, 1) * 100}%`,
+            width: `${Math.min(connections.inFlight / connections.limit, 1) * 100}%`,
           }}
         />
       </span>
-      <span className={styles.ratio} aria-hidden="true">
-        {inFlight} <span className={styles.limit}>/ {formatCount(limit)}</span>
-      </span>
+      {figures}
     </span>
   );
 };

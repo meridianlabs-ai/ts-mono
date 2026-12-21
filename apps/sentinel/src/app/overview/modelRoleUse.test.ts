@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatTokens } from "./modelRoles";
+import { formatTokens } from "./modelRoleUse";
 
 describe("formatTokens", () => {
   it.each([

@@ -67,7 +67,8 @@
   cursor: help;
 }
 
-.connections {
+/* Space between the right-aligned output and the bar. */
+.table .connections {
   padding-left: 20px;
 }
 

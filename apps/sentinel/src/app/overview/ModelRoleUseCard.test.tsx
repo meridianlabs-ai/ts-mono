@@ -76,10 +76,19 @@ const rowOf = (name: string) => {
   if (found.length !== 1) throw new Error(`${found.length} rows for ${name}`);
   return found[0]!;
 };
+// A cell's text as shown on screen, without what only screen readers get.
+const shownText = (cell: Element | undefined): string => {
+  const copy = cell?.cloneNode(true);
+  if (!(copy instanceof Element)) return "";
+  copy
+    .querySelectorAll(".visually-hidden")
+    .forEach((hidden) => hidden.remove());
+  return copy.textContent;
+};
 const cells = (row: HTMLElement): Record<string, string> => {
   const names = headers();
   return Object.fromEntries(
-    names.map((name, i) => [name, row.children[i]?.textContent ?? ""])
+    names.map((name, i) => [name, shownText(row.children[i])])
   );
 };
 const cellOf = (row: HTMLElement, column: string): HTMLElement => {
@@ -89,6 +98,11 @@ const cellOf = (row: HTMLElement, column: string): HTMLElement => {
 };
 const meter = (row: HTMLElement) =>
   within(cellOf(row, "Connections")).queryByRole("meter");
+const fillWidth = (row: HTMLElement) =>
+  meter(row)?.querySelector("span")?.style.width;
+// What a screen reader gets for a cell with no meter.
+const spoken = (row: HTMLElement) =>
+  cellOf(row, "Connections").querySelector(".visually-hidden")?.textContent;
 const footer = () => screen.getByRole("contentinfo");
 const nextPoll = () => advance(POLL_MS);
 
@@ -170,7 +184,7 @@ describe("the model roles table", () => {
       Calls: "0",
       Input: "0",
       Output: "0",
-      Connections: "0",
+      Connections: "0limit not known",
     });
   });
 
@@ -197,34 +211,52 @@ describe("the model roles table", () => {
   });
 });
 
+describe("the table's frame", () => {
+  it("adds no keyboard stop where the table fits", async () => {
+    answer(MODEL_ROLES);
+    await renderOverview();
+    expect(
+      within(card()).queryByRole("region", { name: /Model roles table/ })
+    ).toBeNull();
+    expect(table().parentElement?.hasAttribute("tabindex")).toBe(false);
+  });
+});
+
 describe("connections", () => {
   it("compares the calls in flight with a fixed limit", async () => {
     answer(MODEL_ROLES);
     await renderOverview();
-    const bar = meter(rowOf("monitor"));
+    const row = rowOf("monitor");
+    const bar = meter(row);
     expect(bar?.getAttribute("aria-valuenow")).toBe("9");
     expect(bar?.getAttribute("aria-valuemax")).toBe("10");
     expect(bar?.getAttribute("aria-valuetext")).toBe(
       "9 calls in flight, against a limit of 10 connections"
     );
+    expect(fillWidth(row)).toBe("90%");
+    expect(
+      cellOf(row, "Connections")
+        .querySelector("[data-state]")
+        ?.getAttribute("data-state")
+    ).toBe("under");
   });
 
   it.each([
     [
       10,
       "10 / 10",
-      "10",
+      "at",
       "10 calls in flight, against a limit of 10 connections, at the limit",
     ],
     [
       14,
       "14 / 10",
-      "10",
+      "over",
       "14 calls in flight, over the limit of 10 connections: the rest wait for one",
     ],
   ])(
     "shows %d calls in flight against a limit of 10 as they are, with the bar full",
-    async (connections, shown, now, text) => {
+    async (connections, shown, state, text) => {
       answer(
         withRoles([modelRole("judge", { connections, max_connections: 10 })])
       );
@@ -232,8 +264,32 @@ describe("connections", () => {
       const row = rowOf("judge");
       expect(cells(row).Connections).toBe(shown);
       const bar = meter(row);
-      expect(bar?.getAttribute("aria-valuenow")).toBe(now);
+      expect(bar?.getAttribute("aria-valuenow")).toBe("10");
       expect(bar?.getAttribute("aria-valuetext")).toBe(text);
+      expect(fillWidth(row)).toBe("100%");
+      expect(
+        cellOf(row, "Connections")
+          .querySelector("[data-state]")
+          ?.getAttribute("data-state")
+      ).toBe(state);
+    }
+  );
+
+  it.each([0, -2])(
+    "shows a limit of %d as it is, with no bar",
+    async (limit) => {
+      answer(
+        withRoles([
+          modelRole("judge", { connections: 5, max_connections: limit }),
+        ])
+      );
+      await renderOverview();
+      const row = rowOf("judge");
+      expect(cells(row).Connections).toBe(`5 / ${limit}`);
+      expect(meter(row)).toBeNull();
+      expect(spoken(row)).toBe(
+        `5 calls in flight, over the limit of ${limit} connections: the rest wait for one`
+      );
     }
   );
 
@@ -247,28 +303,34 @@ describe("connections", () => {
     const row = rowOf("judge");
     expect(cells(row).Connections).toBe("9adapts, up to 300");
     expect(meter(row)).toBeNull();
+    expect(spoken(row)).toBe(
+      "9 calls in flight; the limit adapts, up to 300 connections, and its value now isn't known"
+    );
   });
 
-  it("gives just the count where no limit is known", async () => {
+  it("says where no limit is known", async () => {
     answer(withRoles([modelRole("judge", { connections: 4 })]));
     await renderOverview();
     const row = rowOf("judge");
-    expect(cells(row).Connections).toBe("4");
+    expect(cells(row).Connections).toBe("4limit not known");
     expect(meter(row)).toBeNull();
+    expect(spoken(row)).toBe(
+      "4 calls in flight; the limit on connections isn't known"
+    );
   });
 
-  it("says which roles share a pool, and so its one limit", async () => {
+  it("says which roles share a pool, each showing its own limit", async () => {
     answer(
       withRoles([
         modelRole("monitor", { connections: 3, max_connections: 10 }),
         modelRole("grader", { pool: 2 }),
-        modelRole("judge", { connections: 3, max_connections: 10 }),
+        modelRole("judge", { connections: 3, max_connections: 12 }),
       ])
     );
     await renderOverview();
     expect(cells(rowOf("monitor")).Connections).toBe("3 / 10shared with judge");
-    expect(cells(rowOf("judge")).Connections).toBe("3 / 10shared with monitor");
-    expect(cells(rowOf("grader")).Connections).toBe("0");
+    expect(cells(rowOf("judge")).Connections).toBe("3 / 12shared with monitor");
+    expect(cells(rowOf("grader")).Connections).toBe("0limit not known");
     expect(
       within(cellOf(rowOf("judge"), "Connections"))
         .getByText("shared with monitor")

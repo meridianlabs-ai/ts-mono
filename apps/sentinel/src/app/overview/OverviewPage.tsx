@@ -2,7 +2,7 @@ import { FC } from "react";
 
 import { CallsCard } from "./CallsCard";
 import { InFlightStrip } from "./InFlightStrip";
-import { ModelRolesCard } from "./ModelRolesCard";
+import { ModelRoleUseCard } from "./ModelRoleUseCard";
 import { MonitorsCard } from "./MonitorsCard";
 import styles from "./OverviewPage.module.css";
 
@@ -13,7 +13,7 @@ export const OverviewPage: FC = () => (
     <MonitorsCard />
     <div className={styles.pair}>
       <div className={styles.wide}>
-        <ModelRolesCard />
+        <ModelRoleUseCard />
       </div>
     </div>
   </div>
