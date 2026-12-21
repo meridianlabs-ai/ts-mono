@@ -24,6 +24,9 @@
    scrolls sideways on a phone. */
 .scroll {
   overflow-x: auto;
+  /* As the Overview's tables: nothing to scroll up and down, so a pixel of
+     overflow must not make the box a keyboard stop. */
+  overflow-y: hidden;
 }
 
 .table {

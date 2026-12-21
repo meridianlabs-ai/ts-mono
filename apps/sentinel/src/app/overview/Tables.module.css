@@ -27,6 +27,10 @@
 .scroll {
   position: relative;
   overflow-x: auto;
+  /* The visually hidden caption's -1px margin leaves the table 1px taller
+     than the box; were that scrollable, the box would be a keyboard stop
+     with nothing to scroll. */
+  overflow-y: hidden;
 }
 
 .scroll:focus-visible {
