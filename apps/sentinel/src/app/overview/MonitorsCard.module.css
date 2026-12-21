@@ -132,6 +132,7 @@
 .placeholderNote {
   display: block;
   width: 7em;
+  max-width: 100%;
   height: 0.8em;
   margin-top: 0.45em;
   border-radius: 2px;
