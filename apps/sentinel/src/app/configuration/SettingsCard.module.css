@@ -37,17 +37,11 @@
   font-weight: 600;
 }
 
+/* The theme's button at the card's text size. */
 .retry {
-  padding: 2px 10px;
-  border: 1px solid var(--bs-border-color);
-  border-radius: var(--bs-border-radius);
-  background-color: var(--bs-body-bg);
-  color: var(--bs-body-color);
-  font: inherit;
-}
-
-.retry:hover {
-  background-color: var(--bs-secondary-bg);
+  --bs-btn-padding-y: 2px;
+  --bs-btn-padding-x: 10px;
+  --bs-btn-font-size: 0.8rem;
 }
 
 /* The table keeps its width and scrolls inside the card, so the page never
@@ -69,8 +63,8 @@
   width: 27%;
 }
 
-.valueColumn {
-  width: 41%;
+.keyColumnWide {
+  width: 35%;
 }
 
 .sourceColumn {
@@ -134,7 +128,7 @@
 }
 
 .note {
-  margin-left: 0.5em;
+  margin-left: 0.25em;
   color: var(--bs-secondary-color);
   font-family: var(--bs-body-font-family);
   font-weight: 400;

@@ -2,9 +2,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { createMemoryRouter } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { expectDefined } from "@tsmono/util";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiServer } from "../../api/api-server";
 import { App } from "../../App";
@@ -12,14 +10,14 @@ import { CONFIGURATION, setting, STATUS } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
-import type { UiConfiguration } from "../../types/api-types";
+import type { UiConfiguration, UiSetting } from "../../types/api-types";
 import { routes } from "../routes";
 import { STATUS_REFETCH_MS } from "../server/queries";
 import { createQueryClient } from "../server/queryClient";
 
-type Answer = UiConfiguration | 401 | 500 | "hang";
+type Answer = UiConfiguration | 401 | 500 | "malformed" | "hang";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = Date.parse("2027-01-01T00:00:00Z");
 
 const answer = (...answers: Answer[]) => {
   const calls = { status: 0, configuration: 0 };
@@ -31,6 +29,7 @@ const answer = (...answers: Answer[]) => {
     http.get("*/api/configuration", () => {
       const next = answers[Math.min(calls.configuration++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
+      if (next === "malformed") return HttpResponse.json({ groups: "no" });
       if (next === undefined || typeof next === "number") {
         return HttpResponse.json({ error: "no" }, { status: next ?? 500 });
       }
@@ -40,51 +39,72 @@ const answer = (...answers: Answer[]) => {
   return calls;
 };
 
-const renderPage = (client = createTestClient()) => {
+const renderPage = async (onUnauthorized = () => undefined) => {
   const router = createMemoryRouter(routes, {
     initialEntries: ["/configuration"],
   });
   render(<App router={router} />, {
-    wrapper: withProviders(apiServer(), client),
+    wrapper: withProviders(apiServer(), createQueryClient(onUnauthorized)),
   });
+  await settle();
   return router;
 };
 
-const createTestClient = () => {
-  const client = createQueryClient(() => undefined);
-  client.setDefaultOptions({ queries: { retry: false } });
-  return client;
+const show = (configuration: UiConfiguration) => {
+  answer(configuration);
+  return renderPage();
 };
 
-const card = () => within(screen.getByRole("region", { name: "Settings" }));
-const loaded = () => screen.findByRole("table");
-const show = () => card().queryByRole("group", { name: "Show" });
-const showControl = () => card().getByRole("group", { name: "Show" });
+const withGroups = (...groups: UiSetting[][]): UiConfiguration => ({
+  ...CONFIGURATION,
+  groups: groups.map((settings, i) => ({ name: `Group ${i}`, settings })),
+});
 
-const groupHeadings = () =>
+const card = () => within(screen.getByRole("region", { name: "Settings" }));
+const control = () => within(card().getByRole("group", { name: "Show" }));
+const columnLabels = () =>
   card()
     .getAllByRole("columnheader")
-    .filter((cell) => cell.getAttribute("colspan") === "4")
     .map((cell) => cell.textContent);
 
-// The cells of the row whose Setting is `key`: [value, source, default].
+const isGroupHeading = (cell: HTMLElement) =>
+  cell.getAttribute("scope") === "rowgroup";
+const groupHeadings = () =>
+  card()
+    .getAllByRole("rowheader")
+    .filter(isGroupHeading)
+    .map((cell) => cell.textContent);
+const settingKeys = () =>
+  card()
+    .getAllByRole("rowheader")
+    .filter((cell) => !isGroupHeading(cell))
+    .map((cell) => cell.textContent);
+
+// The cells of the row whose Setting is `key`.
 const row = (key: string) => {
   const header = card().getByRole("rowheader", { name: key });
   const tr = header.closest("tr");
   if (!tr) throw new Error(`no row for ${key}`);
-  const cells = within(tr).getAllByRole("cell");
+  const cells = within(tr)
+    .getAllByRole("cell")
+    .map((cell) => cell.textContent);
   return {
+    cells,
     value: cells[0],
     source: cells[1],
     default: cells[2],
-    bold: cells[0]?.querySelector("strong") !== null,
+    bold: tr.querySelector("strong") !== null,
+    sourceCell: within(tr).getAllByRole("cell")[1],
   };
 };
 
-const withSettings = (
-  configuration: UiConfiguration,
-  fields: Partial<UiConfiguration>
-): UiConfiguration => ({ ...configuration, ...fields });
+const expiryNote = () =>
+  card().getByText(/^expire/, { selector: "span" }).className;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -92,97 +112,126 @@ afterEach(() => {
 
 describe("settings card", () => {
   it("shows the groups in the server's order, with one row of column labels", async () => {
-    answer(CONFIGURATION);
-    renderPage();
-    await loaded();
+    await show(CONFIGURATION);
     expect(groupHeadings()).toEqual(CONFIGURATION.groups.map((g) => g.name));
-    const labels = card()
-      .getAllByRole("columnheader")
-      .filter((cell) => cell.getAttribute("colspan") !== "4")
-      .map((cell) => cell.textContent);
-    expect(labels).toEqual(["Setting", "Value", "Source", "Default"]);
+    expect(columnLabels()).toEqual(["Setting", "Value", "Source", "Default"]);
+  });
+
+  it("draws no heading for a group with no settings", async () => {
+    await show({
+      ...CONFIGURATION,
+      groups: [
+        { name: "Empty", settings: [] },
+        { name: "Judging", settings: [setting("keepalive", { value: 15 })] },
+      ],
+    });
+    expect(groupHeadings()).toEqual(["Judging"]);
+  });
+
+  it("says so when the server sends no settings", async () => {
+    await show({ ...CONFIGURATION, groups: [] });
+    expect(card().getByText("The server sent no settings.")).toBeTruthy();
+    expect(card().queryByText(/at its default/)).toBeNull();
   });
 
   it("bolds a changed value and shows the default only where it differs", async () => {
-    answer(CONFIGURATION);
-    renderPage();
-    await loaded();
+    await show(CONFIGURATION);
 
     const timeout = row("judging_timeout");
-    expect(timeout.value?.textContent).toBe("300");
+    expect(timeout.cells).toEqual(["300", "file", "600"]);
     expect(timeout.bold).toBe(true);
-    expect(timeout.source?.textContent).toBe("file");
-    expect(timeout.default?.textContent).toBe("600");
 
     const withheld = row("withhold_results");
-    expect(withheld.value?.textContent).toBe("false");
+    expect(withheld.cells).toEqual(["false", "command line", ""]);
     expect(withheld.bold).toBe(true);
-    expect(withheld.source?.textContent).toBe("command line");
-    expect(withheld.default?.textContent).toBe("");
 
     const keepalive = row("keepalive");
+    expect(keepalive.cells).toEqual(["15", "default", ""]);
     expect(keepalive.bold).toBe(false);
-    expect(keepalive.source?.textContent).toBe("default");
-    expect(keepalive.source?.className).toMatch(/secondary/);
-    expect(timeout.source?.className).not.toMatch(/secondary/);
-    expect(keepalive.default?.textContent).toBe("");
+    expect(keepalive.sourceCell?.className).toMatch(/secondary/);
+    expect(timeout.sourceCell?.className).not.toMatch(/secondary/);
   });
 
   it("writes lists, booleans, no limit and unset values", async () => {
-    answer(CONFIGURATION);
-    renderPage();
-    await loaded();
-    expect(row("envoy.headers").value?.textContent).toBe("x-run-id, x-agent");
-    expect(row("envoy.headers").default?.textContent).toBe("none");
-    expect(row("runtime_task_registration").value?.textContent).toBe("true");
-    expect(row("eval_port").value?.textContent).toBe("none");
-    expect(row("review_timeout").value?.textContent).toBe("120");
-    expect(row("review_timeout").default?.textContent).toBe("no limit");
-    expect(row("task_expiry").value?.textContent).toBe("no limit");
-    expect(row("task_expiry").default?.textContent).toBe("2592000");
+    await show(CONFIGURATION);
+    expect(row("envoy.headers").value).toBe("x-run-id, x-agent");
+    expect(row("envoy.headers").default).toBe("none");
+    expect(row("runtime_task_registration").value).toBe("true");
+    expect(row("eval_port").value).toBe("none");
+    expect(row("review_timeout").value).toBe("120");
+    expect(row("review_timeout").default).toBe("no limit");
+    expect(row("task_expiry").value).toBe("no limit");
+    expect(row("task_expiry").default).toBe("2592000");
   });
 
-  it("draws host and port as one row when they share a source", async () => {
-    answer(CONFIGURATION);
-    renderPage();
-    await loaded();
-    expect(row("host, port").value?.textContent).toBe("127.0.0.1:8900");
-    expect(card().queryByRole("rowheader", { name: "host" })).toBeNull();
-  });
-
-  it("draws host and port as two rows when their sources differ", async () => {
-    answer(
-      withSettings(CONFIGURATION, {
-        groups: [
-          {
-            name: "Network",
-            settings: [
-              setting("host", {
-                value: "::1",
-                source: "default",
-                default: "::1",
-              }),
-              setting("port", { value: 9000, source: "file", default: 8900 }),
-            ],
-          },
-        ],
-      })
+  it.each([
+    ["an empty list and null", [], null],
+    ["null and an empty list", null, []],
+  ])("treats %s as the same default", async (_, value, fallback) => {
+    await show(
+      withGroups([
+        setting("envoy.headers", { value, source: "file", default: fallback }),
+      ])
     );
-    renderPage();
-    await loaded();
-    expect(row("host").value?.textContent).toBe("::1");
-    expect(row("port").value?.textContent).toBe("9000");
-    expect(row("port").default?.textContent).toBe("8900");
-    expect(card().queryByRole("rowheader", { name: "host, port" })).toBeNull();
+    expect(row("envoy.headers").cells).toEqual(["none", "file", ""]);
+  });
+
+  describe("host and port", () => {
+    it("are one row when they share a source", async () => {
+      await show(CONFIGURATION);
+      expect(row("host, port").cells).toEqual([
+        "127.0.0.1:8900",
+        "default",
+        "",
+      ]);
+      expect(card().queryByRole("rowheader", { name: "host" })).toBeNull();
+    });
+
+    it("show the merged default when one of them changed", async () => {
+      await show(
+        withGroups([
+          setting("host", {
+            value: "0.0.0.0",
+            source: "file",
+            default: "127.0.0.1",
+          }),
+          setting("port", { value: 8900, source: "file", default: 8900 }),
+        ])
+      );
+      const merged = row("host, port");
+      expect(merged.cells).toEqual(["0.0.0.0:8900", "file", "127.0.0.1:8900"]);
+      expect(merged.bold).toBe(true);
+    });
+
+    it("bracket an IPv6 host", async () => {
+      await show(
+        withGroups([
+          setting("host", { value: "::1", default: "::1" }),
+          setting("port", { value: 8900, default: 8900 }),
+        ])
+      );
+      expect(row("host, port").value).toBe("[::1]:8900");
+    });
+
+    it("are two rows when their sources differ", async () => {
+      await show(
+        withGroups([
+          setting("host", { value: "::1", default: "::1" }),
+          setting("port", { value: 9000, source: "file", default: 8900 }),
+        ])
+      );
+      expect(row("host").value).toBe("::1");
+      expect(row("port").cells).toEqual(["9000", "file", "8900"]);
+      expect(
+        card().queryByRole("rowheader", { name: "host, port" })
+      ).toBeNull();
+    });
   });
 
   it("counts All and Changed, and Changed shows only changed rows", async () => {
-    answer(CONFIGURATION);
-    renderPage();
-    await loaded();
-    const control = within(showControl());
-    expect(control.getByRole("button", { name: "All 13" })).toBeTruthy();
-    fireEvent.click(control.getByRole("button", { name: "Changed 8" }));
+    await show(CONFIGURATION);
+    expect(control().getByRole("button", { name: "All 13" })).toBeTruthy();
+    fireEvent.click(control().getByRole("button", { name: "Changed 8" }));
 
     expect(groupHeadings()).toEqual([
       "Files",
@@ -190,143 +239,140 @@ describe("settings card", () => {
       "Judging",
       "Evals and tasks",
     ]);
-    expect(card().getAllByRole("rowheader")).toHaveLength(8);
-    expect(card().queryByRole("rowheader", { name: "keepalive" })).toBeNull();
+    expect(settingKeys()).toHaveLength(8);
+    expect(settingKeys()).not.toContain("keepalive");
   });
 
   it("says so when nothing is changed", async () => {
-    answer(
-      withSettings(CONFIGURATION, {
-        groups: [
-          {
-            name: "Judging",
-            settings: [setting("keepalive", { value: 15, default: 15 })],
-          },
-        ],
-      })
-    );
-    renderPage();
-    await loaded();
-    fireEvent.click(
-      within(showControl()).getByRole("button", {
-        name: "Changed 0",
-      })
-    );
+    await show(withGroups([setting("keepalive", { value: 15, default: 15 })]));
+    fireEvent.click(control().getByRole("button", { name: "Changed 0" }));
     expect(card().getByText("Every setting is at its default.")).toBeTruthy();
     expect(card().queryByRole("table")).toBeNull();
   });
 
-  it("shows no sources, defaults or Changed when the server started from Python", async () => {
-    answer(
-      withSettings(CONFIGURATION, {
-        groups: CONFIGURATION.groups.map((group) => ({
-          ...group,
-          settings: group.settings.map((s) => ({ ...s, source: null })),
-        })),
-      })
-    );
-    renderPage();
-    await loaded();
-    expect(show()).toBeNull();
+  it("leaves out Source, Default and Changed when the server started from Python", async () => {
+    await show({
+      ...CONFIGURATION,
+      groups: CONFIGURATION.groups.map((group) => ({
+        ...group,
+        settings: group.settings.map((s) => ({ ...s, source: null })),
+      })),
+    });
+    expect(card().queryByRole("group", { name: "Show" })).toBeNull();
+    expect(columnLabels()).toEqual(["Setting", "Value"]);
     const timeout = row("judging_timeout");
-    expect(timeout.value?.textContent).toBe("300");
+    expect(timeout.cells).toEqual(["300"]);
     expect(timeout.bold).toBe(false);
-    expect(timeout.source?.textContent).toBe("");
-    expect(timeout.default?.textContent).toBe("");
+  });
+
+  it("keeps every column when only some sources are known", async () => {
+    await show(
+      withGroups([
+        setting("judging_timeout", { value: 300, source: null, default: 600 }),
+        setting("keepalive", { value: 5, source: "file", default: 15 }),
+      ])
+    );
+    expect(columnLabels()).toEqual(["Setting", "Value", "Source", "Default"]);
+    expect(row("judging_timeout").cells).toEqual(["300", "", ""]);
+    expect(row("judging_timeout").bold).toBe(false);
+    expect(row("keepalive").cells).toEqual(["5", "file", "15"]);
+    expect(control().getByRole("button", { name: "Changed 1" })).toBeTruthy();
   });
 
   it.each([
-    [4, "4 tasks"],
-    [1, "1 task"],
-  ])("counts %i loaded tasks after the tasks path", async (count, text) => {
-    answer(withSettings(CONFIGURATION, { tasks_loaded: count }));
-    renderPage();
-    await loaded();
-    expect(row("tasks").value?.textContent).toBe(`/etc/sentinel/tasks${text}`);
-  });
-
-  it("shows no count when no tasks were loaded", async () => {
-    answer(withSettings(CONFIGURATION, { tasks_loaded: null }));
-    renderPage();
-    await loaded();
-    expect(row("tasks").value?.textContent).toBe("/etc/sentinel/tasks");
+    [4, "/etc/sentinel/tasks 4 tasks"],
+    [1, "/etc/sentinel/tasks 1 task"],
+    [null, "/etc/sentinel/tasks"],
+  ])("writes %s loaded tasks after the tasks path", async (count, text) => {
+    await show({ ...CONFIGURATION, tasks_loaded: count });
+    expect(row("tasks").value).toBe(text);
   });
 
   it.each([
-    [400, /^expires \w{3} \d+ \d{4}$/, null],
-    [10, /^expires \w{3} \d+ \d{4} \(in 10 days\)$/, "soon"],
-    [-1, /^expired \w{3} \d+ \d{4}$/, "expired"],
+    ["a month away", "2027-02-01T00:00:00Z", "expires Feb 1 2027", ""],
+    [
+      "just over 30 days away",
+      "2027-01-31T00:01:00Z",
+      "expires Jan 31 2027",
+      "",
+    ],
+    [
+      "30 days away",
+      "2027-01-31T00:00:00Z",
+      "expires Jan 31 2027 (in 30 days)",
+      "soon",
+    ],
+    [
+      "a day away",
+      "2027-01-01T12:00:00Z",
+      "expires Jan 1 2027 (in 1 day)",
+      "soon",
+    ],
+    ["past", "2026-12-31T23:59:00Z", "expired Dec 31 2026", "expired"],
+    [
+      "late on a UTC day, in another zone",
+      "2027-03-31T23:30:00-05:00",
+      "expires Apr 1 2027",
+      "",
+    ],
   ])(
-    "shows a certificate expiring in %i days after its path",
-    async (days, text, tone) => {
-      const expires = new Date(Date.now() + days * DAY_MS - 60_000);
-      answer(
-        withSettings(CONFIGURATION, {
-          certificate_expires: expires.toISOString(),
-        })
+    "writes a certificate expiry %s after its path",
+    async (_, expires, text, tone) => {
+      await show({ ...CONFIGURATION, certificate_expires: expires });
+      expect(row("tls.cert").value).toBe(
+        `/etc/sentinel/tls/sidecar.crt ${text}`
       );
-      renderPage();
-      await loaded();
-      const note = within(
-        expectDefined(row("tls.cert").value, "the tls.cert value")
-      ).getByText(/^expire/);
-      expect(note.textContent).toMatch(text);
-      expect(/soon|expired/.exec(note.className)?.[0] ?? null).toBe(tone);
+      expect(/soon|expired/.exec(expiryNote())?.[0] ?? "").toBe(tone);
     }
   );
-
-  it("writes the expiry date in UTC", async () => {
-    answer(
-      withSettings(CONFIGURATION, {
-        certificate_expires: "2999-01-31T23:30:00-05:00",
-      })
-    );
-    renderPage();
-    await loaded();
-    expect(
-      within(
-        expectDefined(row("tls.cert").value, "the tls.cert value")
-      ).getByText("expires Feb 1 2999")
-    ).toBeTruthy();
-  });
 });
 
 describe("loading and errors", () => {
   it("says it is loading until the settings arrive", async () => {
     answer("hang");
-    renderPage();
-    expect(await card().findByText(/Loading settings/)).toBeTruthy();
+    await renderPage();
+    expect(card().getByText(/Loading settings/)).toBeTruthy();
     expect(card().queryByRole("table")).toBeNull();
   });
 
-  it("says the settings could not be loaded, and tries again on request", async () => {
-    const calls = answer(500, CONFIGURATION);
-    renderPage();
-    const alert = await card().findByRole("alert");
+  it("retries a server error once, then offers to try again", async () => {
+    const calls = answer(500, 500, CONFIGURATION);
+    await renderPage();
+    expect(card().queryByRole("alert")).toBeNull();
+
+    await advance(1000);
+    expect(calls.configuration).toBe(2);
+    const alert = card().getByRole("alert");
     expect(alert.textContent).toMatch(/Could not load the settings/);
 
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-    await loaded();
-    expect(calls.configuration).toBe(2);
+    await settle();
+    expect(calls.configuration).toBe(3);
+    expect(card().getByRole("table")).toBeTruthy();
     expect(card().queryByRole("alert")).toBeNull();
+  });
+
+  it("does not retry a body of the wrong shape", async () => {
+    const calls = answer("malformed", CONFIGURATION);
+    await renderPage();
+    expect(card().getByRole("alert")).toBeTruthy();
+    await advance(10_000);
+    expect(calls.configuration).toBe(1);
   });
 
   it("goes to sign-in on a 401", async () => {
     answer(401);
     const onUnauthorized = vi.fn();
-    const client = createQueryClient(onUnauthorized);
-    renderPage(client);
-    await card().findByRole("alert");
+    await renderPage(onUnauthorized);
+    expect(card().getByRole("alert")).toBeTruthy();
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("refresh", () => {
-  it("fetches once: not on an interval, on focus, or on returning to the tab", async () => {
-    vi.useFakeTimers();
+  it("fetches once while the status polls, the window regains focus and the tab is revisited", async () => {
     const calls = answer(CONFIGURATION);
-    const router = renderPage();
-    await settle();
+    const router = await renderPage();
     expect(card().getByRole("table")).toBeTruthy();
 
     await advance(STATUS_REFETCH_MS * 3);

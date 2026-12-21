@@ -19,13 +19,14 @@ server sends it.
 | Value | `value`; "no limit" when `unlimited`; "none" (grey) when null or an empty list; lists joined with ", "; booleans as true / false; numbers as sent |
 | Source | `source`; "default" is grey |
 | Default | `default` (or "no limit" when `default_unlimited`), only when the value differs from it |
-| "4 tasks" after `tasks` | `tasks_loaded` |
-| "expires Jan 9 2027" after `tls.cert` | `certificate_expires`, as a UTC date |
+| "4 tasks" after `tasks` | `tasks_loaded`, after a space: `/etc/sentinel/tasks 4 tasks` |
+| "expires Jan 9 2027" after `tls.cert` | `certificate_expires`, as a UTC date, after a space |
 
 A row is "changed" when its source is known and is not "default"; its value is
 bold. The All / Changed control counts rows as drawn. Changed omits groups
 with nothing changed; with nothing changed at all it says "Every setting is at
-its default."
+its default." A group with no settings gets no heading; if the server sends
+no settings at all, the card says "The server sent no settings."
 
 ## Calls where the spec is silent
 
@@ -35,16 +36,21 @@ its default."
   IPv6 host in brackets), when both have the same source and a value, and
   their defaults are known. Otherwise they are two rows, so a row never
   claims one source for two settings that came from different places.
-- **Started from Python** (`source` null everywhere). Source and Default are
-  blank and nothing is bold. The All / Changed control is hidden: there is
-  nothing to count as changed, and "Changed 0" would claim everything is at
-  its default. If only some rows lack a source, those count as unchanged.
+- **Started from Python** (`source` null everywhere). The Source and Default
+  columns are not drawn and nothing is bold. The All / Changed control is
+  hidden: there is nothing to count as changed, and "Changed 0" would claim
+  everything is at its default. If only some rows lack a source, all four
+  columns stay, and those rows have blank Source and Default and count as
+  unchanged.
 - **Comparing with the default.** Numbers compare as numbers (`300` and
   `300.0` are equal), lists item by item, and "no limit" only equals "no
-  limit".
+  limit". An empty list and null are both shown as "none", so they count as
+  equal.
 - **Certificate expiry.** Grey normally; amber with "(in N days)" within 30
   days; red and "expired Jan 9 2027" once past, so color is never the only
-  signal. The date is UTC, as the notice band writes it.
+  signal. The date is UTC, as the notice band writes it. "In N days" rounds up
+  (anything under a day is "in 1 day") and is the card's own wording, not the
+  notice band's.
 - **The tasks count** is plain text for now; it becomes a link when the Tasks
   tab exists. It reads "1 task" for one.
 - **Values are shown as the server sends them** (seconds as numbers, bytes as
@@ -54,15 +60,18 @@ its default."
 ## Data and refresh
 
 The configuration cannot change while the server runs, so it is fetched once
-per page load: it is never stale, never refetched on focus, reconnect or an
-interval, and kept when you switch tabs. Live / Paused does not touch it. The
+per page load: the query never goes stale (so focus, reconnect and returning
+to the tab do not refetch it), has no interval, and is never dropped from the
+cache while the page is open. Live / Paused does not touch it. The
 footer's "Updated" still follows the status only. A 401 goes to login through
 the query client, as for the status.
 
 Loading and errors show inside the card: "Loading settings…" first, then
 either the table or "Could not load the settings" with the reason and a Try
 again button (there is no poll to retry for you). A 5xx or network failure is
-retried by the query client's default (three tries) before the error shows.
+retried once, after a second, before the error shows. A 401 or other 4xx is
+not retried, nor is an answer of the wrong shape, which would only come back
+the same.
 
 ## Narrow screens
 

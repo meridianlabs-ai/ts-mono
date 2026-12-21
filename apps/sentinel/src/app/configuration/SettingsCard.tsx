@@ -29,8 +29,9 @@ export const SettingsCard: FC = () => {
   const titleId = useId();
   const all = query.data ? rowGroups(query.data) : [];
   const changed = changedOnly(all);
-  const showControl = query.data !== undefined && sourcesKnown(all);
-  const groups = showControl && view === "changed" ? changed : all;
+  const known = sourcesKnown(all);
+  const changedView = known && view === "changed";
+  const groups = changedView ? changed : all;
 
   const retry = (): void => {
     // A failed retry lands in the query's error; the promise never rejects.
@@ -44,7 +45,7 @@ export const SettingsCard: FC = () => {
           <h2 id={titleId} className={styles.title}>
             Settings
           </h2>
-          {showControl && (
+          {known && (
             <div role="group" aria-label="Show" className={styles.control}>
               <SegmentedControl
                 segments={[
@@ -61,15 +62,27 @@ export const SettingsCard: FC = () => {
         </div>
         {query.data ? (
           groups.length > 0 ? (
-            <SettingsTable configuration={query.data} groups={groups} />
+            <SettingsTable
+              configuration={query.data}
+              groups={groups}
+              sources={known}
+            />
           ) : (
-            <p className={styles.message}>Every setting is at its default.</p>
+            <p className={styles.message}>
+              {changedView
+                ? "Every setting is at its default."
+                : "The server sent no settings."}
+            </p>
           )
         ) : query.error ? (
           <div role="alert" className={styles.message}>
             <span className={styles.error}>Could not load the settings</span>
             <span>{query.error.message}</span>
-            <button type="button" className={styles.retry} onClick={retry}>
+            <button
+              type="button"
+              className={clsx("btn", "btn-secondary", styles.retry)}
+              onClick={retry}
+            >
               Try again
             </button>
           </div>
@@ -86,29 +99,39 @@ export const SettingsCard: FC = () => {
 interface SettingsTableProps {
   configuration: UiConfiguration;
   groups: { name: string; rows: SettingRow[] }[];
+  /** Whether any source is known; without one, Source and Default are left out. */
+  sources: boolean;
 }
 
-const SettingsTable: FC<SettingsTableProps> = ({ configuration, groups }) => (
+const SettingsTable: FC<SettingsTableProps> = ({
+  configuration,
+  groups,
+  sources,
+}) => (
   <div className={styles.scroll}>
     <table className={styles.table}>
       <colgroup>
-        <col className={styles.keyColumn} />
-        <col className={styles.valueColumn} />
-        <col className={styles.sourceColumn} />
-        <col className={styles.defaultColumn} />
+        <col className={sources ? styles.keyColumn : styles.keyColumnWide} />
+        <col />
+        {sources && <col className={styles.sourceColumn} />}
+        {sources && <col className={styles.defaultColumn} />}
       </colgroup>
       <thead>
         <tr>
           <th scope="col">Setting</th>
           <th scope="col">Value</th>
-          <th scope="col">Source</th>
-          <th scope="col">Default</th>
+          {sources && <th scope="col">Source</th>}
+          {sources && <th scope="col">Default</th>}
         </tr>
       </thead>
       {groups.map((group) => (
         <tbody key={group.name}>
           <tr>
-            <th colSpan={4} scope="colgroup" className={styles.group}>
+            <th
+              colSpan={sources ? 4 : 2}
+              scope="rowgroup"
+              className={styles.group}
+            >
               {group.name}
             </th>
           </tr>
@@ -130,14 +153,18 @@ const SettingsTable: FC<SettingsTableProps> = ({ configuration, groups }) => (
                 )}
                 <RowNote row={row} configuration={configuration} />
               </td>
-              <td
-                className={clsx(row.source === "default" && styles.secondary)}
-              >
-                {row.source}
-              </td>
-              <td className={clsx(styles.mono, styles.secondary)}>
-                {row.default?.text}
-              </td>
+              {sources && (
+                <td
+                  className={clsx(row.source === "default" && styles.secondary)}
+                >
+                  {row.source}
+                </td>
+              )}
+              {sources && (
+                <td className={clsx(styles.mono, styles.secondary)}>
+                  {row.default?.text}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -152,9 +179,12 @@ const RowNote: FC<{ row: SettingRow; configuration: UiConfiguration }> = ({
 }) => {
   if (row.key === "tasks" && configuration.tasks_loaded !== null) {
     return (
-      <span className={styles.note}>
-        {tasksCount(configuration.tasks_loaded)}
-      </span>
+      <>
+        {" "}
+        <span className={styles.note}>
+          {tasksCount(configuration.tasks_loaded)}
+        </span>
+      </>
     );
   }
   if (row.key === "tls.cert" && configuration.certificate_expires !== null) {
@@ -173,8 +203,11 @@ const CertificateNote: FC<{ expires: string }> = ({ expires }) => {
   const now = useNow(60_000);
   const expiry = certificateExpiry(expires, now);
   return (
-    <span className={clsx(styles.note, TONE[expiry.tone])} title={expires}>
-      {expiry.text}
-    </span>
+    <>
+      {" "}
+      <span className={clsx(styles.note, TONE[expiry.tone])} title={expires}>
+        {expiry.text}
+      </span>
+    </>
   );
 };

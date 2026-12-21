@@ -35,10 +35,16 @@ export const show = (value: SettingValue, unlimited: boolean): Shown => {
   return { text: String(value), none: false };
 };
 
-const sameValue = (a: SettingValue, b: SettingValue): boolean =>
-  Array.isArray(a) && Array.isArray(b)
-    ? a.length === b.length && a.every((item, i) => item === b[i])
-    : a === b;
+// An empty list and null are both shown as "none", so they count as equal.
+const orNull = (value: SettingValue): SettingValue =>
+  Array.isArray(value) && value.length === 0 ? null : value;
+
+const sameValue = (a: SettingValue, b: SettingValue): boolean => {
+  const [x, y] = [orNull(a), orNull(b)];
+  return Array.isArray(x) && Array.isArray(y)
+    ? x.length === y.length && x.every((item, i) => item === y[i])
+    : x === y;
+};
 
 const isDefault = (setting: UiSetting): boolean =>
   setting.unlimited || setting.default_unlimited
@@ -110,10 +116,9 @@ const groupRows = (settings: UiSetting[]): SettingRow[] => {
 };
 
 export const rowGroups = (configuration: UiConfiguration): RowGroup[] =>
-  configuration.groups.map((group) => ({
-    name: group.name,
-    rows: groupRows(group.settings),
-  }));
+  configuration.groups
+    .map((group) => ({ name: group.name, rows: groupRows(group.settings) }))
+    .filter((group) => group.rows.length > 0);
 
 export const changedOnly = (groups: RowGroup[]): RowGroup[] =>
   groups
