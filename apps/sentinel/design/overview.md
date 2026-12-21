@@ -144,7 +144,8 @@ it counted ("judged").
 **The legend.** "Judging time", then p50 with a solid line and p95 with a
 dashed one, each followed by its value over the whole window. With no call
 judged in the window both read "none" and there are no lines. On a narrow
-screen the two values wrap under the title.
+screen the two values wrap under the title. The legend is plain text: it
+can be selected, and pointing at it reads no bucket.
 
 **The lines.** p50 solid and p95 dashed, one point per bucket, on the
 chart's x-axis: the strip sits in the chart's plot column, and the chart's
@@ -158,23 +159,26 @@ vanishes.
 
 **Precision and units.** The server reads percentiles from bins of time, so
 a value is within about 26% of the exact one. Values are given to two
-figures and no more: "450ms", "1.2s", "45s", "3.5m". Under a millisecond
-reads "<1ms". The server's last bin is 1000 seconds or more, so a value
-there reads "≥1000s".
+figures and no more: "450ms", "1.2s", "45s", "3.5m". Times up to two
+minutes are in seconds ("90s", "120s"), as the Settings card gives them;
+longer ones in minutes. Under a millisecond reads "<1ms". The server's last
+bin is 1000 seconds or more, so a value there reads "≥17m".
 
 **The y-axis.** Two labels: a round top time and 0, with a light gridline
 at the top. The top is the first of a list of round times (1, 2, 3, 5 ms
 and so on to 20m) a little above the slowest p95 drawn. The scale is
-linear, as the design asks; with a p95 several times the p50 the p50 line
-sits near the floor, which still shows when it moves.
+linear, as the design asks. With a p95 several times the p50, the p50 line
+sits low; the strip is 80 pixels tall so that line still reads and shows
+when it moves. A log axis, which would spread the two lines apart, is an
+open option.
 
-**The current bucket and the time before start** are treated as in the
-chart: the current bucket is shaded and not joined to the lines, and the
-time before the server started is hatched. Unlike a count so far, a
-percentile of the calls so far is a fair reading, so the current bucket's
-p50 and p95 are drawn on their own, faint, inside its shaded column; they
-count toward the axis top. The bucket the server started in is left out of
-the lines, as it is left out of the chart's line.
+**Buckets counted only in part**, the current one and the one the server
+started in, are not joined to the lines, as the chart leaves them out of
+its line; the current bucket is shaded and the time before the server
+started is hatched, as in the chart. Unlike a count of part of a bucket, a
+percentile of part of one is a fair reading, though it may be of only a few
+calls, so each such bucket's p50 and p95 are drawn on their own, faint;
+they count toward the axis top.
 
 **Reading a bucket.** The chart's readout adds the bucket's judging time
 when it has judged calls, such as "12 judged: p50 450ms, p95 2.1s"; the
