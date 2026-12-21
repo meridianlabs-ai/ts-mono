@@ -140,6 +140,21 @@ describe("settings card", () => {
     expect(card().getByRole("table", { name: "Settings table" })).toBeTruthy();
   });
 
+  it("lets a setting's name wrap only after an underscore or a dot", async () => {
+    await show(
+      withGroups([setting("runtime_task.registration", { value: true })])
+    );
+    const name = card().getByRole("rowheader", {
+      name: "runtime_task.registration",
+    });
+    // The text before each place it may wrap.
+    const pieces = [...name.childNodes].flatMap((node) =>
+      node.nodeName === "WBR" ? [] : [node.textContent]
+    );
+    expect(pieces).toEqual(["runtime_", "task.", "registration"]);
+    expect(name.querySelectorAll("wbr")).toHaveLength(2);
+  });
+
   it("draws no heading for a group with no settings", async () => {
     await show({
       ...CONFIGURATION,

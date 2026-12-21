@@ -46,8 +46,9 @@
   width: 35%;
 }
 
+/* Wide enough for "command line", the longest source, at any table width. */
 .sourceColumn {
-  width: 14%;
+  width: 7.5rem;
 }
 
 .defaultColumn {
@@ -100,6 +101,10 @@
 
 .secondary {
   color: var(--bs-secondary-color);
+}
+
+.source {
+  white-space: nowrap;
 }
 
 .changed {

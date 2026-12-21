@@ -6,6 +6,7 @@ import { PulsingDots, SegmentedControl } from "@tsmono/react/components";
 
 import { useApi } from "../../state/api";
 import type { UiConfiguration } from "../../types/api-types";
+import { Breakable } from "../overview/OverviewTable";
 import { configurationOptions } from "../server/queries";
 import { useNow } from "../shell/useNow";
 
@@ -136,7 +137,7 @@ const SettingsTable: FC<SettingsTableProps> = ({
           {group.rows.map((row) => (
             <tr key={row.key}>
               <th scope="row" className={styles.mono}>
-                {row.key}
+                <Breakable text={row.key} after="key" />
               </th>
               <td
                 className={clsx(
@@ -155,7 +156,10 @@ const SettingsTable: FC<SettingsTableProps> = ({
               </td>
               {sources && (
                 <td
-                  className={clsx(row.source === "default" && styles.secondary)}
+                  className={clsx(
+                    styles.source,
+                    row.source === "default" && styles.secondary
+                  )}
                 >
                   {row.source}
                 </td>

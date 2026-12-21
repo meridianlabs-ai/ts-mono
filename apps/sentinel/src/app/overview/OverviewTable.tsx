@@ -120,10 +120,20 @@ export const Count: FC<{ value: number; failed?: boolean }> = ({
   </td>
 );
 
-/** A name that may wrap after a slash or underscore rather than mid-word. */
-export const Breakable: FC<{ text: string }> = ({ text }) => (
+const BREAK_AFTER = {
+  /** A slash or underscore, as in names and registry paths. */
+  name: /(?<=[/_])/,
+  /** An underscore or dot, as in setting keys such as `tls.cert`. */
+  key: /(?<=[_.])/,
+};
+
+/** A name that may wrap after the given marks rather than mid-word. */
+export const Breakable: FC<{
+  text: string;
+  after?: keyof typeof BREAK_AFTER;
+}> = ({ text, after = "name" }) => (
   <>
-    {text.split(/(?<=[/_])/).map((part, i) => (
+    {text.split(BREAK_AFTER[after]).map((part, i) => (
       <Fragment key={i}>
         {i > 0 && <wbr />}
         {part}

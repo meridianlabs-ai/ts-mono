@@ -143,6 +143,8 @@ sideways inside its card; the page itself never scrolls sideways. The card
 header wraps the control under the title when it has to. The body's 450px
 minimum, inherited from Scout's scaffold, is gone, and so is the theme's 400px
 minimum for a body in dark (see the shell), so down to 320px nothing on the
-page scrolls sideways in either theme. In the right column, long values (a URL, a path, the
+page scrolls sideways in either theme. A setting's name wraps only after an
+underscore or a dot, never mid-word, and the Source column keeps "command
+line" on one line at every width. In the right column, long values (a URL, a path, the
 command line) wrap anywhere rather than widen the card, and below 480px the
 label column narrows.
