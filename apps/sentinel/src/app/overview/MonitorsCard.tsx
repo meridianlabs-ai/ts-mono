@@ -1,13 +1,9 @@
 import clsx from "clsx";
-import { FC, Fragment, useId, useState } from "react";
-
-import { useResizeObserver } from "@tsmono/react/hooks";
+import { FC } from "react";
 
 import type { UiMonitor, UiMonitors } from "../../types/api-types";
 import { ConfigCard } from "../configuration/ConfigCard";
-import { utcDateTime } from "../configuration/details";
 import { useMonitors } from "../server/polled";
-import { formatElapsed } from "../shell/elapsed";
 import { useNow } from "../shell/useNow";
 
 import { formatCount, formatDuration } from "./calls";
@@ -22,6 +18,15 @@ import {
   sharedNames,
 } from "./monitors";
 import styles from "./MonitorsCard.module.css";
+import {
+  Breakable,
+  Count,
+  Missing,
+  ScrollingTable,
+  Since,
+  StaleNote,
+} from "./OverviewTable";
+import table from "./Tables.module.css";
 
 // Rows drawn while the first answer loads, so the card doesn't jump far.
 const LOADING_ROWS = 3;
@@ -41,48 +46,17 @@ export const MonitorsCard: FC = () => {
         control={data && <Since since={data.since} />}
       >
         {data === undefined && failing ? (
-          <p className={styles.message}>The monitors could not be read.</p>
+          <p className={table.message}>The monitors could not be read.</p>
         ) : data?.monitors.length === 0 ? (
-          <p className={styles.message}>none</p>
+          <p className={table.message}>none</p>
         ) : (
           <>
-            {stale && (
-              <p className="visually-hidden">
-                These counts are from before the last update failed.
-              </p>
-            )}
+            {stale && <StaleNote />}
             <MonitorsTable data={data} stale={stale} />
           </>
         )}
       </ConfigCard>
     </div>
-  );
-};
-
-// In local time, as the chart above and the failure times below are.
-const Since: FC<{ since: string }> = ({ since }) => {
-  const now = useNow(1000);
-  const age = formatElapsed(now - Date.parse(since));
-  return (
-    <p
-      className={styles.since}
-      title="Counted since the server started; these do not follow the Calls chart's window."
-    >
-      Since the server started at{" "}
-      <time
-        className={styles.sinceTime}
-        dateTime={since}
-        title={utcDateTime(since)}
-      >
-        {localTime(since, now)}
-      </time>
-      {age && (
-        <>
-          {" "}
-          <span className={styles.age}>· {age} ago</span>
-        </>
-      )}
-    </p>
   );
 };
 
@@ -92,141 +66,92 @@ interface MonitorsTableProps {
 }
 
 const MonitorsTable: FC<MonitorsTableProps> = ({ data, stale }) => {
-  const tableId = useId();
-  const [scrolls, setScrolls] = useState(false);
-  const scrollRef = useResizeObserver((entry) => {
-    setScrolls(entry.target.scrollWidth > entry.target.clientWidth);
-  });
   const now = useNow(60_000);
   const shared = data ? sharedNames(data.monitors) : new Set<string>();
   return (
-    // Where the table is wider than its box, the box scrolls sideways, so it
-    // is a named region and a keyboard stop, to be scrolled with the arrows.
-    <div
-      ref={scrollRef}
-      className={styles.scroll}
-      role={scrolls ? "region" : undefined}
-      aria-labelledby={scrolls ? tableId : undefined}
-      tabIndex={scrolls ? 0 : undefined}
+    <ScrollingTable
+      caption="Monitors table, counted since the server started"
+      stale={stale}
+      className={styles.table}
     >
-      <table className={clsx(styles.table, stale && styles.stale)}>
-        <caption id={tableId} className="visually-hidden">
-          Monitors table, counted since the server started
-        </caption>
-        <colgroup>
-          <col className={styles.monitorColumn} />
-          <col className={styles.stageColumn} />
-          <col className={styles.countColumn} />
-          <col className={styles.countColumn} />
-          <col className={styles.wideCountColumn} />
-          <col className={styles.wideCountColumn} />
-          <col className={styles.timeColumn} />
-          <col className={styles.timeColumn} />
-          <col className={styles.meanColumn} />
-          <col className={styles.scoresColumn} />
-          <col className={styles.failureColumn} />
-        </colgroup>
-        <thead>
-          <tr>
-            <th scope="col" className={styles.sticky}>
-              Monitor
-            </th>
-            <th scope="col">Stage</th>
-            <th scope="col" className={styles.num}>
-              Runs
-            </th>
-            <th scope="col" className={styles.num}>
-              Failed
-            </th>
-            <th scope="col" className={styles.num}>
-              Abstained
-            </th>
-            <th scope="col" className={styles.num}>
-              Cancelled
-            </th>
-            <th scope="col" className={styles.num}>
-              <abbr title="Median working time">p50</abbr>
-            </th>
-            <th scope="col" className={styles.num}>
-              <abbr title="95th percentile working time">p95</abbr>
-            </th>
-            <th scope="col" className={styles.num}>
-              Mean score
-            </th>
-            <th scope="col" className={styles.scores}>
-              Scores
-            </th>
-            <th scope="col">Last failure</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data
-            ? data.monitors.map((monitor) => (
-                <MonitorRow
-                  key={`${monitor.path} ${monitor.stage}`}
-                  monitor={monitor}
-                  showPath={shared.has(monitor.name)}
-                  now={now}
-                />
-              ))
-            : Array.from({ length: LOADING_ROWS }, (_, i) => (
-                <tr key={i} aria-hidden="true">
-                  <td className={clsx(styles.monitor, styles.sticky)}>
-                    <span className={styles.placeholder} />
-                    <span className={styles.placeholderNote} />
+      <colgroup>
+        <col className={styles.monitorColumn} />
+        <col className={styles.stageColumn} />
+        <col className={styles.countColumn} />
+        <col className={styles.countColumn} />
+        <col className={styles.wideCountColumn} />
+        <col className={styles.wideCountColumn} />
+        <col className={styles.timeColumn} />
+        <col className={styles.timeColumn} />
+        <col className={styles.meanColumn} />
+        <col className={styles.scoresColumn} />
+        <col className={styles.failureColumn} />
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col" className={table.sticky}>
+            Monitor
+          </th>
+          <th scope="col">Stage</th>
+          <th scope="col" className={table.num}>
+            Runs
+          </th>
+          <th scope="col" className={table.num}>
+            Failed
+          </th>
+          <th scope="col" className={table.num}>
+            Abstained
+          </th>
+          <th scope="col" className={table.num}>
+            Cancelled
+          </th>
+          <th scope="col" className={table.num}>
+            <abbr title="Median working time">p50</abbr>
+          </th>
+          <th scope="col" className={table.num}>
+            <abbr title="95th percentile working time">p95</abbr>
+          </th>
+          <th scope="col" className={table.num}>
+            Mean score
+          </th>
+          <th scope="col" className={styles.scores}>
+            Scores
+          </th>
+          <th scope="col">Last failure</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data
+          ? data.monitors.map((monitor) => (
+              <MonitorRow
+                key={`${monitor.path} ${monitor.stage}`}
+                monitor={monitor}
+                showPath={shared.has(monitor.name)}
+                now={now}
+              />
+            ))
+          : Array.from({ length: LOADING_ROWS }, (_, i) => (
+              <tr key={i} aria-hidden="true">
+                <td className={clsx(styles.monitor, table.sticky)}>
+                  <span className={table.placeholder} />
+                  <span className={styles.placeholderNote} />
+                </td>
+                {Array.from({ length: COLUMNS - 1 }, (_, j) => (
+                  <td key={j}>
+                    <span className={table.placeholder} />
                   </td>
-                  {Array.from({ length: COLUMNS - 1 }, (_, j) => (
-                    <td key={j}>
-                      <span className={styles.placeholder} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-        </tbody>
-      </table>
-    </div>
+                ))}
+              </tr>
+            ))}
+      </tbody>
+    </ScrollingTable>
   );
 };
 
-/** A figure that is absent, such as the time of a monitor that never ran. */
-const Missing: FC = () => (
-  <>
-    <span aria-hidden="true" className={styles.missing}>
-      —
-    </span>
-    <span className="visually-hidden">none</span>
-  </>
-);
-
-const Count: FC<{ value: number; failed?: boolean }> = ({ value, failed }) => (
-  <td
-    className={clsx(
-      styles.num,
-      value === 0 && styles.zero,
-      failed && value > 0 && styles.failed
-    )}
-    data-state={failed ? (value > 0 ? "failed" : "none") : undefined}
-  >
-    {formatCount(value)}
-  </td>
-);
-
 const Seconds: FC<{ seconds: number | null }> = ({ seconds }) => (
-  <td className={styles.num}>
+  <td className={table.num}>
     {seconds === null ? <Missing /> : formatDuration(seconds)}
   </td>
-);
-
-/** A name that may wrap after a slash or underscore rather than mid-word. */
-const Breakable: FC<{ text: string }> = ({ text }) => (
-  <>
-    {text.split(/(?<=[/_])/).map((part, i) => (
-      <Fragment key={i}>
-        {i > 0 && <wbr />}
-        {part}
-      </Fragment>
-    ))}
-  </>
 );
 
 interface MonitorRowProps {
@@ -241,7 +166,7 @@ const MonitorRow: FC<MonitorRowProps> = ({ monitor, showPath, now }) => {
     <tr className={clsx(monitor.runs === 0 && styles.idle)}>
       <th
         scope="row"
-        className={clsx(styles.monitor, styles.sticky)}
+        className={clsx(styles.monitor, table.sticky)}
         title={monitor.path}
       >
         <span className={styles.name}>
@@ -265,7 +190,7 @@ const MonitorRow: FC<MonitorRowProps> = ({ monitor, showPath, now }) => {
       <Count value={monitor.cancelled} />
       <Seconds seconds={monitor.working_p50} />
       <Seconds seconds={monitor.working_p95} />
-      <td className={styles.num}>
+      <td className={table.num}>
         {monitor.mean_score === null ? (
           <Missing />
         ) : (
