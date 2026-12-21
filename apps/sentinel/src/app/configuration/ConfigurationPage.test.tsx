@@ -126,6 +126,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("settings card", () => {
@@ -153,6 +154,24 @@ describe("settings card", () => {
     );
     expect(pieces).toEqual(["runtime_", "task.", "registration"]);
     expect(name.querySelectorAll("wbr")).toHaveLength(2);
+  });
+
+  it("can be scrolled by keyboard, as a named region, where it overflows", async () => {
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(560);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    await show(CONFIGURATION);
+    const scroller = card().getByRole("region", { name: "Settings table" });
+    expect(scroller.contains(card().getByRole("table"))).toBe(true);
+    scroller.focus();
+    expect(document.activeElement).toBe(scroller);
+  });
+
+  it("adds no keyboard stop where the table fits", async () => {
+    await show(CONFIGURATION);
+    expect(card().queryByRole("region", { name: "Settings table" })).toBeNull();
+    expect(
+      card().getByRole("table").parentElement?.hasAttribute("tabindex")
+    ).toBe(false);
   });
 
   it("draws no heading for a group with no settings", async () => {

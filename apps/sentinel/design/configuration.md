@@ -139,7 +139,10 @@ usual "Could not load the settings" error, rather than half a page.
 ## Narrow screens
 
 As the spec says, the table keeps a minimum width (560px) and scrolls
-sideways inside its card; the page itself never scrolls sideways. The card
+sideways inside its card; the page itself never scrolls sideways. As the
+Overview's tables do, where it is wider than its card the scrolling box is a
+keyboard stop named "Settings table", scrolled with the arrow keys; where it
+fits, it is no stop. The card
 header wraps the control under the title when it has to. The body's 450px
 minimum, inherited from Scout's scaffold, is gone, and so is the theme's 400px
 minimum for a body in dark (see the shell), so down to 320px nothing on the

@@ -56,6 +56,31 @@ export const ScrollingTable: FC<ScrollingTableProps> = ({
   children,
 }) => {
   const captionId = useId();
+  return (
+    <SidewaysScroll labelledBy={captionId} className={styles.scroll}>
+      <table className={clsx(styles.table, className, stale && styles.stale)}>
+        <caption id={captionId} className="visually-hidden">
+          {caption}
+        </caption>
+        {children}
+      </table>
+    </SidewaysScroll>
+  );
+};
+
+interface SidewaysScrollProps {
+  /** The id of the caption that names the table. */
+  labelledBy: string;
+  className: string;
+  children: ReactNode;
+}
+
+/** The box a table scrolls sideways in, where it is wider than the box. */
+export const SidewaysScroll: FC<SidewaysScrollProps> = ({
+  labelledBy,
+  className,
+  children,
+}) => {
   const [scrolls, setScrolls] = useState(false);
   const scrollRef = useResizeObserver((entry) => {
     setScrolls(entry.target.scrollWidth > entry.target.clientWidth);
@@ -65,17 +90,12 @@ export const ScrollingTable: FC<ScrollingTableProps> = ({
     // is a named region and a keyboard stop, to be scrolled with the arrows.
     <div
       ref={scrollRef}
-      className={styles.scroll}
+      className={className}
       role={scrolls ? "region" : undefined}
-      aria-labelledby={scrolls ? captionId : undefined}
+      aria-labelledby={scrolls ? labelledBy : undefined}
       tabIndex={scrolls ? 0 : undefined}
     >
-      <table className={clsx(styles.table, className, stale && styles.stale)}>
-        <caption id={captionId} className="visually-hidden">
-          {caption}
-        </caption>
-        {children}
-      </table>
+      {children}
     </div>
   );
 };
