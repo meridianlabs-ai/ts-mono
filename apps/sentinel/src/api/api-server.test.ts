@@ -14,7 +14,7 @@ import { server } from "../test/setup-msw";
 
 import { apiServer, UnexpectedResponseError } from "./api-server";
 
-type Counted = "calls" | "terminate" | "reject" | "errors";
+type Counted = "calls" | "terminate" | "reject" | "errors" | "judged";
 
 describe("apiServer", () => {
   it("reads the status", async () => {
@@ -162,14 +162,35 @@ describe("apiServer", () => {
     expect(asked).toEqual(["?window=6h"]);
   });
 
+  it("reads judging time, null where no call was judged", async () => {
+    const body = calls("1h", {
+      counts: (i) =>
+        i === 3 ? { calls: 2, judged: 1, judging_p50: 1, judging_p95: 1 } : {},
+    });
+    server.use(http.get("*/api/calls", () => HttpResponse.json(body)));
+    const read = await apiServer().getCalls("1h");
+    expect(read.judged).toBe(1);
+    expect(read.buckets[3]?.judging_p95).toBe(1);
+    expect(read.buckets[4]?.judging_p95).toBeNull();
+  });
+
   const busy = calls("1h", {
-    counts: (i) => ({ calls: 3, reject: i === 4 ? 1 : 0 }),
+    counts: (i) => ({
+      calls: 3,
+      reject: i === 4 ? 1 : 0,
+      ...(i === 6 ? { judged: 2, judging_p50: 0.4, judging_p95: 2.5 } : {}),
+    }),
   });
   // One bucket changed, with the totals kept the sums of the buckets, so
   // only the bucket is wrong.
   const withBucket = (
     index: number,
-    fields: Partial<Record<"start" | Counted, string | number>>
+    fields: Partial<
+      Record<
+        "start" | "judging_p50" | "judging_p95" | Counted,
+        string | number | null
+      >
+    >
   ) => {
     const buckets = busy.buckets.map((bucket, i) =>
       i === index ? { ...bucket, ...fields } : bucket
@@ -183,6 +204,7 @@ describe("apiServer", () => {
       terminate: total("terminate"),
       reject: total("reject"),
       errors: total("errors"),
+      judged: total("judged"),
     };
   };
 
@@ -207,6 +229,30 @@ describe("apiServer", () => {
       withBucket(5, { calls: 1, terminate: 1, errors: 1 }),
     ],
     ["a total that is not its buckets' sum", { ...busy, reject: 2 }],
+    ["a judged total that is not its buckets' sum", { ...busy, judged: 3 }],
+    ["more judged than calls", withBucket(6, { judged: 4 })],
+    [
+      "a percentile for a bucket none of whose calls were judged",
+      withBucket(7, { judging_p50: 0.5, judging_p95: 0.5 }),
+    ],
+    [
+      "no percentile for a bucket with judged calls",
+      withBucket(7, { judged: 1 }),
+    ],
+    ["a percentile that is text", withBucket(6, { judging_p95: "2.5" })],
+    ["a negative percentile", withBucket(6, { judging_p50: -0.1 })],
+    ["a p50 above the p95", withBucket(6, { judging_p50: 3 })],
+    ["a window p50 above its p95", { ...busy, judging_p50: 3 }],
+    ["no window percentile", { ...busy, judging_p95: null }],
+    [
+      "an answer from a server without judging time",
+      {
+        ...busy,
+        judged: undefined,
+        judging_p50: undefined,
+        judging_p95: undefined,
+      },
+    ],
   ])("rejects calls with %s", async (_, body) => {
     server.use(http.get("*/api/calls", () => HttpResponse.json(body)));
     await expect(apiServer().getCalls("1h")).rejects.toThrow(

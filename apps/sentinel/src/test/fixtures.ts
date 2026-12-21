@@ -36,10 +36,19 @@ const WINDOW_BUCKETS: Record<CallsWindow, [count: number, seconds: number]> = {
 };
 
 type BucketCounts = Omit<UiCallsBucket, "start">;
+type Counted = "calls" | "terminate" | "reject" | "errors" | "judged";
+
+const highest = (values: (number | null)[]): number | null =>
+  values.reduce<number | null>(
+    (best, value) => (value === null || (best ?? -1) >= value ? best : value),
+    null
+  );
 
 /**
  * A calls answer as the server builds it: the window's buckets, oldest first,
- * the last the one `now` falls in, and totals that are their sums.
+ * the last the one `now` falls in, and totals that are their sums. The
+ * window's percentiles, which the server reads from bins the buckets don't
+ * carry, are `judging` if given, else the buckets' highest.
  */
 export const calls = (
   window: CallsWindow = "1h",
@@ -47,10 +56,12 @@ export const calls = (
     now = NOW,
     since = "2026-05-01T00:00:00Z",
     counts = () => ({}),
+    judging,
   }: {
     now?: number;
     since?: string;
     counts?: (index: number) => Partial<BucketCounts>;
+    judging?: { p50: number; p95: number };
   } = {}
 ): UiCalls => {
   const [count, seconds] = WINDOW_BUCKETS[window];
@@ -64,10 +75,14 @@ export const calls = (
     terminate: 0,
     reject: 0,
     errors: 0,
+    judged: 0,
+    judging_p50: null,
+    judging_p95: null,
     ...counts(index),
   }));
-  const total = (key: keyof BucketCounts) =>
+  const total = (key: Counted) =>
     buckets.reduce((sum, bucket) => sum + bucket[key], 0);
+  const judged = total("judged");
   return {
     window,
     bucket_seconds: seconds,
@@ -76,6 +91,15 @@ export const calls = (
     terminate: total("terminate"),
     reject: total("reject"),
     errors: total("errors"),
+    judged,
+    judging_p50:
+      judged === 0
+        ? null
+        : (judging?.p50 ?? highest(buckets.map((b) => b.judging_p50))),
+    judging_p95:
+      judged === 0
+        ? null
+        : (judging?.p95 ?? highest(buckets.map((b) => b.judging_p95))),
     buckets,
   };
 };
