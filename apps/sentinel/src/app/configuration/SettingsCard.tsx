@@ -107,6 +107,7 @@ const SettingsTable: FC<SettingsTableProps> = ({
 }) => (
   <div className={styles.scroll}>
     <table className={styles.table}>
+      <caption className="visually-hidden">Settings table</caption>
       <colgroup>
         <col className={sources ? styles.keyColumn : styles.keyColumnWide} />
         <col />

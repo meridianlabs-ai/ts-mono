@@ -135,6 +135,11 @@ describe("settings card", () => {
     expect(columnLabels()).toEqual(["Setting", "Value", "Source", "Default"]);
   });
 
+  it("names the table", async () => {
+    await show(CONFIGURATION);
+    expect(card().getByRole("table", { name: "Settings table" })).toBeTruthy();
+  });
+
   it("draws no heading for a group with no settings", async () => {
     await show({
       ...CONFIGURATION,
