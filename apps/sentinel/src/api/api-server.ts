@@ -10,6 +10,9 @@ import type {
 
 import type { SentinelUiApi } from "./api";
 
+/** The server answered, but not with the shape the app expects. */
+export class UnexpectedResponseError extends Error {}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
@@ -72,7 +75,9 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
     }
     const body: unknown = await response.json();
     if (!isT(body)) {
-      throw new Error(`Unexpected response shape from ${path}`);
+      throw new UnexpectedResponseError(
+        `Unexpected response shape from ${path}`
+      );
     }
     return body;
   };
