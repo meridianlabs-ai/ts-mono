@@ -1,10 +1,12 @@
 import { FC } from "react";
 
-import { NoContentsPanel } from "@tsmono/react/components";
+import styles from "./ConfigurationPage.module.css";
+import { SettingsCard } from "./SettingsCard";
 
 export const ConfigurationPage: FC = () => (
-  <NoContentsPanel
-    icon="info"
-    text="The Configuration page is not built yet."
-  />
+  <div className={styles.page}>
+    <div className={styles.left}>
+      <SettingsCard />
+    </div>
+  </div>
 );
