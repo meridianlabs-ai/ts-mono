@@ -2,12 +2,14 @@ import { FC } from "react";
 
 import { SegmentedControl } from "@tsmono/react/components";
 
+import type { PollFailure } from "../server/polled";
+
 import { formatElapsed } from "./elapsed";
 import styles from "./Footer.module.css";
 
 interface FooterProps {
   updatedAt: number | undefined;
-  unreachable: boolean;
+  failure: PollFailure;
   now: number;
   live: boolean;
   onLiveChange: (live: boolean) => void;
@@ -20,16 +22,16 @@ const SEGMENTS = [
 
 export const Footer: FC<FooterProps> = ({
   updatedAt,
-  unreachable,
+  failure,
   now,
   live,
   onLiveChange,
 }) => (
   <footer className={styles.footer}>
     <span className={styles.spacer} />
-    {unreachable && (
-      <span role="alert" className={styles.unreachable}>
-        Server unreachable
+    {failure && (
+      <span role="alert" className={styles.failure}>
+        {failure === "unreachable" ? "Server unreachable" : "Update failed"}
       </span>
     )}
     {updatedAt !== undefined && (

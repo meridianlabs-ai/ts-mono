@@ -1,22 +1,49 @@
-import { queryOptions } from "@tanstack/react-query";
+import { Query, queryOptions } from "@tanstack/react-query";
 
 import { defaultRetry } from "@tsmono/react";
 
 import type { SentinelUiApi } from "../../api/api";
 import { UnexpectedResponseError } from "../../api/api-server";
 
-export const STATUS_REFETCH_MS = 5000;
+export const POLL_MS = 5000;
+
+// What every query the Live / Paused control governs shares. The footer and
+// the Live switch find these queries by their meta.
+interface PolledOptions {
+  meta: { polled: true };
+  retry: false;
+  refetchInterval: number | false;
+  refetchOnWindowFocus: boolean;
+  refetchOnReconnect: boolean;
+  refetchOnMount: boolean;
+}
+
+const polled = (live: boolean): PolledOptions => ({
+  meta: { polled: true },
+  // The interval is the retry: a failed poll is simply followed by the next.
+  retry: false,
+  refetchInterval: live ? POLL_MS : false,
+  // Paused freezes the screen, so a focus, reconnect or return to the page
+  // must not refetch. A page with nothing to show yet still fetches once.
+  refetchOnWindowFocus: live,
+  refetchOnReconnect: live,
+  refetchOnMount: live,
+});
+
+export const isPolled = (query: Query): boolean => query.meta?.polled === true;
 
 export const statusOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
     queryKey: ["status"] as const,
     queryFn: () => api.getStatus(),
-    // The interval is the retry: a failed poll is simply followed by the next.
-    retry: false,
-    refetchInterval: live ? STATUS_REFETCH_MS : false,
-    // Paused freezes the screen, so a focus or reconnect must not refetch.
-    refetchOnWindowFocus: live,
-    refetchOnReconnect: live,
+    ...polled(live),
+  });
+
+export const inFlightOptions = (api: SentinelUiApi, live: boolean) =>
+  queryOptions({
+    queryKey: ["in-flight"] as const,
+    queryFn: () => api.getInFlight(),
+    ...polled(live),
   });
 
 // One retry, after a second, so a failure shows quickly; the card offers Try

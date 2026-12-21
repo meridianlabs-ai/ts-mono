@@ -12,7 +12,7 @@ import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { UiConfiguration, UiSetting } from "../../types/api-types";
 import { routes } from "../routes";
-import { STATUS_REFETCH_MS } from "../server/queries";
+import { POLL_MS } from "../server/queries";
 import { createQueryClient } from "../server/queryClient";
 
 type Answer = UiConfiguration | 401 | 403 | 500 | "malformed" | "html" | "hang";
@@ -418,7 +418,7 @@ describe("refresh", () => {
     const router = await renderPage();
     expect(card().getByRole("table")).toBeTruthy();
 
-    await advance(STATUS_REFETCH_MS * 3);
+    await advance(POLL_MS * 3);
     act(() => {
       window.dispatchEvent(new Event("visibilitychange"));
     });

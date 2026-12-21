@@ -13,13 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiServer } from "../../api/api-server";
 import { App } from "../../App";
-import { CONFIGURATION, STATUS } from "../../test/fixtures";
+import { CONFIGURATION, IN_FLIGHT, STATUS } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { UiStatus } from "../../types/api-types";
 import { routes } from "../routes";
-import { STATUS_REFETCH_MS } from "../server/queries";
+import { POLL_MS } from "../server/queries";
 
 type Answer = UiStatus | "down" | "hang";
 
@@ -32,6 +32,7 @@ const answer = (...answers: Answer[]) => {
   let calls = 0;
   server.use(
     http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION)),
+    http.get("*/api/in-flight", () => HttpResponse.json(IN_FLIGHT)),
     http.get("*/api/status", () => {
       const next = answers[Math.min(calls++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
@@ -43,7 +44,7 @@ const answer = (...answers: Answer[]) => {
   return () => calls;
 };
 
-const nextPoll = () => advance(STATUS_REFETCH_MS);
+const nextPoll = () => advance(POLL_MS);
 
 const renderApp = async (path = "/") => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -228,6 +229,7 @@ describe("when the server can't be reached", () => {
 
   it("shows no server details when it has never answered", async () => {
     answer("down");
+    server.use(http.get("*/api/in-flight", () => HttpResponse.error()));
     await renderApp();
     expect(unreachable()).toBeTruthy();
     expect(within(header()).queryByText("Serving")).toBeNull();
