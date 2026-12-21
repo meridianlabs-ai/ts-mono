@@ -2,12 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { FC, useState } from "react";
 
-import { PulsingDots, SegmentedControl } from "@tsmono/react/components";
+import { PulsingDots } from "@tsmono/react/components";
 
 import { useApi } from "../../state/api";
 import type { UiConfiguration } from "../../types/api-types";
 import { Breakable } from "../overview/OverviewTable";
 import { configurationOptions } from "../server/queries";
+import { Choice } from "../shell/Choice";
 import { useNow } from "../shell/useNow";
 
 import { ConfigCard } from "./ConfigCard";
@@ -44,18 +45,16 @@ export const SettingsCard: FC = () => {
       title="Settings"
       control={
         known && (
-          <div role="group" aria-label="Show">
-            <SegmentedControl
-              segments={[
-                { id: "all", label: `All ${countRows(all)}` },
-                { id: "changed", label: `Changed ${countRows(changed)}` },
-              ]}
-              selectedId={view}
-              onSegmentChange={(id) =>
-                setView(id === "changed" ? "changed" : "all")
-              }
-            />
-          </div>
+          <Choice
+            label="Show"
+            options={[
+              { id: "all", label: `All ${countRows(all)}` },
+              { id: "changed", label: `Changed ${countRows(changed)}` },
+            ]}
+            selected={view}
+            onChange={(id) => setView(id === "changed" ? "changed" : "all")}
+            size="medium"
+          />
         )
       }
     >

@@ -85,6 +85,11 @@ polled data (Overview's in-flight counts).
 - **The chip in dark.** Its background and border are green or red, and its
   text is the emphasis colour: the theme's green and red text fall just
   under 4.5:1 on VS Code's translucent diff backgrounds.
+- **The segmented controls' size.** The window choice, All / Changed and
+  Live / Paused use the shared `SegmentedControl` through the app's
+  `Choice`, which gives them the design's size without changing the shared
+  component: labels at the text size around them, and 28px tall beside the
+  Calls legend, 26px in a card header, 24px in the footer.
 - **Dark mode needs `@tsmono/theme/vscode`.** In dark, the theme routes
   `--bs-*` through `--vscode-*` values that only that stylesheet defines, as
   Scout and Inspect import it. Without it the header, band and footer had

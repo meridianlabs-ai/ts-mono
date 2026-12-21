@@ -1,9 +1,8 @@
 import { FC } from "react";
 
-import { SegmentedControl } from "@tsmono/react/components";
-
 import type { PollFailure } from "../server/polled";
 
+import { Choice } from "./Choice";
 import { formatElapsed } from "./elapsed";
 import styles from "./Footer.module.css";
 
@@ -41,12 +40,12 @@ export const Footer: FC<FooterProps> = ({
     {updatedAt !== undefined && (
       <span>Updated {formatElapsed(now - updatedAt)} ago</span>
     )}
-    <div role="group" aria-label="Refresh">
-      <SegmentedControl
-        segments={SEGMENTS}
-        selectedId={live ? "live" : "paused"}
-        onSegmentChange={(id) => onLiveChange(id === "live")}
-      />
-    </div>
+    <Choice
+      label="Refresh"
+      options={SEGMENTS}
+      selected={live ? "live" : "paused"}
+      onChange={(id) => onLiveChange(id === "live")}
+      size="small"
+    />
   </footer>
 );

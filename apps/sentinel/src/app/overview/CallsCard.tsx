@@ -1,10 +1,11 @@
 import clsx from "clsx";
 import { FC, useId, useState } from "react";
 
-import { Card, SegmentedControl } from "@tsmono/react/components";
+import { Card } from "@tsmono/react/components";
 
 import type { CallsWindow } from "../../types/api-types";
 import { useCalls } from "../server/polled";
+import { Choice } from "../shell/Choice";
 
 import {
   DEFAULT_WINDOW,
@@ -100,15 +101,15 @@ export const CallsCard: FC = () => {
                 </button>
               ))}
             </div>
-            <div role="group" aria-label="Window">
-              <SegmentedControl
-                segments={SEGMENTS}
-                selectedId={callsWindow}
-                onSegmentChange={(id) => {
-                  if (isCallsWindow(id)) setCallsWindow(id);
-                }}
-              />
-            </div>
+            <Choice
+              label="Window"
+              options={SEGMENTS}
+              selected={callsWindow}
+              onChange={(id) => {
+                if (isCallsWindow(id)) setCallsWindow(id);
+              }}
+              size="large"
+            />
           </div>
         </div>
         <div className={styles.body}>

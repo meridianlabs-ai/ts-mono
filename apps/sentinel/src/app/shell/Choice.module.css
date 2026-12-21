@@ -1,0 +1,25 @@
+/* The shared segmented control at the design's size: its labels at the text
+   size around it rather than the theme's smallest, wider segments, and as
+   tall as the controls beside it. */
+.choice {
+  --inspect-font-size-smallest: 1em;
+}
+
+/* Heights are of the whole control: a segment has a 1px margin inside the
+   control's 1px border. */
+.choice > div > :is(button, a) {
+  padding-inline: 10px;
+}
+
+/* As tall as the Calls card's legend buttons. */
+.large > div > :is(button, a) {
+  min-height: calc(28px - 4px);
+}
+
+.medium > div > :is(button, a) {
+  min-height: calc(26px - 4px);
+}
+
+.small > div > :is(button, a) {
+  min-height: calc(24px - 4px);
+}
