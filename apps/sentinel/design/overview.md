@@ -198,14 +198,15 @@ A card titled "Monitors" under the Calls card, read from `GET /api/monitors`
 the order the server sends, which is the sentinel's configuration order. A
 monitor that watches several stages has a row for each. The rows don't sort.
 
-**Since the server started.** The header says "Since the server started"
-and when, in UTC as the Configuration page's Process card gives it, with how
-long ago. These counts cover the server's whole run; they don't follow the
+**Since the server started.** The header says "Since the server started at
+14:02", in local time as the chart says when the server started (with the
+day when that isn't today), and how long ago; pointing at the time gives it
+in UTC. These counts cover the server's whole run; they don't follow the
 Calls chart's window, and changing the window doesn't change them.
 
 | Column      | Shows                                                                                                                                                 |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monitor     | The instance name, and under it the registry name where that differs. Two instances with one name, in different places, each show their path too. Pointing at the cell shows the path |
+| Monitor     | The instance name, and under it the registry name where that differs. Two instances with one name, in different places, each show their path too, as "at outer/suspicion". Pointing at each line says what it is; pointing at the name shows the path |
 | Stage       | The stage watched: `model_input`, `model_output`, `tool_call` or `tool_result`                                                                        |
 | Runs        | Times it ran, however each run ended: the sum of the runs that reported, abstained, failed and were cancelled                                         |
 | Failed      | Runs that raised. Red and bold when not zero                                                                                                          |
@@ -217,10 +218,10 @@ Calls chart's window, and changing the window doesn't change them.
 | Last failure| The class of what the last failed run raised and when, such as "TimeoutError · 13:57"                                                                  |
 
 **Numbers** are right-aligned with figures of one width and thousands
-separators. Zeros are grey, so a count that isn't zero, above all a
-failure, stands out.
+separators. Zeros are in the secondary text colour, at its full contrast, so
+a count that isn't zero, above all a failure, stands out.
 
-**Nothing to show** is a grey dash, read as "none" by screen readers: the
+**Nothing to show** is a dimmer grey dash, read as "none" by screen readers: the
 times of a monitor no run of which finished, the mean of one that reported
 no score, the last failure of one that never failed. A monitor that has
 never run is still a row, of zeros and dashes, its name grey.
@@ -232,10 +233,12 @@ gets a bar two pixels tall, so no score is lost to rounding; an empty tenth
 has no bar, over a faint baseline. Pointing at a bar gives its range and
 count, such as "0.8–0.9: 400 scores". For screen readers the histogram is
 an image labelled with how many scores and where most fell: "1,180 scores,
-most between 0.8 and 0.9", or "No scores". A monitor that scores outside 0
-to 1 (say 0 to 10) has those scores counted at the nearer end; a small grey
-"±312" after the bars says how many, and pointing at it, or the label,
-explains.
+most between 0.8 and 0.9", or "No scores". Neighbouring tenths tied for the
+most are given as one range ("most between 0.8 and 1.0"), tenths apart are
+each named, and a single score is "1 score, between 0.3 and 0.4". A monitor
+that scores outside 0 to 1 (say 0 to 10) has those scores counted at the
+nearer end; a small grey "312 outside 0–1" under the bars says how many,
+and pointing at it, or the label, explains.
 
 **The last failure** is the exception's class name, then the time in the
 viewer's time zone on a 24-hour clock, with the day ("Dec 19, 19:06") when it
@@ -247,8 +250,12 @@ configuration, and are shown only as text.
 **A sentinel with no monitors** shows "none", as the Configuration cards do.
 
 **Narrow screens.** The table keeps its width and scrolls sideways inside
-its card, so the page itself never does; the Monitor column keeps its room,
-and long names wrap after a slash or underscore.
+its card, so the page itself never does. The Monitor column stays in place
+while the figures scroll under it, with an edge to scroll behind, and on a
+phone is narrower, so a few figure columns show beside it; long names wrap
+after a slash or underscore. Where the table is wider than its card, the
+scrolling box is a keyboard stop, named "Monitors table", so it can be
+scrolled with the arrow keys, with a focus outline.
 
 ## Refresh
 
@@ -275,7 +282,7 @@ These hold for the strip and the chart alike.
   banner.
 - **Never had counts**: a dash in place of each; the chart says "No data";
   the Monitors card says "The monitors could not be read."
-- **The Monitors table** shows three grey placeholder rows before its first
+- **The Monitors table** shows three grey two-line placeholder rows before its first
   answer, and after a failed poll keeps its rows, faded.
 - **An answer of the wrong shape**, for the chart: buckets out of order or
   missing, a count that is not a whole number of at least 0, more marks in a
