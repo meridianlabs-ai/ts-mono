@@ -84,15 +84,18 @@ export const niceTop = (max: number): number => {
 };
 
 /**
- * The buckets the judging-time strip draws: the whole ones, as the chart's
- * line, and the current one, which is drawn apart from the lines. A
- * percentile of the calls so far is a fair reading, unlike a count so far,
- * but it may be of only a few calls.
+ * A bucket counted only in part, the current one or the one counting began
+ * in, whose judging time the strip draws faint and apart from the lines: a
+ * percentile of part of a bucket is a fair reading, unlike a count of part of
+ * one, but it may be of only a few calls, and joining it would make the line
+ * look as continuous as the counts are not.
  */
+export const isPartial = (bucket: ChartBucket): boolean =>
+  bucket.kind === "current" || bucket.kind === "started";
+
+/** The buckets the judging-time strip draws, in the lines or apart. */
 export const judgingDrawn = (buckets: ChartBucket[]): ChartBucket[] =>
-  buckets.filter(
-    (bucket) => bucket.kind === "whole" || bucket.kind === "current"
-  );
+  buckets.filter((bucket) => bucket.kind === "whole" || isPartial(bucket));
 
 /**
  * Runs of consecutive whole buckets with a judging time, which the strip
@@ -129,30 +132,34 @@ export const durationTop = (max: number): number => {
 
 // The server reads 1000 seconds or more as 1000.
 const OVERFLOW = 1000;
+// Seconds up to two minutes, as the Settings card gives 90 as "90s".
+const MOST_SECONDS = 120;
 const TWO_FIGURES = new Intl.NumberFormat("en-US", {
   minimumSignificantDigits: 2,
   maximumSignificantDigits: 2,
 });
 
+const twoFigures = (value: number): number => Number(value.toPrecision(2));
+
 /**
  * A judging time to two significant figures, as the server's bins are within
- * about 26% of the exact time: "450ms", "1.2s", "45s", "3.5m". Under a
+ * about 26% of the exact time: "450ms", "1.2s", "90s", "3.5m". Under a
  * millisecond the server is within a millisecond, so "<1ms"; 1000 seconds
- * stands for that or more.
+ * stands for that or more, "≥17m".
  */
 export const formatDuration = (seconds: number): string => {
-  if (seconds >= OVERFLOW) return `≥${OVERFLOW}s`;
+  if (seconds >= OVERFLOW) return `≥${formatCount(Math.round(OVERFLOW / 60))}m`;
   if (seconds < 0.001) return "<1ms";
-  const rounded = Number(seconds.toPrecision(2));
-  if (rounded < 1) return `${TWO_FIGURES.format(rounded * 1000)}ms`;
-  if (rounded < 60) return `${TWO_FIGURES.format(rounded)}s`;
-  return `${TWO_FIGURES.format(seconds / 60)}m`;
+  const rounded = twoFigures(seconds);
+  if (rounded < 1) return `${TWO_FIGURES.format(twoFigures(rounded * 1000))}ms`;
+  if (rounded <= MOST_SECONDS) return `${TWO_FIGURES.format(rounded)}s`;
+  return `${TWO_FIGURES.format(twoFigures(seconds / 60))}m`;
 };
 
-/** An axis value in seconds, as round as it is: "300ms", "5s", "2m". */
+/** An axis value in seconds, as round as it is: "300ms", "5s", "90s", "2m". */
 export const durationLabel = (seconds: number): string => {
   if (seconds < 1) return `${formatCount(seconds * 1000)}ms`;
-  if (seconds < 60) return `${formatCount(seconds)}s`;
+  if (seconds <= MOST_SECONDS) return `${formatCount(seconds)}s`;
   return `${formatCount(seconds / 60)}m`;
 };
 

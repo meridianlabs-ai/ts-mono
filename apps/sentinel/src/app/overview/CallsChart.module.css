@@ -32,7 +32,11 @@
   grid-row: 1;
 }
 
+/* Above the pointer layer, so the legend is ordinary text: it can be
+   selected, and the pointer over it reads no bucket. */
 .stripLegend {
+  position: relative;
+  z-index: 1;
   grid-column: 1 / -1;
   grid-row: 2;
   min-width: 0;

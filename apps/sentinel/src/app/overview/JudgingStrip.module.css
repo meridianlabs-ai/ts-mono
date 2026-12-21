@@ -14,7 +14,7 @@
   stroke-dasharray: 5 3;
 }
 
-/* The bucket now falls in: drawn apart from the lines, and faint. */
+/* A bucket counted only in part: drawn apart from the lines, and faint. */
 .faint {
   stroke-opacity: 0.45;
 }

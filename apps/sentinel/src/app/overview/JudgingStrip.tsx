@@ -7,6 +7,7 @@ import {
   CallsModel,
   ChartBucket,
   durationLabel,
+  isPartial,
   judgingRuns,
   judgingValue,
 } from "./calls";
@@ -14,7 +15,7 @@ import styles from "./JudgingStrip.module.css";
 
 export const STRIP_TOP = 6;
 /** The strip's baseline, its 0. */
-export const STRIP_H = 64;
+export const STRIP_H = 80;
 
 type Percentile = "p50" | "p95";
 const PERCENTILES: readonly Percentile[] = ["p50", "p95"];
@@ -70,15 +71,19 @@ const runPoints = (
   ];
 };
 
-/** The judging-time strip's two lines and its current bucket, in its SVG. */
+/**
+ * The judging-time strip's two lines, and the buckets counted only in part
+ * drawn faint and apart from them, in its SVG.
+ */
 export const JudgingLines: FC<{
   model: CallsModel;
   scale: StripScale;
   at: ChartBucket | undefined;
 }> = ({ model, scale, at }) => {
   const runs = judgingRuns(model);
-  const current = model.buckets.at(-1);
-  const faint = current?.kind === "current" && current.judged > 0;
+  const partial = model.buckets.filter(
+    (bucket) => isPartial(bucket) && bucket.judged > 0
+  );
   return (
     <>
       {PERCENTILES.map((percentile) => (
@@ -92,17 +97,18 @@ export const JudgingLines: FC<{
               data-buckets={run.length}
             />
           ))}
-          {faint && (
+          {partial.map((bucket) => (
             <path
+              key={bucket.index}
               className={clsx(LINE_CLASS[percentile], styles.faint)}
-              d={path(runPoints(model, scale, [current], percentile))}
-              data-current=""
+              d={path(runPoints(model, scale, [bucket], percentile))}
+              data-partial={bucket.kind}
             />
-          )}
+          ))}
         </g>
       ))}
       {at &&
-        (at.kind === "whole" || at.kind === "current") &&
+        (at.kind === "whole" || isPartial(at)) &&
         PERCENTILES.map((percentile) => {
           const seconds = at[FIELD[percentile]];
           return seconds === null ? null : (

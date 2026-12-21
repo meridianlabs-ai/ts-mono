@@ -45,10 +45,16 @@ describe("judgingValue", () => {
     [1.234, "1.2s"],
     [9.96, "10s"],
     [45.2, "45s"],
-    [59.7, "1.0m"],
+    [59.5, "60s"],
+    [59.6, "60s"],
+    [59.7, "60s"],
+    [90, "90s"],
+    [115, "120s"],
+    [120.4, "120s"],
+    [125, "2.1m"],
     [210, "3.5m"],
     [999, "17m"],
-    [1000, "≥1000s"],
+    [1000, "≥17m"],
   ])("gives %s seconds to two figures as %s", (seconds, text) => {
     expect(judgingValue(seconds)).toBe(text);
   });
@@ -66,8 +72,9 @@ describe("durationTop", () => {
     [2.8, 3, "3s"],
     [5.8, 8, "8s"],
     [40, 45, "45s"],
-    [80, 90, "1.5m"],
-    [100, 120, "2m"],
+    [80, 90, "90s"],
+    [100, 120, "120s"],
+    [150, 180, "3m"],
     [1000, 1200, "20m"],
   ])(
     "puts the axis top for a slowest p95 of %d seconds at %d, labelled %s",

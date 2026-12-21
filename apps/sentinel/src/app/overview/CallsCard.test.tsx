@@ -97,8 +97,18 @@ const runs = (percentile: "p50" | "p95") =>
       `[data-judging=${percentile}] [data-buckets]`
     ),
   ].map((run) => [run.dataset.start, Number(run.dataset.buckets)]);
-const currentJudging = () =>
-  card().querySelectorAll("[data-judging] [data-current]").length;
+// The buckets counted only in part that a line's faint marks are drawn for.
+const partialJudging = (percentile: "p50" | "p95") =>
+  [
+    ...card().querySelectorAll<SVGPathElement>(
+      `[data-judging=${percentile}] [data-partial]`
+    ),
+  ].map((mark) => mark.dataset.partial);
+// The x of each point of a path, in order.
+const xs = (element: Element | null | undefined) =>
+  [...(element?.getAttribute("d") ?? "").matchAll(/[ML]([-\d.]+),/g)].map(
+    (match) => Number(match[1])
+  );
 const footer = () => within(screen.getByRole("contentinfo"));
 const mutedCounts = () => card().querySelectorAll("[data-muted]").length;
 const hoverBucket = (index: number) =>
@@ -545,7 +555,7 @@ describe("the judging-time strip", () => {
     expect(judgingValues()).toEqual(["none", "none"]);
     expect(runs("p50")).toEqual([]);
     expect(runs("p95")).toEqual([]);
-    expect(currentJudging()).toBe(0);
+    expect(partialJudging("p50")).toEqual([]);
   });
 
   it("breaks both lines where no call was judged, and keeps a bucket alone between gaps", async () => {
@@ -561,6 +571,22 @@ describe("the judging-time strip", () => {
     for (const run of card().querySelectorAll("[data-buckets]")) {
       expect(run.getAttribute("d")).toMatch(/^M[^M]+$/);
     }
+  });
+
+  it("puts each bucket at the same x as the chart does", async () => {
+    serve(() => JUDGED);
+    await renderOverview();
+    // The chart's line starts at bucket 0's left edge, then each bucket's
+    // centre; the strip's last run starts at bucket 20.
+    const chartXs = xs(card().querySelector("[data-line]"));
+    const runXs = xs(
+      card().querySelector(`[data-judging=p50] [data-start="${at(20)}"]`)
+    );
+    const bucketWidth = OBSERVED_WIDTH / 60;
+    expect(runXs[0]).toBeCloseTo(20 * bucketWidth);
+    expect(runXs[1]).toBeCloseTo(20.5 * bucketWidth);
+    expect(runXs[1]).toBeCloseTo(chartXs[21] ?? NaN);
+    expect(runXs.at(-2)).toBeCloseTo(chartXs.at(-2) ?? NaN);
   });
 
   it("tops its axis at a round time above the slowest p95 drawn", async () => {
@@ -579,9 +605,11 @@ describe("the judging-time strip", () => {
     );
     await renderOverview();
     // Buckets 18-19 are before counting began and 20 holds its start, so the
-    // lines start at 21 and end at 58; the current bucket is drawn alone.
+    // lines start at 21 and end at 58; the bucket counting began in and the
+    // current one are each drawn alone.
     expect(runs("p50")).toEqual([[calls("1h").buckets[21]?.start, 38]]);
-    expect(currentJudging()).toBe(2);
+    expect(partialJudging("p50")).toEqual(["started", "current"]);
+    expect(partialJudging("p95")).toEqual(["started", "current"]);
     expect(strip()?.querySelector("[data-region=before]")).toBeTruthy();
     hoverBucket(20);
     expect(readout()).toBe(
