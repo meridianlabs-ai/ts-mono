@@ -17,11 +17,14 @@
   gap: 1rem;
 }
 
+/* Each least width holds its card's table without scrolling (Model roles'
+   700px, Endpoints' 340px with its "Since" header on one line), so the two
+   stack rather than both scrolling sideways. */
 .wide {
-  flex: 3 1 640px;
+  flex: 3 1 720px;
   min-width: 0;
 }
 
 .narrow {
-  flex: 1 1 320px;
+  flex: 1 1 400px;
 }
