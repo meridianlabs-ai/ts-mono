@@ -15,3 +15,15 @@ export const statusOptions = (api: SentinelUiApi, live: boolean) =>
     refetchOnWindowFocus: live,
     refetchOnReconnect: live,
   });
+
+// The configuration cannot change while the server runs: one fetch per page
+// load, kept across tab switches, and outside Live/Paused.
+export const configurationOptions = (api: SentinelUiApi) =>
+  queryOptions({
+    queryKey: ["configuration"] as const,
+    queryFn: () => api.getConfiguration(),
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });

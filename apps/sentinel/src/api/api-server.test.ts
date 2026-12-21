@@ -2,7 +2,7 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import { STATUS } from "../test/fixtures";
+import { CONFIGURATION, setting, STATUS } from "../test/fixtures";
 import { server } from "../test/setup-msw";
 
 import { apiServer } from "./api-server";
@@ -42,5 +42,39 @@ describe("apiServer", () => {
     server.use(http.get("*/api/status", () => HttpResponse.json(STATUS)));
     await apiServer(spy).getStatus();
     expect(seen).toEqual(["api/status"]);
+  });
+
+  it("reads the configuration", async () => {
+    server.use(
+      http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION))
+    );
+    await expect(apiServer().getConfiguration()).resolves.toEqual(
+      CONFIGURATION
+    );
+  });
+
+  it.each([
+    ["no groups", { ...CONFIGURATION, groups: undefined }],
+    [
+      "a setting with an unknown source",
+      {
+        ...CONFIGURATION,
+        groups: [
+          { name: "X", settings: [{ ...setting("x"), source: "environment" }] },
+        ],
+      },
+    ],
+    [
+      "a list value that is not strings",
+      {
+        ...CONFIGURATION,
+        groups: [{ name: "X", settings: [{ ...setting("x"), value: [1] }] }],
+      },
+    ],
+  ])("rejects a configuration with %s", async (_, body) => {
+    server.use(http.get("*/api/configuration", () => HttpResponse.json(body)));
+    await expect(apiServer().getConfiguration()).rejects.toThrow(
+      /Unexpected response shape/
+    );
   });
 });
