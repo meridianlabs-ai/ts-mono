@@ -32,6 +32,11 @@
   overflow-x: auto;
 }
 
+.scroll:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: -2px;
+}
+
 .table {
   width: 100%;
   min-width: 1180px;
@@ -131,14 +136,33 @@
   font-size: 0.7rem;
 }
 
+/* The Monitor column stays put while the figures scroll under it, with an
+   opaque background and an edge to scroll behind. */
+.table .sticky {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: var(--bs-body-bg);
+  box-shadow: inset -1px 0 0 var(--bs-border-color);
+}
+
+.table thead .sticky {
+  background-color: var(--bs-tertiary-bg);
+}
+
 .stage {
   font-family: var(--bs-font-monospace);
   font-size: 0.75rem;
   white-space: nowrap;
 }
 
-/* Zeros recede, so a count that isn't zero, above all a failure, stands out. */
-.zero,
+/* Zeros recede, so a count that isn't zero, above all a failure, stands
+   out; they are data, so stay at the secondary colour's full contrast. Only
+   the dash, which stands for nothing, is dimmer. */
+.zero {
+  color: var(--bs-secondary-color);
+}
+
 .missing {
   color: var(--bs-secondary-color);
   opacity: 0.7;
@@ -163,8 +187,9 @@
 
 .histogram {
   display: inline-flex;
-  align-items: flex-end;
-  gap: 4px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   vertical-align: middle;
 }
 
@@ -188,10 +213,9 @@
 
 .outOfRange {
   color: var(--bs-secondary-color);
-  font-family: var(--bs-font-monospace);
   font-size: 0.7rem;
-  line-height: 1;
-  border-bottom: 1px dotted currentColor;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: help;
 }
 
@@ -214,7 +238,8 @@
   white-space: pre;
 }
 
-.placeholder {
+.placeholder,
+.placeholderNote {
   display: inline-block;
   width: 3em;
   max-width: 100%;
@@ -223,7 +248,55 @@
   background-color: var(--bs-secondary-bg);
 }
 
+/* A second line, as a registry name under a monitor's name makes. */
+.placeholderNote {
+  display: block;
+  width: 7em;
+  margin-top: 0.45em;
+}
+
 /* Counts from before a failed update: kept, muted. */
 .stale tbody {
   opacity: 0.55;
+}
+
+/* On a phone the Monitor column is narrower, so figures show beside it.
+   Fixed layout gives a percentage column whatever is left over, so every
+   column has a width in pixels here, adding up to the table's. */
+@media (max-width: 575.98px) {
+  .table {
+    min-width: 1034px;
+  }
+
+  .monitorColumn {
+    width: 132px;
+  }
+
+  .stageColumn {
+    width: 110px;
+  }
+
+  .countColumn {
+    width: 64px;
+  }
+
+  .wideCountColumn {
+    width: 84px;
+  }
+
+  .timeColumn {
+    width: 62px;
+  }
+
+  .meanColumn {
+    width: 72px;
+  }
+
+  .scoresColumn {
+    width: 120px;
+  }
+
+  .failureColumn {
+    width: 180px;
+  }
 }

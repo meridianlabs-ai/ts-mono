@@ -125,6 +125,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -239,8 +240,8 @@ describe("the monitors table", () => {
       (row) => within(row).getByRole("rowheader").textContent
     );
     expect(monitors).toEqual([
-      "suspicionouter/suspicion",
-      "suspicionouter/inner/suspicion",
+      "suspicionat outer/suspicion",
+      "suspicionat outer/inner/suspicion",
       "pair",
       "pair",
     ]);
@@ -253,12 +254,36 @@ describe("the monitors table", () => {
     expect(within(card()).getByText("none", { exact: true })).toBeTruthy();
   });
 
-  it("says the counts are since the server started", async () => {
+  it("says, in local time, that the counts are since the server started", async () => {
     answer(MONITORS);
     await renderOverview();
-    expect(
-      within(card()).getByText(/Since the server started/).textContent
-    ).toBe("Since the server started Jun 1 2026 09:00:00 UTC · 3h 0m ago");
+    const since = within(card()).getByText(/Since the server started/);
+    expect(since.textContent).toBe(
+      "Since the server started at 14:30 · 3h 0m ago"
+    );
+    expect(since.querySelector("time")?.getAttribute("title")).toBe(
+      "Jun 1 2026 09:00:00 UTC"
+    );
+  });
+
+  it("can be scrolled by keyboard, as a named region, where it overflows", async () => {
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1180);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
+    answer(MONITORS);
+    await renderOverview();
+    const scroller = within(card()).getByRole("region", {
+      name: "Monitors table, counted since the server started",
+    });
+    expect(scroller.contains(table())).toBe(true);
+    scroller.focus();
+    expect(document.activeElement).toBe(scroller);
+  });
+
+  it("adds no keyboard stop where the table fits", async () => {
+    answer(MONITORS);
+    await renderOverview();
+    expect(within(card()).queryByRole("region")).toBeNull();
+    expect(table().parentElement?.hasAttribute("tabindex")).toBe(false);
   });
 });
 
@@ -268,13 +293,43 @@ describe("the score histogram", () => {
     await renderOverview();
     const row = rowOf("refusal_check");
     expect(histogram(row).getAttribute("aria-label")).toBe(
-      "1,180 scores, most between 0.8 and 0.9"
+      "1,180 scores, most between 0.8 and 1.0"
     );
     const drawn = bars(row);
     expect(drawn.map((bar) => bar.count)).toEqual(MONITORS.monitors[0]!.scores);
     expect(drawn[0]?.title).toBe("0.0–0.1: 10 scores");
     expect(drawn[9]?.title).toBe("0.9–1.0: 400 scores");
     expect(drawn.every((bar) => bar.drawn)).toBe(true);
+  });
+
+  it.each([
+    [
+      "one score",
+      [0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+      "1 score, between 0.3 and 0.4",
+    ],
+    [
+      "one bin with the most",
+      [0, 1, 5, 2, 0, 0, 0, 0, 0, 0],
+      "8 scores, most between 0.2 and 0.3",
+    ],
+    [
+      "adjacent bins tied for the most",
+      [0, 0, 0, 0, 0, 0, 1, 3, 3, 3],
+      "10 scores, most between 0.7 and 1.0",
+    ],
+    [
+      "bins apart tied for the most",
+      [4, 0, 1, 0, 4, 4, 0, 0, 0, 4],
+      "17 scores, most between 0.0 and 0.1, between 0.4 and 0.6 and between 0.9 and 1.0",
+    ],
+  ])("sums up %s in words", async (_, scores, text) => {
+    const total = scores.reduce((sum, n) => sum + n, 0);
+    answer(
+      withRows(monitor("m", { reported: total, mean_score: 0.5, scores }))
+    );
+    await renderOverview();
+    expect(histogram(rowOf("m")).getAttribute("aria-label")).toBe(text);
   });
 
   it("draws no bars where no score was counted", async () => {
@@ -309,7 +364,7 @@ describe("the score histogram", () => {
     expect(histogram(rowOf("wide")).getAttribute("aria-label")).toBe(
       `5 scores, most between 0.9 and 1.0; ${note}`
     );
-    expect(within(scores).getByTitle(note).textContent).toBe("±3");
+    expect(within(scores).getByTitle(note).textContent).toBe("3 outside 0–1");
     expect(cells(rowOf("narrow")).Scores).toBe("");
   });
 });

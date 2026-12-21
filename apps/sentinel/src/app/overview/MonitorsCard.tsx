@@ -1,5 +1,7 @@
 import clsx from "clsx";
-import { FC, Fragment } from "react";
+import { FC, Fragment, useId, useState } from "react";
+
+import { useResizeObserver } from "@tsmono/react/hooks";
 
 import type { UiMonitor, UiMonitors } from "../../types/api-types";
 import { ConfigCard } from "../configuration/ConfigCard";
@@ -11,9 +13,9 @@ import { useNow } from "../shell/useNow";
 import { formatCount, formatDuration } from "./calls";
 import {
   binRange,
-  failureTime,
   failureTitle,
   formatScore,
+  localTime,
   outOfRangeText,
   scoreCount,
   scoresText,
@@ -57,6 +59,7 @@ export const MonitorsCard: FC = () => {
   );
 };
 
+// In local time, as the chart above and the failure times below are.
 const Since: FC<{ since: string }> = ({ since }) => {
   const now = useNow(1000);
   const age = formatElapsed(now - Date.parse(since));
@@ -65,10 +68,14 @@ const Since: FC<{ since: string }> = ({ since }) => {
       className={styles.since}
       title="Counted since the server started; these do not follow the Calls chart's window."
     >
-      Since the server started{" "}
-      <span className={styles.sinceTime} title={since}>
-        {utcDateTime(since)}
-      </span>
+      Since the server started at{" "}
+      <time
+        className={styles.sinceTime}
+        dateTime={since}
+        title={utcDateTime(since)}
+      >
+        {localTime(since, now)}
+      </time>
       {age && (
         <>
           {" "}
@@ -85,13 +92,26 @@ interface MonitorsTableProps {
 }
 
 const MonitorsTable: FC<MonitorsTableProps> = ({ data, stale }) => {
+  const tableId = useId();
+  const [scrolls, setScrolls] = useState(false);
+  const scrollRef = useResizeObserver((entry) => {
+    setScrolls(entry.target.scrollWidth > entry.target.clientWidth);
+  });
   const now = useNow(60_000);
   const shared = data ? sharedNames(data.monitors) : new Set<string>();
   return (
-    <div className={styles.scroll}>
+    // Where the table is wider than its box, the box scrolls sideways, so it
+    // is a named region and a keyboard stop, to be scrolled with the arrows.
+    <div
+      ref={scrollRef}
+      className={styles.scroll}
+      role={scrolls ? "region" : undefined}
+      aria-labelledby={scrolls ? tableId : undefined}
+      tabIndex={scrolls ? 0 : undefined}
+    >
       <table className={clsx(styles.table, stale && styles.stale)}>
-        <caption className="visually-hidden">
-          Monitors, counted since the server started
+        <caption id={tableId} className="visually-hidden">
+          Monitors table, counted since the server started
         </caption>
         <colgroup>
           <col className={styles.monitorColumn} />
@@ -108,7 +128,9 @@ const MonitorsTable: FC<MonitorsTableProps> = ({ data, stale }) => {
         </colgroup>
         <thead>
           <tr>
-            <th scope="col">Monitor</th>
+            <th scope="col" className={styles.sticky}>
+              Monitor
+            </th>
             <th scope="col">Stage</th>
             <th scope="col" className={styles.num}>
               Runs
@@ -149,7 +171,11 @@ const MonitorsTable: FC<MonitorsTableProps> = ({ data, stale }) => {
               ))
             : Array.from({ length: LOADING_ROWS }, (_, i) => (
                 <tr key={i} aria-hidden="true">
-                  {Array.from({ length: COLUMNS }, (_, j) => (
+                  <td className={clsx(styles.monitor, styles.sticky)}>
+                    <span className={styles.placeholder} />
+                    <span className={styles.placeholderNote} />
+                  </td>
+                  {Array.from({ length: COLUMNS - 1 }, (_, j) => (
                     <td key={j}>
                       <span className={styles.placeholder} />
                     </td>
@@ -213,18 +239,22 @@ interface MonitorRowProps {
 const MonitorRow: FC<MonitorRowProps> = ({ monitor, showPath, now }) => {
   return (
     <tr className={clsx(monitor.runs === 0 && styles.idle)}>
-      <th scope="row" className={styles.monitor} title={monitor.path}>
+      <th
+        scope="row"
+        className={clsx(styles.monitor, styles.sticky)}
+        title={monitor.path}
+      >
         <span className={styles.name}>
           <Breakable text={monitor.name} />
         </span>
         {monitor.registry_name !== monitor.name && (
-          <span className={styles.note}>
+          <span className={styles.note} title="Registry name">
             <Breakable text={monitor.registry_name} />
           </span>
         )}
         {showPath && (
-          <span className={styles.note}>
-            <Breakable text={monitor.path} />
+          <span className={styles.note} title="Path in the sentinel">
+            at <Breakable text={monitor.path} />
           </span>
         )}
       </th>
@@ -262,7 +292,7 @@ const MonitorRow: FC<MonitorRowProps> = ({ monitor, showPath, now }) => {
                 dateTime={monitor.last_failure.at}
                 title={failureTitle(monitor.last_failure.at)}
               >
-                {failureTime(monitor.last_failure.at, now)}
+                {localTime(monitor.last_failure.at, now)}
               </time>
             </span>
           </span>
@@ -333,7 +363,7 @@ const Histogram: FC<{ scores: number[]; outOfRange: number }> = ({
           className={styles.outOfRange}
           title={outOfRangeText(outOfRange)}
         >
-          ±{formatCount(outOfRange)}
+          {formatCount(outOfRange)} outside 0–1
         </span>
       )}
     </span>

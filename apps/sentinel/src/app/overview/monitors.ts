@@ -11,15 +11,36 @@ export const scoreCount = (count: number): string => plural(count, "score");
 export const outOfRangeText = (count: number): string =>
   `${scoreCount(count)} outside 0–1: counted at the nearer end, or left out if not a number`;
 
+const tenth = (bin: number): string => (bin / 10).toFixed(1);
+
+// The runs of adjacent bins that hold the most, as [first, last] pairs.
+const topRuns = (scores: number[]): [number, number][] => {
+  const top = Math.max(...scores);
+  const runs: [number, number][] = [];
+  scores.forEach((count, bin) => {
+    if (count !== top) return;
+    const last = runs.at(-1);
+    if (last && last[1] === bin - 1) last[1] = bin;
+    else runs.push([bin, bin]);
+  });
+  return runs;
+};
+
+const where = (total: number, scores: number[]): string => {
+  const ranges = topRuns(scores).map(
+    ([first, last]) => `between ${tenth(first)} and ${tenth(last + 1)}`
+  );
+  if (total === 1) return ranges.join("");
+  const head = ranges.slice(0, -1).join(", ");
+  const tail = ranges.at(-1) ?? "";
+  return `most ${head ? `${head} and ${tail}` : tail}`;
+};
+
 /** The histogram's text alternative: how many scores, and where most fell. */
 export const scoresText = (scores: number[], outOfRange: number): string => {
   const total = scores.reduce((sum, n) => sum + n, 0);
-  const top = Math.max(...scores);
-  const most = scores.indexOf(top);
   const shown =
-    total === 0
-      ? "No scores"
-      : `${scoreCount(total)}, most between ${(most / 10).toFixed(1)} and ${((most + 1) / 10).toFixed(1)}`;
+    total === 0 ? "No scores" : `${scoreCount(total)}, ${where(total, scores)}`;
   return outOfRange > 0 ? `${shown}; ${outOfRangeText(outOfRange)}` : shown;
 };
 
@@ -36,8 +57,8 @@ export const sharedNames = (monitors: UiMonitor[]): Set<string> => {
   );
 };
 
-/** A failure's local time, "13:57", with its day when that isn't today's. */
-export const failureTime = (
+/** A local time, "13:57", with its day when that isn't today's. */
+export const localTime = (
   at: string,
   now: number,
   timeZone?: string
