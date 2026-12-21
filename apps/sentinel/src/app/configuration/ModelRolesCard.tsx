@@ -5,7 +5,7 @@ import type { UiGenerateSetting, UiModelRole } from "../../types/api-types";
 import { ConfigCard } from "./ConfigCard";
 import { generateValue } from "./details";
 import styles from "./Details.module.css";
-import { Row, Rows, Value } from "./Rows";
+import { Key, Row, Rows, Value } from "./Rows";
 
 interface ModelRolesCardProps {
   roles: UiModelRole[] | null;
@@ -69,10 +69,7 @@ const GenerateConfig: FC<{ settings: UiGenerateSetting[] }> = ({
     ) : (
       <Rows>
         {settings.map((setting) => (
-          <Row
-            key={setting.key}
-            label={<span className={styles.mono}>{setting.key}</span>}
-          >
+          <Row key={setting.key} label={<Key name={setting.key} />}>
             <Value shown={generateValue(setting)} mono />
           </Row>
         ))}

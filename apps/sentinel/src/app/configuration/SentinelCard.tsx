@@ -52,7 +52,7 @@ const Node: FC<{ node: UiSentinelNode }> = ({ node }) => {
         )}
       </div>
       {params.length > 0 && (
-        <dl className={styles.params} aria-label="Params">
+        <dl className={styles.params}>
           {params.map(([key, value]) => {
             const text = paramText(value);
             return (

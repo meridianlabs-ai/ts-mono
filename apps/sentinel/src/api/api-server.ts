@@ -103,7 +103,7 @@ const isUiSentinelNode = (value: unknown): value is UiSentinelNode =>
   (value.stages === null ||
     (Array.isArray(value.stages) &&
       value.stages.every((stage) => STAGES.includes(stage)))) &&
-  (value.version === null || typeof value.version === "number") &&
+  (value.version === null || Number.isInteger(value.version)) &&
   isRecord(value.params) &&
   !Array.isArray(value.params) &&
   Array.isArray(value.children) &&

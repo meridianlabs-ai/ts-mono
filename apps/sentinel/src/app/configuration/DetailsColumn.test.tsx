@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse, type JsonBodyType } from "msw";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiServer } from "../../api/api-server";
 import { App } from "../../App";
 import {
+  ADAPTIVE_CONNECTIONS,
   CONFIGURATION,
   endpoint,
   sentinelNode,
@@ -73,29 +74,77 @@ describe("process card", () => {
     expect(value("Process", "Command line")).toBe(
       "sentinel serve --sentinel /etc/sentinel/sentinel.yaml --model-role grader=openai/gpt-5"
     );
-    expect(
-      card("Process").getByRole("button", { name: "Copy the command line" })
-    ).toBeTruthy();
+    expect(card("Process").queryByText(/are hidden/)).toBeNull();
   });
 
-  it("quotes an argument a shell would split, and keeps a hidden value as sent", async () => {
+  it("copies the command line as shown", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    await show(CONFIGURATION);
+    fireEvent.click(
+      card("Process").getByRole("button", { name: "Copy command line" })
+    );
+    await settle();
+    expect(writeText).toHaveBeenCalledWith(
+      "sentinel serve --sentinel /etc/sentinel/sentinel.yaml --model-role grader=openai/gpt-5"
+    );
+  });
+
+  it("says which values are hidden, and copies them as …", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
     await show({
       ...CONFIGURATION,
       process: {
         ...CONFIGURATION.process,
         command_line: [
           "sentinel serve",
-          "--sentinel",
-          "my file.yaml",
           "--model-role",
           "…",
+          "--generate-config=…",
         ],
       },
     });
-    expect(value("Process", "Command line")).toBe(
-      "sentinel serve --sentinel 'my file.yaml' --model-role …"
+    expect(
+      card("Process").getByText("Values shown as … are hidden.")
+    ).toBeTruthy();
+    fireEvent.click(
+      card("Process").getByRole("button", {
+        name: "Copy command line (hidden values stay as …)",
+      })
+    );
+    await settle();
+    expect(writeText).toHaveBeenCalledWith(
+      "sentinel serve --model-role … --generate-config=…"
     );
   });
+
+  it.each([
+    ["a space", "my file.yaml", "'my file.yaml'"],
+    ["a quote", "it's.yaml", `'it'\\''s.yaml'`],
+    ["nothing", "", "''"],
+    ["a dollar", "$HOME/s.yaml", "'$HOME/s.yaml'"],
+  ])(
+    "quotes an argument holding %s as a shell would read it back",
+    async (_, arg, written) => {
+      await show({
+        ...CONFIGURATION,
+        process: {
+          ...CONFIGURATION.process,
+          command_line: ["sentinel serve", "--sentinel", arg],
+        },
+      });
+      expect(value("Process", "Command line")).toBe(
+        `sentinel serve --sentinel ${written}`
+      );
+    }
+  );
 
   it("says so when started from Python, and without a record log", async () => {
     await show({
@@ -179,6 +228,24 @@ describe("sentinel card", () => {
     );
   });
 
+  it("draws sibling nodes that share a name", async () => {
+    await show({
+      ...CONFIGURATION,
+      sentinel: [
+        sentinelNode("step_log", { params: { level: "info" } }),
+        sentinelNode("step_log", { params: { level: "debug" } }),
+      ],
+    });
+    expect(card("Sentinel").getAllByText("step_log")).toHaveLength(2);
+    expect(card("Sentinel").getByText("debug")).toBeTruthy();
+  });
+
+  it("says none for an empty sentinel", async () => {
+    await show({ ...CONFIGURATION, sentinel: [] });
+    expect(card("Sentinel").getByText("none")).toBeTruthy();
+    expect(card("Sentinel").queryByRole("list")).toBeNull();
+  });
+
   it("leaves out the registry name when it is the name", async () => {
     await show({
       ...CONFIGURATION,
@@ -198,7 +265,7 @@ describe("model roles card", () => {
         { key: "extra_headers", value: ["x-run", "x-team"], withheld: false },
         {
           key: "adaptive_connections",
-          value: { min: 2, max: 20 },
+          value: ADAPTIVE_CONNECTIONS,
           withheld: false,
         },
         { key: "secret_thing", value: null, withheld: true },
@@ -213,8 +280,24 @@ describe("model roles card", () => {
     expect(value("Model roles", "timeout")).toBe("2m");
     expect(roles.getByText("2m").getAttribute("title")).toBe("120 seconds");
     expect(value("Model roles", "extra_headers")).toBe("x-run, x-team");
-    expect(value("Model roles", "adaptive_connections")).toBe("min 2, max 20");
+    expect(value("Model roles", "adaptive_connections")).toBe(
+      "min 1, max 64, start 8, cooldown 30s, decrease_factor 0.5, scale_up_percent 0.2"
+    );
     expect(value("Model roles", "secret_thing")).toBe("set (hidden)");
+  });
+
+  it.each([
+    [16, "16"],
+    [false, "false"],
+    [true, "true"],
+  ])("writes adaptive_connections of %s as %s", async (given, text) => {
+    await show({
+      ...CONFIGURATION,
+      generate_config: [
+        { key: "adaptive_connections", value: given, withheld: false },
+      ],
+    });
+    expect(value("Model roles", "adaptive_connections")).toBe(text);
   });
 
   it("says none when there are no roles and no settings", async () => {

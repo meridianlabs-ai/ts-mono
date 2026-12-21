@@ -12,15 +12,15 @@ has no list of settings of its own: it draws the server's groups, names and
 order as sent, so nothing on the "never shown" list can appear unless the
 server sends it.
 
-| On screen | From |
-|---|---|
-| Group heading | `group.name` |
-| Setting | `setting.key` |
-| Value | `value`; "no limit" when `unlimited`; "none" (grey) when null or an empty list; lists joined with ", "; booleans as true / false; times and sizes in units (below); other numbers as sent |
-| Source | `source`; "default" is grey |
-| Default | `default` (or "no limit" when `default_unlimited`), only when the value differs from it; blank for `sentinel`, a required option with no default |
-| "4 tasks" after `tasks` | `tasks_loaded`, after a space: `/etc/sentinel/tasks 4 tasks` |
-| "expires Jan 9 2027" after `tls.cert` | `certificate_expires`, as a UTC date, after a space |
+| On screen                             | From                                                                                                                                                                                      |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Group heading                         | `group.name`                                                                                                                                                                              |
+| Setting                               | `setting.key`                                                                                                                                                                             |
+| Value                                 | `value`; "no limit" when `unlimited`; "none" (grey) when null or an empty list; lists joined with ", "; booleans as true / false; times and sizes in units (below); other numbers as sent |
+| Source                                | `source`; "default" is grey                                                                                                                                                               |
+| Default                               | `default` (or "no limit" when `default_unlimited`), only when the value differs from it; blank for `sentinel`, a required option with no default                                          |
+| "4 tasks" after `tasks`               | `tasks_loaded`, after a space: `/etc/sentinel/tasks 4 tasks`                                                                                                                              |
+| "expires Jan 9 2027" after `tls.cert` | `certificate_expires`, as a UTC date, after a space                                                                                                                                       |
 
 A row is "changed" when its source is known and is not "default"; its value is
 bold. The All / Changed control counts rows as drawn. Changed omits groups
@@ -92,9 +92,15 @@ server sends becomes a link or HTML.
 - **Process.** Started (UTC, with how long ago), host, the versions of
   inspect_sentinel, inspect_ai and Python, the record log id ("none" without
   a record log), and the command line with a copy button. The command line is
-  written as a shell would read it back: an argument with a space or a shell
-  character is quoted. A value the server replaced with `…` stays `…`. A
-  server started from Python says "Started from Python".
+  written as a shell would read it back: an argument with a space, a quote,
+  `$` or another shell character is quoted, and an empty one is `''`. It
+  wraps between arguments; an argument breaks only when it is longer than a
+  whole line. A value the server hid is shown as `…`, and the copy button
+  copies exactly what is shown, `…` included. When there is one, a muted line
+  under the block says "Values shown as … are hidden." and the button is
+  labelled "Copy command line (hidden values stay as …)", so nobody pastes it
+  expecting a command that runs as it did. A server started from Python says
+  "Started from Python".
 - **Sentinel.** The sentinel as a tree of nested lists. Each monitor or
   protocol shows its instance name, its registry name when that differs, its
   kind, its version when there is one, and the stages it watches as small
@@ -105,14 +111,20 @@ server sends becomes a link or HTML.
   the server doesn't know shows none, rather than a guess.
 - **Model roles.** A table of each role and its model, then "Every judge
   model": the `generate_config` settings by key. Timeouts are in units, as in
-  the Settings card; `extra_headers` is the header names; a range is written
-  "min 2, max 20"; a setting the server withholds says "set (hidden)". No
+  the Settings card; `extra_headers` is the header names; a setting the server
+  withholds says "set (hidden)". `adaptive_connections` is shown as sent: a
+  number, true or false, or every field of its object as "name value" pairs,
+  none dropped, with `cooldown_seconds` written as a time and labelled
+  `cooldown` ("min 1, max 64, start 8, cooldown 30s, decrease_factor 0.5,
+  scale_up_percent 0.2"). No
   roles or no settings each say "none". For a host other than the server's
   own the card says "Not available for this host" and nothing else.
 - **Endpoints.** Each endpoint by name, then its URL as written (`${NAME}`
   unreplaced), methods, timeout in units, retries, idempotent (yes / no) and
-  header names ("none" without any). With no endpoints the card is left out,
-  as the spec says.
+  header names ("none" without any). With no endpoints the card is left out:
+  endpoints are optional, and the page design asks for the card only when
+  there are some, whereas every server has a sentinel and judge models, so
+  those cards stay and say "none".
 
 Never shown, because the server never sends it: a header's value (an
 endpoint's or one in `extra_headers`), a withheld setting's value, a model

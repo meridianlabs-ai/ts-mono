@@ -86,8 +86,22 @@
   border-radius: var(--bs-border-radius-sm);
   background-color: var(--bs-tertiary-bg);
   color: var(--bs-body-color);
+  white-space: normal;
+}
+
+/* The line wraps between arguments; an argument breaks only when it is longer
+   than a whole line. */
+.word {
+  display: inline-block;
+  max-width: 100%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 4px 0 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
 }
 
 .copy {

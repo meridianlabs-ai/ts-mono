@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FC, ReactNode } from "react";
+import { FC, Fragment, ReactNode } from "react";
 
 import styles from "./Details.module.css";
 import type { Shown } from "./settings";
@@ -40,3 +40,19 @@ export const none: Shown = { text: "none", none: true };
 /** Text, or "none" when it is null or empty. */
 export const orNone = (text: string | null): Shown =>
   text === null || text === "" ? none : { text, none: false };
+
+/** A snake_case key that may wrap after an underscore rather than mid-word. */
+export const Key: FC<{ name: string }> = ({ name }) => (
+  <span className={styles.mono}>
+    {name.split("_").map((part, i) => (
+      <Fragment key={i}>
+        {i > 0 && (
+          <>
+            _<wbr />
+          </>
+        )}
+        {part}
+      </Fragment>
+    ))}
+  </span>
+);

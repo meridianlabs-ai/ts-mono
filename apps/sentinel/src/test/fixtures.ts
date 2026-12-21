@@ -41,6 +41,15 @@ export const sentinelNode = (
   ...fields,
 });
 
+export const ADAPTIVE_CONNECTIONS = {
+  min: 1,
+  max: 64,
+  start: 8,
+  cooldown_seconds: 30,
+  decrease_factor: 0.5,
+  scale_up_percent: 0.2,
+};
+
 export const endpoint = (
   name: string,
   fields: Partial<Omit<UiEndpoint, "name">> = {}

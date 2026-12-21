@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FC } from "react";
+import { FC, Fragment } from "react";
 
 import { CopyButton } from "@tsmono/react/components";
 
@@ -8,7 +8,12 @@ import { formatElapsed } from "../shell/elapsed";
 import { useNow } from "../shell/useNow";
 
 import { ConfigCard } from "./ConfigCard";
-import { commandLineText, utcDateTime } from "./details";
+import {
+  commandLineWords,
+  hasHiddenValue,
+  HIDDEN,
+  utcDateTime,
+} from "./details";
 import styles from "./Details.module.css";
 import { orNone, Row, Rows, Value } from "./Rows";
 
@@ -37,7 +42,7 @@ export const ProcessCard: FC<{ process: UiProcess }> = ({ process }) => (
         {process.command_line === null ? (
           <span className={styles.secondary}>Started from Python</span>
         ) : (
-          <CommandLine text={commandLineText(process.command_line)} />
+          <CommandLine args={process.command_line} />
         )}
       </Row>
     </Rows>
@@ -60,14 +65,33 @@ const Started: FC<{ started: string }> = ({ started }) => {
   );
 };
 
-const CommandLine: FC<{ text: string }> = ({ text }) => (
-  <pre className={clsx(styles.command, styles.mono)}>
-    {text}
-    <CopyButton
-      value={text}
-      className={styles.copy}
-      ariaLabel="Copy the command line"
-      title="Copy the command line"
-    />
-  </pre>
-);
+const CommandLine: FC<{ args: string[] }> = ({ args }) => {
+  const words = commandLineWords(args);
+  const hidden = hasHiddenValue(args);
+  const label = hidden
+    ? `Copy command line (hidden values stay as ${HIDDEN})`
+    : "Copy command line";
+  return (
+    <>
+      <pre className={clsx(styles.command, styles.mono)}>
+        {words.map((word, i) => (
+          // Words can repeat, so the position keeps keys apart. The space
+          // sits between the words, where the line may wrap.
+          <Fragment key={i}>
+            {i > 0 && " "}
+            <span className={styles.word}>{word}</span>
+          </Fragment>
+        ))}
+        <CopyButton
+          value={words.join(" ")}
+          className={styles.copy}
+          ariaLabel={label}
+          title={label}
+        />
+      </pre>
+      {hidden && (
+        <p className={styles.hint}>Values shown as {HIDDEN} are hidden.</p>
+      )}
+    </>
+  );
+};
