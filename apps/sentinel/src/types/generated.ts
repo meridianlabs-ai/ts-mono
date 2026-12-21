@@ -39,6 +39,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        JsonValue: unknown;
         /**
          * UiConfiguration
          * @description The settings the server runs with, which don't change while it runs.
@@ -50,6 +51,109 @@ export interface components {
             tasks_loaded: number | null;
             /** Certificate Expires */
             certificate_expires: string | null;
+            process: components["schemas"]["UiProcess"];
+            /** Sentinel */
+            sentinel: components["schemas"]["UiSentinelNode"][];
+            /** Model Roles */
+            model_roles: components["schemas"]["UiModelRole"][] | null;
+            /** Generate Config */
+            generate_config: components["schemas"]["UiGenerateSetting"][] | null;
+            /** Endpoints */
+            endpoints: components["schemas"]["UiEndpoint"][];
+        };
+        /**
+         * UiEndpoint
+         * @description An endpoint monitors may call with `Host.fetch`, as the record log's `start` entry records it.
+         */
+        UiEndpoint: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /** Methods */
+            methods: string[];
+            /** Timeout */
+            timeout: number;
+            /** Max Retries */
+            max_retries: number;
+            /** Idempotent */
+            idempotent: boolean;
+            /** Headers */
+            headers: string[];
+        };
+        /**
+         * UiGenerateSetting
+         * @description One of the settings for every judge model, `generate_config`.
+         */
+        UiGenerateSetting: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: boolean | number | string[] | {
+                [key: string]: number;
+            } | null;
+            /** Withheld */
+            withheld: boolean;
+        };
+        /**
+         * UiModelRole
+         * @description A judge model role and the model it resolves to.
+         */
+        UiModelRole: {
+            /** Role */
+            role: string;
+            /** Model */
+            model: string;
+        };
+        /**
+         * UiProcess
+         * @description The server's process, as the Configuration page's Process card shows it.
+         */
+        UiProcess: {
+            /**
+             * Started
+             * Format: date-time
+             */
+            started: string;
+            /** Host */
+            host: string;
+            versions: components["schemas"]["UiVersions"];
+            /** Record Log Id */
+            record_log_id: string | null;
+            /** Command Line */
+            command_line: string[] | null;
+        };
+        /**
+         * UiSentinelChildren
+         * @description The monitors and protocols one param of a monitor or protocol holds.
+         */
+        UiSentinelChildren: {
+            /** Param */
+            param: string;
+            /** Nodes */
+            nodes: components["schemas"]["UiSentinelNode"][];
+        };
+        /**
+         * UiSentinelNode
+         * @description A monitor or protocol of the running sentinel, as the record log's `start` entry records it.
+         */
+        UiSentinelNode: {
+            /** Name */
+            name: string;
+            /** Registry Name */
+            registry_name: string;
+            /** Kind */
+            kind: ("monitor" | "protocol") | null;
+            /** Stages */
+            stages: ("model_input" | "model_output" | "tool_call" | "tool_result")[] | null;
+            /** Version */
+            version: number | null;
+            /** Params */
+            params: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Children */
+            children: components["schemas"]["UiSentinelChildren"][];
         };
         /**
          * UiSetting
@@ -100,6 +204,18 @@ export interface components {
              * @default null
              */
             notice: string | null;
+        };
+        /**
+         * UiVersions
+         * @description The versions the server runs, as the record log's `start` entry writes them.
+         */
+        UiVersions: {
+            /** Inspect Sentinel */
+            inspect_sentinel: string;
+            /** Inspect Ai */
+            inspect_ai: string;
+            /** Python */
+            python: string;
         };
     };
     responses: never;
