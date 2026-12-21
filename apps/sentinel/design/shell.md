@@ -79,6 +79,11 @@ polled data (Overview's in-flight counts).
   `--bs-*` through `--vscode-*` values that only that stylesheet defines, as
   Scout and Inspect import it. Without it the header, band and footer had
   no background in dark.
+- **No minimum width in dark.** In dark the body has the `vscode-dark` class,
+  and the theme gives such a body a 400px minimum, meant for VS Code's
+  panels. The shell sets it back to none, so a phone (down to 320px) never
+  scrolls sideways, in dark as in light. The theme's other `vscode-*` rules
+  change only colours, or style classes the app doesn't use.
 
 ## Known limits
 

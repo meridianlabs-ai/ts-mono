@@ -11,3 +11,11 @@
   overflow: auto;
   padding: 1rem;
 }
+
+/* The theme gives a body with a vscode-* class a 400px minimum, for VS Code's
+   panels. In dark the body has vscode-dark, so without this a phone would
+   scroll sideways in dark but not in light. html raises the specificity above
+   the theme's rule, whichever stylesheet loads last. */
+:global(html > body[class^="vscode-"]) {
+  min-width: 0;
+}
