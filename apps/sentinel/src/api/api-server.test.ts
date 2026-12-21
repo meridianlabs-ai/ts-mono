@@ -286,7 +286,7 @@ describe("apiServer", () => {
     await expect(apiServer().getMonitors()).resolves.toEqual(body);
   });
 
-  const [row] = MONITORS.monitors;
+  const row = MONITORS.monitors[0]!;
   const withRow = (fields: Record<string, unknown>) => ({
     ...MONITORS,
     monitors: [{ ...row, ...fields }],
