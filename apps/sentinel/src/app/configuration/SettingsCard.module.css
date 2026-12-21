@@ -20,15 +20,6 @@
   --bs-btn-font-size: 0.8rem;
 }
 
-/* The table keeps its width and scrolls inside the card, so the page never
-   scrolls sideways on a phone. */
-.scroll {
-  overflow-x: auto;
-  /* As the Overview's tables: nothing to scroll up and down, so a pixel of
-     overflow must not make the box a keyboard stop. */
-  overflow-y: hidden;
-}
-
 .table {
   width: 100%;
   min-width: 560px;

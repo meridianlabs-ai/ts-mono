@@ -9,6 +9,7 @@ import { useNow } from "../shell/useNow";
 
 import { formatCount, formatDuration } from "./calls";
 import { localTime } from "./monitors";
+import scrollStyles from "./SidewaysScroll.module.css";
 import styles from "./Tables.module.css";
 
 // In local time, as the chart above and the failure times below are.
@@ -57,7 +58,7 @@ export const ScrollingTable: FC<ScrollingTableProps> = ({
 }) => {
   const captionId = useId();
   return (
-    <SidewaysScroll labelledBy={captionId} className={styles.scroll}>
+    <SidewaysScroll labelledBy={captionId}>
       <table className={clsx(styles.table, className, stale && styles.stale)}>
         <caption id={captionId} className="visually-hidden">
           {caption}
@@ -71,14 +72,12 @@ export const ScrollingTable: FC<ScrollingTableProps> = ({
 interface SidewaysScrollProps {
   /** The id of the caption that names the table. */
   labelledBy: string;
-  className: string;
   children: ReactNode;
 }
 
 /** The box a table scrolls sideways in, where it is wider than the box. */
 export const SidewaysScroll: FC<SidewaysScrollProps> = ({
   labelledBy,
-  className,
   children,
 }) => {
   const [scrolls, setScrolls] = useState(false);
@@ -90,7 +89,7 @@ export const SidewaysScroll: FC<SidewaysScrollProps> = ({
     // is a named region and a keyboard stop, to be scrolled with the arrows.
     <div
       ref={scrollRef}
-      className={className}
+      className={scrollStyles.scroll}
       role={scrolls ? "region" : undefined}
       aria-labelledby={scrolls ? labelledBy : undefined}
       tabIndex={scrolls ? 0 : undefined}

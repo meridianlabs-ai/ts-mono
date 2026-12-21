@@ -107,7 +107,7 @@ const SettingsTable: FC<SettingsTableProps> = ({
 }) => {
   const captionId = useId();
   return (
-    <SidewaysScroll labelledBy={captionId} className={styles.scroll}>
+    <SidewaysScroll labelledBy={captionId}>
       <table className={styles.table}>
         <caption id={captionId} className="visually-hidden">
           Settings table
