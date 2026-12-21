@@ -1,0 +1,79 @@
+/* Both lines share one colour, a deeper blue than the calls line above (a
+   lighter one in dark), so the strip reads as its own measure; solid and
+   dashed tell them apart without colour. */
+.p50,
+.p95 {
+  fill: none;
+  stroke: var(--bs-primary-text-emphasis);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: butt;
+}
+
+.p95 {
+  stroke-dasharray: 5 3;
+}
+
+/* The bucket now falls in: drawn apart from the lines, and faint. */
+.faint {
+  stroke-opacity: 0.45;
+}
+
+.dot {
+  fill: var(--bs-body-bg);
+  stroke: var(--bs-primary-text-emphasis);
+  stroke-width: 1.75;
+}
+
+/* Aligned with the plot, over the strip it describes; the values wrap under
+   the title on a narrow screen. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 1rem;
+  row-gap: 0.125rem;
+  padding: 10px 0 4px calc(var(--calls-gutter) + 8px);
+  font-size: 0.75rem;
+}
+
+.title {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--bs-secondary-color);
+}
+
+.entries {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1rem;
+}
+
+.entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.key {
+  flex: none;
+}
+
+.value {
+  font-family: var(--bs-font-monospace);
+}
+
+.value.muted {
+  color: var(--bs-secondary-color);
+  opacity: 0.7;
+}
+
+.placeholder {
+  display: inline-block;
+  width: 2.5em;
+  height: 0.8em;
+  border-radius: 2px;
+  background-color: var(--bs-secondary-bg);
+}
