@@ -1,4 +1,4 @@
-/* Two columns, 60/40, that stack when narrow; the right one comes later. */
+/* Two columns, 60/40, that stack when narrow. */
 .page {
   display: flex;
   flex-wrap: wrap;
@@ -11,4 +11,9 @@
 .left {
   flex: 3 1 0;
   min-width: min(100%, 520px);
+}
+
+.right {
+  flex: 2 1 0;
+  min-width: min(100%, 340px);
 }
