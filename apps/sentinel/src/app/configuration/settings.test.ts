@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBytes, formatSeconds } from "./settings";
+import { formatBytes, formatSeconds, show } from "./settings";
 
 describe("formatSeconds", () => {
   it.each([
@@ -34,5 +34,16 @@ describe("formatBytes", () => {
     [3 * 2 ** 31, "6 GiB"],
   ])("writes %s bytes as %s", (bytes, text) => {
     expect(formatBytes(bytes)).toBe(text);
+  });
+});
+
+describe("show", () => {
+  it.each([
+    [1, "seconds", "1 second"],
+    [300, "seconds", "300 seconds"],
+    [1, "bytes", "1 byte"],
+    [67108864, "bytes", "67108864 bytes"],
+  ] as const)("titles %s %s as %s", (value, unit, title) => {
+    expect(show(value, false, unit).title).toBe(title);
   });
 });

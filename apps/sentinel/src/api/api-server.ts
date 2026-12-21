@@ -73,7 +73,9 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
         response.statusText || `Request failed: ${response.status}`
       );
     }
-    const body: unknown = await response.json();
+    const body: unknown = await response.json().catch(() => {
+      throw new UnexpectedResponseError(`Response from ${path} is not JSON`);
+    });
     if (!isT(body)) {
       throw new UnexpectedResponseError(
         `Unexpected response shape from ${path}`

@@ -90,7 +90,11 @@ export const show = (
   }
   if (typeof value === "number" && unit) {
     const text = unit === "seconds" ? formatSeconds(value) : formatBytes(value);
-    return { text, none: false, title: `${value} ${unit}` };
+    return {
+      text,
+      none: false,
+      title: `${value} ${value === 1 ? unit.slice(0, -1) : unit}`,
+    };
   }
   return { text: String(value), none: false };
 };

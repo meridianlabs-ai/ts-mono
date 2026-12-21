@@ -15,7 +15,7 @@ import { routes } from "../routes";
 import { STATUS_REFETCH_MS } from "../server/queries";
 import { createQueryClient } from "../server/queryClient";
 
-type Answer = UiConfiguration | 401 | 500 | "malformed" | "hang";
+type Answer = UiConfiguration | 401 | 403 | 500 | "malformed" | "html" | "hang";
 
 const NOW = Date.parse("2027-01-01T00:00:00Z");
 
@@ -30,6 +30,7 @@ const answer = (...answers: Answer[]) => {
       const next = answers[Math.min(calls.configuration++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
       if (next === "malformed") return HttpResponse.json({ groups: "no" });
+      if (next === "html") return HttpResponse.html("<p>not json</p>");
       if (next === undefined || typeof next === "number") {
         return HttpResponse.json({ error: "no" }, { status: next ?? 500 });
       }
@@ -381,19 +382,32 @@ describe("loading and errors", () => {
     expect(card().queryByRole("alert")).toBeNull();
   });
 
-  it("does not retry a body of the wrong shape", async () => {
-    const calls = answer("malformed", CONFIGURATION);
+  it.each(["malformed", "html"] as const)(
+    "does not retry a body that is %s",
+    async (body) => {
+      const calls = answer(body, CONFIGURATION);
+      await renderPage();
+      expect(card().getByRole("alert")).toBeTruthy();
+      await advance(10_000);
+      expect(calls.configuration).toBe(1);
+    }
+  );
+
+  it("does not retry a 403", async () => {
+    const calls = answer(403, CONFIGURATION);
     await renderPage();
     expect(card().getByRole("alert")).toBeTruthy();
     await advance(10_000);
     expect(calls.configuration).toBe(1);
   });
 
-  it("goes to sign-in on a 401", async () => {
-    answer(401);
+  it("goes to sign-in on a 401, without retrying", async () => {
     const onUnauthorized = vi.fn();
+    const calls = answer(401);
     await renderPage(onUnauthorized);
     expect(card().getByRole("alert")).toBeTruthy();
+    await advance(10_000);
+    expect(calls.configuration).toBe(1);
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 });
