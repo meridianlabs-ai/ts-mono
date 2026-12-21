@@ -28,12 +28,16 @@ export const Footer: FC<FooterProps> = ({
   onLiveChange,
 }) => (
   <footer className={styles.footer}>
-    <span className={styles.spacer} />
-    {failure && (
-      <span role="alert" className={styles.failure}>
-        {failure === "unreachable" ? "Server unreachable" : "Update failed"}
-      </span>
-    )}
+    {/* Always there, so its text is announced when it appears; a status
+        region is polite, and a poll that changes nothing says nothing. It is
+        also the spacer, so while empty it adds no gap. */}
+    <span role="status" className={styles.status}>
+      {failure && (
+        <span className={styles.failure}>
+          {failure === "unreachable" ? "Server unreachable" : "Update failed"}
+        </span>
+      )}
+    </span>
     {updatedAt !== undefined && (
       <span>Updated {formatElapsed(now - updatedAt)} ago</span>
     )}

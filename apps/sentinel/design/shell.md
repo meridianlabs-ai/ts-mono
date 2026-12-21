@@ -53,6 +53,9 @@ polled data (Overview's in-flight counts).
   body that isn't the status, or if a page's own polled request fails, the
   footer reads "Update failed" instead: the server is there.
 - While a failed status is fetched again, the message stays as it was.
+- The message sits in a polite live region that is always in the footer, so
+  a screen reader announces it when it appears or changes, not on every
+  poll.
 - If no fetch has ever succeeded, the header shows no chip, uptime or
   address (there is nothing true to show) and the footer reads "Server
   unreachable", or "Update failed" if the status answered wrongly. The page

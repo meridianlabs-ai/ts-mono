@@ -158,7 +158,7 @@ describe("notice band", () => {
     answer(STATUS);
     await renderApp();
     expect(within(header()).getByText("Serving")).toBeTruthy();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dismiss notice" })).toBeNull();
   });
 
   it("stays dismissed until the notice changes", async () => {
@@ -249,6 +249,18 @@ describe("when the server can't be reached", () => {
 
     await nextPoll();
     expect(unreachable()).toBeNull();
+  });
+
+  it("announces it politely, from a live region there before it", async () => {
+    answer(STATUS, "down");
+    await renderApp();
+    const region = within(footer()).getByRole("status");
+    expect(region.getAttribute("aria-live")).not.toBe("assertive");
+    expect(region.textContent).toBe("");
+
+    await nextPoll();
+    expect(within(footer()).getByRole("status")).toBe(region);
+    expect(region.textContent).toBe("Server unreachable");
   });
 
   it("shows no server details when it has never answered", async () => {
