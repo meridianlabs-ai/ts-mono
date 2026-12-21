@@ -1,16 +1,24 @@
-import { skipToken } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 
-import { useAsyncDataFromQuery } from "@tsmono/react/hooks";
-import { AsyncData } from "@tsmono/util";
+import { AsyncData, loading } from "@tsmono/util";
 
 import { ScanResultDetail } from "../../api/api";
 import { useApi } from "../../state/store";
 
 import { ScanDataframeDetailParams, scanDataframeDetailQuery } from "./queries";
 
+// A failed refresh can leave both a transport error and this row's scan events.
+export type ScanDetailState =
+  | AsyncData<ScanResultDetail>
+  | { loading: false; data: ScanResultDetail; error: Error };
+
 export const useScanDataframeDetail = (
   params: ScanDataframeDetailParams | typeof skipToken
-): AsyncData<ScanResultDetail> => {
+): ScanDetailState => {
   const api = useApi();
-  return useAsyncDataFromQuery(scanDataframeDetailQuery(api, params));
+  const query = useQuery(scanDataframeDetailQuery(api, params));
+  if (query.isPending) return loading;
+  if (query.isError)
+    return { loading: false, data: query.data, error: query.error };
+  return { loading: false, data: query.data };
 };
