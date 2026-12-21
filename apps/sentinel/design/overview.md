@@ -256,7 +256,8 @@ its card, so the page itself never does. The Monitor column stays in place
 while the figures scroll under it, with an edge to scroll behind, and on a
 phone is narrower, so a few figure columns show beside it; long names wrap
 after a slash or underscore. Where the table is wider than its card, the
-scrolling box is a keyboard stop, named "Monitors table", so it can be
+scrolling box is a keyboard stop, named "Monitors table, counted since the
+server started", so it can be
 scrolled with the arrow keys, with a focus outline.
 
 ## The Model roles table
@@ -285,15 +286,24 @@ limit while calls queue.
   is worth noticing but not an error. For screen readers it is a `meter`
   whose text gives the true numbers and says "at the limit", or "over the
   limit … the rest wait for one".
+- *A limit below 1*, as an operator's mistyped `max_connections: 0`, which
+  the server passes on: the figures as they are ("5 / 0"), with no bar,
+  which would have no scale. The table still shows, rather than saying the
+  roles could not be read.
 - *A limit that adapts*: the server doesn't know the limit of the moment, so
   there is no bar, which against the ceiling would read emptier than it is.
   The count stands alone, with "adapts, up to 300" under it.
-- *No limit known*, as when the provider's default can't be read: the count
-  alone.
+- *No limit known*, as when the provider's default can't be read: the count,
+  with "limit not known" under it.
+- Wherever there is no bar, screen readers get the whole reading as text,
+  such as "9 calls in flight; the limit adapts, up to 300 connections, and
+  its value now isn't known".
 - *A shared pool*: roles of one `pool` share its connections and its limit,
-  so each shows the same figures, with "shared with judge" under them
-  (naming every other role in the pool). Pointing at it says the figures
-  are the pool's, counting the calls of each.
+  so each shows the same count, with "shared with judge" under it (naming
+  every other role in the pool). Pointing at it says the figures are the
+  pool's, counting the calls of each. Each row shows the limit the server
+  sent for it, so were two roles of one pool ever sent different limits,
+  both would show rather than the table being refused.
 
 **Other models.** Calls that named a model with `model=` rather than through
 a role are one last row, "Other models", in grey and set off by a rule, with
@@ -308,10 +318,12 @@ only the Other models row.
 
 **Narrow screens.** As the Monitors table: the table scrolls sideways in its
 card, the Role column stays in place, and where it overflows the box is a
-keyboard stop named "Model roles table". On a phone the Role and Model
+keyboard stop named "Model roles table, counted since the server started".
+On a phone the Role and Model
 columns are narrower, so the calls show beside them. The two tables share
 this frame, the "Since" header and their cell styles (`OverviewTable.tsx`,
-`Tables.module.css`).
+`Tables.module.css`); the card itself is `ModelRoleUseCard.tsx`, named apart
+from the Configuration page's `ModelRolesCard`.
 
 ## Refresh
 
@@ -353,10 +365,11 @@ These hold for the strip and the chart alike.
   outside 0 to 1 or present exactly when no score was counted (or missing
   when one was), or a last failure present exactly when none failed (or
   missing when one did). For the Model roles table: more failed calls than
-  calls, a count that is not a whole number of at least 0, a limit below 1,
-  both a fixed and an adaptive limit, pools not numbered from 1 in the order
-  of the roles, roles of one pool with different connections or limits, a
-  role named twice, or roles and the other calls not null together. It is
+  calls, a count that is not a whole number of at least 0, a limit that is
+  not a whole number (any whole number is shown, as above), both a fixed and
+  an adaptive limit, pools not numbered from 1 in the order of the roles,
+  roles of one pool with different connections or adaptive limits, a role
+  named twice, or roles and the other calls not null together. It is
   treated as a failed poll.
 - **An older server**, without judging time, is answering the wrong shape:
   the app ships inside the server it talks to, built with it, so it never
