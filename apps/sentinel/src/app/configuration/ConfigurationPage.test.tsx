@@ -138,7 +138,7 @@ describe("settings card", () => {
     await show(CONFIGURATION);
 
     const timeout = row("judging_timeout");
-    expect(timeout.cells).toEqual(["300", "file", "600"]);
+    expect(timeout.cells).toEqual(["5m", "file", "10m"]);
     expect(timeout.bold).toBe(true);
 
     const withheld = row("withhold_results");
@@ -146,7 +146,7 @@ describe("settings card", () => {
     expect(withheld.bold).toBe(true);
 
     const keepalive = row("keepalive");
-    expect(keepalive.cells).toEqual(["15", "default", ""]);
+    expect(keepalive.cells).toEqual(["15s", "default", ""]);
     expect(keepalive.bold).toBe(false);
     expect(keepalive.sourceCell?.className).toMatch(/secondary/);
     expect(timeout.sourceCell?.className).not.toMatch(/secondary/);
@@ -158,10 +158,39 @@ describe("settings card", () => {
     expect(row("envoy.headers").default).toBe("none");
     expect(row("runtime_task_registration").value).toBe("true");
     expect(row("eval_port").value).toBe("none");
-    expect(row("review_timeout").value).toBe("120");
+    expect(row("review_timeout").value).toBe("2m");
     expect(row("review_timeout").default).toBe("no limit");
     expect(row("task_expiry").value).toBe("no limit");
-    expect(row("task_expiry").default).toBe("2592000");
+    expect(row("task_expiry").default).toBe("30d");
+  });
+
+  it("puts times and sizes in units, with the exact number in a title", async () => {
+    await show(
+      withGroups([
+        setting("judging_timeout", { value: 90, source: "file", default: 600 }),
+        setting("max_body_bytes", {
+          value: 1048576,
+          source: "file",
+          default: 67108864,
+        }),
+        setting("max_agent_calls", { value: 300, source: "file", default: 60 }),
+      ])
+    );
+    expect(row("judging_timeout").cells).toEqual(["90s", "file", "10m"]);
+    expect(card().getByText("90s").getAttribute("title")).toBe("90 seconds");
+    expect(card().getByText("10m").getAttribute("title")).toBe("600 seconds");
+    expect(row("max_body_bytes").cells).toEqual(["1 MiB", "file", "64 MiB"]);
+    expect(card().getByText("1 MiB").getAttribute("title")).toBe(
+      "1048576 bytes"
+    );
+    expect(row("max_agent_calls").cells).toEqual(["300", "file", "60"]);
+    expect(card().getByText("300").getAttribute("title")).toBeNull();
+  });
+
+  it("leaves the sentinel's default blank, as the option is required", async () => {
+    await show(CONFIGURATION);
+    expect(row("sentinel").default).toBe("");
+    expect(row("tls.cert").default).toBe("none");
   });
 
   it.each([
@@ -261,7 +290,7 @@ describe("settings card", () => {
     expect(card().queryByRole("group", { name: "Show" })).toBeNull();
     expect(columnLabels()).toEqual(["Setting", "Value"]);
     const timeout = row("judging_timeout");
-    expect(timeout.cells).toEqual(["300"]);
+    expect(timeout.cells).toEqual(["5m"]);
     expect(timeout.bold).toBe(false);
   });
 
@@ -273,9 +302,9 @@ describe("settings card", () => {
       ])
     );
     expect(columnLabels()).toEqual(["Setting", "Value", "Source", "Default"]);
-    expect(row("judging_timeout").cells).toEqual(["300", "", ""]);
+    expect(row("judging_timeout").cells).toEqual(["5m", "", ""]);
     expect(row("judging_timeout").bold).toBe(false);
-    expect(row("keepalive").cells).toEqual(["5", "file", "15"]);
+    expect(row("keepalive").cells).toEqual(["5s", "file", "15s"]);
     expect(control().getByRole("button", { name: "Changed 1" })).toBeTruthy();
   });
 

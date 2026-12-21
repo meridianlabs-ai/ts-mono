@@ -8,6 +8,8 @@ import type {
 export interface Shown {
   text: string;
   none: boolean;
+  /** The exact number and its unit, where the text puts it in a larger unit. */
+  title?: string;
 }
 
 export interface SettingRow {
@@ -26,11 +28,69 @@ export interface RowGroup {
 
 const NONE: Shown = { text: "none", none: true };
 
-export const show = (value: SettingValue, unlimited: boolean): Shown => {
+type Unit = "seconds" | "bytes";
+
+// The units `sentinel serve --help` and docs/server.qmd give each option.
+const UNITS: Record<string, Unit> = {
+  judging_timeout: "seconds",
+  review_timeout: "seconds",
+  keepalive: "seconds",
+  task_expiry: "seconds",
+  sample_expiry: "seconds",
+  timestamp_window: "seconds",
+  max_body_bytes: "bytes",
+};
+
+// Required options, which have no default to show.
+const NO_DEFAULT = new Set(["sentinel"]);
+
+const unitOf = (key: string): Unit | undefined =>
+  Object.hasOwn(UNITS, key) ? UNITS[key] : undefined;
+
+const largestExact = (
+  value: number,
+  steps: readonly (readonly [number, string])[],
+  smallest: string
+): string => {
+  for (const [size, label] of steps) {
+    if (value !== 0 && value % size === 0) return `${value / size}${label}`;
+  }
+  return `${value}${smallest}`;
+};
+
+const TIME_STEPS = [
+  [86400, "d"],
+  [3600, "h"],
+  [60, "m"],
+] as const;
+
+const SIZE_STEPS = [
+  [2 ** 30, " GiB"],
+  [2 ** 20, " MiB"],
+  [2 ** 10, " KiB"],
+] as const;
+
+/** Seconds in the largest unit that holds them exactly: 300 is "5m", 90 is "90s". */
+export const formatSeconds = (seconds: number): string =>
+  largestExact(seconds, TIME_STEPS, "s");
+
+/** Bytes in the largest binary unit that holds them exactly: 67108864 is "64 MiB". */
+export const formatBytes = (bytes: number): string =>
+  largestExact(bytes, SIZE_STEPS, bytes === 1 ? " byte" : " bytes");
+
+export const show = (
+  value: SettingValue,
+  unlimited: boolean,
+  unit?: Unit
+): Shown => {
   if (unlimited) return { text: "no limit", none: false };
   if (value === null) return NONE;
   if (Array.isArray(value)) {
     return value.length === 0 ? NONE : { text: value.join(", "), none: false };
+  }
+  if (typeof value === "number" && unit) {
+    const text = unit === "seconds" ? formatSeconds(value) : formatBytes(value);
+    return { text, none: false, title: `${value} ${unit}` };
   }
   return { text: String(value), none: false };
 };
@@ -53,13 +113,13 @@ const isDefault = (setting: UiSetting): boolean =>
 
 const settingRow = (setting: UiSetting): SettingRow => ({
   key: setting.key,
-  value: show(setting.value, setting.unlimited),
+  value: show(setting.value, setting.unlimited, unitOf(setting.key)),
   source: setting.source,
   changed: setting.source !== null && setting.source !== "default",
   default:
-    setting.source === null || isDefault(setting)
+    setting.source === null || NO_DEFAULT.has(setting.key) || isDefault(setting)
       ? null
-      : show(setting.default, setting.default_unlimited),
+      : show(setting.default, setting.default_unlimited, unitOf(setting.key)),
 });
 
 const hostPort = (host: string, port: number): string =>

@@ -147,9 +147,11 @@ const SettingsTable: FC<SettingsTableProps> = ({
                 )}
               >
                 {row.changed ? (
-                  <strong className={styles.changed}>{row.value.text}</strong>
+                  <strong className={styles.changed} title={row.value.title}>
+                    {row.value.text}
+                  </strong>
                 ) : (
-                  row.value.text
+                  <span title={row.value.title}>{row.value.text}</span>
                 )}
                 <RowNote row={row} configuration={configuration} />
               </td>
@@ -161,7 +163,10 @@ const SettingsTable: FC<SettingsTableProps> = ({
                 </td>
               )}
               {sources && (
-                <td className={clsx(styles.mono, styles.secondary)}>
+                <td
+                  className={clsx(styles.mono, styles.secondary)}
+                  title={row.default?.title}
+                >
                   {row.default?.text}
                 </td>
               )}

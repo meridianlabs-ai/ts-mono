@@ -16,9 +16,9 @@ server sends it.
 |---|---|
 | Group heading | `group.name` |
 | Setting | `setting.key` |
-| Value | `value`; "no limit" when `unlimited`; "none" (grey) when null or an empty list; lists joined with ", "; booleans as true / false; numbers as sent |
+| Value | `value`; "no limit" when `unlimited`; "none" (grey) when null or an empty list; lists joined with ", "; booleans as true / false; times and sizes in units (below); other numbers as sent |
 | Source | `source`; "default" is grey |
-| Default | `default` (or "no limit" when `default_unlimited`), only when the value differs from it |
+| Default | `default` (or "no limit" when `default_unlimited`), only when the value differs from it; blank for `sentinel`, a required option with no default |
 | "4 tasks" after `tasks` | `tasks_loaded`, after a space: `/etc/sentinel/tasks 4 tasks` |
 | "expires Jan 9 2027" after `tls.cert` | `certificate_expires`, as a UTC date, after a space |
 
@@ -53,9 +53,16 @@ no settings at all, the card says "The server sent no settings."
   notice band's.
 - **The tasks count** is plain text for now; it becomes a link when the Tasks
   tab exists. It reads "1 task" for one.
-- **Values are shown as the server sends them** (seconds as numbers, bytes as
-  numbers). The reference's "300s" or "64 MiB" would need the server to say
-  which settings are times or sizes.
+- **Units are the app's.** The server sends plain numbers; the app knows by
+  key which are seconds (`judging_timeout`, `review_timeout`, `keepalive`,
+  `task_expiry`, `sample_expiry`, `timestamp_window`) and which are bytes
+  (`max_body_bytes`), as `sentinel serve --help` gives them. Each is written
+  in the largest unit that holds it exactly, never rounded: 300 is "5m", 90 is
+  "90s", 2592000 is "30d", 67108864 is "64 MiB", 1000 is "1000 bytes". The
+  cell's title gives the exact number ("300 seconds"). Defaults are written
+  the same way; any other number is shown as sent. The shared formatters
+  (`formatTime`, `fmtCompactDuration`, `formatBytes`) round, so the module
+  has its own.
 
 ## Data and refresh
 
