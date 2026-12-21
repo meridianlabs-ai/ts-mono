@@ -75,6 +75,9 @@ polled data (Overview's in-flight counts).
 - **The tab highlight.** Set directly on the active tab: `#e3eaf1` in light,
   as base.css uses, and `--bs-secondary-bg` in dark, where base.css has no
   value of its own (its dark pill colour is barely visible on the header).
+- **The chip in dark.** Its background and border are green or red, and its
+  text is the emphasis colour: the theme's green and red text fall just
+  under 4.5:1 on VS Code's translucent diff backgrounds.
 - **Dark mode needs `@tsmono/theme/vscode`.** In dark, the theme routes
   `--bs-*` through `--vscode-*` values that only that stylesheet defines, as
   Scout and Inspect import it. Without it the header, band and footer had

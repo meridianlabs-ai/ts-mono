@@ -80,6 +80,13 @@
   color: var(--bs-danger-text-emphasis);
 }
 
+/* In dark the chips' backgrounds are VS Code's translucent diff colours, on
+   which the green and red text fall just under 4.5:1; the emphasis colour
+   clears it, and the background and border still say which state it is. */
+:global([data-bs-theme="dark"]) .chip {
+  color: var(--bs-emphasis-color);
+}
+
 .secondary {
   color: var(--bs-secondary-color);
 }

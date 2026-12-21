@@ -47,7 +47,8 @@ no settings at all, the card says "The server sent no settings."
   limit". An empty list and null are both shown as "none", so they count as
   equal.
 - **Certificate expiry.** Grey normally; amber with "(in N days)" within 30
-  days; red and "expired Jan 9 2027" once past, so color is never the only
+  days (in dark, VS Code's warning colour, since the theme's warning text
+  is grey there); red and "expired Jan 9 2027" once past, so color is never the only
   signal. The date is UTC, as the notice band writes it. "In N days" rounds up
   (anything under a day is "in 1 day") and is the card's own wording, not the
   notice band's.
