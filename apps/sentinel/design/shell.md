@@ -4,7 +4,7 @@ The frame every page of the health UI sits in: header, notice band, page
 content, footer. It implements "Shell" in inspect_sentinel's
 `design/health-ui.md` (step 3.1 of `design/health-ui-plan.md`). It needs no
 server change: everything it shows comes from `GET /api/status`
-(`UiStatus`: `serving`, `started`, `host`, `listen`, `notice`).
+(`StatusResponse`: `serving`, `started`, `host`, `listen`, `notice`).
 
 ## What it shows
 

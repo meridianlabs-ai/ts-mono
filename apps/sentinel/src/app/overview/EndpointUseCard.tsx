@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { FC, ReactNode } from "react";
 
-import type { UiEndpointUse } from "../../types/api-types";
+import type { EndpointUse } from "../../types/api-types";
 import { ConfigCard } from "../configuration/ConfigCard";
 import { useEndpoints } from "../server/polled";
 
@@ -76,7 +76,7 @@ const Frame: FC<FrameProps> = ({ className, since, children }) => (
 );
 
 interface EndpointsTableProps {
-  endpoints: UiEndpointUse[];
+  endpoints: EndpointUse[];
   stale: boolean;
 }
 

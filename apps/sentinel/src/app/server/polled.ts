@@ -6,13 +6,13 @@ import { ApiError } from "@tsmono/util";
 import { UnexpectedResponseError } from "../../api/api-server";
 import { useApi } from "../../state/api";
 import type {
+  CallsResponse,
   CallsWindow,
-  UiCalls,
-  UiEndpoints,
-  UiInFlight,
-  UiModelRoles,
-  UiMonitors,
-  UiStatus,
+  EndpointsResponse,
+  InFlightResponse,
+  ModelRolesResponse,
+  MonitorsResponse,
+  StatusResponse,
 } from "../../types/api-types";
 
 import { useLive } from "./live";
@@ -42,32 +42,32 @@ interface QueryTimes {
 const isFailing = (state: QueryTimes): boolean =>
   state.errorUpdatedAt > state.dataUpdatedAt;
 
-export const useStatus = (live: boolean): Polled<UiStatus> => {
+export const useStatus = (live: boolean): Polled<StatusResponse> => {
   const query = useQuery(statusOptions(useApi(), live));
   return { data: query.data, failing: isFailing(query) };
 };
 
-export const useInFlight = (): Polled<UiInFlight> => {
+export const useInFlight = (): Polled<InFlightResponse> => {
   const query = useQuery(inFlightOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 
-export const useMonitors = (): Polled<UiMonitors> => {
+export const useMonitors = (): Polled<MonitorsResponse> => {
   const query = useQuery(monitorsOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 
-export const useModelRoles = (): Polled<UiModelRoles> => {
+export const useModelRoles = (): Polled<ModelRolesResponse> => {
   const query = useQuery(modelRolesOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 
-export const useEndpoints = (): Polled<UiEndpoints> => {
+export const useEndpoints = (): Polled<EndpointsResponse> => {
   const query = useQuery(endpointsOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 
-export interface PolledCalls extends Polled<UiCalls> {
+export interface PolledCalls extends Polled<CallsResponse> {
   /** `data` is another window's, shown while the chosen one loads. */
   previous: boolean;
 }

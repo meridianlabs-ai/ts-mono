@@ -21,11 +21,11 @@ import { withProviders } from "../../test/providers";
 import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
-import type { UiEndpoints, UiEndpointUse } from "../../types/api-types";
+import type { EndpointsResponse, EndpointUse } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 
-type Answer = UiEndpoints | "down" | "hang" | { malformed: JsonBodyType };
+type Answer = EndpointsResponse | "down" | "hang" | { malformed: JsonBodyType };
 
 // Answers each endpoints request with the next entry, repeating the last.
 const answer = (...answers: Answer[]) => {
@@ -42,12 +42,12 @@ const answer = (...answers: Answer[]) => {
       if (next === "hang") return new Promise<never>(() => undefined);
       if (next === "down" || next === undefined) return HttpResponse.error();
       if ("malformed" in next) return HttpResponse.json(next.malformed);
-      return HttpResponse.json<UiEndpoints>(next);
+      return HttpResponse.json<EndpointsResponse>(next);
     })
   );
 };
 
-const withEndpoints = (endpoints: UiEndpointUse[] | null): UiEndpoints => ({
+const withEndpoints = (endpoints: EndpointUse[] | null): EndpointsResponse => ({
   since: ENDPOINTS.since,
   endpoints,
 });

@@ -26,11 +26,11 @@ import { withProviders } from "../../test/providers";
 import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
-import type { UiStatus } from "../../types/api-types";
+import type { StatusResponse } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 
-type Answer = UiStatus | "down" | "hang" | "500" | "malformed";
+type Answer = StatusResponse | "down" | "hang" | "500" | "malformed";
 
 const STARTED = Date.parse(STATUS.started);
 const NOTICE = "TLS certificate expires in 23 days, on Jan 9 2027";
@@ -58,7 +58,7 @@ const answer = (...answers: Answer[]) => {
       }
       return next === "down" || next === undefined
         ? HttpResponse.error()
-        : HttpResponse.json<UiStatus>(next);
+        : HttpResponse.json<StatusResponse>(next);
     })
   );
   return () => calls;

@@ -2,9 +2,9 @@ import clsx from "clsx";
 import { FC } from "react";
 
 import type {
-  UiModelRoles,
-  UiModelRoleUse,
-  UiModelUse,
+  ModelRolesResponse,
+  ModelRoleUse,
+  ModelUse,
 } from "../../types/api-types";
 import { ConfigCard } from "../configuration/ConfigCard";
 import { useModelRoles } from "../server/polled";
@@ -60,7 +60,7 @@ export const ModelRoleUseCard: FC = () => {
 };
 
 interface BodyProps {
-  data: UiModelRoles | undefined;
+  data: ModelRolesResponse | undefined;
   failing: boolean;
   stale: boolean;
 }
@@ -90,9 +90,9 @@ const Body: FC<BodyProps> = ({ data, failing, stale }) => {
 
 interface RolesTableProps {
   /** Undefined while the first answer loads. */
-  roles: UiModelRoleUse[] | undefined;
+  roles: ModelRoleUse[] | undefined;
   /** The calls not made through a role, when there are some. */
-  other: UiModelUse | null;
+  other: ModelUse | null;
   stale: boolean;
 }
 
@@ -157,7 +157,7 @@ const RolesTable: FC<RolesTableProps> = ({ roles, other, stale }) => {
 };
 
 /** Calls, with how many failed under them where any did. */
-const Calls: FC<{ use: UiModelUse }> = ({ use }) => (
+const Calls: FC<{ use: ModelUse }> = ({ use }) => (
   <td className={clsx(table.num, use.calls === 0 && table.zero)}>
     {formatCount(use.calls)}
     {use.failed > 0 && (
@@ -177,7 +177,7 @@ const Tokens: FC<{ count: number; kind: "input" | "output" }> = ({
   </td>
 );
 
-const RoleRow: FC<{ role: UiModelRoleUse; mates: string[] }> = ({
+const RoleRow: FC<{ role: ModelRoleUse; mates: string[] }> = ({
   role,
   mates,
 }) => (
@@ -202,7 +202,7 @@ const RoleRow: FC<{ role: UiModelRoleUse; mates: string[] }> = ({
   </tr>
 );
 
-const OtherRow: FC<{ other: UiModelUse }> = ({ other }) => (
+const OtherRow: FC<{ other: ModelUse }> = ({ other }) => (
   <tr className={styles.other}>
     <th
       scope="row"

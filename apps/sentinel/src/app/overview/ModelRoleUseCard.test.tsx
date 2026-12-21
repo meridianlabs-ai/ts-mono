@@ -23,14 +23,15 @@ import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type {
-  UiModelRoles,
-  UiModelRoleUse,
-  UiModelUse,
+  ModelRolesResponse,
+  ModelRoleUse,
+  ModelUse,
 } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 
-type Answer = UiModelRoles | "down" | "hang" | { malformed: JsonBodyType };
+type Answer =
+  ModelRolesResponse | "down" | "hang" | { malformed: JsonBodyType };
 
 // Answers each model roles request with the next entry, repeating the last.
 const answer = (...answers: Answer[]) => {
@@ -47,16 +48,16 @@ const answer = (...answers: Answer[]) => {
       if (next === "hang") return new Promise<never>(() => undefined);
       if (next === "down" || next === undefined) return HttpResponse.error();
       if ("malformed" in next) return HttpResponse.json(next.malformed);
-      return HttpResponse.json<UiModelRoles>(next);
+      return HttpResponse.json<ModelRolesResponse>(next);
     })
   );
   return () => asked;
 };
 
 const withRoles = (
-  roles: UiModelRoleUse[],
-  other: UiModelUse = NO_OTHER
-): UiModelRoles => ({ since: MODEL_ROLES.since, roles, other });
+  roles: ModelRoleUse[],
+  other: ModelUse = NO_OTHER
+): ModelRolesResponse => ({ since: MODEL_ROLES.since, roles, other });
 
 const renderOverview = async () => {
   const router = createMemoryRouter(routes, { initialEntries: ["/overview"] });

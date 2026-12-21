@@ -7,7 +7,7 @@ Settings first, when the page is too narrow for both.
 
 ## What it shows and where from
 
-Everything comes from `GET /api/configuration` (`UiConfiguration`). The app
+Everything comes from `GET /api/configuration` (`ConfigurationResponse`). The app
 has no list of settings of its own: it draws the server's groups, names and
 order as sent, so nothing on the "never shown" list can appear unless the
 server sends it.

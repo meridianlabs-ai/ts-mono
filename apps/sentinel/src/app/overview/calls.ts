@@ -1,7 +1,7 @@
 import type {
+  CallsBucket,
+  CallsResponse,
   CallsWindow,
-  UiCalls,
-  UiCallsBucket,
 } from "../../types/api-types";
 
 export const WINDOWS: readonly CallsWindow[] = ["15m", "1h", "6h", "24h"];
@@ -29,7 +29,7 @@ export const SERIES: readonly Series[] = ["terminate", "reject", "errors"];
  */
 export type BucketKind = "before" | "started" | "current" | "whole";
 
-export interface ChartBucket extends UiCallsBucket {
+export interface ChartBucket extends CallsBucket {
   index: number;
   startMs: number;
   endMs: number;
@@ -177,7 +177,7 @@ export const judgingText = (
     ? `${formatCount(judged)} judged: p50 ${formatDuration(p50)}, p95 ${formatDuration(p95)}`
     : undefined;
 
-export const callsModel = (data: UiCalls): CallsModel => {
+export const callsModel = (data: CallsResponse): CallsModel => {
   const span = data.bucket_seconds * 1000;
   const sinceMs = Date.parse(data.since);
   const perMinute = 60 / data.bucket_seconds;
@@ -386,7 +386,7 @@ export const seriesCount = (count: number, series: Series): string =>
 export const callsCount = (count: number): string => plural(count, "call");
 
 /** The chart's text alternative. */
-export const summary = (data: UiCalls, model: CallsModel): string => {
+export const summary = (data: CallsResponse, model: CallsModel): string => {
   const parts = [
     `Calls over ${WINDOW_WORDS[data.window]}: ${callsCount(data.calls)}`,
     ...SERIES.map((series) => seriesCount(data[series], series)),

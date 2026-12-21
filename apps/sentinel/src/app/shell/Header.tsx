@@ -4,14 +4,14 @@ import { NavLink } from "react-router";
 
 import { Icon } from "@tsmono/react/icons";
 
-import type { UiStatus } from "../../types/api-types";
+import type { StatusResponse } from "../../types/api-types";
 
 import { formatElapsed } from "./elapsed";
 import styles from "./Header.module.css";
 import { TABS } from "./tabs";
 
 interface HeaderProps {
-  status: UiStatus | undefined;
+  status: StatusResponse | undefined;
   now: number;
 }
 

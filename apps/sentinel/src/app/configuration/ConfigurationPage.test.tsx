@@ -20,12 +20,13 @@ import { withProviders } from "../../test/providers";
 import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
-import type { UiConfiguration, UiSetting } from "../../types/api-types";
+import type { ConfigurationResponse, SettingInfo } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 import { createQueryClient } from "../server/queryClient";
 
-type Answer = UiConfiguration | 401 | 403 | 500 | "malformed" | "html" | "hang";
+type Answer =
+  ConfigurationResponse | 401 | 403 | 500 | "malformed" | "html" | "hang";
 
 const NOW = Date.parse("2027-01-01T00:00:00Z");
 
@@ -66,12 +67,12 @@ const renderPage = async (onUnauthorized = () => undefined) => {
   return router;
 };
 
-const show = (configuration: UiConfiguration) => {
+const show = (configuration: ConfigurationResponse) => {
   answer(configuration);
   return renderPage();
 };
 
-const withGroups = (...groups: UiSetting[][]): UiConfiguration => ({
+const withGroups = (...groups: SettingInfo[][]): ConfigurationResponse => ({
   ...CONFIGURATION,
   groups: groups.map((settings, i) => ({ name: `Group ${i}`, settings })),
 });

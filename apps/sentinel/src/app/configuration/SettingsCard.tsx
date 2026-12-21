@@ -5,7 +5,7 @@ import { FC, useId, useState } from "react";
 import { PulsingDots } from "@tsmono/react/components";
 
 import { useApi } from "../../state/api";
-import type { UiConfiguration } from "../../types/api-types";
+import type { ConfigurationResponse } from "../../types/api-types";
 import { Breakable, SidewaysScroll } from "../overview/OverviewTable";
 import { configurationOptions } from "../server/queries";
 import { Choice } from "../shell/Choice";
@@ -94,7 +94,7 @@ export const SettingsCard: FC = () => {
 };
 
 interface SettingsTableProps {
-  configuration: UiConfiguration;
+  configuration: ConfigurationResponse;
   groups: { name: string; rows: SettingRow[] }[];
   /** Whether any source is known; without one, Source and Default are left out. */
   sources: boolean;
@@ -184,10 +184,10 @@ const SettingsTable: FC<SettingsTableProps> = ({
   );
 };
 
-const RowNote: FC<{ row: SettingRow; configuration: UiConfiguration }> = ({
-  row,
-  configuration,
-}) => {
+const RowNote: FC<{
+  row: SettingRow;
+  configuration: ConfigurationResponse;
+}> = ({ row, configuration }) => {
   if (row.key === "tasks" && configuration.tasks_loaded !== null) {
     return (
       <>

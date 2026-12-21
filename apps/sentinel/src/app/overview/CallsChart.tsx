@@ -3,7 +3,7 @@ import { FC, KeyboardEvent, PointerEvent, useId, useState } from "react";
 
 import { useResizeObserver } from "@tsmono/react/hooks";
 
-import type { UiCalls } from "../../types/api-types";
+import type { CallsResponse } from "../../types/api-types";
 
 import {
   bucketLabel,
@@ -256,7 +256,7 @@ const Readout: FC<{ lines: ReadoutLine[]; x: number; width: number }> = ({
 };
 
 interface CallsChartProps {
-  data: UiCalls | undefined;
+  data: CallsResponse | undefined;
   /** No data, and none coming: the last fetch failed. */
   failed: boolean;
   muted: boolean;
