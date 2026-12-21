@@ -1,0 +1,147 @@
+.card {
+  min-width: 0;
+}
+
+/* Room for a provider's model name beside every figure. */
+.table {
+  min-width: 700px;
+}
+
+.roleColumn {
+  width: 16%;
+}
+
+.modelColumn {
+  width: 32%;
+}
+
+.callsColumn {
+  width: 12%;
+}
+
+.tokensColumn {
+  width: 10%;
+}
+
+.connectionsColumn {
+  width: 20%;
+}
+
+.role,
+.model {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+  overflow-wrap: break-word;
+}
+
+.role {
+  font-weight: 600;
+}
+
+/* Under a figure: a failed count, a shared pool, an adaptive limit. */
+.note {
+  display: block;
+  color: var(--bs-secondary-color);
+  font-family: var(--bs-body-font-family);
+  font-size: 0.7rem;
+  font-weight: 400;
+  white-space: normal;
+}
+
+/* A role never called is present but quiet. */
+.idle .role {
+  font-weight: 400;
+  color: var(--bs-secondary-color);
+}
+
+/* The calls of no role: a tally, set apart from the roles above it. */
+.other > * {
+  border-top: 1px solid var(--bs-border-color);
+  color: var(--bs-secondary-color);
+}
+
+.other .role {
+  font-family: var(--bs-body-font-family);
+  font-weight: 400;
+  font-style: italic;
+  cursor: help;
+}
+
+.connections {
+  padding-left: 20px;
+}
+
+.figure {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bar,
+.noBar {
+  flex: 0 0 48px;
+  height: 8px;
+}
+
+.bar {
+  border-radius: 2px;
+  overflow: hidden;
+  background-color: var(--bs-secondary-bg);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background-color: var(--bs-primary);
+}
+
+/* At or past the limit calls wait for a connection: worth noticing, not an
+   error, as the in-flight strip's Judging bar. */
+.full .fill {
+  background-color: var(--bs-warning);
+}
+
+.ratio {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.limit {
+  color: var(--bs-secondary-color);
+}
+
+/* The note sits under the figures, past the bar's place. */
+.connections .note {
+  padding-left: calc(48px + 0.5rem);
+}
+
+/* On a phone the Role column is narrower, so figures show beside it. Fixed
+   layout gives a percentage column whatever is left over, so every column
+   has a width in pixels here, adding up to the table's. */
+@media (max-width: 575.98px) {
+  .table {
+    min-width: 690px;
+  }
+
+  .roleColumn {
+    width: 110px;
+  }
+
+  .modelColumn {
+    width: 190px;
+  }
+
+  .callsColumn {
+    width: 90px;
+  }
+
+  .tokensColumn {
+    width: 70px;
+  }
+
+  .connectionsColumn {
+    width: 160px;
+  }
+}

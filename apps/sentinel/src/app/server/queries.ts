@@ -54,6 +54,13 @@ export const monitorsOptions = (api: SentinelUiApi, live: boolean) =>
     ...polled(live),
   });
 
+export const modelRolesOptions = (api: SentinelUiApi, live: boolean) =>
+  queryOptions({
+    queryKey: ["model-roles"] as const,
+    queryFn: () => api.getModelRoles(),
+    ...polled(live),
+  });
+
 // Keyed by window, so a change of window fetches only the calls. Until the new
 // window answers, the last window's chart stays (as placeholder data). Each
 // window's last answer is kept for the whole visit (there are only four), so
