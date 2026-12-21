@@ -201,6 +201,19 @@ describe("when the counts can't be read", () => {
     expect(within(footer()).queryByText("Update failed")).toBeNull();
   });
 
+  it("stops saying the update failed on leaving Overview", async () => {
+    answer(IN_FLIGHT, "down");
+    await renderOverview();
+    await nextPoll();
+    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+
+    const nav = within(screen.getByRole("navigation", { name: "Sections" }));
+    fireEvent.click(nav.getByRole("link", { name: "Configuration" }));
+    await settle();
+    expect(within(footer()).queryByText("Update failed")).toBeNull();
+    expect(within(footer()).queryByRole("alert")).toBeNull();
+  });
+
   it("shows dashes when it has never had counts", async () => {
     answer("down");
     await renderOverview();

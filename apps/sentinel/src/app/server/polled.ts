@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Query, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
 import { useApi } from "../../state/api";
@@ -54,6 +54,8 @@ export interface PollHealth {
   failure: PollFailure;
 }
 
+const isStatus = (query: Query): boolean => query.queryKey[0] === "status";
+
 /** How fresh the polled data on screen is, across the shell and the page. */
 export const usePollHealth = (): PollHealth => {
   const cache = useQueryClient().getQueryCache();
@@ -63,15 +65,20 @@ export const usePollHealth = (): PollHealth => {
     });
   const subscribe = (onChange: () => void) => cache.subscribe(onChange);
 
+  // Until the status has answered there is nothing to say the data is "of";
+  // after that, a page query still awaiting its first answer is not older.
   const updatedAt = useSyncExternalStore(subscribe, () => {
-    const times = onScreen()
+    const queries = onScreen();
+    const status = queries.find(isStatus);
+    if (!status || status.state.dataUpdatedAt === 0) return undefined;
+    const times = queries
       .map((query) => query.state.dataUpdatedAt)
       .filter((at) => at > 0);
-    return times.length > 0 ? Math.min(...times) : undefined;
+    return Math.min(...times);
   });
   const failure = useSyncExternalStore(subscribe, (): PollFailure => {
     const failing = onScreen().filter((query) => isFailing(query.state));
-    if (failing.some((query) => query.queryKey[0] === "status")) {
+    if (failing.some(isStatus)) {
       return "unreachable";
     }
     return failing.length > 0 ? "failed" : null;

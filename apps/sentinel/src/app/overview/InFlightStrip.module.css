@@ -12,10 +12,6 @@
   font-size: 0.8rem;
 }
 
-.stale {
-  opacity: 0.55;
-}
-
 .cell {
   flex: 1 1 150px;
   display: flex;
@@ -85,10 +81,6 @@
   background-color: var(--bs-warning);
 }
 
-.full .count {
-  color: var(--bs-warning-text-emphasis);
-}
-
 .waiting {
   background-color: var(--bs-primary-bg-subtle);
 }
@@ -108,4 +100,16 @@
   height: 0.8em;
   border-radius: 2px;
   background-color: var(--bs-secondary-bg);
+}
+
+/* Out of date: the bar fades and the counts take the muted text colour,
+   which keeps readable contrast in both themes. Placed last to win over the
+   Human review emphasis. */
+.stale .bar {
+  opacity: 0.45;
+}
+
+.stale .count,
+.stale .waiting .count {
+  color: var(--bs-secondary-color);
 }

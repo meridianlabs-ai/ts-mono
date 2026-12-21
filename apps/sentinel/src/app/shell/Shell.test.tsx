@@ -230,12 +230,31 @@ describe("when the server can't be reached", () => {
 
   it("shows no server details when it has never answered", async () => {
     answer("down");
-    server.use(http.get("*/api/in-flight", () => HttpResponse.error()));
     await renderApp();
     expect(unreachable()).toBeTruthy();
     expect(within(header()).queryByText("Serving")).toBeNull();
     expect(within(header()).queryByText(/^Up /)).toBeNull();
     expect(within(footer()).queryByText(/Updated/)).toBeNull();
+  });
+
+  it("gives no update time while the status has never answered, though the page's data has", async () => {
+    answer("down");
+    await renderApp("/overview");
+    expect(within(overview()).getByText("Running")).toBeTruthy();
+    expect(within(overview()).queryByRole("meter")).toBeTruthy();
+    expect(unreachable()).toBeTruthy();
+    await nextPoll();
+    expect(unreachable()).toBeTruthy();
+    expect(within(footer()).queryByText(/Updated/)).toBeNull();
+  });
+
+  it("gives the status's update time while the page's first answer is pending", async () => {
+    answer(STATUS);
+    server.use(
+      http.get("*/api/in-flight", () => new Promise<never>(() => undefined))
+    );
+    await renderApp("/overview");
+    expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
   });
 
   it("keeps saying so while the next poll is in flight", async () => {

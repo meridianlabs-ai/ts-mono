@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiServer } from "../../api/api-server";
 import { App } from "../../App";
-import { CONFIGURATION, setting, STATUS } from "../../test/fixtures";
+import { CONFIGURATION, IN_FLIGHT, setting, STATUS } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
@@ -26,6 +26,7 @@ const answer = (...answers: Answer[]) => {
       calls.status++;
       return HttpResponse.json(STATUS);
     }),
+    http.get("*/api/in-flight", () => HttpResponse.json(IN_FLIGHT)),
     http.get("*/api/configuration", () => {
       const next = answers[Math.min(calls.configuration++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
