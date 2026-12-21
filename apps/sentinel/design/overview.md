@@ -46,7 +46,9 @@ bucket.
 buttons, terminate, reject and errors, each with its mark and its count in the
 window; and the window: 15m, 1h (the default), 6h, 24h. Clicking a legend
 button shows only that series' marks; clicking it again shows all three.
-Clicking another while one is shown alone shows that one alone instead.
+Clicking another while one is shown alone shows that one alone instead. For
+screen readers each button is "Show only reject" (and so on), pressed while
+its series is the one shown alone, with its count as its description.
 
 **The chart.** A filled area with a line on top: calls per minute in each
 bucket. Buckets are 15 seconds for 15m, a minute for 1h, 5 minutes for 6h and
@@ -62,8 +64,14 @@ errors as a dark triangle. The shapes differ, so they read without colour.
 The marks are not links yet; the Decisions tab they will lead to isn't built.
 
 **Time.** The x-axis labels are clock times in the viewer's own time zone,
-on a 24-hour clock, at round times (every 3 minutes for 15m, 15 for 1h, 90
-for 6h, 6 hours for 24h), with fewer, further apart, when the chart is narrow.
+on a 24-hour clock, at round times. The design asks for five labels; they
+are put at round times instead of five even points, which would fall at
+times like 13:04 (and 13:04:45 on 15m), so the count depends on where the
+round times fall: every 3 minutes for 15m (5 or 6 labels), 15 for 1h, 90 for
+6h and 6 hours for 24h (4 or 5 each) at desktop width. A narrow chart uses a
+wider step where the labels would crowd, keeping at least three. Labels
+follow local time through daylight-saving changes: the hour the clocks skip
+has no labels, and the hour they repeat is labelled both times.
 On 6h and 24h a label at midnight gives the date instead, such as "Dec 20",
 so which day a time is on is never in doubt. A label at an edge is aligned to
 the edge, with a small tick at its exact time.
@@ -87,7 +95,11 @@ terminate or errors lane is the normal, healthy state.
 
 **Reading a bucket.** Hovering anywhere over the chart or the lanes draws a
 dashed line at that bucket and a small box with its time span, its calls, and
-any terminate, reject or error counts (only the series shown). The chart is
+any terminate, reject or error counts (only the series shown). A finger
+dragged sideways across the chart does the same, and its reading stays when
+it is lifted; dragging up or down still scrolls the page. The box stays on
+the bucket's time when a poll moves the window on, and goes when that bucket
+leaves the window. The chart is
 also one keyboard stop: focusing it reads the latest bucket, the left and
 right arrow keys move a bucket at a time, Home and End go to the first and
 last, and Escape hides the box. For screen readers it is a slider whose value
@@ -97,9 +109,11 @@ text is what the box says.
 visit to Configuration and back starts at 1h, as Live / Paused does. Each
 window is its own request, so changing it refetches only the calls, not the
 in-flight strip. Until the new window answers, the old window's chart stays,
-faded, rather than flashing empty. While Paused, choosing a window fetches it
-once unless it was fetched in the last five minutes; one that was shows as it
-was then, and "Updated" gives its age.
+faded, as are the call count and legend counts in the header, rather than
+flashing empty. Each window's last answer is kept for the whole visit. While
+Paused, choosing a window shows what that window last had, however old, and
+"Updated" gives its age; a window never fetched on this visit is fetched
+once, so there is something to show.
 
 **Text alternative.** The chart is an image whose label sums up the window:
 "Calls over the last hour: 285 calls, 1 terminate, 11 rejects, 2 errors.
