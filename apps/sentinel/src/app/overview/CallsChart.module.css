@@ -1,0 +1,192 @@
+/* A grid of a label gutter and the plot, so rows added under the chart (the
+   judging-time strip) share its x-axis by sitting in the same columns. */
+.chart {
+  display: grid;
+  grid-template-columns: var(--calls-gutter) minmax(0, 1fr);
+  column-gap: 8px;
+}
+
+.gutter {
+  position: relative;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+  color: var(--bs-secondary-color);
+  text-align: right;
+}
+
+.gutterLabel {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.gutterLabel.hidden {
+  opacity: 0.4;
+}
+
+.plot {
+  position: relative;
+  min-width: 0;
+  border-radius: 2px;
+}
+
+/* Takes the pointer and the keyboard over the plot and lanes, above the
+   drawing, so the drawing stays a plain image with its summary. */
+.cursorTarget {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: 2px;
+  /* A finger dragged sideways moves the readout; up and down still scroll. */
+  touch-action: pan-y;
+}
+
+.cursorTarget:focus-visible {
+  outline: 2px solid var(--bs-focus-ring-color, var(--bs-primary));
+  outline-offset: 2px;
+}
+
+.svg {
+  display: block;
+  /* Marks at the first and last bucket overhang the plot's edges. */
+  overflow: visible;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+}
+
+.grid {
+  stroke: var(--bs-border-color-translucent);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.baseline {
+  stroke: var(--bs-border-color);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.area {
+  fill: var(--bs-primary-bg-subtle);
+}
+
+.line {
+  fill: none;
+  stroke: var(--bs-primary);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dot {
+  fill: var(--bs-body-bg);
+  stroke: var(--bs-primary);
+  stroke-width: 2;
+}
+
+/* The bucket now falls in: counted so far, so not drawn as part of the line. */
+.current {
+  fill: var(--bs-tertiary-bg);
+}
+
+/* No data: the time before counting began, hatched so it can't be taken for
+   a line at zero. */
+.hatch {
+  stroke: var(--bs-secondary-color);
+  stroke-opacity: 0.3;
+  stroke-width: 1;
+}
+
+.beforeLabel {
+  fill: var(--bs-secondary-color);
+  font-family: var(--bs-body-font-family);
+  font-size: 0.75rem;
+}
+
+.beforeLabelBack {
+  fill: var(--bs-body-bg);
+}
+
+.tickMark {
+  stroke: var(--bs-border-color);
+  shape-rendering: crispEdges;
+}
+
+.tick {
+  fill: var(--bs-secondary-color);
+}
+
+.key {
+  flex: none;
+  overflow: visible;
+}
+
+.terminate {
+  fill: var(--calls-terminate);
+}
+
+.reject {
+  fill: var(--calls-reject);
+}
+
+.errors {
+  fill: var(--calls-errors);
+}
+
+.cursor {
+  stroke: var(--bs-secondary-color);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  shape-rendering: crispEdges;
+  pointer-events: none;
+}
+
+.message {
+  fill: var(--bs-secondary-color);
+  font-family: var(--bs-body-font-family);
+  font-size: 0.8rem;
+}
+
+/* Data from before a failed update, or another window's while the chosen one
+   loads. */
+.muted .drawn {
+  opacity: 0.45;
+}
+
+.muted .gutter {
+  opacity: 0.6;
+}
+
+.readout {
+  position: absolute;
+  top: 8px;
+  z-index: 1;
+  min-width: 7rem;
+  padding: 6px 8px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  background-color: var(--bs-body-bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.readoutTime {
+  font-family: var(--bs-font-monospace);
+  font-weight: 600;
+}
+
+.readoutLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.readoutNote {
+  color: var(--bs-secondary-color);
+}

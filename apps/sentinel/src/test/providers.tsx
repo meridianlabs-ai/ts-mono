@@ -4,7 +4,7 @@ import { FC, ReactNode } from "react";
 import type { SentinelUiApi } from "../api/api";
 import { ApiProvider } from "../state/api";
 
-import { CONFIGURATION, IN_FLIGHT, STATUS } from "./fixtures";
+import { calls, CONFIGURATION, IN_FLIGHT, STATUS } from "./fixtures";
 
 export const fakeApi = (
   overrides: Partial<SentinelUiApi> = {}
@@ -12,6 +12,7 @@ export const fakeApi = (
   getStatus: () => Promise.resolve(STATUS),
   getConfiguration: () => Promise.resolve(CONFIGURATION),
   getInFlight: () => Promise.resolve(IN_FLIGHT),
+  getCalls: (window) => Promise.resolve(calls(window)),
   ...overrides,
 });
 

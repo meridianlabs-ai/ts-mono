@@ -51,11 +51,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["calls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         JsonValue: unknown;
+        /**
+         * UiCalls
+         * @description The agent model calls that ended in each bucket of a window ending now, as the Overview page's Calls chart draws them: counts only, naming no call, run or eval. A call is counted once, in the bucket it ended in.
+         */
+        UiCalls: {
+            /**
+             * Window
+             * @enum {string}
+             */
+            window: "15m" | "1h" | "6h" | "24h";
+            /** Bucket Seconds */
+            bucket_seconds: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Calls */
+            calls: number;
+            /** Terminate */
+            terminate: number;
+            /** Reject */
+            reject: number;
+            /** Errors */
+            errors: number;
+            /** Buckets */
+            buckets: components["schemas"]["UiCallsBucket"][];
+        };
+        /**
+         * UiCallsBucket
+         * @description The calls that ended in one bucket of time.
+         */
+        UiCallsBucket: {
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Calls */
+            calls: number;
+            /** Terminate */
+            terminate: number;
+            /** Reject */
+            reject: number;
+            /** Errors */
+            errors: number;
+        };
         /**
          * UiConfiguration
          * @description The settings the server runs with, which don't change while it runs.
@@ -96,6 +159,14 @@ export interface components {
             idempotent: boolean;
             /** Headers */
             headers: string[];
+        };
+        /**
+         * UiError
+         * @description Why a request to the API was refused.
+         */
+        UiError: {
+            /** Error */
+            error: string;
         };
         /**
          * UiGenerateSetting
@@ -312,6 +383,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UiInFlight"];
+                };
+            };
+        };
+    };
+    calls: {
+        parameters: {
+            query?: {
+                /** @description The window, ending now. Anything else, or the window given more than once, is refused with a 400. */
+                window?: "15m" | "1h" | "6h" | "24h";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiCalls"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiError"];
                 };
             };
         };

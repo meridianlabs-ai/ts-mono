@@ -1,0 +1,491 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { createMemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { apiServer } from "../../api/api-server";
+import { App } from "../../App";
+import {
+  calls,
+  CONFIGURATION,
+  IN_FLIGHT,
+  NOW,
+  STATUS,
+} from "../../test/fixtures";
+import { withProviders } from "../../test/providers";
+import { ImmediateResizeObserver, OBSERVED_WIDTH } from "../../test/resize";
+import { server } from "../../test/setup-msw";
+import { advance, settle } from "../../test/timers";
+import type { CallsWindow, UiCalls } from "../../types/api-types";
+import { routes } from "../routes";
+import { POLL_MS } from "../server/queries";
+
+import { isCallsWindow, Series } from "./calls";
+
+type Reply = UiCalls | "down" | "hang" | "malformed" | Promise<UiCalls>;
+
+// Answers each calls request with `reply` for the window asked for, and counts
+// the requests of each route.
+const serve = (
+  reply: (window: CallsWindow, request: number) => Reply = (window) =>
+    calls(window)
+) => {
+  const asked: string[] = [];
+  let inFlight = 0;
+  server.use(
+    http.get("*/api/status", () => HttpResponse.json(STATUS)),
+    http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION)),
+    http.get("*/api/in-flight", () => {
+      inFlight++;
+      return HttpResponse.json(IN_FLIGHT);
+    }),
+    http.get("*/api/calls", async ({ request }) => {
+      const window = new URL(request.url).searchParams.get("window") ?? "";
+      asked.push(window);
+      if (!isCallsWindow(window)) throw new Error(`asked for ${window}`);
+      const next = reply(window, asked.length);
+      if (next === "hang") return new Promise<never>(() => undefined);
+      if (next === "down") return HttpResponse.error();
+      if (next === "malformed") return HttpResponse.json({ calls: "many" });
+      return HttpResponse.json(await next);
+    })
+  );
+  return { asked, inFlight: () => inFlight };
+};
+
+const renderOverview = async () => {
+  const router = createMemoryRouter(routes, { initialEntries: ["/overview"] });
+  render(<App router={router} />, { wrapper: withProviders(apiServer()) });
+  await settle();
+};
+
+const card = () => screen.getByRole("region", { name: "Calls" });
+const inCard = () => within(card());
+const chart = () => inCard().getByRole("img");
+const slider = () => inCard().getByRole("slider", { name: "Time bucket" });
+const bucketCount = () => Number(slider().getAttribute("aria-valuemax"));
+const readout = () => slider().getAttribute("aria-valuetext");
+const legend = (series: Series) =>
+  inCard().getByRole("button", { name: `Show only ${series}` });
+const windowButton = (window: CallsWindow) =>
+  within(inCard().getByRole("group", { name: "Window" })).getByRole("button", {
+    name: window,
+  });
+const marks = (series: Series) => [
+  ...card().querySelectorAll<SVGGElement>(
+    `[data-lane="${series}"] [data-count]`
+  ),
+];
+const lineBuckets = () =>
+  Number(card().querySelector("[data-line]")?.getAttribute("data-line") ?? 0);
+const footer = () => within(screen.getByRole("contentinfo"));
+const mutedCounts = () => card().querySelectorAll("[data-muted]").length;
+const hoverBucket = (index: number) =>
+  fireEvent.pointerMove(slider(), {
+    pointerType: "mouse",
+    clientX: ((index + 0.5) * OBSERVED_WIDTH) / bucketCount(),
+  });
+
+// 12:00 UTC is 17:30 in the tests' zone (UTC+5:30); see setup-tz.ts.
+const BUSY = calls("1h", {
+  counts: (i) =>
+    i === 10
+      ? { calls: 7, reject: 2 }
+      : i === 20
+        ? { calls: 4, terminate: 1, errors: 1 }
+        : i === 30
+          ? { calls: 3, reject: 1 }
+          : { calls: 3 },
+});
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("the window", () => {
+  it("starts at an hour", async () => {
+    const { asked } = serve();
+    await renderOverview();
+    expect(asked).toEqual(["1h"]);
+    expect(windowButton("1h").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([
+    ["15m", 60],
+    ["6h", 72],
+    ["24h", 96],
+  ] as const)("asks for %s and draws its %i buckets", async (window, count) => {
+    const { asked } = serve();
+    await renderOverview();
+    fireEvent.click(windowButton(window));
+    await settle();
+    expect(asked).toEqual(["1h", window]);
+    expect(windowButton(window).getAttribute("aria-pressed")).toBe("true");
+    expect(bucketCount()).toBe(count);
+  });
+
+  it("keeps the last window's chart, muted, until the new one answers, and leaves the in-flight strip alone", async () => {
+    let release: (body: UiCalls) => void = () => undefined;
+    const pending = new Promise<UiCalls>((resolve) => (release = resolve));
+    const { inFlight } = serve((window) =>
+      window === "24h" ? pending : calls(window)
+    );
+    await renderOverview();
+    const before = inFlight();
+
+    expect(mutedCounts()).toBe(0);
+    fireEvent.click(windowButton("24h"));
+    await settle();
+    expect(bucketCount()).toBe(60);
+    expect(card().getAttribute("aria-busy")).toBe("true");
+    // The total and the three legend counts are the last window's.
+    expect(mutedCounts()).toBe(4);
+    expect(inFlight()).toBe(before);
+
+    release(calls("24h"));
+    await settle();
+    expect(bucketCount()).toBe(96);
+    expect(card().getAttribute("aria-busy")).toBe("false");
+    expect(mutedCounts()).toBe(0);
+  });
+
+  it("while Paused, shows what a window last had and fetches only a window never fetched", async () => {
+    const { asked } = serve((window, request) =>
+      calls(window, { counts: () => ({ calls: request }) })
+    );
+    await renderOverview();
+    const refresh = within(footer().getByRole("group", { name: "Refresh" }));
+    fireEvent.click(refresh.getByRole("button", { name: "Paused" }));
+
+    fireEvent.click(windowButton("15m"));
+    await settle();
+    expect(asked).toEqual(["1h", "15m"]);
+    expect(bucketCount()).toBe(60);
+    expect(inCard().getByText("120")).toBeTruthy();
+
+    // Back to 1h, minutes later: its first answer, not a new one.
+    await advance(10 * 60_000);
+    fireEvent.click(windowButton("1h"));
+    await settle();
+    expect(asked).toEqual(["1h", "15m"]);
+    expect(inCard().getByText("60")).toBeTruthy();
+    expect(footer().getByText("Updated 10m ago")).toBeTruthy();
+
+    fireEvent.click(windowButton("15m"));
+    await settle();
+    expect(asked).toEqual(["1h", "15m"]);
+    expect(inCard().getByText("120")).toBeTruthy();
+  });
+});
+
+describe("the header", () => {
+  it("gives the window's calls and each series' count", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    expect(inCard().getByRole("heading", { name: "Calls" })).toBeTruthy();
+    expect(inCard().getByText("185")).toBeTruthy();
+    expect(legend("terminate").textContent).toBe("terminate 1");
+    expect(legend("reject").textContent).toBe("reject 3");
+    expect(legend("errors").textContent).toBe("errors 1");
+    expect(
+      inCard().getByRole("button", {
+        name: "Show only reject",
+        description: "3",
+      })
+    ).toBeTruthy();
+  });
+
+  it("isolates a series and restores all on a second click", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    const pressed = () =>
+      (["terminate", "reject", "errors"] as const).map(
+        (series) => legend(series).getAttribute("aria-pressed") === "true"
+      );
+    expect(pressed()).toEqual([false, false, false]);
+
+    fireEvent.click(legend("reject"));
+    expect(pressed()).toEqual([false, true, false]);
+    expect(legend("reject").getAttribute("aria-describedby")).toBeTruthy();
+    expect(marks("reject")).toHaveLength(2);
+    expect(marks("terminate")).toHaveLength(0);
+    expect(marks("errors")).toHaveLength(0);
+
+    fireEvent.click(legend("terminate"));
+    expect(pressed()).toEqual([true, false, false]);
+    expect(marks("terminate")).toHaveLength(1);
+
+    fireEvent.click(legend("terminate"));
+    expect(pressed()).toEqual([false, false, false]);
+    expect(marks("errors")).toHaveLength(1);
+  });
+});
+
+describe("the chart", () => {
+  it.each([
+    ["15m buckets of 15 seconds", "15m", 5, "30 / min", "15"],
+    ["1h buckets of a minute", "1h", 5, "6 / min", "3"],
+    ["24h buckets of 15 minutes", "24h", 30, "3 / min", "1.5"],
+  ] as const)(
+    "scales %s to calls per minute",
+    async (_, window, perBucket, top, mid) => {
+      serve((asked) => calls(asked, { counts: () => ({ calls: perBucket }) }));
+      await renderOverview();
+      fireEvent.click(windowButton(window));
+      await settle();
+      expect(inCard().getByText(top)).toBeTruthy();
+      expect(inCard().getByText(mid)).toBeTruthy();
+    }
+  );
+
+  it("puts each mark in its lane, at its bucket, and a larger dot for more than one reject", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    const at = (index: number) => BUSY.buckets[index]?.start;
+    expect(
+      marks("reject").map((mark) => [
+        mark.dataset.start,
+        mark.dataset.count,
+        mark.dataset.size,
+      ])
+    ).toEqual([
+      [at(10), "2", "large"],
+      [at(30), "1", undefined],
+    ]);
+    expect(marks("terminate").map((mark) => mark.dataset.start)).toEqual([
+      at(20),
+    ]);
+    expect(marks("errors").map((mark) => mark.dataset.start)).toEqual([at(20)]);
+  });
+
+  it("says what the window holds in its text alternative", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    expect(chart().getAttribute("aria-label")).toBe(
+      "Calls over the last hour: 185 calls, 1 terminate, 3 rejects, 1 error. Peak 7 per minute at 16:41."
+    );
+  });
+
+  it("labels the x-axis in local time", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    const labels = [...card().querySelectorAll("svg[role=img] text")].map(
+      (text) => text.textContent
+    );
+    expect(labels).toEqual(["16:45", "17:00", "17:15", "17:30"]);
+  });
+
+  it("draws a window with no calls as a line at zero with empty lanes", async () => {
+    serve();
+    await renderOverview();
+    expect(lineBuckets()).toBe(59);
+    for (const series of ["terminate", "reject", "errors"] as const) {
+      expect(marks(series)).toHaveLength(0);
+    }
+    expect(chart().getAttribute("aria-label")).toMatch(
+      /^Calls over the last hour: 0 calls, 0 terminates, 0 rejects, 0 errors\.$/
+    );
+  });
+
+  it("draws the time before counting began as no data, not as zero", async () => {
+    // Counting began 20 minutes and 10 seconds into the hour.
+    serve(() =>
+      calls("1h", {
+        since: "2026-06-01T11:21:10Z",
+        counts: (i) => (i >= 20 ? { calls: 2 } : {}),
+      })
+    );
+    await renderOverview();
+    expect(card().querySelector("[data-region=before]")).toBeTruthy();
+    expect(
+      inCard().getByText("No data before the server started at 16:51")
+    ).toBeTruthy();
+    // Buckets 0-19 are before it, 20 holds it, 59 is current.
+    expect(lineBuckets()).toBe(38);
+
+    hoverBucket(5);
+    expect(readout()).toBe("16:36–16:37, No data: counting began at 16:51:10");
+    hoverBucket(20);
+    expect(readout()).toBe("16:51–16:52, 2 calls, Counted from 16:51:10");
+    expect(chart().getAttribute("aria-label")).toMatch(
+      /Counting began at 16:51; there is no data before it\.$/
+    );
+  });
+
+  it("draws only no data and the current bucket when counting began inside it", async () => {
+    serve(() =>
+      calls("1h", {
+        since: "2026-06-01T12:00:20Z",
+        counts: (i) => (i === 59 ? { calls: 1 } : {}),
+      })
+    );
+    await renderOverview();
+    expect(card().querySelector("[data-line]")).toBeNull();
+    expect(card().querySelector("[data-region=before]")).toBeTruthy();
+    hoverBucket(58);
+    expect(readout()).toBe("17:29–17:30, No data: counting began at 17:30:20");
+    hoverBucket(59);
+    expect(readout()).toBe("17:30–17:31, 1 call so far, In progress");
+  });
+
+  it("counts a bucket that starts as counting began as whole", async () => {
+    serve(() => calls("1h", { since: "2026-06-01T11:21:00Z" }));
+    await renderOverview();
+    // Buckets 0-19 end by then; 20-58 are whole.
+    expect(lineBuckets()).toBe(39);
+    hoverBucket(20);
+    expect(readout()).toBe("16:51–16:52, 0 calls");
+    hoverBucket(19);
+    expect(readout()).toBe("16:50–16:51, No data: counting began at 16:51:00");
+  });
+
+  it("leaves the current bucket out of the line, and says it is counted so far", async () => {
+    serve(() =>
+      calls("1h", {
+        counts: (i) => ({ calls: i === 59 ? 1 : 6 }),
+      })
+    );
+    await renderOverview();
+    expect(lineBuckets()).toBe(59);
+    expect(card().querySelector("[data-region=current]")).toBeTruthy();
+    // The partial bucket's 1 call doesn't set the scale or the line.
+    expect(inCard().getByText("8 / min")).toBeTruthy();
+    hoverBucket(59);
+    expect(readout()).toBe("17:30–17:31, 1 call so far, In progress");
+  });
+});
+
+describe("reading a bucket", () => {
+  it("shows the hovered bucket's time, calls and marks", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    hoverBucket(10);
+    expect(readout()).toBe("16:41–16:42, 7 calls, 2 rejects");
+    expect(inCard().getByText("16:41–16:42")).toBeTruthy();
+    expect(inCard().getByText("2 rejects")).toBeTruthy();
+
+    hoverBucket(20);
+    expect(readout()).toBe("16:51–16:52, 4 calls, 1 terminate, 1 error");
+
+    fireEvent.pointerLeave(slider(), { pointerType: "mouse" });
+    expect(inCard().queryByText("16:51–16:52")).toBeNull();
+  });
+
+  it("keeps reading the same bucket when a poll moves the window on, and clears once it leaves", async () => {
+    serve((_, request) =>
+      calls("1h", {
+        now: NOW + (request - 1) * 60_000,
+        counts: () => ({ calls: 3 }),
+      })
+    );
+    await renderOverview();
+    hoverBucket(10);
+    expect(readout()).toBe("16:41–16:42, 3 calls");
+    await advance(POLL_MS);
+    expect(readout()).toBe("16:41–16:42, 3 calls");
+    expect(slider().getAttribute("aria-valuenow")).toBe("10");
+
+    hoverBucket(0);
+    expect(readout()).toBe("16:32–16:33, 3 calls");
+    await advance(POLL_MS);
+    expect(inCard().queryByText("16:32–16:33")).toBeNull();
+    expect(readout()).toBe("Use the arrow keys to read each time bucket");
+  });
+
+  it("leaves an isolated-out series out of the readout", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    fireEvent.click(legend("errors"));
+    hoverBucket(20);
+    expect(readout()).toBe("16:51–16:52, 4 calls, 1 error");
+  });
+
+  it("moves between buckets with the arrow keys", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    fireEvent.focus(slider());
+    expect(slider().getAttribute("aria-valuenow")).toBe("60");
+    expect(readout()).toBe("17:30–17:31, 3 calls so far, In progress");
+
+    fireEvent.keyDown(slider(), { key: "ArrowLeft" });
+    expect(readout()).toBe("17:29–17:30, 3 calls");
+    fireEvent.keyDown(slider(), { key: "Home" });
+    expect(slider().getAttribute("aria-valuenow")).toBe("1");
+    expect(readout()).toBe("16:31–16:32, 3 calls");
+    for (let i = 0; i < 10; i++) {
+      fireEvent.keyDown(slider(), { key: "ArrowRight" });
+    }
+    expect(readout()).toBe("16:41–16:42, 7 calls, 2 rejects");
+    fireEvent.keyDown(slider(), { key: "End" });
+    expect(slider().getAttribute("aria-valuenow")).toBe("60");
+
+    fireEvent.keyDown(slider(), { key: "Escape" });
+    expect(inCard().queryByText("17:30–17:31")).toBeNull();
+  });
+});
+
+describe("refreshing", () => {
+  it("polls the chosen window, and stops while Paused", async () => {
+    const { asked } = serve();
+    await renderOverview();
+    await advance(POLL_MS);
+    expect(asked).toEqual(["1h", "1h"]);
+
+    const refresh = within(footer().getByRole("group", { name: "Refresh" }));
+    fireEvent.click(refresh.getByRole("button", { name: "Paused" }));
+    await advance(POLL_MS);
+    await advance(POLL_MS);
+    expect(asked).toEqual(["1h", "1h"]);
+  });
+
+  it("shows placeholders while the first answer is awaited", async () => {
+    serve(() => "hang");
+    await renderOverview();
+    expect(card().getAttribute("aria-busy")).toBe("true");
+    expect(chart().getAttribute("aria-label")).toBe("Calls: loading.");
+    expect(legend("reject").textContent).toBe("reject ");
+  });
+
+  it("keeps the last chart, marked out of date, when a poll fails", async () => {
+    serve((_, request) => (request === 1 ? BUSY : "down"));
+    await renderOverview();
+    await advance(POLL_MS);
+    expect(bucketCount()).toBe(60);
+    expect(legend("reject").textContent).toBe("reject 3");
+    expect(
+      inCard().getByText("These counts are from before the last update failed.")
+    ).toBeTruthy();
+    expect(footer().getByText("Update failed")).toBeTruthy();
+  });
+
+  it.each([
+    ["fails", "down"],
+    ["is the wrong shape", "malformed"],
+  ] as const)(
+    "shows dashes and no chart when the first answer %s",
+    async (_, reply) => {
+      serve(() => reply);
+      await renderOverview();
+      expect(card().getAttribute("aria-busy")).toBe("false");
+      expect(legend("reject").textContent).toBe("reject —unknown");
+      expect(chart().getAttribute("aria-label")).toBe("Calls: no data.");
+      expect(inCard().queryByRole("slider")).toBeNull();
+      expect(footer().getByText("Update failed")).toBeTruthy();
+    }
+  );
+});

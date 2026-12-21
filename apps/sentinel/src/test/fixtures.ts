@@ -1,4 +1,7 @@
 import type {
+  CallsWindow,
+  UiCalls,
+  UiCallsBucket,
   UiConfiguration,
   UiEndpoint,
   UiInFlight,
@@ -21,6 +24,61 @@ export const IN_FLIGHT = {
   human_review: 2,
   max_agent_calls: 60,
 } satisfies UiInFlight;
+
+/** The tests' clock: the time each test file sets. */
+export const NOW = Date.parse("2026-06-01T12:00:00Z");
+
+const WINDOW_BUCKETS: Record<CallsWindow, [count: number, seconds: number]> = {
+  "15m": [60, 15],
+  "1h": [60, 60],
+  "6h": [72, 300],
+  "24h": [96, 900],
+};
+
+type BucketCounts = Omit<UiCallsBucket, "start">;
+
+/**
+ * A calls answer as the server builds it: the window's buckets, oldest first,
+ * the last the one `now` falls in, and totals that are their sums.
+ */
+export const calls = (
+  window: CallsWindow = "1h",
+  {
+    now = NOW,
+    since = "2026-05-01T00:00:00Z",
+    counts = () => ({}),
+  }: {
+    now?: number;
+    since?: string;
+    counts?: (index: number) => Partial<BucketCounts>;
+  } = {}
+): UiCalls => {
+  const [count, seconds] = WINDOW_BUCKETS[window];
+  const span = seconds * 1000;
+  const last = Math.floor(now / span) * span;
+  const buckets = Array.from({ length: count }, (_, index) => ({
+    start: new Date(last - (count - 1 - index) * span)
+      .toISOString()
+      .replace(".000Z", "Z"),
+    calls: 0,
+    terminate: 0,
+    reject: 0,
+    errors: 0,
+    ...counts(index),
+  }));
+  const total = (key: keyof BucketCounts) =>
+    buckets.reduce((sum, bucket) => sum + bucket[key], 0);
+  return {
+    window,
+    bucket_seconds: seconds,
+    since,
+    calls: total("calls"),
+    terminate: total("terminate"),
+    reject: total("reject"),
+    errors: total("errors"),
+    buckets,
+  };
+};
 
 export const setting = (
   key: string,

@@ -2,10 +2,20 @@ import { Query, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
 import { useApi } from "../../state/api";
-import type { UiInFlight, UiStatus } from "../../types/api-types";
+import type {
+  CallsWindow,
+  UiCalls,
+  UiInFlight,
+  UiStatus,
+} from "../../types/api-types";
 
 import { useLive } from "./live";
-import { inFlightOptions, isPolled, statusOptions } from "./queries";
+import {
+  callsOptions,
+  inFlightOptions,
+  isPolled,
+  statusOptions,
+} from "./queries";
 
 export interface Polled<T> {
   data: T | undefined;
@@ -31,6 +41,20 @@ export const useStatus = (live: boolean): Polled<UiStatus> => {
 export const useInFlight = (): Polled<UiInFlight> => {
   const query = useQuery(inFlightOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
+};
+
+export interface PolledCalls extends Polled<UiCalls> {
+  /** `data` is another window's, shown while the chosen one loads. */
+  previous: boolean;
+}
+
+export const useCalls = (window: CallsWindow): PolledCalls => {
+  const query = useQuery(callsOptions(useApi(), useLive(), window));
+  return {
+    data: query.data,
+    failing: isFailing(query),
+    previous: query.isPlaceholderData,
+  };
 };
 
 /** Refetches, at once, every polled query on screen. */

@@ -13,8 +13,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiServer } from "../../api/api-server";
 import { App } from "../../App";
-import { CONFIGURATION, IN_FLIGHT, STATUS } from "../../test/fixtures";
+import {
+  calls as callsAnswer,
+  CONFIGURATION,
+  IN_FLIGHT,
+  STATUS,
+} from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
+import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { UiStatus } from "../../types/api-types";
@@ -33,6 +39,7 @@ const answer = (...answers: Answer[]) => {
   server.use(
     http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION)),
     http.get("*/api/in-flight", () => HttpResponse.json(IN_FLIGHT)),
+    http.get("*/api/calls", () => HttpResponse.json(callsAnswer())),
     http.get("*/api/status", () => {
       const next = answers[Math.min(calls++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
@@ -61,6 +68,7 @@ const refresh = () =>
 const unreachable = () => within(footer()).queryByText("Server unreachable");
 
 beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
   vi.useFakeTimers();
   vi.setSystemTime(STARTED + ((3 * 24 + 4) * 60 + 5) * 60_000);
 });
@@ -68,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("header", () => {

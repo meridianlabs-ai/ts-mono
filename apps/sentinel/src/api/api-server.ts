@@ -1,8 +1,11 @@
 import { ApiError } from "@tsmono/util";
 
 import type {
+  CallsWindow,
   GenerateValue,
   SettingValue,
+  UiCalls,
+  UiCallsBucket,
   UiConfiguration,
   UiEndpoint,
   UiGenerateSetting,
@@ -175,6 +178,55 @@ const isUiInFlight = (value: unknown): value is UiInFlight =>
   isCount(value.max_agent_calls) &&
   value.max_agent_calls >= 1;
 
+const isTime = (value: unknown): value is string =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value));
+
+// A call is counted once, with at most one of the three marks, so a bucket's
+// marks never outnumber its calls.
+const isUiCallsBucket = (value: unknown): value is UiCallsBucket =>
+  isRecord(value) &&
+  isTime(value.start) &&
+  isCount(value.calls) &&
+  isCount(value.terminate) &&
+  isCount(value.reject) &&
+  isCount(value.errors) &&
+  value.terminate + value.reject + value.errors <= value.calls;
+
+type Counted = Pick<UiCalls, "calls" | "terminate" | "reject" | "errors">;
+const COUNTED: (keyof Counted)[] = ["calls", "terminate", "reject", "errors"];
+
+// The buckets come oldest first with none missing, and the window's totals
+// are their sums; the chart's x-axis and legend rely on both.
+const isUiCalls = (value: unknown, window: CallsWindow): value is UiCalls => {
+  if (
+    !isRecord(value) ||
+    value.window !== window ||
+    !isCount(value.bucket_seconds) ||
+    value.bucket_seconds === 0 ||
+    !isTime(value.since) ||
+    !Array.isArray(value.buckets) ||
+    value.buckets.length === 0 ||
+    !value.buckets.every(isUiCallsBucket)
+  ) {
+    return false;
+  }
+  const step = value.bucket_seconds * 1000;
+  const buckets = value.buckets;
+  const contiguous = buckets.every(
+    (bucket, i) =>
+      i === 0 ||
+      Date.parse(bucket.start) - Date.parse(buckets[i - 1]?.start ?? "") ===
+        step
+  );
+  return (
+    contiguous &&
+    COUNTED.every(
+      (key) =>
+        value[key] === buckets.reduce((sum, bucket) => sum + bucket[key], 0)
+    )
+  );
+};
+
 export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   const fetchFn = customFetch ?? fetch;
 
@@ -204,5 +256,7 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
     getStatus: () => getJson("api/status", isUiStatus),
     getConfiguration: () => getJson("api/configuration", isUiConfiguration),
     getInFlight: () => getJson("api/in-flight", isUiInFlight),
+    getCalls: (window) =>
+      getJson(`api/calls?window=${window}`, (body) => isUiCalls(body, window)),
   };
 };
