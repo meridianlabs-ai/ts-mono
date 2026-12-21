@@ -21,8 +21,8 @@ const HELP = {
     "Calls monitors made to the endpoint with fetch, however they ended; each counts once, whatever its retries",
   errors:
     "Calls that raised an error: refused, not sent, timed out or too large. A response is not an error, whatever its status",
-  p50: "Median time of a call, with its retries, from fetch until it was answered",
-  p95: "95th percentile time of a call, with its retries, from fetch until it was answered",
+  p50: "Median time of a call, with its retries, from fetch until it was answered. Calls cancelled or refused before sending aren't timed, so a row can have calls and no time",
+  p95: "95th percentile time of a call, with its retries, from fetch until it was answered. Calls cancelled or refused before sending aren't timed, so a row can have calls and no time",
 };
 
 /**
