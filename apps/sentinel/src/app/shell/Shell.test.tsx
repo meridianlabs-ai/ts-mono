@@ -307,6 +307,20 @@ describe("when the server can't be reached", () => {
     }
   );
 
+  it("says it is unreachable when, after a wrong answer and a recovery, the network fails", async () => {
+    answer("500", STATUS, "down");
+    await renderApp();
+    expect(updateFailed()).toBeTruthy();
+
+    await nextPoll();
+    expect(updateFailed()).toBeNull();
+    expect(unreachable()).toBeNull();
+
+    await nextPoll();
+    expect(unreachable()).toBeTruthy();
+    expect(updateFailed()).toBeNull();
+  });
+
   it("says the update failed when the status has only ever answered wrongly", async () => {
     answer("500");
     await renderApp();
