@@ -102,8 +102,9 @@ export const callsModel = (data: UiCalls): CallsModel => {
       rate: bucket.calls * perMinute,
     };
   });
-  // Only the first bucket can start before counting began and only the last
-  // is current, so the whole buckets are one run.
+  // In order the buckets are: those that end before counting began, at most
+  // one holding its start, the whole ones, then the current one; so the whole
+  // buckets are one run.
   const line = buckets.filter((bucket) => bucket.kind === "whole");
   const max = Math.max(0, ...line.map((bucket) => bucket.rate));
   return {
@@ -122,27 +123,68 @@ const NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 export const formatCount = (count: number): string => NUMBER.format(count);
 
-// The viewer's local time, on a 24-hour clock.
-const CLOCK = new Intl.DateTimeFormat("en-US", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-const CLOCK_SECONDS = new Intl.DateTimeFormat("en-US", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-const DAY = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-});
+interface ZoneFormats {
+  clock: Intl.DateTimeFormat;
+  clockSeconds: Intl.DateTimeFormat;
+  day: Intl.DateTimeFormat;
+}
 
-const dayOf = (ms: number): string => new Date(ms).toDateString();
+// Formats by time zone; `undefined` is the viewer's own, which the app uses.
+// Tests pass a zone to check daylight-saving days.
+const zoneFormats = new Map<string | undefined, ZoneFormats>();
 
-export const clock = (ms: number, seconds = false): string =>
-  (seconds ? CLOCK_SECONDS : CLOCK).format(ms);
+const formats = (timeZone: string | undefined): ZoneFormats => {
+  const found = zoneFormats.get(timeZone);
+  if (found) return found;
+  const made = {
+    clock: new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }),
+    clockSeconds: new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }),
+    day: new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }),
+  };
+  zoneFormats.set(timeZone, made);
+  return made;
+};
+
+const dayOf = (ms: number, timeZone?: string): string =>
+  formats(timeZone).day.format(ms);
+
+const shortDay = (ms: number, timeZone?: string): string =>
+  formats(timeZone)
+    .day.formatToParts(ms)
+    .filter((part) => part.type === "month" || part.type === "day")
+    .map((part) => part.value)
+    .join(" ");
+
+/** A clock time on a 24-hour clock, in the viewer's time zone. */
+export const clock = (ms: number, seconds = false, timeZone?: string): string =>
+  (seconds ? formats(timeZone).clockSeconds : formats(timeZone).clock).format(
+    ms
+  );
+
+const minuteOfDay = (ms: number, timeZone?: string): number => {
+  let minutes = 0;
+  for (const part of formats(timeZone).clock.formatToParts(ms)) {
+    if (part.type === "hour") minutes += Number(part.value) * 60;
+    if (part.type === "minute") minutes += Number(part.value);
+  }
+  return minutes;
+};
 
 /** A bucket's span, with its day when that isn't the window's last day. */
 export const bucketLabel = (model: CallsModel, bucket: ChartBucket): string => {
@@ -150,7 +192,7 @@ export const bucketLabel = (model: CallsModel, bucket: ChartBucket): string => {
   const span = `${clock(bucket.startMs, seconds)}–${clock(bucket.endMs, seconds)}`;
   return dayOf(bucket.startMs) === dayOf(model.toMs)
     ? span
-    : `${DAY.format(bucket.startMs)}, ${span}`;
+    : `${shortDay(bucket.startMs)}, ${span}`;
 };
 
 export interface Tick {
@@ -158,55 +200,71 @@ export interface Tick {
   label: string;
 }
 
-// Tick steps in minutes, finest first. Each lands on round local times; the
-// finest that fits the width is used, so labels never collide.
+// Tick steps in minutes, each a round interval of local time.
 const TICK_STEPS: Record<CallsWindow, number[]> = {
-  "15m": [3, 5, 10],
-  "1h": [15, 30],
-  "6h": [90, 180],
-  "24h": [360, 720],
+  "15m": [1, 2, 3, 5, 10, 15],
+  "1h": [5, 10, 15, 20, 30, 60],
+  "6h": [30, 60, 90, 120, 180, 360],
+  "24h": [120, 180, 240, 360, 720],
 };
-const MAX_TICKS = 6;
-const TICK_PX = 72;
+// The design asks for five labels; the step whose interval comes nearest
+// five across the window is used, among those far enough apart to read.
+const TARGET_TICKS = 5;
+// The widest label ("Dec 20") with room either side.
+const MIN_TICK_PX = 56;
+// Every zone's offset from UTC is a whole number of quarter hours, so an
+// instant on a quarter hour in UTC is on one in local time too.
+const ZONE_GRAIN = 15;
 
-const localMidnights = (fromMs: number, toMs: number): Date[] => {
-  const days: Date[] = [];
-  const day = new Date(fromMs);
-  day.setHours(0, 0, 0, 0);
-  while (day.getTime() <= toMs) {
-    days.push(new Date(day));
-    day.setDate(day.getDate() + 1);
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
+const tickStep = (window: CallsWindow, spanMinutes: number, width: number) => {
+  const steps = TICK_STEPS[window];
+  const readable = steps.filter(
+    (step) => (width * step) / spanMinutes >= MIN_TICK_PX
+  );
+  const candidates = readable.length > 0 ? readable : steps.slice(-1);
+  let best = candidates[0] ?? 60;
+  for (const step of candidates) {
+    const off = Math.abs(spanMinutes / step - TARGET_TICKS);
+    // On a tie the wider step wins: fewer labels, never more than six.
+    if (off <= Math.abs(spanMinutes / best - TARGET_TICKS)) best = step;
   }
-  return days;
+  return best;
 };
 
 /**
- * Clock-time labels at round local times across the window, as many as the
- * width allows up to six. On the 6h and 24h windows a label at midnight
- * gives the date instead, so the day a time is on is never in doubt.
+ * Clock-time labels at round local times across the window: about five, or
+ * fewer, further apart, when the chart is narrow. On the 6h and 24h windows a
+ * label at midnight gives the date instead, so the day a time is on is never
+ * in doubt. Ticks are found by walking real instants and keeping those whose
+ * local time is a multiple of the step, so a daylight-saving change neither
+ * repeats a tick nor leaves the repeated hour without one.
  */
-export const ticks = (model: CallsModel, width: number): Tick[] => {
+export const ticks = (
+  model: CallsModel,
+  width: number,
+  timeZone?: string
+): Tick[] => {
   const spanMinutes = (model.toMs - model.fromMs) / 60000;
-  const fit = Math.max(2, Math.min(MAX_TICKS, Math.floor(width / TICK_PX)));
-  const steps = TICK_STEPS[model.window];
-  const step =
-    steps.find((minutes) => Math.floor(spanMinutes / minutes) + 1 <= fit) ??
-    steps.at(-1) ??
-    60;
+  const step = tickStep(model.window, spanMinutes, width);
+  const grain = gcd(step, ZONE_GRAIN) * 60000;
   const dated = model.window === "6h" || model.window === "24h";
   const found: Tick[] = [];
-  for (const midnight of localMidnights(model.fromMs, model.toMs)) {
-    for (let minutes = 0; minutes < 24 * 60; minutes += step) {
-      // Set from midnight, not added, so a daylight-saving change can't shift it.
-      const at = new Date(midnight);
-      at.setHours(0, minutes, 0, 0);
-      const ms = at.getTime();
-      if (ms < model.fromMs || ms > model.toMs) continue;
-      found.push({
-        ms,
-        label: dated && minutes === 0 ? DAY.format(ms) : clock(ms),
-      });
-    }
+  for (
+    let ms = Math.ceil(model.fromMs / grain) * grain;
+    ms <= model.toMs;
+    ms += grain
+  ) {
+    const minutes = minuteOfDay(ms, timeZone);
+    if (minutes % step !== 0) continue;
+    found.push({
+      ms,
+      label:
+        dated && minutes === 0
+          ? shortDay(ms, timeZone)
+          : clock(ms, false, timeZone),
+    });
   }
   return found;
 };
