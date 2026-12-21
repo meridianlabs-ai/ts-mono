@@ -1,0 +1,112 @@
+/* The three marks' colours: terminate the reddest, reject orange, errors the
+   body text. Bootstrap has no tokens for the first two; the dark values keep
+   the same order of severity and read on the dark background. */
+.card {
+  --calls-terminate: #c1121f;
+  --calls-reject: #e8590c;
+  --calls-errors: var(--bs-body-color);
+  --calls-gutter: 84px;
+  min-width: 0;
+}
+
+:global([data-bs-theme="dark"]) .card {
+  --calls-terminate: #ff4d58;
+  --calls-reject: #ff922b;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 36px;
+  padding: 0.375rem 0.75rem;
+  background-color: var(--bs-light);
+  border-bottom: 1px solid var(--bs-border-color);
+  font-size: 0.8rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.total {
+  font-family: var(--bs-font-monospace);
+  color: var(--bs-secondary-color);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.series {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font: inherit;
+}
+
+.series:hover {
+  background-color: var(--bs-tertiary-bg);
+}
+
+/* Isolating one series leaves the others' buttons unpressed. */
+.series[aria-pressed="false"] {
+  color: var(--bs-secondary-color);
+  border-style: dashed;
+}
+
+.series[aria-pressed="false"] .key {
+  opacity: 0.35;
+}
+
+.seriesCount {
+  font-family: var(--bs-font-monospace);
+}
+
+.key {
+  flex: none;
+  overflow: visible;
+}
+
+.placeholder {
+  display: inline-block;
+  width: 1.5em;
+  height: 0.8em;
+  border-radius: 2px;
+  background-color: var(--bs-secondary-bg);
+}
+
+.body {
+  padding: 0.75rem;
+}
+
+@media (max-width: 575.98px) {
+  .card {
+    --calls-gutter: 64px;
+  }
+
+  .controls {
+    margin-left: 0;
+  }
+}

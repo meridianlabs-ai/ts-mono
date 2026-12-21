@@ -1,9 +1,10 @@
-import { Query, queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, Query, queryOptions } from "@tanstack/react-query";
 
 import { defaultRetry } from "@tsmono/react";
 
 import type { SentinelUiApi } from "../../api/api";
 import { UnexpectedResponseError } from "../../api/api-server";
+import type { CallsWindow } from "../../types/api-types";
 
 export const POLL_MS = 5000;
 
@@ -43,6 +44,20 @@ export const inFlightOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
     queryKey: ["in-flight"] as const,
     queryFn: () => api.getInFlight(),
+    ...polled(live),
+  });
+
+// Keyed by window, so a change of window fetches only the calls. Until the new
+// window answers, the last window's chart stays (as placeholder data).
+export const callsOptions = (
+  api: SentinelUiApi,
+  live: boolean,
+  window: CallsWindow
+) =>
+  queryOptions({
+    queryKey: ["calls", window] as const,
+    queryFn: () => api.getCalls(window),
+    placeholderData: keepPreviousData,
     ...polled(live),
   });
 

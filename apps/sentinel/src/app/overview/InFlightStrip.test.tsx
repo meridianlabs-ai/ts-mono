@@ -12,8 +12,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiServer } from "../../api/api-server";
 import { App } from "../../App";
-import { CONFIGURATION, IN_FLIGHT, STATUS } from "../../test/fixtures";
+import {
+  calls as callsAnswer,
+  CONFIGURATION,
+  IN_FLIGHT,
+  STATUS,
+} from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
+import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { UiInFlight } from "../../types/api-types";
@@ -28,6 +34,7 @@ const answer = (...answers: Answer[]) => {
   server.use(
     http.get("*/api/status", () => HttpResponse.json(STATUS)),
     http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION)),
+    http.get("*/api/calls", () => HttpResponse.json(callsAnswer())),
     http.get("*/api/in-flight", () => {
       const next = answers[Math.min(calls++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
@@ -65,6 +72,7 @@ const refresh = () =>
 const nextPoll = () => advance(POLL_MS);
 
 beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
   vi.useFakeTimers();
   vi.setSystemTime(Date.parse("2026-06-01T12:00:00Z"));
 });
@@ -72,6 +80,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("the in-flight strip", () => {

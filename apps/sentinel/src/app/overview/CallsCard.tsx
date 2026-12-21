@@ -1,0 +1,116 @@
+import { FC, useId, useState } from "react";
+
+import { Card, SegmentedControl } from "@tsmono/react/components";
+
+import type { CallsWindow } from "../../types/api-types";
+import { useCalls } from "../server/polled";
+
+import {
+  DEFAULT_WINDOW,
+  formatCount,
+  isCallsWindow,
+  SERIES,
+  Series,
+  WINDOWS,
+} from "./calls";
+import styles from "./CallsCard.module.css";
+import { CallsChart, Mark } from "./CallsChart";
+
+/** A count, a placeholder while loading, or a dash when it could not be read. */
+const Count: FC<{ value: number | undefined; loading: boolean }> = ({
+  value,
+  loading,
+}) => {
+  if (value !== undefined) return <>{formatCount(value)}</>;
+  if (loading)
+    return <span aria-hidden="true" className={styles.placeholder} />;
+  return (
+    <>
+      <span aria-hidden="true">—</span>
+      <span className="visually-hidden">unknown</span>
+    </>
+  );
+};
+
+const SEGMENTS = WINDOWS.map((window) => ({ id: window, label: window }));
+
+/** The Overview's Calls card: calls per minute and their marks over a window. */
+export const CallsCard: FC = () => {
+  const titleId = useId();
+  const [callsWindow, setCallsWindow] = useState<CallsWindow>(DEFAULT_WINDOW);
+  const [isolated, setIsolated] = useState<Series | null>(null);
+  const { data, failing, previous } = useCalls(callsWindow);
+  const loading = data === undefined && !failing;
+  const stale = data !== undefined && failing;
+  const shown = (series: Series): boolean =>
+    isolated === null || isolated === series;
+
+  return (
+    <section
+      aria-labelledby={titleId}
+      aria-busy={loading || previous}
+      className={styles.card}
+    >
+      <Card>
+        <div className={styles.header}>
+          <h2 id={titleId} className={styles.title}>
+            Calls
+          </h2>
+          <span className={styles.total}>
+            <Count value={data?.calls} loading={loading} />
+          </span>
+          <div className={styles.controls}>
+            <div role="group" aria-label="Series" className={styles.legend}>
+              {SERIES.map((series) => (
+                <button
+                  key={series}
+                  type="button"
+                  className={styles.series}
+                  aria-pressed={shown(series)}
+                  onClick={() =>
+                    setIsolated(isolated === series ? null : series)
+                  }
+                >
+                  <svg
+                    aria-hidden="true"
+                    width={12}
+                    height={12}
+                    className={styles.key}
+                  >
+                    <Mark series={series} cx={6} cy={6} />
+                  </svg>
+                  {series}{" "}
+                  <span className={styles.seriesCount}>
+                    <Count value={data?.[series]} loading={loading} />
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div role="group" aria-label="Window">
+              <SegmentedControl
+                segments={SEGMENTS}
+                selectedId={callsWindow}
+                onSegmentChange={(id) => {
+                  if (isCallsWindow(id)) setCallsWindow(id);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+        <div className={styles.body}>
+          {stale && (
+            <p className="visually-hidden">
+              These counts are from before the last update failed.
+            </p>
+          )}
+          <CallsChart
+            data={data}
+            failed={data === undefined && failing}
+            muted={stale || previous}
+            shown={shown}
+          />
+        </div>
+      </Card>
+    </section>
+  );
+};

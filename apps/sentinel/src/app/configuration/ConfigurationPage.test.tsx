@@ -6,8 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiServer } from "../../api/api-server";
 import { App } from "../../App";
-import { CONFIGURATION, IN_FLIGHT, setting, STATUS } from "../../test/fixtures";
+import {
+  calls as callsAnswer,
+  CONFIGURATION,
+  IN_FLIGHT,
+  setting,
+  STATUS,
+} from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
+import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { UiConfiguration, UiSetting } from "../../types/api-types";
@@ -27,6 +34,7 @@ const answer = (...answers: Answer[]) => {
       return HttpResponse.json(STATUS);
     }),
     http.get("*/api/in-flight", () => HttpResponse.json(IN_FLIGHT)),
+    http.get("*/api/calls", () => HttpResponse.json(callsAnswer())),
     http.get("*/api/configuration", () => {
       const next = answers[Math.min(calls.configuration++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
@@ -104,12 +112,14 @@ const expiryNote = () =>
   card().getByText(/^expire/, { selector: "span" }).className;
 
 beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("settings card", () => {
