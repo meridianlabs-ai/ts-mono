@@ -35,6 +35,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/in-flight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["in-flight"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -94,6 +110,20 @@ export interface components {
             } | null;
             /** Withheld */
             withheld: boolean;
+        };
+        /**
+         * UiInFlight
+         * @description The agent model calls in flight now, as the Overview page's in-flight strip counts them: counts only, naming no call, run or eval.
+         */
+        UiInFlight: {
+            /** Judging */
+            judging: number;
+            /** Running */
+            running: number;
+            /** Human Review */
+            human_review: number;
+            /** Max Agent Calls */
+            max_agent_calls: number;
         };
         /**
          * UiModelRole
@@ -262,6 +292,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UiConfiguration"];
+                };
+            };
+        };
+    };
+    "in-flight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiInFlight"];
                 };
             };
         };
