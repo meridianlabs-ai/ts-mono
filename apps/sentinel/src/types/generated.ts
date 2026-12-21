@@ -19,10 +19,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["configuration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * UiConfiguration
+         * @description The settings the server runs with, which don't change while it runs.
+         */
+        UiConfiguration: {
+            /** Groups */
+            groups: components["schemas"]["UiSettingGroup"][];
+            /** Tasks Loaded */
+            tasks_loaded: number | null;
+            /** Certificate Expires */
+            certificate_expires: string | null;
+        };
+        /**
+         * UiSetting
+         * @description One setting of the server, as the Configuration page lists it.
+         */
+        UiSetting: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: boolean | number | string | string[] | null;
+            /** Unlimited */
+            unlimited: boolean;
+            /** Source */
+            source: ("file" | "command line" | "default") | null;
+            /** Default */
+            default: boolean | number | string | string[] | null;
+            /** Default Unlimited */
+            default_unlimited: boolean;
+        };
+        /**
+         * UiSettingGroup
+         * @description Settings the Configuration page shows together, under a heading.
+         */
+        UiSettingGroup: {
+            /** Name */
+            name: string;
+            /** Settings */
+            settings: components["schemas"]["UiSetting"][];
+        };
         /**
          * UiStatus
          * @description What the UI's header shows of the server.
@@ -70,6 +126,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UiStatus"];
+                };
+            };
+        };
+    };
+    configuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiConfiguration"];
                 };
             };
         };
