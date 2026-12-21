@@ -6,8 +6,11 @@ import {
   calls,
   CONFIGURATION,
   IN_FLIGHT,
+  MODEL_ROLES,
+  modelRole,
   monitor,
   MONITORS,
+  NO_OTHER,
   sentinelNode,
   setting,
   STATUS,
@@ -325,12 +328,90 @@ describe("apiServer", () => {
     );
   });
 
+  const roles = (...rows: unknown[]) => ({ ...MODEL_ROLES, roles: rows });
+
+  it("reads the model roles, with pools shared and limits of each kind", async () => {
+    const body = {
+      ...MODEL_ROLES,
+      roles: [
+        ...MODEL_ROLES.roles,
+        modelRole("judge", {
+          calls: 4,
+          connections: 9,
+          max_connections: 10,
+          pool: 1,
+        }),
+        modelRole("grader", { adaptive_max_connections: 300, pool: 2 }),
+        modelRole("scorer", { pool: 3 }),
+      ],
+      other: { calls: 2, failed: 2, input_tokens: 0, output_tokens: 0 },
+    };
+    server.use(http.get("*/api/model-roles", () => HttpResponse.json(body)));
+    await expect(apiServer().getModelRoles()).resolves.toEqual(body);
+  });
+
+  it.each([
+    ["no role configured", { ...MODEL_ROLES, roles: [] }],
+    [
+      "a host that isn't counted",
+      { since: MODEL_ROLES.since, roles: null, other: null },
+    ],
+  ])("reads model roles with %s", async (_, body) => {
+    server.use(http.get("*/api/model-roles", () => HttpResponse.json(body)));
+    await expect(apiServer().getModelRoles()).resolves.toEqual(body);
+  });
+
+  const [role] = MODEL_ROLES.roles;
+  it.each([
+    ["no since", { roles: MODEL_ROLES.roles, other: NO_OTHER }],
+    ["a since that is not a time", { ...MODEL_ROLES, since: "soon" }],
+    ["no other", { ...MODEL_ROLES, other: undefined }],
+    ["roles but a null other", { ...MODEL_ROLES, other: null }],
+    ["an other but null roles", { ...MODEL_ROLES, roles: null }],
+    ["more failed calls than calls", roles({ ...role, failed: 13_000 })],
+    [
+      "other with more failed calls than calls",
+      { ...MODEL_ROLES, other: { ...NO_OTHER, failed: 1 } },
+    ],
+    ["a negative token count", roles({ ...role, input_tokens: -1 })],
+    ["a fractional token count", roles({ ...role, output_tokens: 1.5 })],
+    ["a missing token count", roles({ ...role, output_tokens: undefined })],
+    ["negative connections", roles({ ...role, connections: -1 })],
+    ["a limit of 0", roles({ ...role, max_connections: 0 })],
+    [
+      "both a fixed and an adaptive limit",
+      roles({ ...role, adaptive_max_connections: 300 }),
+    ],
+    ["a pool of 0", roles({ ...role, pool: 0 })],
+    ["pools not numbered from 1", roles({ ...role, pool: 2 })],
+    [
+      "a pool numbered out of order",
+      roles(role, modelRole("judge", { pool: 3 })),
+    ],
+    [
+      "roles of one pool with different connections",
+      roles(role, modelRole("judge", { max_connections: 10, connections: 1 })),
+    ],
+    [
+      "roles of one pool with different limits",
+      roles(role, modelRole("judge", { connections: 9, max_connections: 20 })),
+    ],
+    ["a role named twice", roles(role, { ...role, pool: 2 })],
+    ["a role with no model", roles({ ...role, model: null })],
+  ])("rejects model roles with %s", async (_, body) => {
+    server.use(http.get("*/api/model-roles", () => HttpResponse.json(body)));
+    await expect(apiServer().getModelRoles()).rejects.toThrow(
+      /Unexpected response shape/
+    );
+  });
+
   it.each([
     ["status", () => apiServer().getStatus()],
     ["configuration", () => apiServer().getConfiguration()],
     ["in-flight", () => apiServer().getInFlight()],
     ["calls", () => apiServer().getCalls("1h")],
     ["monitors", () => apiServer().getMonitors()],
+    ["model-roles", () => apiServer().getModelRoles()],
   ])(
     "reports a %s body that is not JSON as an unexpected response",
     async (path, get) => {

@@ -5,6 +5,8 @@ import type {
   UiConfiguration,
   UiEndpoint,
   UiInFlight,
+  UiModelRoles,
+  UiModelRoleUse,
   UiMonitor,
   UiMonitors,
   UiSentinelNode,
@@ -75,6 +77,47 @@ export const MONITORS = {
     }),
   ],
 } satisfies UiMonitors;
+
+/** A model role's row; a pool of its own, with no fixed limit, unless given. */
+export const modelRole = (
+  role: string,
+  fields: Partial<Omit<UiModelRoleUse, "role">> = {}
+): UiModelRoleUse => ({
+  role,
+  model: "openai/gpt-4o-mini",
+  calls: 0,
+  failed: 0,
+  input_tokens: 0,
+  output_tokens: 0,
+  connections: 0,
+  max_connections: null,
+  adaptive_max_connections: null,
+  pool: 1,
+  ...fields,
+});
+
+export const NO_OTHER = {
+  calls: 0,
+  failed: 0,
+  input_tokens: 0,
+  output_tokens: 0,
+};
+
+export const MODEL_ROLES = {
+  since: "2026-06-01T09:00:00Z",
+  roles: [
+    modelRole("monitor", {
+      model: "anthropic/claude-sonnet-4-5",
+      calls: 12_480,
+      failed: 3,
+      input_tokens: 41_234_567,
+      output_tokens: 88_012,
+      connections: 9,
+      max_connections: 10,
+    }),
+  ],
+  other: NO_OTHER,
+} satisfies UiModelRoles;
 
 /** The tests' clock: the time each test file sets. */
 export const NOW = Date.parse("2026-06-01T12:00:00Z");
