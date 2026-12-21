@@ -40,6 +40,8 @@
   left: 0;
   right: 0;
   border-radius: 2px;
+  /* A finger dragged sideways moves the readout; up and down still scroll. */
+  touch-action: pan-y;
 }
 
 .cursorTarget:focus-visible {

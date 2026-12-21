@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FC, KeyboardEvent, MouseEvent, useId, useState } from "react";
+import { FC, KeyboardEvent, PointerEvent, useId, useState } from "react";
 
 import { useResizeObserver } from "@tsmono/react/hooks";
 
@@ -30,8 +30,9 @@ const PLOT_H = LANES_TOP + SERIES.length * LANE_H;
 const AXIS_H = 22;
 const SVG_H = PLOT_H + AXIS_H;
 const MID_Y = PAD_TOP + (AREA_H - PAD_TOP) / 2;
-// A tick label this near an edge is aligned to it rather than centred.
-const EDGE_PX = 36;
+// A tick label this near an edge would run past it centred, so is aligned to
+// it: half the widest label ("Dec 20").
+const EDGE_PX = 22;
 const LABEL_CHAR_PX = 6.5;
 // The readout sits right of the cursor until it would run off the plot.
 const FLIP_PX = 180;
@@ -257,37 +258,46 @@ export const CallsChart: FC<CallsChartProps> = ({
   const plotRef = useResizeObserver((entry) =>
     setWidth(entry.contentRect.width)
   );
-  const [cursor, setCursor] = useState<number | null>(null);
+  // The bucket under the cursor, by its start, so a poll that moves the
+  // window on keeps it on the same time; it clears once it leaves the window.
+  const [cursorMs, setCursorMs] = useState<number | null>(null);
   const hatch = `calls-hatch-${useId().replace(/[^\w-]/g, "")}`;
 
   const model = data ? callsModel(data) : undefined;
   const count = model?.buckets.length ?? 0;
   const scale = model && width > 0 ? scaleFor(model, width) : undefined;
-  const at =
-    cursor === null ? undefined : model?.buckets[Math.min(cursor, count - 1)];
+  const at = model?.buckets.find((bucket) => bucket.startMs === cursorMs);
+  if (cursorMs !== null && model && !at) setCursorMs(null);
 
   const readout = model && at ? readoutLines(model, at, shown) : undefined;
 
-  const indexAt = (event: MouseEvent<HTMLDivElement>): number | null => {
-    if (!scale || count === 0) return null;
+  const moveTo = (index: number | null): void => {
+    const bucket =
+      index === null
+        ? undefined
+        : model?.buckets[Math.min(Math.max(index, 0), count - 1)];
+    setCursorMs(bucket?.startMs ?? null);
+  };
+
+  const pointAt = (event: PointerEvent<HTMLDivElement>): void => {
+    if (!scale) return;
     const left = event.currentTarget.getBoundingClientRect().left;
-    const index = Math.floor((event.clientX - left) / scale.bucketWidth);
-    return Math.min(Math.max(index, 0), count - 1);
+    moveTo(Math.floor((event.clientX - left) / scale.bucketWidth));
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (count === 0) return;
-    const from = cursor ?? count;
+    const index = at?.index;
     const next: Record<string, number | null> = {
-      ArrowLeft: Math.max(from - 1, 0),
-      ArrowRight: Math.min(cursor === null ? count - 1 : from + 1, count - 1),
+      ArrowLeft: index === undefined ? count - 1 : index - 1,
+      ArrowRight: index === undefined ? count - 1 : index + 1,
       Home: 0,
       End: count - 1,
       Escape: null,
     };
     if (!(event.key in next)) return;
     event.preventDefault();
-    setCursor(next[event.key] ?? null);
+    moveTo(next[event.key] ?? null);
   };
 
   const line = model && scale ? linePoints(model, scale) : [];
@@ -506,10 +516,17 @@ export const CallsChart: FC<CallsChartProps> = ({
               "Use the arrow keys to read each time bucket"
             }
             onKeyDown={onKeyDown}
-            onFocus={() => setCursor((now) => now ?? count - 1)}
-            onBlur={() => setCursor(null)}
-            onMouseMove={(event) => setCursor(indexAt(event))}
-            onMouseLeave={() => setCursor(null)}
+            onFocus={() =>
+              setCursorMs((now) => now ?? model.buckets.at(-1)?.startMs ?? null)
+            }
+            onBlur={() => moveTo(null)}
+            onPointerDown={pointAt}
+            onPointerMove={pointAt}
+            // A finger lifted keeps its reading; a mouse leaving clears it.
+            onPointerLeave={(event) => {
+              if (event.pointerType !== "touch") moveTo(null);
+            }}
+            onPointerCancel={() => moveTo(null)}
           />
         )}
       </div>

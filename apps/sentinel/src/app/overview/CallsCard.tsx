@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { FC, useId, useState } from "react";
 
 import { Card, SegmentedControl } from "@tsmono/react/components";
@@ -42,6 +43,9 @@ export const CallsCard: FC = () => {
   const { data, failing, previous } = useCalls(callsWindow);
   const loading = data === undefined && !failing;
   const stale = data !== undefined && failing;
+  // Another window's counts, or counts from before a failed update.
+  const muted = stale || previous;
+  const countsId = useId();
   const shown = (series: Series): boolean =>
     isolated === null || isolated === series;
 
@@ -56,7 +60,10 @@ export const CallsCard: FC = () => {
           <h2 id={titleId} className={styles.title}>
             Calls
           </h2>
-          <span className={styles.total}>
+          <span
+            className={clsx(styles.total, muted && styles.muted)}
+            data-muted={muted || undefined}
+          >
             <Count value={data?.calls} loading={loading} />
           </span>
           <div className={styles.controls}>
@@ -66,7 +73,10 @@ export const CallsCard: FC = () => {
                   key={series}
                   type="button"
                   className={styles.series}
-                  aria-pressed={shown(series)}
+                  aria-label={`Show only ${series}`}
+                  aria-describedby={`${countsId}-${series}`}
+                  aria-pressed={isolated === series}
+                  data-shown={shown(series)}
                   onClick={() =>
                     setIsolated(isolated === series ? null : series)
                   }
@@ -80,7 +90,11 @@ export const CallsCard: FC = () => {
                     <Mark series={series} cx={6} cy={6} />
                   </svg>
                   {series}{" "}
-                  <span className={styles.seriesCount}>
+                  <span
+                    id={`${countsId}-${series}`}
+                    className={clsx(styles.seriesCount, muted && styles.muted)}
+                    data-muted={muted || undefined}
+                  >
                     <Count value={data?.[series]} loading={loading} />
                   </span>
                 </button>
@@ -106,7 +120,7 @@ export const CallsCard: FC = () => {
           <CallsChart
             data={data}
             failed={data === undefined && failing}
-            muted={stale || previous}
+            muted={muted}
             shown={shown}
           />
         </div>

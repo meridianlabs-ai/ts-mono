@@ -48,7 +48,10 @@ export const inFlightOptions = (api: SentinelUiApi, live: boolean) =>
   });
 
 // Keyed by window, so a change of window fetches only the calls. Until the new
-// window answers, the last window's chart stays (as placeholder data).
+// window answers, the last window's chart stays (as placeholder data). Each
+// window's last answer is kept for the whole visit (there are only four), so
+// while Paused, choosing a window shows what it last had, however old, and
+// fetches only a window never fetched.
 export const callsOptions = (
   api: SentinelUiApi,
   live: boolean,
@@ -58,7 +61,11 @@ export const callsOptions = (
     queryKey: ["calls", window] as const,
     queryFn: () => api.getCalls(window),
     placeholderData: keepPreviousData,
+    gcTime: Infinity,
     ...polled(live),
+    // A change of key refetches a stale query whatever refetchOnMount says,
+    // so while Paused nothing counts as stale.
+    staleTime: live ? 0 : Infinity,
   });
 
 // One retry, after a second, so a failure shows quickly; the card offers Try

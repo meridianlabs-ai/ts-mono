@@ -1,6 +1,10 @@
 /* The three marks' colours: terminate the reddest, reject orange, errors the
-   body text. Bootstrap has no tokens for the first two; the dark values keep
-   the same order of severity and read on the dark background. */
+   body text. Literals rather than --bs-danger and --bs-orange, as the design
+   sets them: Bootstrap's orange (#fd7e14) is under 3:1 against white, so
+   reject is a darker orange, and terminate (#c1121f) is a deeper red than
+   --bs-danger, further from that orange. #c1121f is under 3:1 against the
+   dark background, so dark has lighter values of both; each keeps 3:1 or
+   better in its theme, and terminate stays the redder. */
 .card {
   --calls-terminate: #c1121f;
   --calls-reject: #e8590c;
@@ -70,18 +74,31 @@
   background-color: var(--bs-tertiary-bg);
 }
 
-/* Isolating one series leaves the others' buttons unpressed. */
-.series[aria-pressed="false"] {
+/* The isolated series' button is pressed; the others' marks are hidden. */
+.series[aria-pressed="true"] {
+  background-color: var(--bs-secondary-bg);
+  border-color: var(--bs-secondary-color);
+}
+
+.series[data-shown="false"] {
   color: var(--bs-secondary-color);
   border-style: dashed;
 }
 
-.series[aria-pressed="false"] .key {
+.series[data-shown="false"] .key {
   opacity: 0.35;
 }
 
 .seriesCount {
   font-family: var(--bs-font-monospace);
+}
+
+/* Another window's counts while the chosen one loads, or counts from before
+   a failed update: muted, as the chart is. */
+.total.muted,
+.seriesCount.muted {
+  color: var(--bs-secondary-color);
+  opacity: 0.7;
 }
 
 .key {
