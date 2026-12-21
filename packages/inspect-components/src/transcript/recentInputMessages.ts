@@ -3,6 +3,14 @@ import type {
   ChatMessageTool,
 } from "@tsmono/inspect-common/types";
 
+// ChatView mounts a whole list at once. A 20,000-message list reached 1.4 GiB in Chrome.
+// Keep oversized input lists out of the model panel and its Find results.
+export function modelPanelInput(
+  messages: ChatMessage[]
+): ChatMessage[] | undefined {
+  return messages.length < 20_000 ? messages : undefined;
+}
+
 export interface RecentInputMessagesOptions {
   /** Agent tool results were filtered from input (shown on AgentCard instead). */
   agentResultsFiltered: boolean;

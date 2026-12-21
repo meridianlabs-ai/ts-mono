@@ -27,7 +27,7 @@ import {
   TopicVersions,
 } from "../api";
 import { resolveAttachments } from "../attachmentsHelpers";
-import { expandInputEvents } from "../expandInputEvents";
+import { normalizeScannerInput } from "../expandInputEvents";
 import {
   normalizeStatus,
   normalizeTranscript,
@@ -64,7 +64,10 @@ export interface StaticBundleContext {
 /** Combined per-transcript file: listing info plus full content. */
 type TranscriptFile = WireMessagesEvents & { info: WireTranscriptInfo };
 
-type ScanDetailFile = ScannerInputResponse & { scan_events?: unknown };
+type ScanDetailFile = ScannerInputResponse & {
+  scan_events?: unknown;
+  input_storage?: ScanResultDetail["inputStorage"] | null;
+};
 
 const unsupported = <T>(op: string): Promise<T> =>
   Promise.reject(new StaticBundleError(op));
@@ -312,15 +315,10 @@ export const apiScoutStatic = (
         )
       );
       return {
-        input: {
-          input_type: parsed.input_type,
-          input: expandInputEvents(
-            parsed.input,
-            parsed.input_type,
-            parsed.input_data
-          ),
-        },
+        input: normalizeScannerInput(parsed),
         scanEvents: normalizeEvents(parsed.scan_events),
+        inputStorage: parsed.input_storage ?? undefined,
+        inputError: parsed.input_error ?? undefined,
       };
     },
 
