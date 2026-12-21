@@ -83,6 +83,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/model-roles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["model-roles"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -238,6 +254,60 @@ export interface components {
       role: string;
       /** Model */
       model: string;
+    };
+    /**
+     * UiModelRoleUse
+     * @description One judge model role: a row of the Overview page's Model roles table, counted since the server began counting.
+     */
+    UiModelRoleUse: {
+      /** Role */
+      role: string;
+      /** Model */
+      model: string;
+      /** Calls */
+      calls: number;
+      /** Failed */
+      failed: number;
+      /** Input Tokens */
+      input_tokens: number;
+      /** Output Tokens */
+      output_tokens: number;
+      /** Connections */
+      connections: number;
+      /** Max Connections */
+      max_connections: number | null;
+      /** Adaptive Max Connections */
+      adaptive_max_connections: number | null;
+      /** Pool */
+      pool: number;
+    };
+    /**
+     * UiModelRoles
+     * @description What each judge model role has called since the server began counting, as the Overview page's Model roles table shows it: counts only, naming no call, run or eval, and holding no prompt, reply or error message.
+     */
+    UiModelRoles: {
+      /**
+       * Since
+       * Format: date-time
+       */
+      since: string;
+      /** Roles */
+      roles: components["schemas"]["UiModelRoleUse"][] | null;
+      other: components["schemas"]["UiModelUse"] | null;
+    };
+    /**
+     * UiModelUse
+     * @description The judge model calls the server's host made that name a model with `model=` rather than through a configured role, added up whatever the model: counts only, naming no model, so that the names a monitor's code chooses don't add rows.
+     */
+    UiModelUse: {
+      /** Calls */
+      calls: number;
+      /** Failed */
+      failed: number;
+      /** Input Tokens */
+      input_tokens: number;
+      /** Output Tokens */
+      output_tokens: number;
     };
     /**
      * UiMonitor
@@ -533,6 +603,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UiMonitors"];
+        };
+      };
+    };
+  };
+  "model-roles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UiModelRoles"];
         };
       };
     };
