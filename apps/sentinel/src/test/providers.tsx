@@ -4,12 +4,13 @@ import { FC, ReactNode } from "react";
 import type { SentinelUiApi } from "../api/api";
 import { ApiProvider } from "../state/api";
 
-import { STATUS } from "./fixtures";
+import { CONFIGURATION, STATUS } from "./fixtures";
 
 export const fakeApi = (
   overrides: Partial<SentinelUiApi> = {}
 ): SentinelUiApi => ({
   getStatus: () => Promise.resolve(STATUS),
+  getConfiguration: () => Promise.resolve(CONFIGURATION),
   ...overrides,
 });
 

@@ -1,0 +1,14 @@
+/* Two columns, 60/40, that stack when narrow; the right one comes later. */
+.page {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.left {
+  flex: 3 1 0;
+  min-width: min(100%, 520px);
+}

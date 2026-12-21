@@ -13,9 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiServer } from "../../api/api-server";
 import { App } from "../../App";
-import { STATUS } from "../../test/fixtures";
+import { CONFIGURATION, STATUS } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
 import { server } from "../../test/setup-msw";
+import { advance, settle } from "../../test/timers";
 import type { UiStatus } from "../../types/api-types";
 import { routes } from "../routes";
 import { STATUS_REFETCH_MS } from "../server/queries";
@@ -30,6 +31,7 @@ const NOTICE = "TLS certificate expires in 23 days, on Jan 9 2027";
 const answer = (...answers: Answer[]) => {
   let calls = 0;
   server.use(
+    http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION)),
     http.get("*/api/status", () => {
       const next = answers[Math.min(calls++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
@@ -41,24 +43,6 @@ const answer = (...answers: Answer[]) => {
   return () => calls;
 };
 
-// Timers are fake and do not follow real time, so every wait is explicit.
-// MSW answers over a few real event-loop turns, which fake timers do not
-// run, so those turns are yielded with the clock held still; the answer then
-// lands at an exact fake time. React needs the clock to move by 1ms to render.
-const realSetTimeout = setTimeout;
-const settle = async () => {
-  for (let i = 0; i < 10; i++) {
-    await act(async () => {
-      await new Promise((resolve) => realSetTimeout(resolve, 0));
-      await vi.advanceTimersByTimeAsync(0);
-    });
-  }
-  await act(() => vi.advanceTimersByTimeAsync(1));
-};
-const advance = async (ms: number) => {
-  await act(() => vi.advanceTimersByTimeAsync(ms));
-  await settle();
-};
 const nextPoll = () => advance(STATUS_REFETCH_MS);
 
 const renderApp = async (path = "/") => {
@@ -120,7 +104,7 @@ describe("header", () => {
 
     fireEvent.click(nav.getByRole("link", { name: "Configuration" }));
     await settle();
-    expect(screen.getByText(/Configuration page is not built/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     expect(router.state.location.pathname).toBe("/configuration");
     expect(
       nav.getByRole("link", { name: "Overview" }).getAttribute("aria-current")

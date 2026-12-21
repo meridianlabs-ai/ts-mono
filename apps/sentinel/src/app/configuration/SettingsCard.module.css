@@ -1,0 +1,144 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 36px;
+  padding: 0.375rem 0.75rem;
+  background-color: var(--bs-light);
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.control {
+  margin-left: auto;
+  font-size: 0.8rem;
+}
+
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 1rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.error {
+  color: var(--bs-danger-text-emphasis);
+  font-weight: 600;
+}
+
+/* The theme's button at the card's text size. */
+.retry {
+  --bs-btn-padding-y: 2px;
+  --bs-btn-padding-x: 10px;
+  --bs-btn-font-size: 0.8rem;
+}
+
+/* The table keeps its width and scrolls inside the card, so the page never
+   scrolls sideways on a phone. */
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 560px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8rem;
+}
+
+.keyColumn {
+  width: 27%;
+}
+
+.keyColumnWide {
+  width: 35%;
+}
+
+.sourceColumn {
+  width: 14%;
+}
+
+.defaultColumn {
+  width: 18%;
+}
+
+.table th,
+.table td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--bs-light-border-subtle);
+  text-align: left;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+}
+
+.table thead th {
+  border-bottom-color: var(--bs-border-color);
+  background-color: var(--bs-tertiary-bg);
+  color: var(--bs-secondary-color);
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.table tbody:last-child tr:last-child > * {
+  border-bottom: none;
+}
+
+.table .group {
+  padding-top: 22px;
+  border-bottom-color: var(--bs-border-color);
+  color: var(--bs-body-color);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.table thead + tbody .group {
+  padding-top: 14px;
+}
+
+.mono {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+}
+
+.secondary {
+  color: var(--bs-secondary-color);
+}
+
+.changed {
+  font-weight: 600;
+}
+
+.note {
+  margin-left: 0.25em;
+  color: var(--bs-secondary-color);
+  font-family: var(--bs-body-font-family);
+  font-weight: 400;
+}
+
+.soon {
+  color: var(--bs-warning-text-emphasis);
+}
+
+.expired {
+  color: var(--bs-danger-text-emphasis);
+  font-weight: 600;
+}
