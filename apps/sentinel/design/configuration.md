@@ -61,10 +61,13 @@ the query client, as for the status.
 
 Loading and errors show inside the card: "Loading settings…" first, then
 either the table or "Could not load the settings" with the reason and a Try
-again button (there is no poll to retry for you).
+again button (there is no poll to retry for you). A 5xx or network failure is
+retried by the query client's default (three tries) before the error shows.
 
 ## Narrow screens
 
 As the spec says, the table keeps a minimum width (560px) and scrolls
 sideways inside its card; the page itself never scrolls sideways. The card
-header wraps the control under the title when it has to.
+header wraps the control under the title when it has to. The body's 450px
+minimum, inherited from Scout's scaffold, is gone, so at 400px nothing on the
+page scrolls sideways.

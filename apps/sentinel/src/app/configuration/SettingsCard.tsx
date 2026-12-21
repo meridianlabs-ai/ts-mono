@@ -69,11 +69,7 @@ export const SettingsCard: FC = () => {
           <div role="alert" className={styles.message}>
             <span className={styles.error}>Could not load the settings</span>
             <span>{query.error.message}</span>
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-secondary"
-              onClick={retry}
-            >
+            <button type="button" className={styles.retry} onClick={retry}>
               Try again
             </button>
           </div>

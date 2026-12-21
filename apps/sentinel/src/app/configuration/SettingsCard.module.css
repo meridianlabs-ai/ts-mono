@@ -37,6 +37,19 @@
   font-weight: 600;
 }
 
+.retry {
+  padding: 2px 10px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font: inherit;
+}
+
+.retry:hover {
+  background-color: var(--bs-secondary-bg);
+}
+
 /* The table keeps its width and scrolls inside the card, so the page never
    scrolls sideways on a phone. */
 .scroll {
