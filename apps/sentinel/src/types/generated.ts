@@ -97,6 +97,12 @@ export interface components {
             reject: number;
             /** Errors */
             errors: number;
+            /** Judged */
+            judged: number;
+            /** Judging P50 */
+            judging_p50: number | null;
+            /** Judging P95 */
+            judging_p95: number | null;
             /** Buckets */
             buckets: components["schemas"]["UiCallsBucket"][];
         };
@@ -118,6 +124,12 @@ export interface components {
             reject: number;
             /** Errors */
             errors: number;
+            /** Judged */
+            judged: number;
+            /** Judging P50 */
+            judging_p50: number | null;
+            /** Judging P95 */
+            judging_p95: number | null;
         };
         /**
          * UiConfiguration
