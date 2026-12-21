@@ -84,11 +84,15 @@ so which day a time is on is never in doubt. A label at an edge is aligned to
 the edge, with a small tick at its exact time.
 
 **The bucket now falls in** is counted so far, so its count is low for a
-reason that has nothing to do with traffic. It is left out of the line and
-the axis scale, and drawn as a faintly shaded column at the right edge. Its
+reason that has nothing to do with traffic. Its count is left out of the
+line and the axis scale; the line is held flat across it to the right edge,
+at the last whole bucket's rate, so the chart has no empty column there. Its
 marks are still drawn, and it can be hovered: the readout says "so far" and
-"In progress". Leaving it out keeps a dip at the right edge from reading as a
-fall in traffic, which a dashed or faded last point still would.
+"In progress". Leaving its count out keeps a dip at the right edge from
+reading as a fall in traffic, which a dashed or faded last point still would.
+The bucket the server started in is treated the same way at the left: the
+line is held flat back to the moment counting began, where the hatching
+ends.
 
 **Before the server started.** The server counts from when it started, and
 `since` says when. Time before that is not zero calls but no data, so it is
@@ -182,8 +186,8 @@ open option.
 
 **Buckets counted only in part**, the current one and the one the server
 started in, are not joined to the lines, as the chart leaves them out of
-its line; the current bucket is shaded and the time before the server
-started is hatched, as in the chart. Unlike a count of part of a bucket, a
+its line; the time before the server started is hatched, as in the
+chart. Unlike a count of part of a bucket, a
 percentile of part of one is a fair reading, though it may be of only a few
 calls, so each such bucket's p50 and p95 are drawn on their own, faint;
 they count toward the axis top.

@@ -373,6 +373,11 @@ describe("the chart", () => {
     ).toBeTruthy();
     // Buckets 0-19 are before it, 20 holds it, 59 is current.
     expect(lineBuckets()).toBe(38);
+    // The line starts where the hatching ends, 10s into bucket 20.
+    const bucketWidth = OBSERVED_WIDTH / 60;
+    expect(xs(card().querySelector("[data-line]"))[0]).toBeCloseTo(
+      (20 + 10 / 60) * bucketWidth
+    );
 
     hoverBucket(5);
     expect(readout()).toBe("16:36–16:37, No data: counting began at 16:51:10");
@@ -410,7 +415,7 @@ describe("the chart", () => {
     expect(readout()).toBe("16:50–16:51, No data: counting began at 16:51:00");
   });
 
-  it("leaves the current bucket out of the line, and says it is counted so far", async () => {
+  it("leaves the current bucket's count out of the line, and says it is counted so far", async () => {
     serve(() =>
       calls("1h", {
         counts: (i) => ({ calls: i === 59 ? 1 : 6 }),
@@ -418,7 +423,10 @@ describe("the chart", () => {
     );
     await renderOverview();
     expect(lineBuckets()).toBe(59);
-    expect(card().querySelector("[data-region=current]")).toBeTruthy();
+    // The line is held flat across it to the right edge, with no empty column.
+    const points = xs(card().querySelector("[data-line]"));
+    expect(points.at(-1)).toBeCloseTo(OBSERVED_WIDTH);
+    expect(card().querySelector("[data-region=current]")).toBeNull();
     // The partial bucket's 1 call doesn't set the scale or the line.
     expect(inCard().getByText("8 / min")).toBeTruthy();
     hoverBucket(59);
