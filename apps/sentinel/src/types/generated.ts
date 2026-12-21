@@ -67,6 +67,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["monitors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -217,6 +233,70 @@ export interface components {
             role: string;
             /** Model */
             model: string;
+        };
+        /**
+         * UiMonitor
+         * @description One monitor instance of the running sentinel at one stage it watches: a row of the Overview page's Monitors table, counted since the server began counting. Each run of the monitor's functions at the stage is counted once, as the runner classified it, so `runs` is `reported + abstained + failed + cancelled`.
+         */
+        UiMonitor: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Registry Name */
+            registry_name: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "model_input" | "model_output" | "tool_call" | "tool_result";
+            /** Runs */
+            runs: number;
+            /** Reported */
+            reported: number;
+            /** Abstained */
+            abstained: number;
+            /** Failed */
+            failed: number;
+            /** Cancelled */
+            cancelled: number;
+            /** Working P50 */
+            working_p50: number | null;
+            /** Working P95 */
+            working_p95: number | null;
+            /** Mean Score */
+            mean_score: number | null;
+            /** Scores */
+            scores: number[];
+            /** Out Of Range */
+            out_of_range: number;
+            last_failure: components["schemas"]["UiMonitorFailure"] | null;
+        };
+        /**
+         * UiMonitorFailure
+         * @description The last run of a monitor that raised.
+         */
+        UiMonitorFailure: {
+            /** Exception */
+            exception: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /**
+         * UiMonitors
+         * @description How each monitor of the running sentinel has fared since the server began counting, as the Overview page's Monitors table shows it: counts only, naming no call, run or eval, and holding no explanation, exception message or score of any one call.
+         */
+        UiMonitors: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Monitors */
+            monitors: components["schemas"]["UiMonitor"][];
         };
         /**
          * UiProcess
@@ -427,6 +507,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UiError"];
+                };
+            };
+        };
+    };
+    monitors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiMonitors"];
                 };
             };
         };
