@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FC } from "react";
+import { FC, Fragment } from "react";
 
 import type { UiMonitor, UiMonitors } from "../../types/api-types";
 import { ConfigCard } from "../configuration/ConfigCard";
@@ -69,7 +69,12 @@ const Since: FC<{ since: string }> = ({ since }) => {
       <span className={styles.sinceTime} title={since}>
         {utcDateTime(since)}
       </span>
-      {age && <> · {age} ago</>}
+      {age && (
+        <>
+          {" "}
+          <span className={styles.age}>· {age} ago</span>
+        </>
+      )}
     </p>
   );
 };
@@ -126,7 +131,9 @@ const MonitorsTable: FC<MonitorsTableProps> = ({ data, stale }) => {
             <th scope="col" className={styles.num}>
               Mean score
             </th>
-            <th scope="col">Scores</th>
+            <th scope="col" className={styles.scores}>
+              Scores
+            </th>
             <th scope="col">Last failure</th>
           </tr>
         </thead>
@@ -184,6 +191,18 @@ const Seconds: FC<{ seconds: number | null }> = ({ seconds }) => (
   </td>
 );
 
+/** A name that may wrap after a slash or underscore rather than mid-word. */
+const Breakable: FC<{ text: string }> = ({ text }) => (
+  <>
+    {text.split(/(?<=[/_])/).map((part, i) => (
+      <Fragment key={i}>
+        {i > 0 && <wbr />}
+        {part}
+      </Fragment>
+    ))}
+  </>
+);
+
 interface MonitorRowProps {
   monitor: UiMonitor;
   /** Another instance has this name, so the path tells them apart. */
@@ -192,16 +211,21 @@ interface MonitorRowProps {
 }
 
 const MonitorRow: FC<MonitorRowProps> = ({ monitor, showPath, now }) => {
-  const notes = [
-    ...(monitor.registry_name !== monitor.name ? [monitor.registry_name] : []),
-    ...(showPath ? [monitor.path] : []),
-  ];
   return (
     <tr className={clsx(monitor.runs === 0 && styles.idle)}>
       <th scope="row" className={styles.monitor} title={monitor.path}>
-        <span className={styles.name}>{monitor.name}</span>
-        {notes.length > 0 && (
-          <span className={styles.registry}>{notes.join(" · ")}</span>
+        <span className={styles.name}>
+          <Breakable text={monitor.name} />
+        </span>
+        {monitor.registry_name !== monitor.name && (
+          <span className={styles.note}>
+            <Breakable text={monitor.registry_name} />
+          </span>
+        )}
+        {showPath && (
+          <span className={styles.note}>
+            <Breakable text={monitor.path} />
+          </span>
         )}
       </th>
       <td className={styles.stage}>{monitor.stage}</td>
@@ -218,7 +242,7 @@ const MonitorRow: FC<MonitorRowProps> = ({ monitor, showPath, now }) => {
           formatScore(monitor.mean_score)
         )}
       </td>
-      <td>
+      <td className={styles.scores}>
         <Histogram scores={monitor.scores} outOfRange={monitor.out_of_range} />
       </td>
       <td>
@@ -248,9 +272,9 @@ const MonitorRow: FC<MonitorRowProps> = ({ monitor, showPath, now }) => {
   );
 };
 
-const BAR_W = 5;
-const BAR_GAP = 1;
-const HIST_H = 16;
+const BAR_W = 6;
+const BAR_GAP = 2;
+const HIST_H = 20;
 const HIST_W = 10 * BAR_W + 9 * BAR_GAP;
 
 /** Ten bars of the scores from 0 to 1, each as tall as its share of the most. */
