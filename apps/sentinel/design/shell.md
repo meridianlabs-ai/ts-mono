@@ -25,14 +25,13 @@ The header and footer stay put; only the content area scrolls.
 The router uses the URL hash (`#/overview`, `#/configuration`), as Scout
 does, so the server only ever has to serve `index.html` at `/`. `#/` and any
 unknown path go to Overview. Only the two tabs in scope are shown (the plan's
-answer to open question 2). Their pages say plainly that they are not built
-yet; they show no sample data.
+answer to open question 2).
 
 ## Live and Paused
 
-Live is the default. It is React state in the shell; the first page with
-data of its own will get it through a context, so its queries follow it. In
-Live the status refetches every 5 seconds. Paused turns off the interval and
+Live is the default. It is React state in the shell, given to pages through
+a context, so their polled queries follow it. In Live the status, and a
+page's polled data, refetch every 5 seconds. Paused turns off the interval and
 the refetch on window focus and reconnect, so the server's values on screen
 (chip, host, address, notice) stay as they are. Uptime and "Updated" are
 clocks and keep counting. Switching back to Live fetches at once rather than
@@ -40,15 +39,17 @@ waiting for the next interval. Paused is not remembered: a reload starts
 Live.
 
 "Updated Ns ago" counts up once a second from the last successful fetch. It
-keeps counting while Paused, because the data really is getting older. Today
-the only data is the status; when a page adds its own route, the footer will
-follow that page's data too.
+keeps counting while Paused, because the data really is getting older. It
+counts from the oldest polled data on screen: the status, and the page's own
+polled data (Overview's in-flight counts).
 
 ## When the server can't be reached
 
 - After a success, a failed fetch leaves everything on screen and the footer
   reads "Server unreachable" (in red) beside "Updated Ns ago". The message
   clears on the next success.
+- If the status answers but a page's own polled request fails, the footer
+  reads "Update failed" instead.
 - If no fetch has ever succeeded, the header shows no chip, uptime or
   address (there is nothing true to show) and the footer reads "Server
   unreachable". The page content is unaffected.

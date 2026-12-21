@@ -4,6 +4,7 @@ type Schemas = components["schemas"];
 
 export type UiStatus = Schemas["UiStatus"];
 export type UiConfiguration = Schemas["UiConfiguration"];
+export type UiInFlight = Schemas["UiInFlight"];
 export type UiSettingGroup = Schemas["UiSettingGroup"];
 export type UiSetting = Schemas["UiSetting"];
 export type SettingValue = UiSetting["value"];

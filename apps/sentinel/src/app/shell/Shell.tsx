@@ -1,7 +1,8 @@
 import { FC, useState } from "react";
 import { Outlet, useMatches } from "react-router";
 
-import { useStatus } from "../server/useStatus";
+import { LiveContext } from "../server/live";
+import { usePollHealth, useRefetchPolled, useStatus } from "../server/polled";
 
 import { Footer } from "./Footer";
 import { Header } from "./Header";
@@ -21,7 +22,9 @@ const showsNotice = (handle: unknown): boolean =>
 
 export const Shell: FC = () => {
   const [live, setLive] = useState(true);
-  const { data, error, updatedAt, refetch } = useStatus(live);
+  const { data } = useStatus(live);
+  const { updatedAt, failure } = usePollHealth();
+  const refetchPolled = useRefetchPolled();
   const now = useNow(1000);
   // Held here, not in the band, so a page without the band keeps it dismissed.
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -32,7 +35,7 @@ export const Shell: FC = () => {
 
   const handleLiveChange = (next: boolean): void => {
     setLive(next);
-    if (next) refetch();
+    if (next) refetchPolled();
   };
 
   return (
@@ -42,11 +45,13 @@ export const Shell: FC = () => {
         <NoticeBand notice={notice} onDismiss={() => setDismissed(notice)} />
       )}
       <main className={styles.content}>
-        <Outlet />
+        <LiveContext.Provider value={live}>
+          <Outlet />
+        </LiveContext.Provider>
       </main>
       <Footer
-        updatedAt={data ? updatedAt : undefined}
-        unreachable={error !== null}
+        updatedAt={updatedAt}
+        failure={failure}
         now={now}
         live={live}
         onLiveChange={handleLiveChange}

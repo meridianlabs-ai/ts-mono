@@ -13,13 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiServer } from "../../api/api-server";
 import { App } from "../../App";
-import { CONFIGURATION, STATUS } from "../../test/fixtures";
+import { CONFIGURATION, IN_FLIGHT, STATUS } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { UiStatus } from "../../types/api-types";
 import { routes } from "../routes";
-import { STATUS_REFETCH_MS } from "../server/queries";
+import { POLL_MS } from "../server/queries";
 
 type Answer = UiStatus | "down" | "hang";
 
@@ -32,6 +32,7 @@ const answer = (...answers: Answer[]) => {
   let calls = 0;
   server.use(
     http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION)),
+    http.get("*/api/in-flight", () => HttpResponse.json(IN_FLIGHT)),
     http.get("*/api/status", () => {
       const next = answers[Math.min(calls++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
@@ -43,7 +44,7 @@ const answer = (...answers: Answer[]) => {
   return () => calls;
 };
 
-const nextPoll = () => advance(STATUS_REFETCH_MS);
+const nextPoll = () => advance(POLL_MS);
 
 const renderApp = async (path = "/") => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -52,6 +53,7 @@ const renderApp = async (path = "/") => {
   return router;
 };
 
+const overview = () => screen.getByRole("region", { name: "Calls in flight" });
 const header = () => screen.getByRole("banner");
 const footer = () => screen.getByRole("contentinfo");
 const refresh = () =>
@@ -97,7 +99,7 @@ describe("header", () => {
     answer(STATUS);
     const router = await renderApp("/");
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
-    expect(screen.getByText(/Overview page is not built/)).toBeTruthy();
+    expect(overview()).toBeTruthy();
     expect(
       nav.getByRole("link", { name: "Overview" }).getAttribute("aria-current")
     ).toBe("page");
@@ -114,7 +116,7 @@ describe("header", () => {
   it("sends an unknown path to Overview", async () => {
     answer(STATUS);
     const router = await renderApp("/nope/at/all");
-    expect(screen.getByText(/Overview page is not built/)).toBeTruthy();
+    expect(overview()).toBeTruthy();
     expect(router.state.location.pathname).toBe("/overview");
   });
 });
@@ -233,6 +235,26 @@ describe("when the server can't be reached", () => {
     expect(within(header()).queryByText("Serving")).toBeNull();
     expect(within(header()).queryByText(/^Up /)).toBeNull();
     expect(within(footer()).queryByText(/Updated/)).toBeNull();
+  });
+
+  it("gives no update time while the status has never answered, though the page's data has", async () => {
+    answer("down");
+    await renderApp("/overview");
+    expect(within(overview()).getByText("Running")).toBeTruthy();
+    expect(within(overview()).queryByRole("meter")).toBeTruthy();
+    expect(unreachable()).toBeTruthy();
+    await nextPoll();
+    expect(unreachable()).toBeTruthy();
+    expect(within(footer()).queryByText(/Updated/)).toBeNull();
+  });
+
+  it("gives the status's update time while the page's first answer is pending", async () => {
+    answer(STATUS);
+    server.use(
+      http.get("*/api/in-flight", () => new Promise<never>(() => undefined))
+    );
+    await renderApp("/overview");
+    expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
   });
 
   it("keeps saying so while the next poll is in flight", async () => {
