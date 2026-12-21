@@ -1,9 +1,9 @@
 # Overview page
 
 Implements "Overview" in inspect_sentinel's `design/health-ui.md`. Its first
-two sections are built: the in-flight strip and the Calls chart. The page is
-a column of sections; the judging-time strip goes under the chart, inside its
-card, and the tables under the card.
+three sections are built: the in-flight strip, the Calls chart and, under
+the chart in the same card, the judging-time strip. The page is a column of
+sections; the tables go under the card.
 
 ## The in-flight strip
 
@@ -117,8 +117,9 @@ once, so there is something to show.
 
 **Text alternative.** The chart is an image whose label sums up the window:
 "Calls over the last hour: 285 calls, 1 terminate, 11 rejects, 2 errors.
-Peak 9 per minute at 13:30.", and says when counting began if that is inside
-the window.
+Peak 9 per minute at 13:30. Judging time of 270 judged calls: p50 450ms, p95
+2.1s.", and says when counting began if that is inside the window. With no
+call judged it ends "No calls judged."
 
 **Colours.** The area and line use the primary colours. Terminate is the
 reddest colour on the page (`#c1121f`; `#ff4d58` in dark), reject orange
@@ -127,6 +128,63 @@ of severity holds in both themes.
 
 **Narrow screens.** The legend and window wrap under the title, the label
 gutter narrows, and the x-axis shows fewer labels. Nothing scrolls sideways.
+
+## The judging-time strip
+
+Under the lanes, in the Calls card, from the same answer as the chart.
+
+**What it shows.** How long the sentinel took to judge calls: the time its
+client waited while the sentinel judged the call's request and reply. Not a
+person's time deciding a call held for review, and not one monitor's own
+working time. Only calls that ended with a decision and had at least one
+step judged count; a call that failed, was refused as busy, or was decided
+without being judged has no judging time. Each bucket says how many calls
+it counted ("judged").
+
+**The legend.** "Judging time", then p50 with a solid line and p95 with a
+dashed one, each followed by its value over the whole window. With no call
+judged in the window both read "none" and there are no lines. On a narrow
+screen the two values wrap under the title.
+
+**The lines.** p50 solid and p95 dashed, one point per bucket, on the
+chart's x-axis: the strip sits in the chart's plot column, and the chart's
+time labels move under it, so both read against the same ticks and buckets.
+Both lines are one colour (the primary colour's text shade); solid against
+dashed tells them apart without colour. A bucket with no judged call is a
+gap: the lines break there, rather than dropping to zero or being joined
+across. A bucket with judged calls between two gaps is drawn as a short
+level stroke the width of its bucket (at least 8 pixels), so it never
+vanishes.
+
+**Precision and units.** The server reads percentiles from bins of time, so
+a value is within about 26% of the exact one. Values are given to two
+figures and no more: "450ms", "1.2s", "45s", "3.5m". Under a millisecond
+reads "<1ms". The server's last bin is 1000 seconds or more, so a value
+there reads "≥1000s".
+
+**The y-axis.** Two labels: a round top time and 0, with a light gridline
+at the top. The top is the first of a list of round times (1, 2, 3, 5 ms
+and so on to 20m) a little above the slowest p95 drawn. The scale is
+linear, as the design asks; with a p95 several times the p50 the p50 line
+sits near the floor, which still shows when it moves.
+
+**The current bucket and the time before start** are treated as in the
+chart: the current bucket is shaded and not joined to the lines, and the
+time before the server started is hatched. Unlike a count so far, a
+percentile of the calls so far is a fair reading, so the current bucket's
+p50 and p95 are drawn on their own, faint, inside its shaded column; they
+count toward the axis top. The bucket the server started in is left out of
+the lines, as it is left out of the chart's line.
+
+**Reading a bucket.** The chart's readout adds the bucket's judging time
+when it has judged calls, such as "12 judged: p50 450ms, p95 2.1s"; the
+slider's value text says the same. The dashed cursor runs down through the
+strip, and dots mark the bucket's p50 and p95.
+
+**Other behaviour** follows the chart: choosing a series in the legend
+doesn't change the strip; while another window loads, or after a failed
+update, the strip and its legend values stay, faded; before the first
+answer the values are grey placeholders, and a dash if there never was one.
 
 ## Refresh
 
@@ -154,5 +212,11 @@ These hold for the strip and the chart alike.
 - **Never had counts**: a dash in place of each; the chart says "No data".
 - **An answer of the wrong shape**, for the chart: buckets out of order or
   missing, a count that is not a whole number of at least 0, more marks in a
-  bucket than calls, or totals that are not the buckets' sums. It is treated
-  as a failed poll.
+  bucket than calls, or totals that are not the buckets' sums. For judging
+  time: more judged calls than calls, a percentile where none was judged or
+  none where some were, a p50 above the p95, or a judging-time field missing.
+  It is treated as a failed poll.
+- **An older server**, without judging time, is answering the wrong shape:
+  the app ships inside the server it talks to, built with it, so it never
+  meets an older one, and an answer without these fields means something
+  is wrong.
