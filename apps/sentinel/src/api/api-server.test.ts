@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 import {
+  calls,
   CONFIGURATION,
   IN_FLIGHT,
   sentinelNode,
@@ -12,6 +13,8 @@ import {
 import { server } from "../test/setup-msw";
 
 import { apiServer, UnexpectedResponseError } from "./api-server";
+
+type Counted = "calls" | "terminate" | "reject" | "errors";
 
 describe("apiServer", () => {
   it("reads the status", async () => {
@@ -147,10 +150,75 @@ describe("apiServer", () => {
     );
   });
 
+  it("reads the calls of the window it asks for", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get("*/api/calls", ({ request }) => {
+        asked.push(new URL(request.url).search);
+        return HttpResponse.json(calls("6h"));
+      })
+    );
+    await expect(apiServer().getCalls("6h")).resolves.toEqual(calls("6h"));
+    expect(asked).toEqual(["?window=6h"]);
+  });
+
+  const busy = calls("1h", {
+    counts: (i) => ({ calls: 3, reject: i === 4 ? 1 : 0 }),
+  });
+  // One bucket changed, with the totals kept the sums of the buckets, so
+  // only the bucket is wrong.
+  const withBucket = (
+    index: number,
+    fields: Partial<Record<"start" | Counted, string | number>>
+  ) => {
+    const buckets = busy.buckets.map((bucket, i) =>
+      i === index ? { ...bucket, ...fields } : bucket
+    );
+    const total = (key: Counted) =>
+      buckets.reduce((sum, bucket) => sum + Number(bucket[key]), 0);
+    return {
+      ...busy,
+      buckets,
+      calls: total("calls"),
+      terminate: total("terminate"),
+      reject: total("reject"),
+      errors: total("errors"),
+    };
+  };
+
+  it.each([
+    ["another window", { ...busy, window: "6h" }],
+    ["a bucket size of zero", { ...busy, bucket_seconds: 0 }],
+    ["a start time that is not a time", { ...busy, since: "soon" }],
+    ["no buckets", { ...busy, buckets: [], calls: 0, reject: 0 }],
+    [
+      "a missing bucket",
+      {
+        ...busy,
+        buckets: busy.buckets.filter((_, i) => i !== 30),
+        calls: busy.calls - 3,
+      },
+    ],
+    ["a bucket out of step", withBucket(3, { start: "2026-06-01T11:04:30Z" })],
+    ["a negative count", withBucket(2, { errors: -1, calls: 2 })],
+    ["a fractional count", withBucket(2, { calls: 2.5 })],
+    [
+      "more marks than calls",
+      withBucket(5, { calls: 1, terminate: 1, errors: 1 }),
+    ],
+    ["a total that is not its buckets' sum", { ...busy, reject: 2 }],
+  ])("rejects calls with %s", async (_, body) => {
+    server.use(http.get("*/api/calls", () => HttpResponse.json(body)));
+    await expect(apiServer().getCalls("1h")).rejects.toThrow(
+      /Unexpected response shape/
+    );
+  });
+
   it.each([
     ["status", () => apiServer().getStatus()],
     ["configuration", () => apiServer().getConfiguration()],
     ["in-flight", () => apiServer().getInFlight()],
+    ["calls", () => apiServer().getCalls("1h")],
   ])(
     "reports a %s body that is not JSON as an unexpected response",
     async (path, get) => {
