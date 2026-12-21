@@ -108,7 +108,8 @@ it is lifted; dragging up or down still scrolls the page. The box stays on
 the bucket's time when a poll moves the window on, and goes when that bucket
 leaves the window. The chart is
 also one keyboard stop: focusing it reads the latest bucket, the left and
-right arrow keys move a bucket at a time, Home and End go to the first and
+right arrow keys move a bucket at a time, PageDown and PageUp a tenth of the
+window (6 buckets of 60), Home and End go to the first and
 last, and Escape hides the box. For screen readers it is a slider whose value
 text is what the box says.
 
