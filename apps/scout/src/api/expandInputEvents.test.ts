@@ -39,6 +39,25 @@ describe("expandInputEvents", () => {
   };
   const legacyModelEvent = { event: "model", timestamp: "t", model: "m" };
 
+  it("keeps four million logical input messages in compact ranges", () => {
+    const messages = Array.from({ length: 2000 }, (_, i) =>
+      testUserMessage({ id: String(i) })
+    );
+    const input_refs = Array.from({ length: 2000 }, () => [0, 2000]);
+    const result = expandInputEvents(
+      [{ ...legacyModelEvent, input: [], input_refs }],
+      "events",
+      { messages, calls: [] }
+    );
+
+    const first = Array.isArray(result) ? result[0] : undefined;
+    if (!first || !("event" in first) || first.event !== "model") {
+      throw new Error("expected a model event");
+    }
+    expect(first.input).toHaveLength(0);
+    expect(first.input_refs).toEqual(input_refs);
+  });
+
   it("normalizes legacy events missing type-required fields (#555)", () => {
     const result = expandInputEvents(legacyTranscript, "transcript", {
       messages: [],
