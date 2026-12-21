@@ -1,12 +1,14 @@
 # Overview page
 
-Implements "Overview" in inspect_sentinel's `design/health-ui.md`. Its first
-five sections are built: the in-flight strip, the Calls chart and, under
-the chart in the same card, the judging-time strip, the Monitors table, and
-the Model roles table. The page is a column of sections. The Model roles
-card sits in a row of its own, which the Endpoints card will join on its
-right: Model roles takes most of the width (`flex: 3 1 640px`), and the two
-stack when the row can't hold both.
+Implements "Overview" in inspect_sentinel's `design/health-ui.md`. Its six
+sections are built: the in-flight strip, the Calls chart and, under the
+chart in the same card, the judging-time strip, the Monitors table, and the
+Model roles and Endpoints tables. The page is a column of sections. The
+Model roles and Endpoints cards share a row: Model roles takes most of the
+width (`flex: 3 1 720px`, Endpoints `1 1 400px`), and the two stack when the
+row can't hold both at those widths, which are each table's least width
+(and the Endpoints header's), so neither table scrolls sideways beside the
+other. With no Endpoints card, Model roles takes the whole row.
 
 ## The in-flight strip
 
@@ -325,15 +327,51 @@ this frame, the "Since" header and their cell styles (`OverviewTable.tsx`,
 `Tables.module.css`); the card itself is `ModelRoleUseCard.tsx`, named apart
 from the Configuration page's `ModelRolesCard`.
 
+## The Endpoints table
+
+A card titled "Endpoints" beside the Model roles card, read from
+`GET /api/endpoints` (`UiEndpoints`): one row for each endpoint monitors may
+call with `fetch`, in the order the Configuration page lists them, whether or
+not it has been called. Its header says "Since the server started at …", as
+the other tables' do; both cards keep it, though side by side they say the
+same, since either may stand alone when they stack.
+
+| Column   | Shows                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------- |
+| Endpoint | The endpoint's name, wrapping after an underscore. One never called is grey                              |
+| Calls    | Calls made to it, however they ended; a call the host sent again counts once                             |
+| Errors   | Calls that raised: refused, not sent, timed out or too large. Red and bold when not zero. A response, whatever its status, is not an error |
+| p50, p95 | Call time, with retries, as the Monitors table writes times; a dash where no call was timed, as for an endpoint never called or one whose every call was refused before it was sent |
+
+The design asks for p95 only; p50 fits beside it without crowding even at
+the card's least width, and matches the Monitors table, so both are shown.
+
+**When the card shows.** Not at all where the server has no endpoints
+(`endpoints` empty), as the Configuration page leaves out its Endpoints
+card. Not until the first answer either: whether there are endpoints isn't
+known until then, and most servers have none, so Model roles takes the row
+while it loads rather than an Endpoints placeholder appearing and going.
+Where the server's host isn't its own (`endpoints` null), the card says
+"Not available for this host", as the Model roles card does, rather than
+being left out, which would read as having no endpoints. Where it has never
+had an answer, it says "The endpoints could not be read."; after a failed
+poll it keeps its rows, faded.
+
+**Narrow screens.** The shared frame: the table scrolls sideways in its card
+with the Endpoint column in place, and where it overflows the box is a
+keyboard stop named "Endpoints table, counted since the server started".
+The card is `EndpointUseCard.tsx`, named apart from the Configuration page's
+`EndpointsCard`.
+
 ## Refresh
 
-The strip, the chart and the Monitors and Model roles tables poll every 5 seconds, with the status, and follow
+The strip, the chart and the Monitors, Model roles and Endpoints tables poll every 5 seconds, with the status, and follow
 the footer's Live / Paused control the same way: Paused stops the interval and the
 refetch on focus, reconnect and return to the page; Live fetches at once.
 
 The footer's "Updated Ns ago" gives the age of the oldest data on screen, so
 on Overview it is whichever of the status, the strip, the chart and the
-two tables was fetched longest ago. Normally they are fetched together and read the same.
+three tables was fetched longest ago. Normally they are fetched together and read the same.
 
 ## Loading and errors
 
@@ -350,7 +388,8 @@ These hold for the strip and the chart alike.
   banner.
 - **Never had counts**: a dash in place of each; the chart says "No data";
   the Monitors card says "The monitors could not be read.", the Model roles
-  card "The model roles could not be read."
+  card "The model roles could not be read.", the Endpoints card "The
+  endpoints could not be read."
 - **The Monitors table** shows three grey two-line placeholder rows before its first
   answer, and after a failed poll keeps its rows, faded. The Model roles
   table does the same, with one-line rows.
@@ -369,8 +408,12 @@ These hold for the strip and the chart alike.
   not a whole number (any whole number is shown, as above), both a fixed and
   an adaptive limit, pools not numbered from 1 in the order of the roles,
   roles of one pool with different connections or adaptive limits, a role
-  named twice, or roles and the other calls not null together. It is
-  treated as a failed poll.
+  named twice, or roles and the other calls not null together. For the
+  Endpoints table: more errors than calls, a count that is not a whole
+  number of at least 0, one time without the other or a p50 above the p95,
+  or an endpoint named twice; calls with no times are read, as the server
+  sends them when every call was cancelled or refused before it was sent.
+  It is treated as a failed poll.
 - **An older server**, without judging time, is answering the wrong shape:
   the app ships inside the server it talks to, built with it, so it never
   meets an older one, and an answer without these fields means something
