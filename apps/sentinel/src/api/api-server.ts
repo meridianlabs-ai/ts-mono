@@ -6,6 +6,7 @@ import type {
   UiConfiguration,
   UiEndpoint,
   UiGenerateSetting,
+  UiInFlight,
   UiModelRole,
   UiProcess,
   UiSentinelChildren,
@@ -161,6 +162,19 @@ const isUiConfiguration = (value: unknown): value is UiConfiguration =>
   Array.isArray(value.endpoints) &&
   value.endpoints.every(isUiEndpoint);
 
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+// The limit is at least 1 (the server has no setting for no limit), so the
+// strip can always divide by it.
+const isUiInFlight = (value: unknown): value is UiInFlight =>
+  isRecord(value) &&
+  isCount(value.judging) &&
+  isCount(value.running) &&
+  isCount(value.human_review) &&
+  isCount(value.max_agent_calls) &&
+  value.max_agent_calls >= 1;
+
 export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   const fetchFn = customFetch ?? fetch;
 
@@ -189,5 +203,6 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   return {
     getStatus: () => getJson("api/status", isUiStatus),
     getConfiguration: () => getJson("api/configuration", isUiConfiguration),
+    getInFlight: () => getJson("api/in-flight", isUiInFlight),
   };
 };

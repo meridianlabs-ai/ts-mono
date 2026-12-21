@@ -1,6 +1,7 @@
 import type {
   UiConfiguration,
   UiEndpoint,
+  UiInFlight,
   UiSentinelNode,
   UiSetting,
   UiStatus,
@@ -13,6 +14,13 @@ export const STATUS = {
   listen: "127.0.0.1:8900",
   notice: null,
 } satisfies UiStatus;
+
+export const IN_FLIGHT = {
+  judging: 14,
+  running: 9,
+  human_review: 2,
+  max_agent_calls: 60,
+} satisfies UiInFlight;
 
 export const setting = (
   key: string,

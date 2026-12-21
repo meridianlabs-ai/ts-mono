@@ -2,7 +2,13 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import { CONFIGURATION, sentinelNode, setting, STATUS } from "../test/fixtures";
+import {
+  CONFIGURATION,
+  IN_FLIGHT,
+  sentinelNode,
+  setting,
+  STATUS,
+} from "../test/fixtures";
 import { server } from "../test/setup-msw";
 
 import { apiServer, UnexpectedResponseError } from "./api-server";
@@ -123,9 +129,28 @@ describe("apiServer", () => {
     );
   });
 
+  it("reads the calls in flight", async () => {
+    server.use(http.get("*/api/in-flight", () => HttpResponse.json(IN_FLIGHT)));
+    await expect(apiServer().getInFlight()).resolves.toEqual(IN_FLIGHT);
+  });
+
+  it.each([
+    ["a missing count", { ...IN_FLIGHT, running: undefined }],
+    ["a count that is text", { ...IN_FLIGHT, judging: "14" }],
+    ["a fractional count", { ...IN_FLIGHT, human_review: 1.5 }],
+    ["a negative count", { ...IN_FLIGHT, running: -1 }],
+    ["a limit of zero", { ...IN_FLIGHT, max_agent_calls: 0 }],
+  ])("rejects calls in flight with %s", async (_, body) => {
+    server.use(http.get("*/api/in-flight", () => HttpResponse.json(body)));
+    await expect(apiServer().getInFlight()).rejects.toThrow(
+      /Unexpected response shape/
+    );
+  });
+
   it.each([
     ["status", () => apiServer().getStatus()],
     ["configuration", () => apiServer().getConfiguration()],
+    ["in-flight", () => apiServer().getInFlight()],
   ])(
     "reports a %s body that is not JSON as an unexpected response",
     async (path, get) => {
