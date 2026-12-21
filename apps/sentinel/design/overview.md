@@ -4,11 +4,13 @@ Implements "Overview" in inspect_sentinel's `design/health-ui.md`. Its six
 sections are built: the in-flight strip, the Calls chart and, under the
 chart in the same card, the judging-time strip, the Monitors table, and the
 Model roles and Endpoints tables. The page is a column of sections. The
-Model roles and Endpoints cards share a row: Model roles takes most of the
-width (`flex: 3 1 720px`, Endpoints `1 1 400px`), and the two stack when the
-row can't hold both at those widths, which are each table's least width
-(and the Endpoints header's), so neither table scrolls sideways beside the
-other. With no Endpoints card, Model roles takes the whole row.
+Model roles and Endpoints cards share a row: Endpoints keeps 400 pixels and
+Model roles takes the rest (`flex: 3 1 720px`, Endpoints `0 1 400px`), so
+its Connections notes have room. The two stack when the row can't hold both
+at those widths, which are each table's least width (and the Endpoints
+header's), so neither table scrolls sideways beside the other; stacked,
+Endpoints takes the whole row. With no Endpoints card, Model roles takes the
+whole row.
 
 ## The in-flight strip
 
@@ -355,7 +357,9 @@ Where the server's host isn't its own (`endpoints` null), the card says
 "Not available for this host", as the Model roles card does, rather than
 being left out, which would read as having no endpoints. Where it has never
 had an answer, it says "The endpoints could not be read."; after a failed
-poll it keeps its rows, faded.
+poll it keeps its rows, faded. A server with no endpoints stays without the card
+after a failed poll, as the endpoints can't change while it runs, so an
+empty list can't go stale; the footer still says "Update failed".
 
 **Narrow screens.** The shared frame: the table scrolls sideways in its card
 with the Endpoint column in place, and where it overflows the box is a

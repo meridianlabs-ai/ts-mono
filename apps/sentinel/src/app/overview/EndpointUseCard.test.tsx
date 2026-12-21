@@ -68,11 +68,13 @@ const headers = () =>
     .map((th) => th.textContent);
 const rows = () => within(table()).getAllByRole("row").slice(1);
 const rowOf = (name: string) => {
-  const found = rows().filter(
+  const [found, ...more] = rows().filter(
     (row) => within(row).queryByRole("rowheader")?.textContent === name
   );
-  if (found.length !== 1) throw new Error(`${found.length} rows for ${name}`);
-  return found[0]!;
+  if (found === undefined || more.length > 0) {
+    throw new Error(`${more.length + (found ? 1 : 0)} rows for ${name}`);
+  }
+  return found;
 };
 // A cell's text as shown on screen, without what only screen readers get.
 const shownText = (cell: Element | undefined): string => {
@@ -121,7 +123,7 @@ describe("the endpoints table", () => {
     });
   });
 
-  it("sits beside the Model roles card", async () => {
+  it("follows the Model roles card", async () => {
     answer(ENDPOINTS);
     await renderOverview();
     const roles = rolesCard();
@@ -191,6 +193,16 @@ describe("the endpoints table", () => {
     );
     await renderOverview();
     expect(cells(rowOf("slow"))).toMatchObject({ p50: "45s", p95: "≥17m" });
+  });
+
+  it("writes times under a millisecond as such", async () => {
+    answer(
+      withEndpoints([
+        endpointUse("local", { calls: 9, p50: 0.0004, p95: 0.0009 }),
+      ])
+    );
+    await renderOverview();
+    expect(cells(rowOf("local"))).toMatchObject({ p50: "<1ms", p95: "<1ms" });
   });
 
   it("says, in local time, that the counts are since the server started", async () => {
@@ -271,6 +283,25 @@ describe("when the endpoints can't be read", () => {
     expect(cells(rowOf("moderation")).Calls).toBe("7");
     expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
     expect(within(footer()).queryByText("Update failed")).toBeNull();
+  });
+
+  it("stays out when the server had no endpoints, as none can go stale", async () => {
+    answer(withEndpoints([]), "down");
+    await renderOverview();
+    await nextPoll();
+    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    expect(noCard()).toBeNull();
+  });
+
+  it("still says a host isn't counted after a failed poll", async () => {
+    answer(withEndpoints(null), "down");
+    await renderOverview();
+    await nextPoll();
+    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    expect(
+      within(card()).getByText("Not available for this host")
+    ).toBeTruthy();
+    expect(within(card()).queryByText(/could not be read/)).toBeNull();
   });
 
   it("says so in the card when it has never had rows", async () => {
