@@ -117,20 +117,20 @@
   padding-left: calc(48px + 0.5rem);
 }
 
-/* On a phone the Role column is narrower, so figures show beside it. Fixed
-   layout gives a percentage column whatever is left over, so every column
-   has a width in pixels here, adding up to the table's. */
+/* On a phone the Role and Model columns are narrower, so calls show beside
+   them. Fixed layout gives a percentage column whatever is left over, so
+   every column has a width in pixels here, adding up to the table's. */
 @media (max-width: 575.98px) {
   .table {
-    min-width: 690px;
+    min-width: 636px;
   }
 
   .roleColumn {
-    width: 110px;
+    width: 96px;
   }
 
   .modelColumn {
-    width: 190px;
+    width: 150px;
   }
 
   .callsColumn {

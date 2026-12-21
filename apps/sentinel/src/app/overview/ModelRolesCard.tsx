@@ -225,7 +225,12 @@ const ConnectionsFigure: FC<{ connections: Connections }> = ({
   connections,
 }) => {
   const text = connectionsText(connections);
-  const inFlight = formatCount(connections.inFlight);
+  // Zeros recede, as the table's other counts do.
+  const inFlight = (
+    <span className={clsx(connections.inFlight === 0 && table.zero)}>
+      {formatCount(connections.inFlight)}
+    </span>
+  );
   if (connections.kind !== "fixed") {
     return (
       <>
