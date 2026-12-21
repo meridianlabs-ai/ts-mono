@@ -30,12 +30,13 @@ import type { UiStatus } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 
-type Answer = UiStatus | "down" | "hang";
+type Answer = UiStatus | "down" | "hang" | "500" | "malformed";
 
 const STARTED = Date.parse(STATUS.started);
 const NOTICE = "TLS certificate expires in 23 days, on Jan 9 2027";
 
-// Answers each request with the next entry, repeating the last. "hang" never
+// Answers each request with the next entry, repeating the last. "down" fails
+// as the network does, "500" and "malformed" answer wrongly, and "hang" never
 // answers, to hold a request in flight.
 const answer = (...answers: Answer[]) => {
   let calls = 0;
@@ -49,6 +50,12 @@ const answer = (...answers: Answer[]) => {
     http.get("*/api/status", () => {
       const next = answers[Math.min(calls++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
+      if (next === "500") return new HttpResponse(null, { status: 500 });
+      if (next === "malformed") {
+        return new HttpResponse("{not json", {
+          headers: { "Content-Type": "application/json" },
+        });
+      }
       return next === "down" || next === undefined
         ? HttpResponse.error()
         : HttpResponse.json<UiStatus>(next);
@@ -72,6 +79,7 @@ const footer = () => screen.getByRole("contentinfo");
 const refresh = () =>
   within(within(footer()).getByRole("group", { name: "Refresh" }));
 const unreachable = () => within(footer()).queryByText("Server unreachable");
+const updateFailed = () => within(footer()).queryByText("Update failed");
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
@@ -270,6 +278,41 @@ describe("when the server can't be reached", () => {
     );
     await renderApp("/overview");
     expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
+  });
+
+  it.each<Answer>(["500", "malformed"])(
+    "says the update failed, not that it is unreachable, when the status answers %s",
+    async (wrong) => {
+      answer(STATUS, wrong, STATUS);
+      await renderApp();
+      await nextPoll();
+      expect(updateFailed()).toBeTruthy();
+      expect(unreachable()).toBeNull();
+      expect(within(header()).getByText("Serving")).toBeTruthy();
+
+      await nextPoll();
+      expect(updateFailed()).toBeNull();
+    }
+  );
+
+  it("says the update failed when the status has only ever answered wrongly", async () => {
+    answer("500");
+    await renderApp();
+    expect(updateFailed()).toBeTruthy();
+    expect(unreachable()).toBeNull();
+    expect(within(header()).queryByText("Serving")).toBeNull();
+    expect(within(footer()).queryByText(/Updated/)).toBeNull();
+  });
+
+  it("keeps saying the update failed while the next poll is in flight", async () => {
+    const calls = answer("500", "hang");
+    await renderApp();
+    expect(updateFailed()).toBeTruthy();
+
+    await nextPoll();
+    expect(calls()).toBe(2);
+    expect(updateFailed()).toBeTruthy();
+    expect(unreachable()).toBeNull();
   });
 
   it("keeps saying so while the next poll is in flight", async () => {

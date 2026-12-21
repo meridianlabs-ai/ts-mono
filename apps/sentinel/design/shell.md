@@ -45,14 +45,18 @@ polled data (Overview's in-flight counts).
 
 ## When the server can't be reached
 
-- After a success, a failed fetch leaves everything on screen and the footer
-  reads "Server unreachable" (in red) beside "Updated Ns ago". The message
-  clears on the next success.
-- If the status answers but a page's own polled request fails, the footer
-  reads "Update failed" instead.
+- After a success, a status fetch that gets no answer at all (a network
+  failure) leaves everything on screen and the footer reads "Server
+  unreachable" (in red) beside "Updated Ns ago". The message clears on the
+  next success.
+- If the status does answer, but with an error status (such as a 500) or a
+  body that isn't the status, or if a page's own polled request fails, the
+  footer reads "Update failed" instead: the server is there.
+- While a failed status is fetched again, the message stays as it was.
 - If no fetch has ever succeeded, the header shows no chip, uptime or
   address (there is nothing true to show) and the footer reads "Server
-  unreachable". The page content is unaffected.
+  unreachable", or "Update failed" if the status answered wrongly. The page
+  content is unaffected.
 - A 401 still sends the browser to `login`, as before.
 
 ## Calls where health-ui.md is silent or open
