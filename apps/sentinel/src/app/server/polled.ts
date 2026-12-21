@@ -5,6 +5,7 @@ import { useApi } from "../../state/api";
 import type {
   CallsWindow,
   UiCalls,
+  UiEndpoints,
   UiInFlight,
   UiModelRoles,
   UiMonitors,
@@ -14,6 +15,7 @@ import type {
 import { useLive } from "./live";
 import {
   callsOptions,
+  endpointsOptions,
   inFlightOptions,
   isPolled,
   modelRolesOptions,
@@ -54,6 +56,11 @@ export const useMonitors = (): Polled<UiMonitors> => {
 
 export const useModelRoles = (): Polled<UiModelRoles> => {
   const query = useQuery(modelRolesOptions(useApi(), useLive()));
+  return { data: query.data, failing: isFailing(query) };
+};
+
+export const useEndpoints = (): Polled<UiEndpoints> => {
+  const query = useQuery(endpointsOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 

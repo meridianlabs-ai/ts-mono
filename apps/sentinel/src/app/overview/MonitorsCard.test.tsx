@@ -15,6 +15,7 @@ import { App } from "../../App";
 import {
   calls as callsAnswer,
   CONFIGURATION,
+  ENDPOINTS,
   IN_FLIGHT,
   MODEL_ROLES,
   monitor,
@@ -41,6 +42,7 @@ const answer = (...answers: Answer[]) => {
     http.get("*/api/in-flight", () => HttpResponse.json(IN_FLIGHT)),
     http.get("*/api/calls", () => HttpResponse.json(callsAnswer())),
     http.get("*/api/model-roles", () => HttpResponse.json(MODEL_ROLES)),
+    http.get("*/api/endpoints", () => HttpResponse.json(ENDPOINTS)),
     http.get("*/api/monitors", () => {
       const next = answers[Math.min(asked++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
