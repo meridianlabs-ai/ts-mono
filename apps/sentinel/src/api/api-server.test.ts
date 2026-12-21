@@ -2,7 +2,7 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import { CONFIGURATION, setting, STATUS } from "../test/fixtures";
+import { CONFIGURATION, sentinelNode, setting, STATUS } from "../test/fixtures";
 import { server } from "../test/setup-msw";
 
 import { apiServer, UnexpectedResponseError } from "./api-server";
@@ -53,6 +53,18 @@ describe("apiServer", () => {
     );
   });
 
+  it("reads a configuration with no roles, model settings or command line", async () => {
+    const body = {
+      ...CONFIGURATION,
+      process: { ...CONFIGURATION.process, command_line: null },
+      model_roles: null,
+      generate_config: null,
+      endpoints: [],
+    };
+    server.use(http.get("*/api/configuration", () => HttpResponse.json(body)));
+    await expect(apiServer().getConfiguration()).resolves.toEqual(body);
+  });
+
   it.each([
     ["no groups", { ...CONFIGURATION, groups: undefined }],
     [
@@ -69,6 +81,39 @@ describe("apiServer", () => {
       {
         ...CONFIGURATION,
         groups: [{ name: "X", settings: [{ ...setting("x"), value: [1] }] }],
+      },
+    ],
+    [
+      "none of the right column's fields, as a server before them sent",
+      {
+        groups: CONFIGURATION.groups,
+        tasks_loaded: CONFIGURATION.tasks_loaded,
+        certificate_expires: CONFIGURATION.certificate_expires,
+      },
+    ],
+    ["no endpoints", { ...CONFIGURATION, endpoints: undefined }],
+    [
+      "a nested node with an unknown stage",
+      {
+        ...CONFIGURATION,
+        sentinel: [
+          {
+            ...sentinelNode("layer", { kind: "protocol" }),
+            children: [
+              {
+                param: "monitors",
+                nodes: [{ ...sentinelNode("inner"), stages: ["elsewhere"] }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "a model setting whose value is text",
+      {
+        ...CONFIGURATION,
+        generate_config: [{ key: "timeout", value: "2m", withheld: false }],
       },
     ],
   ])("rejects a configuration with %s", async (_, body) => {

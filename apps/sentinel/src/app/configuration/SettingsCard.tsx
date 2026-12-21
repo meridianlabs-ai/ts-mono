@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { FC, useId, useState } from "react";
+import { FC, useState } from "react";
 
-import { Card, PulsingDots, SegmentedControl } from "@tsmono/react/components";
+import { PulsingDots, SegmentedControl } from "@tsmono/react/components";
 
 import { useApi } from "../../state/api";
 import type { UiConfiguration } from "../../types/api-types";
 import { configurationOptions } from "../server/queries";
 import { useNow } from "../shell/useNow";
 
+import { ConfigCard } from "./ConfigCard";
 import {
   certificateExpiry,
   changedOnly,
@@ -26,7 +27,6 @@ type View = "all" | "changed";
 export const SettingsCard: FC = () => {
   const query = useQuery(configurationOptions(useApi()));
   const [view, setView] = useState<View>("all");
-  const titleId = useId();
   const all = query.data ? rowGroups(query.data) : [];
   const changed = changedOnly(all);
   const known = sourcesKnown(all);
@@ -39,60 +39,57 @@ export const SettingsCard: FC = () => {
   };
 
   return (
-    <section aria-labelledby={titleId}>
-      <Card>
-        <div className={styles.header}>
-          <h2 id={titleId} className={styles.title}>
-            Settings
-          </h2>
-          {known && (
-            <div role="group" aria-label="Show" className={styles.control}>
-              <SegmentedControl
-                segments={[
-                  { id: "all", label: `All ${countRows(all)}` },
-                  { id: "changed", label: `Changed ${countRows(changed)}` },
-                ]}
-                selectedId={view}
-                onSegmentChange={(id) =>
-                  setView(id === "changed" ? "changed" : "all")
-                }
-              />
-            </div>
-          )}
-        </div>
-        {query.data ? (
-          groups.length > 0 ? (
-            <SettingsTable
-              configuration={query.data}
-              groups={groups}
-              sources={known}
+    <ConfigCard
+      title="Settings"
+      control={
+        known && (
+          <div role="group" aria-label="Show">
+            <SegmentedControl
+              segments={[
+                { id: "all", label: `All ${countRows(all)}` },
+                { id: "changed", label: `Changed ${countRows(changed)}` },
+              ]}
+              selectedId={view}
+              onSegmentChange={(id) =>
+                setView(id === "changed" ? "changed" : "all")
+              }
             />
-          ) : (
-            <p className={styles.message}>
-              {changedView
-                ? "Every setting is at its default."
-                : "The server sent no settings."}
-            </p>
-          )
-        ) : query.error ? (
-          <div role="alert" className={styles.message}>
-            <span className={styles.error}>Could not load the settings</span>
-            <span>{query.error.message}</span>
-            <button
-              type="button"
-              className={clsx("btn", "btn-secondary", styles.retry)}
-              onClick={retry}
-            >
-              Try again
-            </button>
           </div>
+        )
+      }
+    >
+      {query.data ? (
+        groups.length > 0 ? (
+          <SettingsTable
+            configuration={query.data}
+            groups={groups}
+            sources={known}
+          />
         ) : (
-          <div className={styles.message}>
-            <PulsingDots text="Loading settings" />
-          </div>
-        )}
-      </Card>
-    </section>
+          <p className={styles.message}>
+            {changedView
+              ? "Every setting is at its default."
+              : "The server sent no settings."}
+          </p>
+        )
+      ) : query.error ? (
+        <div role="alert" className={styles.message}>
+          <span className={styles.error}>Could not load the settings</span>
+          <span>{query.error.message}</span>
+          <button
+            type="button"
+            className={clsx("btn", "btn-secondary", styles.retry)}
+            onClick={retry}
+          >
+            Try again
+          </button>
+        </div>
+      ) : (
+        <div className={styles.message}>
+          <PulsingDots text="Loading settings" />
+        </div>
+      )}
+    </ConfigCard>
   );
 };
 

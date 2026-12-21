@@ -198,7 +198,7 @@ export const sourcesKnown = (groups: RowGroup[]): boolean =>
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WARN_DAYS = 30;
 
-const utcDate = (time: number): string => {
+export const utcDate = (time: number): string => {
   const date = new Date(time);
   const month = new Intl.DateTimeFormat("en-US", {
     month: "short",
