@@ -1,0 +1,70 @@
+# Configuration page: Settings card
+
+Implements "Configuration > Left column: Settings" in inspect_sentinel's
+`design/health-ui.md`. The right column (Process, Sentinel, Model roles,
+Endpoints) is a later step; the page is already a wrapping row of two
+columns (60% / 40%, stacking when narrow) with only the left one filled.
+
+## What it shows and where from
+
+Everything comes from `GET /api/configuration` (`UiConfiguration`). The app
+has no list of settings of its own: it draws the server's groups, names and
+order as sent, so nothing on the "never shown" list can appear unless the
+server sends it.
+
+| On screen | From |
+|---|---|
+| Group heading | `group.name` |
+| Setting | `setting.key` |
+| Value | `value`; "no limit" when `unlimited`; "none" (grey) when null or an empty list; lists joined with ", "; booleans as true / false; numbers as sent |
+| Source | `source`; "default" is grey |
+| Default | `default` (or "no limit" when `default_unlimited`), only when the value differs from it |
+| "4 tasks" after `tasks` | `tasks_loaded` |
+| "expires Jan 9 2027" after `tls.cert` | `certificate_expires`, as a UTC date |
+
+A row is "changed" when its source is known and is not "default"; its value is
+bold. The All / Changed control counts rows as drawn. Changed omits groups
+with nothing changed; with nothing changed at all it says "Every setting is at
+its default."
+
+## Calls where the spec is silent
+
+- **Unset.** The reference writes an unset value as "none"; the app does the
+  same, in grey, in both Value and Default.
+- **host and port.** Drawn as one row, `host, port` → `127.0.0.1:8900` (an
+  IPv6 host in brackets), when both have the same source and a value, and
+  their defaults are known. Otherwise they are two rows, so a row never
+  claims one source for two settings that came from different places.
+- **Started from Python** (`source` null everywhere). Source and Default are
+  blank and nothing is bold. The All / Changed control is hidden: there is
+  nothing to count as changed, and "Changed 0" would claim everything is at
+  its default. If only some rows lack a source, those count as unchanged.
+- **Comparing with the default.** Numbers compare as numbers (`300` and
+  `300.0` are equal), lists item by item, and "no limit" only equals "no
+  limit".
+- **Certificate expiry.** Grey normally; amber with "(in N days)" within 30
+  days; red and "expired Jan 9 2027" once past, so color is never the only
+  signal. The date is UTC, as the notice band writes it.
+- **The tasks count** is plain text for now; it becomes a link when the Tasks
+  tab exists. It reads "1 task" for one.
+- **Values are shown as the server sends them** (seconds as numbers, bytes as
+  numbers). The reference's "300s" or "64 MiB" would need the server to say
+  which settings are times or sizes.
+
+## Data and refresh
+
+The configuration cannot change while the server runs, so it is fetched once
+per page load: it is never stale, never refetched on focus, reconnect or an
+interval, and kept when you switch tabs. Live / Paused does not touch it. The
+footer's "Updated" still follows the status only. A 401 goes to login through
+the query client, as for the status.
+
+Loading and errors show inside the card: "Loading settings…" first, then
+either the table or "Could not load the settings" with the reason and a Try
+again button (there is no poll to retry for you).
+
+## Narrow screens
+
+As the spec says, the table keeps a minimum width (560px) and scrolls
+sideways inside its card; the page itself never scrolls sideways. The card
+header wraps the control under the title when it has to.
