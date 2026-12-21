@@ -66,6 +66,9 @@ polled data (Overview's in-flight counts).
 
 ## Calls where health-ui.md is silent or open
 
+- **Announcing the notice.** The band sits in a polite live region, named
+  "Notice", that is always in the shell, so a notice that first arrives with
+  a later poll is announced; dismissing it announces nothing.
 - **Notice dismissal** (open question 6): hidden until the notice's text
   changes, kept in memory only. A reload shows it again. A changed notice
   is new news, and the app persists nothing. The shell holds the dismissed

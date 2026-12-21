@@ -10,7 +10,7 @@ interface NoticeBandProps {
 }
 
 export const NoticeBand: FC<NoticeBandProps> = ({ notice, onDismiss }) => (
-  <div role="status" className={styles.band}>
+  <div className={styles.band}>
     <Icon name="warning" />
     <span className={styles.text}>{notice}</span>
     <button

@@ -161,6 +161,17 @@ describe("notice band", () => {
     expect(screen.queryByRole("button", { name: "Dismiss notice" })).toBeNull();
   });
 
+  it("announces a notice that arrives with a later poll, from a live region there before it", async () => {
+    answer(STATUS, { ...STATUS, notice: NOTICE });
+    await renderApp();
+    const region = screen.getByRole("status", { name: "Notice" });
+    expect(region.textContent).toBe("");
+
+    await nextPoll();
+    expect(screen.getByRole("status", { name: "Notice" })).toBe(region);
+    expect(within(region).getByText(NOTICE)).toBeTruthy();
+  });
+
   it("stays dismissed until the notice changes", async () => {
     const changed = "TLS certificate expires in 22 days, on Jan 9 2027";
     answer(
