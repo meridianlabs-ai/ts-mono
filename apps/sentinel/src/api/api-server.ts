@@ -1,11 +1,20 @@
 import { ApiError } from "@tsmono/util";
 
 import type {
+  GenerateValue,
   SettingValue,
   UiConfiguration,
+  UiEndpoint,
+  UiGenerateSetting,
+  UiModelRole,
+  UiProcess,
+  UiSentinelChildren,
+  UiSentinelNode,
   UiSetting,
   UiSettingGroup,
+  UiStage,
   UiStatus,
+  UiVersions,
 } from "../types/api-types";
 
 import type { SentinelUiApi } from "./api";
@@ -52,12 +61,105 @@ const isUiSettingGroup = (value: unknown): value is UiSettingGroup =>
   Array.isArray(value.settings) &&
   value.settings.every(isUiSetting);
 
+const isStringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+const isUiVersions = (value: unknown): value is UiVersions =>
+  isRecord(value) &&
+  typeof value.inspect_sentinel === "string" &&
+  typeof value.inspect_ai === "string" &&
+  typeof value.python === "string";
+
+const isUiProcess = (value: unknown): value is UiProcess =>
+  isRecord(value) &&
+  typeof value.started === "string" &&
+  typeof value.host === "string" &&
+  isUiVersions(value.versions) &&
+  isNullableString(value.record_log_id) &&
+  (value.command_line === null || isStringList(value.command_line));
+
+const STAGES: readonly unknown[] = [
+  "model_input",
+  "model_output",
+  "tool_call",
+  "tool_result",
+] satisfies UiStage[];
+
+const isUiSentinelChildren = (value: unknown): value is UiSentinelChildren =>
+  isRecord(value) &&
+  typeof value.param === "string" &&
+  Array.isArray(value.nodes) &&
+  value.nodes.every(isUiSentinelNode);
+
+// A param's value is any JSON the record log's `start` entry holds, so a
+// record is all a node's params need to be.
+const isUiSentinelNode = (value: unknown): value is UiSentinelNode =>
+  isRecord(value) &&
+  typeof value.name === "string" &&
+  typeof value.registry_name === "string" &&
+  (value.kind === null ||
+    value.kind === "monitor" ||
+    value.kind === "protocol") &&
+  (value.stages === null ||
+    (Array.isArray(value.stages) &&
+      value.stages.every((stage) => STAGES.includes(stage)))) &&
+  (value.version === null || typeof value.version === "number") &&
+  isRecord(value.params) &&
+  !Array.isArray(value.params) &&
+  Array.isArray(value.children) &&
+  value.children.every(isUiSentinelChildren);
+
+const isUiModelRole = (value: unknown): value is UiModelRole =>
+  isRecord(value) &&
+  typeof value.role === "string" &&
+  typeof value.model === "string";
+
+const isGenerateValue = (value: unknown): value is GenerateValue =>
+  value === null ||
+  typeof value === "boolean" ||
+  typeof value === "number" ||
+  isStringList(value) ||
+  (isRecord(value) &&
+    !Array.isArray(value) &&
+    Object.values(value).every((item) => typeof item === "number"));
+
+const isUiGenerateSetting = (value: unknown): value is UiGenerateSetting =>
+  isRecord(value) &&
+  typeof value.key === "string" &&
+  isGenerateValue(value.value) &&
+  typeof value.withheld === "boolean";
+
+const isUiEndpoint = (value: unknown): value is UiEndpoint =>
+  isRecord(value) &&
+  typeof value.name === "string" &&
+  typeof value.url === "string" &&
+  isStringList(value.methods) &&
+  typeof value.timeout === "number" &&
+  typeof value.max_retries === "number" &&
+  typeof value.idempotent === "boolean" &&
+  isStringList(value.headers);
+
+const isNullableList = <T>(
+  value: unknown,
+  isItem: (item: unknown) => item is T
+): value is T[] | null =>
+  value === null || (Array.isArray(value) && value.every(isItem));
+
+// Every field is required: the app ships with the server it talks to, so an
+// answer that lacks one is the wrong shape, not an older server to humour.
 const isUiConfiguration = (value: unknown): value is UiConfiguration =>
   isRecord(value) &&
   Array.isArray(value.groups) &&
   value.groups.every(isUiSettingGroup) &&
   (value.tasks_loaded === null || typeof value.tasks_loaded === "number") &&
-  isNullableString(value.certificate_expires);
+  isNullableString(value.certificate_expires) &&
+  isUiProcess(value.process) &&
+  Array.isArray(value.sentinel) &&
+  value.sentinel.every(isUiSentinelNode) &&
+  isNullableList(value.model_roles, isUiModelRole) &&
+  isNullableList(value.generate_config, isUiGenerateSetting) &&
+  Array.isArray(value.endpoints) &&
+  value.endpoints.every(isUiEndpoint);
 
 export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   const fetchFn = customFetch ?? fetch;

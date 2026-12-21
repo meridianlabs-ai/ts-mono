@@ -1,4 +1,10 @@
-import type { UiConfiguration, UiSetting, UiStatus } from "../types/api-types";
+import type {
+  UiConfiguration,
+  UiEndpoint,
+  UiSentinelNode,
+  UiSetting,
+  UiStatus,
+} from "../types/api-types";
 
 export const STATUS = {
   serving: true,
@@ -18,6 +24,34 @@ export const setting = (
   source: "default",
   default: null,
   default_unlimited: false,
+  ...fields,
+});
+
+export const sentinelNode = (
+  name: string,
+  fields: Partial<Omit<UiSentinelNode, "name">> = {}
+): UiSentinelNode => ({
+  name,
+  registry_name: name,
+  kind: "monitor",
+  stages: ["model_output"],
+  version: null,
+  params: {},
+  children: [],
+  ...fields,
+});
+
+export const endpoint = (
+  name: string,
+  fields: Partial<Omit<UiEndpoint, "name">> = {}
+): UiEndpoint => ({
+  name,
+  url: `https://${name}.example.com/`,
+  methods: ["POST"],
+  timeout: 30,
+  max_retries: 2,
+  idempotent: false,
+  headers: [],
   ...fields,
 });
 
@@ -92,4 +126,38 @@ export const CONFIGURATION = {
   ],
   tasks_loaded: 4,
   certificate_expires: "2027-06-01T00:00:00Z",
+  process: {
+    started: STATUS.started,
+    host: STATUS.host,
+    versions: {
+      inspect_sentinel: "0.4.0",
+      inspect_ai: "0.3.150",
+      python: "3.12.4",
+    },
+    record_log_id: "6kXq2vRbT9",
+    command_line: [
+      "sentinel serve",
+      "--sentinel",
+      "/etc/sentinel/sentinel.yaml",
+      "--model-role",
+      "grader=openai/gpt-5",
+    ],
+  },
+  sentinel: [
+    sentinelNode("refusal_check", {
+      registry_name: "my_monitors/refusal_check",
+      stages: ["model_output"],
+      params: { threshold: 0.8 },
+    }),
+  ],
+  model_roles: [{ role: "grader", model: "openai/gpt-5" }],
+  generate_config: [
+    { key: "max_connections", value: 10, withheld: false },
+    { key: "timeout", value: 120, withheld: false },
+  ],
+  endpoints: [
+    endpoint("classifier", {
+      url: "https://classify.example.com/v1?key=${CLASSIFIER_KEY}",
+    }),
+  ],
 } satisfies UiConfiguration;
