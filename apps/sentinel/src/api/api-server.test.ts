@@ -361,6 +361,19 @@ describe("apiServer", () => {
     await expect(apiServer().getModelRoles()).resolves.toEqual(body);
   });
 
+  it("reads limits the operator mistyped, and roles of one pool with their own limits", async () => {
+    const body = {
+      ...MODEL_ROLES,
+      roles: [
+        ...MODEL_ROLES.roles,
+        modelRole("judge", { connections: 9, max_connections: 0, pool: 1 }),
+        modelRole("grader", { max_connections: -3, pool: 2 }),
+      ],
+    };
+    server.use(http.get("*/api/model-roles", () => HttpResponse.json(body)));
+    await expect(apiServer().getModelRoles()).resolves.toEqual(body);
+  });
+
   const [role] = MODEL_ROLES.roles;
   it.each([
     ["no since", { roles: MODEL_ROLES.roles, other: NO_OTHER }],
@@ -377,7 +390,7 @@ describe("apiServer", () => {
     ["a fractional token count", roles({ ...role, output_tokens: 1.5 })],
     ["a missing token count", roles({ ...role, output_tokens: undefined })],
     ["negative connections", roles({ ...role, connections: -1 })],
-    ["a limit of 0", roles({ ...role, max_connections: 0 })],
+    ["a fractional limit", roles({ ...role, max_connections: 1.5 })],
     [
       "both a fixed and an adaptive limit",
       roles({ ...role, adaptive_max_connections: 300 }),
@@ -393,8 +406,11 @@ describe("apiServer", () => {
       roles(role, modelRole("judge", { max_connections: 10, connections: 1 })),
     ],
     [
-      "roles of one pool with different limits",
-      roles(role, modelRole("judge", { connections: 9, max_connections: 20 })),
+      "roles of one pool, one adaptive and one not",
+      roles(
+        role,
+        modelRole("judge", { connections: 9, adaptive_max_connections: 20 })
+      ),
     ],
     ["a role named twice", roles(role, { ...role, pool: 2 })],
     ["a role with no model", roles({ ...role, model: null })],

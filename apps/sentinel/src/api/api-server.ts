@@ -325,8 +325,10 @@ const hasUse = (value: Record<string, unknown>): boolean =>
 const isUiModelUse = (value: unknown): value is UiModelUse =>
   isRecord(value) && hasUse(value);
 
+// Any whole number: the server passes on the limit the operator set, so a
+// mistyped 0 or below is shown as it is rather than blanking the table.
 const isLimit = (value: unknown): value is number | null =>
-  value === null || (isCount(value) && value >= 1);
+  value === null || Number.isInteger(value);
 
 // A pool that adapts has no fixed limit, so the two limits are never both set.
 const isUiModelRoleUse = (value: unknown): value is UiModelRoleUse =>
@@ -342,8 +344,9 @@ const isUiModelRoleUse = (value: unknown): value is UiModelRoleUse =>
   value.pool >= 1;
 
 // Pools are numbered from 1 in the order of the roles, and roles of one pool
-// share its connections and limit, which the table says once for them all.
-// Roles are named once each, as the configuration names them.
+// share its connections and whether it adapts. Each row's own fixed limit is
+// shown, so roles of one pool needn't agree on it. Roles are named once each,
+// as the configuration names them.
 const hasConsistentPools = (roles: UiModelRoleUse[]): boolean => {
   const pools = new Map<number, UiModelRoleUse>();
   const names = new Set<string>();
@@ -356,7 +359,6 @@ const hasConsistentPools = (roles: UiModelRoleUse[]): boolean => {
       pools.set(role.pool, role);
     } else if (
       first.connections !== role.connections ||
-      first.max_connections !== role.max_connections ||
       first.adaptive_max_connections !== role.adaptive_max_connections
     ) {
       return false;
