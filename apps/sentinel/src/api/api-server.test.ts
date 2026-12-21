@@ -6,6 +6,8 @@ import {
   calls,
   CONFIGURATION,
   IN_FLIGHT,
+  monitor,
+  MONITORS,
   sentinelNode,
   setting,
   STATUS,
@@ -260,11 +262,75 @@ describe("apiServer", () => {
     );
   });
 
+  it("reads the monitors, including ones that never ran", async () => {
+    const body = {
+      ...MONITORS,
+      monitors: [
+        ...MONITORS.monitors,
+        monitor("idle", { stage: "tool_call" }),
+        monitor("wide", {
+          reported: 2,
+          mean_score: 1,
+          scores: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
+          out_of_range: 2,
+        }),
+      ],
+    };
+    server.use(http.get("*/api/monitors", () => HttpResponse.json(body)));
+    await expect(apiServer().getMonitors()).resolves.toEqual(body);
+  });
+
+  it("reads a sentinel with no monitors", async () => {
+    const body = { since: MONITORS.since, monitors: [] };
+    server.use(http.get("*/api/monitors", () => HttpResponse.json(body)));
+    await expect(apiServer().getMonitors()).resolves.toEqual(body);
+  });
+
+  const [row] = MONITORS.monitors;
+  const withRow = (fields: Record<string, unknown>) => ({
+    ...MONITORS,
+    monitors: [{ ...row, ...fields }],
+  });
+
+  it.each([
+    ["no since", { monitors: MONITORS.monitors }],
+    ["a since that is not a time", { ...MONITORS, since: "soon" }],
+    ["runs that are not the sum of their parts", withRow({ runs: 1 })],
+    ["a negative count", withRow({ cancelled: -7, runs: 1216 })],
+    ["a fractional count", withRow({ abstained: 40.5, runs: 1230.5 })],
+    ["nine score bins", withRow({ scores: row.scores.slice(1) })],
+    ["eleven score bins", withRow({ scores: [...row.scores, 0] })],
+    [
+      "a negative score count",
+      withRow({ scores: [-1, ...row.scores.slice(1)] }),
+    ],
+    ["more scores than reports", withRow({ reported: 10, runs: 60 })],
+    ["an unknown stage", withRow({ stage: "everywhere" })],
+    ["one percentile null", withRow({ working_p95: null })],
+    ["a p50 above the p95", withRow({ working_p50: 2 })],
+    ["a negative percentile", withRow({ working_p50: -1 })],
+    ["a mean with no scores", withRow({ scores: Array(10).fill(0) })],
+    ["no mean with scores", withRow({ mean_score: null })],
+    ["a mean above 1", withRow({ mean_score: 1.5 })],
+    ["failures with no last failure", withRow({ last_failure: null })],
+    ["a last failure with none failed", withRow({ failed: 0, runs: 1227 })],
+    [
+      "a last failure at no time",
+      withRow({ last_failure: { exception: "TimeoutError", at: "never" } }),
+    ],
+  ])("rejects monitors with %s", async (_, body) => {
+    server.use(http.get("*/api/monitors", () => HttpResponse.json(body)));
+    await expect(apiServer().getMonitors()).rejects.toThrow(
+      /Unexpected response shape/
+    );
+  });
+
   it.each([
     ["status", () => apiServer().getStatus()],
     ["configuration", () => apiServer().getConfiguration()],
     ["in-flight", () => apiServer().getInFlight()],
     ["calls", () => apiServer().getCalls("1h")],
+    ["monitors", () => apiServer().getMonitors()],
   ])(
     "reports a %s body that is not JSON as an unexpected response",
     async (path, get) => {

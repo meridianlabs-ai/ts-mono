@@ -5,6 +5,8 @@ import type {
   UiConfiguration,
   UiEndpoint,
   UiInFlight,
+  UiMonitor,
+  UiMonitors,
   UiSentinelNode,
   UiSetting,
   UiStatus,
@@ -24,6 +26,55 @@ export const IN_FLIGHT = {
   human_review: 2,
   max_agent_calls: 60,
 } satisfies UiInFlight;
+
+/**
+ * A monitor row as the server builds it: `runs` the sum of its parts, a last
+ * failure only where one failed, and a mean only where a score was counted.
+ */
+export const monitor = (
+  name: string,
+  fields: Partial<Omit<UiMonitor, "name" | "runs">> = {}
+): UiMonitor => {
+  const row = {
+    path: name,
+    registry_name: name,
+    stage: "model_output" as const,
+    reported: 0,
+    abstained: 0,
+    failed: 0,
+    cancelled: 0,
+    working_p50: null,
+    working_p95: null,
+    mean_score: null,
+    scores: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    out_of_range: 0,
+    last_failure: null,
+    ...fields,
+  };
+  return {
+    name,
+    runs: row.reported + row.abstained + row.failed + row.cancelled,
+    ...row,
+  };
+};
+
+export const MONITORS = {
+  since: "2026-06-01T09:00:00Z",
+  monitors: [
+    monitor("refusal_check", {
+      registry_name: "my_monitors/refusal_check",
+      reported: 1180,
+      abstained: 40,
+      failed: 3,
+      cancelled: 7,
+      working_p50: 0.42,
+      working_p95: 1.9,
+      mean_score: 0.8123,
+      scores: [10, 5, 5, 10, 20, 30, 100, 200, 400, 400],
+      last_failure: { exception: "TimeoutError", at: "2026-06-01T11:27:00Z" },
+    }),
+  ],
+} satisfies UiMonitors;
 
 /** The tests' clock: the time each test file sets. */
 export const NOW = Date.parse("2026-06-01T12:00:00Z");
