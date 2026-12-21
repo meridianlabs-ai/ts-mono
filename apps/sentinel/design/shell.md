@@ -51,7 +51,9 @@ polled data (Overview's in-flight counts).
   next success.
 - If the status does answer, but with an error status (such as a 500) or a
   body that isn't the status, or if a page's own polled request fails, the
-  footer reads "Update failed" instead: the server is there.
+  footer reads "Update failed" instead: the server is there. That holds for
+  any HTTP error, a proxy's 502, 503 or 504 included: the UI port is not
+  meant to sit behind a proxy, so any answer means something answered.
 - While a failed status is fetched again, the message stays as it was.
 - The message sits in a polite live region that is always in the footer, so
   a screen reader announces it when it appears or changes, not on every
