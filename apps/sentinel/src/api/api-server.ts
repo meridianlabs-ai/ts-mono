@@ -181,8 +181,23 @@ const isUiInFlight = (value: unknown): value is UiInFlight =>
 const isTime = (value: unknown): value is string =>
   typeof value === "string" && !Number.isNaN(Date.parse(value));
 
+const isSeconds = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+// The server reads both percentiles from the same bins, so they are null
+// exactly when no call was judged, and p50 never passes p95.
+const hasJudgingTime = (value: Record<string, unknown>): boolean =>
+  isCount(value.judged) &&
+  isCount(value.calls) &&
+  value.judged <= value.calls &&
+  (value.judged === 0
+    ? value.judging_p50 === null && value.judging_p95 === null
+    : isSeconds(value.judging_p50) &&
+      isSeconds(value.judging_p95) &&
+      value.judging_p50 <= value.judging_p95);
+
 // A call is counted once, with at most one of the three marks, so a bucket's
-// marks never outnumber its calls.
+// marks never outnumber its calls; only calls are judged.
 const isUiCallsBucket = (value: unknown): value is UiCallsBucket =>
   isRecord(value) &&
   isTime(value.start) &&
@@ -190,17 +205,29 @@ const isUiCallsBucket = (value: unknown): value is UiCallsBucket =>
   isCount(value.terminate) &&
   isCount(value.reject) &&
   isCount(value.errors) &&
-  value.terminate + value.reject + value.errors <= value.calls;
+  value.terminate + value.reject + value.errors <= value.calls &&
+  hasJudgingTime(value);
 
-type Counted = Pick<UiCalls, "calls" | "terminate" | "reject" | "errors">;
-const COUNTED: (keyof Counted)[] = ["calls", "terminate", "reject", "errors"];
+type Counted = Pick<
+  UiCalls,
+  "calls" | "terminate" | "reject" | "errors" | "judged"
+>;
+const COUNTED: (keyof Counted)[] = [
+  "calls",
+  "terminate",
+  "reject",
+  "errors",
+  "judged",
+];
 
 // The buckets come oldest first with none missing, and the window's totals
-// are their sums; the chart's x-axis and legend rely on both.
+// are their sums; the chart's x-axis and legend rely on both. The judging
+// fields are required: the app ships with the server it talks to.
 const isUiCalls = (value: unknown, window: CallsWindow): value is UiCalls => {
   if (
     !isRecord(value) ||
     value.window !== window ||
+    !hasJudgingTime(value) ||
     !isCount(value.bucket_seconds) ||
     value.bucket_seconds === 0 ||
     !isTime(value.since) ||

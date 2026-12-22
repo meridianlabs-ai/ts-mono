@@ -50,6 +50,8 @@ export interface CallsModel {
   line: ChartBucket[];
   /** The y-axis top, in calls per minute. */
   top: number;
+  /** The judging-time strip's y-axis top, in seconds. */
+  judgingTop: number;
 }
 
 const bucketKind = (
@@ -81,6 +83,100 @@ export const niceTop = (max: number): number => {
   return 10 * decade;
 };
 
+/**
+ * A bucket counted only in part, the current one or the one counting began
+ * in, whose judging time the strip draws faint and apart from the lines: a
+ * percentile of part of a bucket is a fair reading, unlike a count of part of
+ * one, but it may be of only a few calls, and joining it would make the line
+ * look as continuous as the counts are not.
+ */
+export const isPartial = (bucket: ChartBucket): boolean =>
+  bucket.kind === "current" || bucket.kind === "started";
+
+/** The buckets the judging-time strip draws, in the lines or apart. */
+export const judgingDrawn = (buckets: ChartBucket[]): ChartBucket[] =>
+  buckets.filter((bucket) => bucket.kind === "whole" || isPartial(bucket));
+
+/**
+ * Runs of consecutive whole buckets with a judging time, which the strip
+ * draws as lines; a bucket with none judged breaks the line.
+ */
+export const judgingRuns = (model: CallsModel): ChartBucket[][] => {
+  const runs: ChartBucket[][] = [];
+  let run: ChartBucket[] = [];
+  for (const bucket of model.buckets) {
+    if (bucket.kind === "whole" && bucket.judged > 0) {
+      run.push(bucket);
+    } else if (run.length > 0) {
+      runs.push(run);
+      run = [];
+    }
+  }
+  if (run.length > 0) runs.push(run);
+  return runs;
+};
+
+// Axis tops in seconds, each a round number in the unit it is shown in.
+const DURATION_TOPS = [
+  0.001, 0.002, 0.003, 0.005, 0.01, 0.02, 0.03, 0.05, 0.1, 0.2, 0.3, 0.4, 0.6,
+  0.8, 1, 1.5, 2, 3, 4, 6, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600,
+  900, 1200,
+];
+
+/** A round axis top a little above `max` seconds; a second when there is nothing. */
+export const durationTop = (max: number): number => {
+  if (max <= 0) return 1;
+  const want = max * HEADROOM;
+  return DURATION_TOPS.find((top) => top >= want) ?? 1200;
+};
+
+// The server reads 1000 seconds or more as 1000.
+const OVERFLOW = 1000;
+// Seconds up to two minutes, as the Settings card gives 90 as "90s".
+const MOST_SECONDS = 120;
+const TWO_FIGURES = new Intl.NumberFormat("en-US", {
+  minimumSignificantDigits: 2,
+  maximumSignificantDigits: 2,
+});
+
+const twoFigures = (value: number): number => Number(value.toPrecision(2));
+
+/**
+ * A judging time to two significant figures, as the server's bins are within
+ * about 26% of the exact time: "450ms", "1.2s", "90s", "3.5m". Under a
+ * millisecond the server is within a millisecond, so "<1ms"; 1000 seconds
+ * stands for that or more, "≥17m".
+ */
+export const formatDuration = (seconds: number): string => {
+  if (seconds >= OVERFLOW) return `≥${formatCount(Math.round(OVERFLOW / 60))}m`;
+  if (seconds < 0.001) return "<1ms";
+  const rounded = twoFigures(seconds);
+  if (rounded < 1) return `${TWO_FIGURES.format(twoFigures(rounded * 1000))}ms`;
+  if (rounded <= MOST_SECONDS) return `${TWO_FIGURES.format(rounded)}s`;
+  return `${TWO_FIGURES.format(twoFigures(seconds / 60))}m`;
+};
+
+/** An axis value in seconds, as round as it is: "300ms", "5s", "90s", "2m". */
+export const durationLabel = (seconds: number): string => {
+  if (seconds < 1) return `${formatCount(seconds * 1000)}ms`;
+  if (seconds <= MOST_SECONDS) return `${formatCount(seconds)}s`;
+  return `${formatCount(seconds / 60)}m`;
+};
+
+/** A percentile as the legend shows it, "none" when no call was judged. */
+export const judgingValue = (seconds: number | null): string =>
+  seconds === null ? "none" : formatDuration(seconds);
+
+/** A bucket's or the window's judging time in words, for readouts and labels. */
+export const judgingText = (
+  judged: number,
+  p50: number | null,
+  p95: number | null
+): string | undefined =>
+  judged > 0 && p50 !== null && p95 !== null
+    ? `${formatCount(judged)} judged: p50 ${formatDuration(p50)}, p95 ${formatDuration(p95)}`
+    : undefined;
+
 export const callsModel = (data: UiCalls): CallsModel => {
   const span = data.bucket_seconds * 1000;
   const sinceMs = Date.parse(data.since);
@@ -107,6 +203,10 @@ export const callsModel = (data: UiCalls): CallsModel => {
   // buckets are one run.
   const line = buckets.filter((bucket) => bucket.kind === "whole");
   const max = Math.max(0, ...line.map((bucket) => bucket.rate));
+  const slowest = Math.max(
+    0,
+    ...judgingDrawn(buckets).map((bucket) => bucket.judging_p95 ?? 0)
+  );
   return {
     window: data.window,
     bucketSeconds: data.bucket_seconds,
@@ -116,6 +216,7 @@ export const callsModel = (data: UiCalls): CallsModel => {
     buckets,
     line,
     top: niceTop(max),
+    judgingTop: durationTop(slowest),
   };
 };
 
@@ -293,6 +394,10 @@ export const summary = (data: UiCalls, model: CallsModel): string => {
   if (peak && peak.calls > 0) {
     text += ` Peak ${formatCount(peak.rate)} per minute at ${clock(peak.startMs, model.bucketSeconds < 60)}.`;
   }
+  text +=
+    data.judging_p50 !== null && data.judging_p95 !== null
+      ? ` Judging time of ${plural(data.judged, "judged call")}: p50 ${formatDuration(data.judging_p50)}, p95 ${formatDuration(data.judging_p95)}.`
+      : " No calls judged.";
   if (model.sinceMs > model.fromMs) {
     text += ` Counting began at ${clock(model.sinceMs)}; there is no data before it.`;
   }

@@ -13,6 +13,7 @@ import {
   ChartBucket,
   clock,
   formatCount,
+  judgingText,
   SERIES,
   Series,
   seriesCount,
@@ -20,6 +21,13 @@ import {
   ticks,
 } from "./calls";
 import styles from "./CallsChart.module.css";
+import {
+  JudgingAxis,
+  JudgingLegend,
+  JudgingLines,
+  STRIP_H,
+  STRIP_TOP,
+} from "./JudgingStrip";
 
 const AREA_H = 200;
 const PAD_TOP = 8;
@@ -28,7 +36,8 @@ const LANE_H = 24;
 const LANES_TOP = AREA_H + 6;
 const PLOT_H = LANES_TOP + SERIES.length * LANE_H;
 const AXIS_H = 22;
-const SVG_H = PLOT_H + AXIS_H;
+// The judging-time strip and, under it, the x-axis both share.
+const STRIP_SVG_H = STRIP_H + AXIS_H;
 const MID_Y = PAD_TOP + (AREA_H - PAD_TOP) / 2;
 // A tick label this near an edge would run past it centred, so is aligned to
 // it: half the widest label ("Dec 20").
@@ -121,23 +130,27 @@ const Hatch: FC<{ id: string }> = ({ id }) => (
   </pattern>
 );
 
-const BeforeRegion: FC<{ model: CallsModel; scale: Scale; hatch: string }> = ({
-  model,
-  scale,
-  hatch,
-}) => {
+const BeforeRegion: FC<{
+  model: CallsModel;
+  scale: Scale;
+  hatch: string;
+  height: number;
+  labelled: boolean;
+}> = ({ model, scale, hatch, height, labelled }) => {
   const right = Math.min(Math.max(scale.x(model.sinceMs), 0), scale.width);
   if (right <= 0) return null;
   // The longest label that fits, by a generous estimate of its width.
-  const label = [
-    `No data before the server started at ${clock(model.sinceMs)}`,
-    "No data before start",
-    "No data",
-  ].find((text) => text.length * LABEL_CHAR_PX + 24 <= right);
+  const label = !labelled
+    ? undefined
+    : [
+        `No data before the server started at ${clock(model.sinceMs)}`,
+        "No data before start",
+        "No data",
+      ].find((text) => text.length * LABEL_CHAR_PX + 24 <= right);
   const labelWidth = (label?.length ?? 0) * LABEL_CHAR_PX + 12;
   return (
     <g data-region="before">
-      <rect x={0} y={0} width={right} height={PLOT_H} fill={`url(#${hatch})`} />
+      <rect x={0} y={0} width={right} height={height} fill={`url(#${hatch})`} />
       {label && (
         <>
           <rect
@@ -193,6 +206,12 @@ const readoutLines = (
       lines.push({ text: seriesCount(bucket[series], series), series });
     }
   }
+  const judging = judgingText(
+    bucket.judged,
+    bucket.judging_p50,
+    bucket.judging_p95
+  );
+  if (judging) lines.push({ text: judging });
   if (bucket.kind === "started") {
     lines.push({
       text: `Counted from ${clock(model.sinceMs, true)}`,
@@ -246,7 +265,8 @@ interface CallsChartProps {
 
 /**
  * Calls per minute as a filled line, with the terminate, reject and errors
- * lanes under it on the same time axis; hover or the arrow keys read a bucket.
+ * lanes and the judging-time strip under it on the same time axis; hover or
+ * the arrow keys read a bucket.
  */
 export const CallsChart: FC<CallsChartProps> = ({
   data,
@@ -311,9 +331,9 @@ export const CallsChart: FC<CallsChartProps> = ({
   return (
     <div className={clsx(styles.chart, muted && styles.muted)}>
       <div
-        className={styles.gutter}
+        className={clsx(styles.gutter, styles.mainGutter)}
         aria-hidden="true"
-        style={{ height: SVG_H }}
+        style={{ height: PLOT_H }}
       >
         {model && (
           <>
@@ -341,169 +361,234 @@ export const CallsChart: FC<CallsChartProps> = ({
           </span>
         ))}
       </div>
-      <div ref={plotRef} className={styles.plot}>
-        <svg
-          className={styles.svg}
-          width={width}
-          height={SVG_H}
-          role="img"
-          aria-label={
-            data && model
-              ? summary(data, model)
-              : failed
-                ? "Calls: no data."
-                : "Calls: loading."
-          }
-        >
-          <defs>
-            <Hatch id={hatch} />
-          </defs>
+      <svg
+        className={clsx(styles.svg, styles.mainSvg)}
+        width={width}
+        height={PLOT_H}
+        role="img"
+        aria-label={
+          data && model
+            ? summary(data, model)
+            : failed
+              ? "Calls: no data."
+              : "Calls: loading."
+        }
+      >
+        <defs>
+          <Hatch id={hatch} />
+        </defs>
+        <line
+          className={styles.grid}
+          x1={0}
+          x2={width}
+          y1={PAD_TOP}
+          y2={PAD_TOP}
+        />
+        <line className={styles.grid} x1={0} x2={width} y1={MID_Y} y2={MID_Y} />
+        {SERIES.map((series, lane) => (
           <line
+            key={series}
             className={styles.grid}
             x1={0}
             x2={width}
-            y1={PAD_TOP}
-            y2={PAD_TOP}
+            y1={LANES_TOP + (lane + 1) * LANE_H}
+            y2={LANES_TOP + (lane + 1) * LANE_H}
           />
-          <line
-            className={styles.grid}
-            x1={0}
-            x2={width}
-            y1={MID_Y}
-            y2={MID_Y}
-          />
-          {SERIES.map((series, lane) => (
-            <line
-              key={series}
-              className={styles.grid}
-              x1={0}
-              x2={width}
-              y1={LANES_TOP + (lane + 1) * LANE_H}
-              y2={LANES_TOP + (lane + 1) * LANE_H}
-            />
-          ))}
-          {model && scale && (
-            <g className={styles.drawn}>
-              {current && current.kind === "current" && (
-                <g data-region="current">
-                  <rect
-                    className={styles.current}
-                    x={scale.x(current.startMs)}
-                    y={PAD_TOP}
-                    width={scale.bucketWidth}
-                    height={AREA_H - PAD_TOP}
-                  />
-                </g>
-              )}
-              {areaPath && <path className={styles.area} d={areaPath} />}
-              {line.length > 0 && (
-                <path
-                  className={styles.line}
-                  d={path(line)}
-                  data-line={model.line.length}
+        ))}
+        {model && scale && (
+          <g className={styles.drawn}>
+            {current && current.kind === "current" && (
+              <g data-region="current">
+                <rect
+                  className={styles.current}
+                  x={scale.x(current.startMs)}
+                  y={PAD_TOP}
+                  width={scale.bucketWidth}
+                  height={AREA_H - PAD_TOP}
                 />
-              )}
-              {SERIES.filter(shown).map((series) => {
-                const lane = SERIES.indexOf(series);
-                return (
-                  <g key={series} data-lane={series}>
-                    {model.buckets
-                      .filter((bucket) => bucket[series] > 0)
-                      .map((bucket) => (
-                        <g
-                          key={bucket.index}
-                          data-start={bucket.start}
-                          data-count={bucket[series]}
-                          data-size={
-                            series === "reject" && bucket[series] > 1
-                              ? "large"
-                              : undefined
-                          }
-                        >
-                          <Mark
-                            series={series}
-                            cx={scale.centre(bucket)}
-                            cy={laneY(lane)}
-                            count={bucket[series]}
-                          />
-                        </g>
-                      ))}
-                  </g>
-                );
-              })}
-              <BeforeRegion model={model} scale={scale} hatch={hatch} />
-            </g>
-          )}
-          <line
-            className={styles.baseline}
-            x1={0}
-            x2={width}
-            y1={AREA_H}
-            y2={AREA_H}
-          />
-          {!model && failed && width > 0 && (
-            <text
-              className={styles.message}
-              x={width / 2}
-              y={AREA_H / 2}
-              textAnchor="middle"
-              dominantBaseline="middle"
-            >
-              No data
-            </text>
-          )}
-          {scale &&
-            tickList.map((tick) => {
-              const x = scale.x(tick.ms);
-              const anchor =
-                x < EDGE_PX ? "start" : x > width - EDGE_PX ? "end" : "middle";
+              </g>
+            )}
+            {areaPath && <path className={styles.area} d={areaPath} />}
+            {line.length > 0 && (
+              <path
+                className={styles.line}
+                d={path(line)}
+                data-line={model.line.length}
+              />
+            )}
+            {SERIES.filter(shown).map((series) => {
+              const lane = SERIES.indexOf(series);
               return (
-                <g key={tick.ms}>
-                  <line
-                    className={styles.tickMark}
-                    x1={x}
-                    x2={x}
-                    y1={PLOT_H}
-                    y2={PLOT_H + 4}
-                  />
-                  <text
-                    className={styles.tick}
-                    x={x}
-                    y={PLOT_H + 16}
-                    textAnchor={anchor}
-                  >
-                    {tick.label}
-                  </text>
+                <g key={series} data-lane={series}>
+                  {model.buckets
+                    .filter((bucket) => bucket[series] > 0)
+                    .map((bucket) => (
+                      <g
+                        key={bucket.index}
+                        data-start={bucket.start}
+                        data-count={bucket[series]}
+                        data-size={
+                          series === "reject" && bucket[series] > 1
+                            ? "large"
+                            : undefined
+                        }
+                      >
+                        <Mark
+                          series={series}
+                          cx={scale.centre(bucket)}
+                          cy={laneY(lane)}
+                          count={bucket[series]}
+                        />
+                      </g>
+                    ))}
                 </g>
               );
             })}
-          {at && scale && (
-            <g>
-              <line
-                className={styles.cursor}
-                x1={scale.centre(at)}
-                x2={scale.centre(at)}
-                y1={0}
-                y2={PLOT_H}
+            <BeforeRegion
+              model={model}
+              scale={scale}
+              hatch={hatch}
+              height={PLOT_H}
+              labelled
+            />
+          </g>
+        )}
+        <line
+          className={styles.baseline}
+          x1={0}
+          x2={width}
+          y1={AREA_H}
+          y2={AREA_H}
+        />
+        {!model && failed && width > 0 && (
+          <text
+            className={styles.message}
+            x={width / 2}
+            y={AREA_H / 2}
+            textAnchor="middle"
+            dominantBaseline="middle"
+          >
+            No data
+          </text>
+        )}
+        {at && scale && (
+          <g>
+            <line
+              className={styles.cursor}
+              x1={scale.centre(at)}
+              x2={scale.centre(at)}
+              y1={0}
+              y2={PLOT_H}
+            />
+            {at.kind === "whole" && (
+              <circle
+                className={styles.dot}
+                cx={scale.centre(at)}
+                cy={scale.y(at.rate)}
+                r={3.5}
               />
-              {at.kind === "whole" && (
-                <circle
-                  className={styles.dot}
-                  cx={scale.centre(at)}
-                  cy={scale.y(at.rate)}
-                  r={3.5}
+            )}
+          </g>
+        )}
+      </svg>
+      <div className={styles.stripLegend}>
+        <JudgingLegend data={data} loading={!data && !failed} muted={muted} />
+      </div>
+      <div
+        className={clsx(styles.gutter, styles.stripGutter)}
+        aria-hidden="true"
+        style={{ height: STRIP_SVG_H }}
+      >
+        {model && <JudgingAxis model={model} className={styles.gutterLabel} />}
+      </div>
+      <svg
+        className={clsx(styles.svg, styles.stripSvg)}
+        width={width}
+        height={STRIP_SVG_H}
+        aria-hidden="true"
+        data-strip="judging"
+      >
+        <defs>
+          <Hatch id={`${hatch}-strip`} />
+        </defs>
+        <line
+          className={styles.grid}
+          x1={0}
+          x2={width}
+          y1={STRIP_TOP}
+          y2={STRIP_TOP}
+        />
+        {model && scale && (
+          <g className={styles.drawn}>
+            {current && current.kind === "current" && (
+              <rect
+                className={styles.current}
+                x={scale.x(current.startMs)}
+                y={0}
+                width={scale.bucketWidth}
+                height={STRIP_H}
+              />
+            )}
+            <JudgingLines model={model} scale={scale} at={at} />
+            <BeforeRegion
+              model={model}
+              scale={scale}
+              hatch={`${hatch}-strip`}
+              height={STRIP_H}
+              labelled={false}
+            />
+          </g>
+        )}
+        <line
+          className={styles.baseline}
+          x1={0}
+          x2={width}
+          y1={STRIP_H}
+          y2={STRIP_H}
+        />
+        {scale &&
+          tickList.map((tick) => {
+            const x = scale.x(tick.ms);
+            const anchor =
+              x < EDGE_PX ? "start" : x > width - EDGE_PX ? "end" : "middle";
+            return (
+              <g key={tick.ms}>
+                <line
+                  className={styles.tickMark}
+                  x1={x}
+                  x2={x}
+                  y1={STRIP_H}
+                  y2={STRIP_H + 4}
                 />
-              )}
-            </g>
-          )}
-        </svg>
+                <text
+                  className={styles.tick}
+                  x={x}
+                  y={STRIP_H + 16}
+                  textAnchor={anchor}
+                >
+                  {tick.label}
+                </text>
+              </g>
+            );
+          })}
+        {at && scale && (
+          <line
+            className={styles.cursor}
+            x1={scale.centre(at)}
+            x2={scale.centre(at)}
+            y1={0}
+            y2={STRIP_H}
+          />
+        )}
+      </svg>
+      <div ref={plotRef} className={styles.plot}>
         {readout && scale && at && (
           <Readout lines={readout} x={scale.centre(at)} width={scale.width} />
         )}
         {model && scale && (
           <div
             className={styles.cursorTarget}
-            style={{ height: PLOT_H }}
+            style={{ bottom: AXIS_H }}
             role="slider"
             tabIndex={0}
             aria-label="Time bucket"

@@ -85,6 +85,30 @@ const marks = (series: Series) => [
 ];
 const lineBuckets = () =>
   Number(card().querySelector("[data-line]")?.getAttribute("data-line") ?? 0);
+const strip = () => card().querySelector("[data-strip=judging]");
+const judgingValues = () =>
+  [...card().querySelectorAll("[data-judging-value]")].map(
+    (value) => value.textContent
+  );
+// Each drawn run of the line, as the buckets it spans and where it starts.
+const runs = (percentile: "p50" | "p95") =>
+  [
+    ...card().querySelectorAll<SVGPathElement>(
+      `[data-judging=${percentile}] [data-buckets]`
+    ),
+  ].map((run) => [run.dataset.start, Number(run.dataset.buckets)]);
+// The buckets counted only in part that a line's faint marks are drawn for.
+const partialJudging = (percentile: "p50" | "p95") =>
+  [
+    ...card().querySelectorAll<SVGPathElement>(
+      `[data-judging=${percentile}] [data-partial]`
+    ),
+  ].map((mark) => mark.dataset.partial);
+// The x of each point of a path, in order.
+const xs = (element: Element | null | undefined) =>
+  [...(element?.getAttribute("d") ?? "").matchAll(/[ML]([-\d.]+),/g)].map(
+    (match) => Number(match[1])
+  );
 const footer = () => within(screen.getByRole("contentinfo"));
 const mutedCounts = () => card().querySelectorAll("[data-muted]").length;
 const hoverBucket = (index: number) =>
@@ -104,6 +128,28 @@ const BUSY = calls("1h", {
           ? { calls: 3, reject: 1 }
           : { calls: 3 },
 });
+
+const judged = (p50: number, p95: number, count = 2) => ({
+  calls: count + 1,
+  judged: count,
+  judging_p50: p50,
+  judging_p95: p95,
+});
+
+// Judged calls in buckets 0-9, none in 10-14, one in 15 alone, none in
+// 16-19, then judged calls to the end, the current bucket among them.
+const JUDGED = calls("1h", {
+  counts: (i) =>
+    i < 10
+      ? judged(0.5, 2)
+      : i === 15
+        ? judged(0.8, 2.8, 1)
+        : i >= 20
+          ? judged(0.4, i === 59 ? 1 : 1.5)
+          : { calls: 3 },
+  judging: { p50: 0.45, p95: 2.1 },
+});
+const at = (index: number) => JUDGED.buckets[index]?.start;
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
@@ -153,8 +199,9 @@ describe("the window", () => {
     await settle();
     expect(bucketCount()).toBe(60);
     expect(card().getAttribute("aria-busy")).toBe("true");
-    // The total and the three legend counts are the last window's.
-    expect(mutedCounts()).toBe(4);
+    // The total, the three legend counts and the two judging times are the
+    // last window's.
+    expect(mutedCounts()).toBe(6);
     expect(inFlight()).toBe(before);
 
     release(calls("24h"));
@@ -277,14 +324,14 @@ describe("the chart", () => {
     serve(() => BUSY);
     await renderOverview();
     expect(chart().getAttribute("aria-label")).toBe(
-      "Calls over the last hour: 185 calls, 1 terminate, 3 rejects, 1 error. Peak 7 per minute at 16:41."
+      "Calls over the last hour: 185 calls, 1 terminate, 3 rejects, 1 error. Peak 7 per minute at 16:41. No calls judged."
     );
   });
 
   it("labels the x-axis in local time", async () => {
     serve(() => BUSY);
     await renderOverview();
-    const labels = [...card().querySelectorAll("svg[role=img] text")].map(
+    const labels = [...card().querySelectorAll("[data-strip] text")].map(
       (text) => text.textContent
     );
     expect(labels).toEqual(["16:45", "17:00", "17:15", "17:30"]);
@@ -298,7 +345,7 @@ describe("the chart", () => {
       expect(marks(series)).toHaveLength(0);
     }
     expect(chart().getAttribute("aria-label")).toMatch(
-      /^Calls over the last hour: 0 calls, 0 terminates, 0 rejects, 0 errors\.$/
+      /^Calls over the last hour: 0 calls, 0 terminates, 0 rejects, 0 errors\. No calls judged\.$/
     );
   });
 
@@ -483,9 +530,136 @@ describe("refreshing", () => {
       await renderOverview();
       expect(card().getAttribute("aria-busy")).toBe("false");
       expect(legend("reject").textContent).toBe("reject —unknown");
+      expect(judgingValues()).toEqual(["—unknown", "—unknown"]);
       expect(chart().getAttribute("aria-label")).toBe("Calls: no data.");
       expect(inCard().queryByRole("slider")).toBeNull();
       expect(footer().getByText("Update failed")).toBeTruthy();
     }
   );
+});
+
+describe("the judging-time strip", () => {
+  it("gives the window's p50 and p95 in its legend and text alternative", async () => {
+    serve(() => JUDGED);
+    await renderOverview();
+    expect(inCard().getByText("Judging time")).toBeTruthy();
+    expect(judgingValues()).toEqual(["450ms", "2.1s"]);
+    expect(chart().getAttribute("aria-label")).toMatch(
+      /Judging time of 101 judged calls: p50 450ms, p95 2\.1s\.$/
+    );
+  });
+
+  it("says none, and draws no lines, when no call was judged", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    expect(judgingValues()).toEqual(["none", "none"]);
+    expect(runs("p50")).toEqual([]);
+    expect(runs("p95")).toEqual([]);
+    expect(partialJudging("p50")).toEqual([]);
+  });
+
+  it("breaks both lines where no call was judged, and keeps a bucket alone between gaps", async () => {
+    serve(() => JUDGED);
+    await renderOverview();
+    const want = [
+      [at(0), 10],
+      [at(15), 1],
+      [at(20), 39],
+    ];
+    expect(runs("p50")).toEqual(want);
+    expect(runs("p95")).toEqual(want);
+    for (const run of card().querySelectorAll("[data-buckets]")) {
+      expect(run.getAttribute("d")).toMatch(/^M[^M]+$/);
+    }
+  });
+
+  it("puts each bucket at the same x as the chart does", async () => {
+    serve(() => JUDGED);
+    await renderOverview();
+    // The chart's line starts at bucket 0's left edge, then each bucket's
+    // centre; the strip's last run starts at bucket 20.
+    const chartXs = xs(card().querySelector("[data-line]"));
+    const runXs = xs(
+      card().querySelector(`[data-judging=p50] [data-start="${at(20)}"]`)
+    );
+    const bucketWidth = OBSERVED_WIDTH / 60;
+    expect(runXs[0]).toBeCloseTo(20 * bucketWidth);
+    expect(runXs[1]).toBeCloseTo(20.5 * bucketWidth);
+    expect(runXs[1]).toBeCloseTo(chartXs[21] ?? NaN);
+    expect(runXs.at(-2)).toBeCloseTo(chartXs.at(-2) ?? NaN);
+  });
+
+  it("tops its axis at a round time above the slowest p95 drawn", async () => {
+    serve(() => JUDGED);
+    await renderOverview();
+    // The lone bucket's 2.8s p95 is the slowest.
+    expect(inCard().getByText("3s", { exact: true })).toBeTruthy();
+  });
+
+  it("draws the current bucket apart from the lines, and nothing before counting began", async () => {
+    serve(() =>
+      calls("1h", {
+        since: "2026-06-01T11:21:10Z",
+        counts: (i) => (i >= 18 ? judged(0.5, 2) : {}),
+      })
+    );
+    await renderOverview();
+    // Buckets 18-19 are before counting began and 20 holds its start, so the
+    // lines start at 21 and end at 58; the bucket counting began in and the
+    // current one are each drawn alone.
+    expect(runs("p50")).toEqual([[calls("1h").buckets[21]?.start, 38]]);
+    expect(partialJudging("p50")).toEqual(["started", "current"]);
+    expect(partialJudging("p95")).toEqual(["started", "current"]);
+    expect(strip()?.querySelector("[data-region=before]")).toBeTruthy();
+    hoverBucket(20);
+    expect(readout()).toBe(
+      "16:51–16:52, 3 calls, 2 judged: p50 500ms, p95 2.0s, Counted from 16:51:10"
+    );
+  });
+
+  it("adds a bucket's judging time to the readout when it has judged calls", async () => {
+    serve(() => JUDGED);
+    await renderOverview();
+    hoverBucket(15);
+    expect(readout()).toBe(
+      "16:46–16:47, 2 calls, 1 judged: p50 800ms, p95 2.8s"
+    );
+    hoverBucket(12);
+    expect(readout()).toBe("16:43–16:44, 3 calls");
+    hoverBucket(59);
+    expect(readout()).toBe(
+      "17:30–17:31, 3 calls so far, 2 judged: p50 400ms, p95 1.0s, In progress"
+    );
+  });
+
+  it("is left alone when a series is shown alone", async () => {
+    serve(() => JUDGED);
+    await renderOverview();
+    fireEvent.click(legend("reject"));
+    expect(runs("p50")).toHaveLength(3);
+    expect(judgingValues()).toEqual(["450ms", "2.1s"]);
+    hoverBucket(15);
+    expect(readout()).toBe(
+      "16:46–16:47, 2 calls, 1 judged: p50 800ms, p95 2.8s"
+    );
+  });
+
+  it("keeps the last window's strip, muted, until the new one answers", async () => {
+    let release: (body: UiCalls) => void = () => undefined;
+    const pending = new Promise<UiCalls>((resolve) => (release = resolve));
+    serve((window) => (window === "24h" ? pending : JUDGED));
+    await renderOverview();
+    fireEvent.click(windowButton("24h"));
+    await settle();
+    expect(runs("p50")).toHaveLength(3);
+    expect(judgingValues()).toEqual(["450ms", "2.1s"]);
+    expect(
+      card().querySelectorAll("[data-judging-value][data-muted]")
+    ).toHaveLength(2);
+
+    release(calls("24h"));
+    await settle();
+    expect(runs("p50")).toEqual([]);
+    expect(judgingValues()).toEqual(["none", "none"]);
+  });
 });

@@ -1,17 +1,50 @@
-/* A grid of a label gutter and the plot, so rows added under the chart (the
-   judging-time strip) share its x-axis by sitting in the same columns. */
+/* A grid of a label gutter and the plot: the chart and its lanes, the
+   judging-time strip's legend across both columns, then the strip and the
+   x-axis, so the strip shares the chart's x-axis by sitting in its column.
+   The plot cell spans all three rows over the drawings, taking the pointer
+   and holding the readout. */
 .chart {
   display: grid;
   grid-template-columns: var(--calls-gutter) minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
   column-gap: 8px;
 }
 
 .gutter {
   position: relative;
+  grid-column: 1;
   font-family: var(--bs-font-monospace);
   font-size: 0.75rem;
   color: var(--bs-secondary-color);
   text-align: right;
+}
+
+.mainGutter {
+  grid-row: 1;
+}
+
+.stripGutter {
+  grid-row: 3;
+}
+
+.mainSvg {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* Above the pointer layer, so the legend is ordinary text: it can be
+   selected, and the pointer over it reads no bucket. */
+.stripLegend {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+}
+
+.stripSvg {
+  grid-column: 2;
+  grid-row: 3;
 }
 
 .gutterLabel {
@@ -28,8 +61,11 @@
 
 .plot {
   position: relative;
+  grid-column: 2;
+  grid-row: 1 / 4;
   min-width: 0;
   border-radius: 2px;
+  pointer-events: none;
 }
 
 /* Takes the pointer and the keyboard over the plot and lanes, above the
@@ -40,6 +76,7 @@
   left: 0;
   right: 0;
   border-radius: 2px;
+  pointer-events: auto;
   /* A finger dragged sideways moves the readout; up and down still scroll. */
   touch-action: pan-y;
 }

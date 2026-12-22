@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 import { calls } from "../../test/fixtures";
 import type { CallsWindow } from "../../types/api-types";
 
-import { callsModel, niceTop, ticks, WINDOWS } from "./calls";
+import {
+  callsModel,
+  durationLabel,
+  durationTop,
+  judgingValue,
+  niceTop,
+  ticks,
+  WINDOWS,
+} from "./calls";
 
 const model = (window: CallsWindow, now: string) =>
   callsModel(calls(window, { now: Date.parse(now) }));
@@ -23,6 +31,58 @@ describe("niceTop", () => {
   ])("puts the axis top for a peak of %d at %d", (max, top) => {
     expect(niceTop(max)).toBe(top);
   });
+});
+
+describe("judgingValue", () => {
+  it.each([
+    [null, "none"],
+    [0, "<1ms"],
+    [0.0004, "<1ms"],
+    [0.001, "1.0ms"],
+    [0.01234, "12ms"],
+    [0.4517, "450ms"],
+    [0.9996, "1.0s"],
+    [1.234, "1.2s"],
+    [9.96, "10s"],
+    [45.2, "45s"],
+    [59.5, "60s"],
+    [59.6, "60s"],
+    [59.7, "60s"],
+    [90, "90s"],
+    [115, "120s"],
+    [120.4, "120s"],
+    [125, "2.1m"],
+    [210, "3.5m"],
+    [999, "17m"],
+    [1000, "≥17m"],
+  ])("gives %s seconds to two figures as %s", (seconds, text) => {
+    expect(judgingValue(seconds)).toBe(text);
+  });
+});
+
+describe("durationTop", () => {
+  it.each([
+    [0, 1, "1s"],
+    [0.0009, 0.001, "1ms"],
+    [0.18, 0.2, "200ms"],
+    [0.28, 0.3, "300ms"],
+    [0.29, 0.4, "400ms"],
+    [0.95, 1, "1s"],
+    [1.2, 1.5, "1.5s"],
+    [2.8, 3, "3s"],
+    [5.8, 8, "8s"],
+    [40, 45, "45s"],
+    [80, 90, "90s"],
+    [100, 120, "120s"],
+    [150, 180, "3m"],
+    [1000, 1200, "20m"],
+  ])(
+    "puts the axis top for a slowest p95 of %d seconds at %d, labelled %s",
+    (max, top, label) => {
+      expect(durationTop(max)).toBe(top);
+      expect(durationLabel(top)).toBe(label);
+    }
+  );
 });
 
 describe("ticks", () => {
