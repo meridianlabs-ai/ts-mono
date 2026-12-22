@@ -16,6 +16,7 @@ import {
   calls,
   CONFIGURATION,
   IN_FLIGHT,
+  MONITORS,
   NOW,
   STATUS,
 } from "../../test/fixtures";
@@ -42,6 +43,7 @@ const serve = (
   server.use(
     http.get("*/api/status", () => HttpResponse.json(STATUS)),
     http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION)),
+    http.get("*/api/monitors", () => HttpResponse.json(MONITORS)),
     http.get("*/api/in-flight", () => {
       inFlight++;
       return HttpResponse.json(IN_FLIGHT);

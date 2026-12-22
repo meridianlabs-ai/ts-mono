@@ -262,10 +262,12 @@ const formats = (timeZone: string | undefined): ZoneFormats => {
   return made;
 };
 
-const dayOf = (ms: number, timeZone?: string): string =>
+/** A date, "Jun 1, 2026", in the viewer's time zone. */
+export const dayOf = (ms: number, timeZone?: string): string =>
   formats(timeZone).day.format(ms);
 
-const shortDay = (ms: number, timeZone?: string): string =>
+/** A date without its year, "Jun 1", in the viewer's time zone. */
+export const shortDay = (ms: number, timeZone?: string): string =>
   formats(timeZone)
     .day.formatToParts(ms)
     .filter((part) => part.type === "month" || part.type === "day")
@@ -370,8 +372,11 @@ export const ticks = (
   return found;
 };
 
-const plural = (count: number, noun: string, nouns = `${noun}s`): string =>
-  `${formatCount(count)} ${count === 1 ? noun : nouns}`;
+export const plural = (
+  count: number,
+  noun: string,
+  nouns = `${noun}s`
+): string => `${formatCount(count)} ${count === 1 ? noun : nouns}`;
 
 export const seriesCount = (count: number, series: Series): string =>
   series === "errors"

@@ -10,6 +10,7 @@ import {
   calls as callsAnswer,
   CONFIGURATION,
   IN_FLIGHT,
+  MONITORS,
   setting,
   STATUS,
 } from "../../test/fixtures";
@@ -35,6 +36,7 @@ const answer = (...answers: Answer[]) => {
     }),
     http.get("*/api/in-flight", () => HttpResponse.json(IN_FLIGHT)),
     http.get("*/api/calls", () => HttpResponse.json(callsAnswer())),
+    http.get("*/api/monitors", () => HttpResponse.json(MONITORS)),
     http.get("*/api/configuration", () => {
       const next = answers[Math.min(calls.configuration++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);

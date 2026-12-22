@@ -6,6 +6,7 @@ import type {
   CallsWindow,
   UiCalls,
   UiInFlight,
+  UiMonitors,
   UiStatus,
 } from "../../types/api-types";
 
@@ -14,6 +15,7 @@ import {
   callsOptions,
   inFlightOptions,
   isPolled,
+  monitorsOptions,
   statusOptions,
 } from "./queries";
 
@@ -40,6 +42,11 @@ export const useStatus = (live: boolean): Polled<UiStatus> => {
 
 export const useInFlight = (): Polled<UiInFlight> => {
   const query = useQuery(inFlightOptions(useApi(), useLive()));
+  return { data: query.data, failing: isFailing(query) };
+};
+
+export const useMonitors = (): Polled<UiMonitors> => {
+  const query = useQuery(monitorsOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 

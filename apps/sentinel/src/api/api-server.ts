@@ -11,6 +11,9 @@ import type {
   UiGenerateSetting,
   UiInFlight,
   UiModelRole,
+  UiMonitor,
+  UiMonitorFailure,
+  UiMonitors,
   UiProcess,
   UiSentinelChildren,
   UiSentinelNode,
@@ -254,6 +257,60 @@ const isUiCalls = (value: unknown, window: CallsWindow): value is UiCalls => {
   );
 };
 
+const SCORE_BINS = 10;
+
+const isUiMonitorFailure = (value: unknown): value is UiMonitorFailure =>
+  isRecord(value) && typeof value.exception === "string" && isTime(value.at);
+
+// Each run is counted once, however it ended, so `runs` is the sum of the
+// four; a failure is counted and kept as the last together. Both percentiles
+// come from one row's bins, so they are null together and p50 never passes
+// p95. Scores outside 0 to 1 are brought into it before the mean is taken, so
+// the mean lies within 0 to 1 and is null exactly when no score was counted.
+const isUiMonitor = (value: unknown): value is UiMonitor => {
+  if (
+    !isRecord(value) ||
+    typeof value.name !== "string" ||
+    typeof value.path !== "string" ||
+    typeof value.registry_name !== "string" ||
+    !STAGES.includes(value.stage) ||
+    !isCount(value.runs) ||
+    !isCount(value.reported) ||
+    !isCount(value.abstained) ||
+    !isCount(value.failed) ||
+    !isCount(value.cancelled) ||
+    !isCount(value.out_of_range) ||
+    !Array.isArray(value.scores) ||
+    value.scores.length !== SCORE_BINS ||
+    !value.scores.every(isCount)
+  ) {
+    return false;
+  }
+  const scored = value.scores.reduce((sum: number, n: number) => sum + n, 0);
+  const { working_p50: p50, working_p95: p95, mean_score: mean } = value;
+  return (
+    value.runs ===
+      value.reported + value.abstained + value.failed + value.cancelled &&
+    scored <= value.reported &&
+    value.out_of_range <= value.reported &&
+    (p50 === null
+      ? p95 === null
+      : isSeconds(p50) && isSeconds(p95) && p50 <= p95) &&
+    (scored === 0
+      ? mean === null
+      : typeof mean === "number" && mean >= 0 && mean <= 1) &&
+    (value.failed === 0
+      ? value.last_failure === null
+      : isUiMonitorFailure(value.last_failure))
+  );
+};
+
+const isUiMonitors = (value: unknown): value is UiMonitors =>
+  isRecord(value) &&
+  isTime(value.since) &&
+  Array.isArray(value.monitors) &&
+  value.monitors.every(isUiMonitor);
+
 export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   const fetchFn = customFetch ?? fetch;
 
@@ -285,5 +342,6 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
     getInFlight: () => getJson("api/in-flight", isUiInFlight),
     getCalls: (window) =>
       getJson(`api/calls?window=${window}`, (body) => isUiCalls(body, window)),
+    getMonitors: () => getJson("api/monitors", isUiMonitors),
   };
 };

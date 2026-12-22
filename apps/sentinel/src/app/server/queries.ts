@@ -47,6 +47,13 @@ export const inFlightOptions = (api: SentinelUiApi, live: boolean) =>
     ...polled(live),
   });
 
+export const monitorsOptions = (api: SentinelUiApi, live: boolean) =>
+  queryOptions({
+    queryKey: ["monitors"] as const,
+    queryFn: () => api.getMonitors(),
+    ...polled(live),
+  });
+
 // Keyed by window, so a change of window fetches only the calls. Until the new
 // window answers, the last window's chart stays (as placeholder data). Each
 // window's last answer is kept for the whole visit (there are only four), so

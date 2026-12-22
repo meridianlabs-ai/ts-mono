@@ -8,18 +8,21 @@ interface ConfigCardProps {
   title: string;
   /** Sits at the end of the header, wrapping under the title when narrow. */
   control?: ReactNode;
+  /** Its first data is still loading. */
+  busy?: boolean;
   children: ReactNode;
 }
 
-/** A card of the Configuration page: a region named by its title. */
+/** A card with a header: a region named by its title. */
 export const ConfigCard: FC<ConfigCardProps> = ({
   title,
   control,
+  busy,
   children,
 }) => {
   const titleId = useId();
   return (
-    <section aria-labelledby={titleId}>
+    <section aria-labelledby={titleId} aria-busy={busy}>
       <Card>
         <div className={styles.header}>
           <h2 id={titleId} className={styles.title}>

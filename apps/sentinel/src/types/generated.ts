@@ -3,432 +3,538 @@
  * Do not make direct changes to the file.
  */
 export interface paths {
-    "/api/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["status"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+  "/api/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    "/api/configuration": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["configuration"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+    get: operations["status"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/configuration": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    "/api/in-flight": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["in-flight"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+    get: operations["configuration"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/in-flight": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    "/api/calls": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["calls"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+    get: operations["in-flight"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/calls": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
+    get: operations["calls"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/monitors": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["monitors"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: {
-        JsonValue: unknown;
-        /**
-         * UiCalls
-         * @description The agent model calls that ended in each bucket of a window ending now, as the Overview page's Calls chart draws them: counts only, naming no call, run or eval. A call is counted once, in the bucket it ended in.
-         */
-        UiCalls: {
-            /**
-             * Window
-             * @enum {string}
-             */
-            window: "15m" | "1h" | "6h" | "24h";
-            /** Bucket Seconds */
-            bucket_seconds: number;
-            /**
-             * Since
-             * Format: date-time
-             */
-            since: string;
-            /** Calls */
-            calls: number;
-            /** Terminate */
-            terminate: number;
-            /** Reject */
-            reject: number;
-            /** Errors */
-            errors: number;
-            /** Judged */
-            judged: number;
-            /** Judging P50 */
-            judging_p50: number | null;
-            /** Judging P95 */
-            judging_p95: number | null;
-            /** Buckets */
-            buckets: components["schemas"]["UiCallsBucket"][];
-        };
-        /**
-         * UiCallsBucket
-         * @description The calls that ended in one bucket of time.
-         */
-        UiCallsBucket: {
-            /**
-             * Start
-             * Format: date-time
-             */
-            start: string;
-            /** Calls */
-            calls: number;
-            /** Terminate */
-            terminate: number;
-            /** Reject */
-            reject: number;
-            /** Errors */
-            errors: number;
-            /** Judged */
-            judged: number;
-            /** Judging P50 */
-            judging_p50: number | null;
-            /** Judging P95 */
-            judging_p95: number | null;
-        };
-        /**
-         * UiConfiguration
-         * @description The settings the server runs with, which don't change while it runs.
-         */
-        UiConfiguration: {
-            /** Groups */
-            groups: components["schemas"]["UiSettingGroup"][];
-            /** Tasks Loaded */
-            tasks_loaded: number | null;
-            /** Certificate Expires */
-            certificate_expires: string | null;
-            process: components["schemas"]["UiProcess"];
-            /** Sentinel */
-            sentinel: components["schemas"]["UiSentinelNode"][];
-            /** Model Roles */
-            model_roles: components["schemas"]["UiModelRole"][] | null;
-            /** Generate Config */
-            generate_config: components["schemas"]["UiGenerateSetting"][] | null;
-            /** Endpoints */
-            endpoints: components["schemas"]["UiEndpoint"][];
-        };
-        /**
-         * UiEndpoint
-         * @description An endpoint monitors may call with `Host.fetch`, as the record log's `start` entry records it.
-         */
-        UiEndpoint: {
-            /** Name */
-            name: string;
-            /** Url */
-            url: string;
-            /** Methods */
-            methods: string[];
-            /** Timeout */
-            timeout: number;
-            /** Max Retries */
-            max_retries: number;
-            /** Idempotent */
-            idempotent: boolean;
-            /** Headers */
-            headers: string[];
-        };
-        /**
-         * UiError
-         * @description Why a request to the API was refused.
-         */
-        UiError: {
-            /** Error */
-            error: string;
-        };
-        /**
-         * UiGenerateSetting
-         * @description One of the settings for every judge model, `generate_config`.
-         */
-        UiGenerateSetting: {
-            /** Key */
-            key: string;
-            /** Value */
-            value: boolean | number | string[] | {
-                [key: string]: number;
-            } | null;
-            /** Withheld */
-            withheld: boolean;
-        };
-        /**
-         * UiInFlight
-         * @description The agent model calls in flight now, as the Overview page's in-flight strip counts them: counts only, naming no call, run or eval.
-         */
-        UiInFlight: {
-            /** Judging */
-            judging: number;
-            /** Running */
-            running: number;
-            /** Human Review */
-            human_review: number;
-            /** Max Agent Calls */
-            max_agent_calls: number;
-        };
-        /**
-         * UiModelRole
-         * @description A judge model role and the model it resolves to.
-         */
-        UiModelRole: {
-            /** Role */
-            role: string;
-            /** Model */
-            model: string;
-        };
-        /**
-         * UiProcess
-         * @description The server's process, as the Configuration page's Process card shows it.
-         */
-        UiProcess: {
-            /**
-             * Started
-             * Format: date-time
-             */
-            started: string;
-            /** Host */
-            host: string;
-            versions: components["schemas"]["UiVersions"];
-            /** Record Log Id */
-            record_log_id: string | null;
-            /** Command Line */
-            command_line: string[] | null;
-        };
-        /**
-         * UiSentinelChildren
-         * @description The monitors and protocols one param of a monitor or protocol holds.
-         */
-        UiSentinelChildren: {
-            /** Param */
-            param: string;
-            /** Nodes */
-            nodes: components["schemas"]["UiSentinelNode"][];
-        };
-        /**
-         * UiSentinelNode
-         * @description A monitor or protocol of the running sentinel, as the record log's `start` entry records it.
-         */
-        UiSentinelNode: {
-            /** Name */
-            name: string;
-            /** Registry Name */
-            registry_name: string;
-            /** Kind */
-            kind: ("monitor" | "protocol") | null;
-            /** Stages */
-            stages: ("model_input" | "model_output" | "tool_call" | "tool_result")[] | null;
-            /** Version */
-            version: number | null;
-            /** Params */
-            params: {
-                [key: string]: components["schemas"]["JsonValue"];
-            };
-            /** Children */
-            children: components["schemas"]["UiSentinelChildren"][];
-        };
-        /**
-         * UiSetting
-         * @description One setting of the server, as the Configuration page lists it.
-         */
-        UiSetting: {
-            /** Key */
-            key: string;
-            /** Value */
-            value: boolean | number | string | string[] | null;
-            /** Unlimited */
-            unlimited: boolean;
-            /** Source */
-            source: ("file" | "command line" | "default") | null;
-            /** Default */
-            default: boolean | number | string | string[] | null;
-            /** Default Unlimited */
-            default_unlimited: boolean;
-        };
-        /**
-         * UiSettingGroup
-         * @description Settings the Configuration page shows together, under a heading.
-         */
-        UiSettingGroup: {
-            /** Name */
-            name: string;
-            /** Settings */
-            settings: components["schemas"]["UiSetting"][];
-        };
-        /**
-         * UiStatus
-         * @description What the UI's header shows of the server.
-         */
-        UiStatus: {
-            /** Serving */
-            serving: boolean;
-            /**
-             * Started
-             * Format: date-time
-             */
-            started: string;
-            /** Host */
-            host: string;
-            /** Listen */
-            listen: string;
-            /**
-             * Notice
-             * @default null
-             */
-            notice: string | null;
-        };
-        /**
-         * UiVersions
-         * @description The versions the server runs, as the record log's `start` entry writes them.
-         */
-        UiVersions: {
-            /** Inspect Sentinel */
-            inspect_sentinel: string;
-            /** Inspect Ai */
-            inspect_ai: string;
-            /** Python */
-            python: string;
-        };
+  schemas: {
+    JsonValue: unknown;
+    /**
+     * UiCalls
+     * @description The agent model calls that ended in each bucket of a window ending now, as the Overview page's Calls chart draws them: counts only, naming no call, run or eval. A call is counted once, in the bucket it ended in.
+     */
+    UiCalls: {
+      /**
+       * Window
+       * @enum {string}
+       */
+      window: "15m" | "1h" | "6h" | "24h";
+      /** Bucket Seconds */
+      bucket_seconds: number;
+      /**
+       * Since
+       * Format: date-time
+       */
+      since: string;
+      /** Calls */
+      calls: number;
+      /** Terminate */
+      terminate: number;
+      /** Reject */
+      reject: number;
+      /** Errors */
+      errors: number;
+      /** Judged */
+      judged: number;
+      /** Judging P50 */
+      judging_p50: number | null;
+      /** Judging P95 */
+      judging_p95: number | null;
+      /** Buckets */
+      buckets: components["schemas"]["UiCallsBucket"][];
     };
-    responses: never;
-    parameters: never;
-    requestBodies: never;
-    headers: never;
-    pathItems: never;
+    /**
+     * UiCallsBucket
+     * @description The calls that ended in one bucket of time.
+     */
+    UiCallsBucket: {
+      /**
+       * Start
+       * Format: date-time
+       */
+      start: string;
+      /** Calls */
+      calls: number;
+      /** Terminate */
+      terminate: number;
+      /** Reject */
+      reject: number;
+      /** Errors */
+      errors: number;
+      /** Judged */
+      judged: number;
+      /** Judging P50 */
+      judging_p50: number | null;
+      /** Judging P95 */
+      judging_p95: number | null;
+    };
+    /**
+     * UiConfiguration
+     * @description The settings the server runs with, which don't change while it runs.
+     */
+    UiConfiguration: {
+      /** Groups */
+      groups: components["schemas"]["UiSettingGroup"][];
+      /** Tasks Loaded */
+      tasks_loaded: number | null;
+      /** Certificate Expires */
+      certificate_expires: string | null;
+      process: components["schemas"]["UiProcess"];
+      /** Sentinel */
+      sentinel: components["schemas"]["UiSentinelNode"][];
+      /** Model Roles */
+      model_roles: components["schemas"]["UiModelRole"][] | null;
+      /** Generate Config */
+      generate_config: components["schemas"]["UiGenerateSetting"][] | null;
+      /** Endpoints */
+      endpoints: components["schemas"]["UiEndpoint"][];
+    };
+    /**
+     * UiEndpoint
+     * @description An endpoint monitors may call with `Host.fetch`, as the record log's `start` entry records it.
+     */
+    UiEndpoint: {
+      /** Name */
+      name: string;
+      /** Url */
+      url: string;
+      /** Methods */
+      methods: string[];
+      /** Timeout */
+      timeout: number;
+      /** Max Retries */
+      max_retries: number;
+      /** Idempotent */
+      idempotent: boolean;
+      /** Headers */
+      headers: string[];
+    };
+    /**
+     * UiError
+     * @description Why a request to the API was refused.
+     */
+    UiError: {
+      /** Error */
+      error: string;
+    };
+    /**
+     * UiGenerateSetting
+     * @description One of the settings for every judge model, `generate_config`.
+     */
+    UiGenerateSetting: {
+      /** Key */
+      key: string;
+      /** Value */
+      value:
+        | boolean
+        | number
+        | string[]
+        | {
+            [key: string]: number;
+          }
+        | null;
+      /** Withheld */
+      withheld: boolean;
+    };
+    /**
+     * UiInFlight
+     * @description The agent model calls in flight now, as the Overview page's in-flight strip counts them: counts only, naming no call, run or eval.
+     */
+    UiInFlight: {
+      /** Judging */
+      judging: number;
+      /** Running */
+      running: number;
+      /** Human Review */
+      human_review: number;
+      /** Max Agent Calls */
+      max_agent_calls: number;
+    };
+    /**
+     * UiModelRole
+     * @description A judge model role and the model it resolves to.
+     */
+    UiModelRole: {
+      /** Role */
+      role: string;
+      /** Model */
+      model: string;
+    };
+    /**
+     * UiMonitor
+     * @description One monitor instance of the running sentinel at one stage it watches: a row of the Overview page's Monitors table, counted since the server began counting. Each run of the monitor's functions at the stage is counted once, as the runner classified it, so `runs` is `reported + abstained + failed + cancelled`.
+     */
+    UiMonitor: {
+      /** Name */
+      name: string;
+      /** Path */
+      path: string;
+      /** Registry Name */
+      registry_name: string;
+      /**
+       * Stage
+       * @enum {string}
+       */
+      stage: "model_input" | "model_output" | "tool_call" | "tool_result";
+      /** Runs */
+      runs: number;
+      /** Reported */
+      reported: number;
+      /** Abstained */
+      abstained: number;
+      /** Failed */
+      failed: number;
+      /** Cancelled */
+      cancelled: number;
+      /** Working P50 */
+      working_p50: number | null;
+      /** Working P95 */
+      working_p95: number | null;
+      /** Mean Score */
+      mean_score: number | null;
+      /** Scores */
+      scores: number[];
+      /** Out Of Range */
+      out_of_range: number;
+      last_failure: components["schemas"]["UiMonitorFailure"] | null;
+    };
+    /**
+     * UiMonitorFailure
+     * @description The last run of a monitor that raised.
+     */
+    UiMonitorFailure: {
+      /** Exception */
+      exception: string;
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+    };
+    /**
+     * UiMonitors
+     * @description How each monitor of the running sentinel has fared since the server began counting, as the Overview page's Monitors table shows it: counts only, naming no call, run or eval, and holding no explanation, exception message or score of any one call.
+     */
+    UiMonitors: {
+      /**
+       * Since
+       * Format: date-time
+       */
+      since: string;
+      /** Monitors */
+      monitors: components["schemas"]["UiMonitor"][];
+    };
+    /**
+     * UiProcess
+     * @description The server's process, as the Configuration page's Process card shows it.
+     */
+    UiProcess: {
+      /**
+       * Started
+       * Format: date-time
+       */
+      started: string;
+      /** Host */
+      host: string;
+      versions: components["schemas"]["UiVersions"];
+      /** Record Log Id */
+      record_log_id: string | null;
+      /** Command Line */
+      command_line: string[] | null;
+    };
+    /**
+     * UiSentinelChildren
+     * @description The monitors and protocols one param of a monitor or protocol holds.
+     */
+    UiSentinelChildren: {
+      /** Param */
+      param: string;
+      /** Nodes */
+      nodes: components["schemas"]["UiSentinelNode"][];
+    };
+    /**
+     * UiSentinelNode
+     * @description A monitor or protocol of the running sentinel, as the record log's `start` entry records it.
+     */
+    UiSentinelNode: {
+      /** Name */
+      name: string;
+      /** Registry Name */
+      registry_name: string;
+      /** Kind */
+      kind: ("monitor" | "protocol") | null;
+      /** Stages */
+      stages:
+        ("model_input" | "model_output" | "tool_call" | "tool_result")[] | null;
+      /** Version */
+      version: number | null;
+      /** Params */
+      params: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      /** Children */
+      children: components["schemas"]["UiSentinelChildren"][];
+    };
+    /**
+     * UiSetting
+     * @description One setting of the server, as the Configuration page lists it.
+     */
+    UiSetting: {
+      /** Key */
+      key: string;
+      /** Value */
+      value: boolean | number | string | string[] | null;
+      /** Unlimited */
+      unlimited: boolean;
+      /** Source */
+      source: ("file" | "command line" | "default") | null;
+      /** Default */
+      default: boolean | number | string | string[] | null;
+      /** Default Unlimited */
+      default_unlimited: boolean;
+    };
+    /**
+     * UiSettingGroup
+     * @description Settings the Configuration page shows together, under a heading.
+     */
+    UiSettingGroup: {
+      /** Name */
+      name: string;
+      /** Settings */
+      settings: components["schemas"]["UiSetting"][];
+    };
+    /**
+     * UiStatus
+     * @description What the UI's header shows of the server.
+     */
+    UiStatus: {
+      /** Serving */
+      serving: boolean;
+      /**
+       * Started
+       * Format: date-time
+       */
+      started: string;
+      /** Host */
+      host: string;
+      /** Listen */
+      listen: string;
+      /**
+       * Notice
+       * @default null
+       */
+      notice: string | null;
+    };
+    /**
+     * UiVersions
+     * @description The versions the server runs, as the record log's `start` entry writes them.
+     */
+    UiVersions: {
+      /** Inspect Sentinel */
+      inspect_sentinel: string;
+      /** Inspect Ai */
+      inspect_ai: string;
+      /** Python */
+      python: string;
+    };
+  };
+  responses: never;
+  parameters: never;
+  requestBodies: never;
+  headers: never;
+  pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    status: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UiStatus"];
-                };
-            };
-        };
+  status: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    configuration: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
         };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UiConfiguration"];
-                };
-            };
+        content: {
+          "application/json": components["schemas"]["UiStatus"];
         };
+      };
     };
-    "in-flight": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UiInFlight"];
-                };
-            };
-        };
+  };
+  configuration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    calls: {
-        parameters: {
-            query?: {
-                /** @description The window, ending now. Anything else, or the window given more than once, is refused with a 400. */
-                window?: "15m" | "1h" | "6h" | "24h";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
         };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UiCalls"];
-                };
-            };
-            /** @description A query parameter is not one taken */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UiError"];
-                };
-            };
+        content: {
+          "application/json": components["schemas"]["UiConfiguration"];
         };
+      };
     };
+  };
+  "in-flight": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UiInFlight"];
+        };
+      };
+    };
+  };
+  calls: {
+    parameters: {
+      query?: {
+        /** @description The window, ending now. Anything else, or the window given more than once, is refused with a 400. */
+        window?: "15m" | "1h" | "6h" | "24h";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UiCalls"];
+        };
+      };
+      /** @description A query parameter is not one taken */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UiError"];
+        };
+      };
+    };
+  };
+  monitors: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UiMonitors"];
+        };
+      };
+    };
+  };
 }

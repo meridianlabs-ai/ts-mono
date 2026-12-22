@@ -1,9 +1,10 @@
 # Overview page
 
 Implements "Overview" in inspect_sentinel's `design/health-ui.md`. Its first
-three sections are built: the in-flight strip, the Calls chart and, under
-the chart in the same card, the judging-time strip. The page is a column of
-sections; the tables go under the card.
+four sections are built: the in-flight strip, the Calls chart and, under
+the chart in the same card, the judging-time strip, then the Monitors table.
+The page is a column of sections; the other tables go under the Monitors
+card.
 
 ## The in-flight strip
 
@@ -190,15 +191,81 @@ doesn't change the strip; while another window loads, or after a failed
 update, the strip and its legend values stay, faded; before the first
 answer the values are grey placeholders, and a dash if there never was one.
 
+## The Monitors table
+
+A card titled "Monitors" under the Calls card, read from `GET /api/monitors`
+(`UiMonitors`): one row for each monitor instance and stage it watches, in
+the order the server sends, which is the sentinel's configuration order. A
+monitor that watches several stages has a row for each. The rows don't sort.
+
+**Since the server started.** The header says "Since the server started at
+14:02", in local time as the chart says when the server started (with the
+day when that isn't today), and how long ago; pointing at the time gives it
+in UTC. These counts cover the server's whole run; they don't follow the
+Calls chart's window, and changing the window doesn't change them.
+
+| Column      | Shows                                                                                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monitor     | The instance name, and under it the registry name where that differs. Two instances with one name, in different places, each show their path too, as "at outer/suspicion". Pointing at each line says what it is; pointing at the name shows the path |
+| Stage       | The stage watched: `model_input`, `model_output`, `tool_call` or `tool_result`                                                                        |
+| Runs        | Times it ran, however each run ended: the sum of the runs that reported, abstained, failed and were cancelled                                         |
+| Failed      | Runs that raised. Red and bold when not zero                                                                                                          |
+| Abstained   | Runs that returned no report                                                                                                                          |
+| Cancelled   | Runs stopped before they finished, as when another monitor decided first                                                                              |
+| p50, p95    | How long the runs that finished took, cancelled runs left out. The server reads these from bins of time, so each is within about 26% of the exact value; they are written as the judging-time strip writes times |
+| Mean score  | The mean of the scores it reported, to two places                                                                                                     |
+| Scores      | A histogram of those scores, explained below                                                                                                          |
+| Last failure| The class of what the last failed run raised and when, such as "TimeoutError · 13:57"                                                                  |
+
+**Numbers** are right-aligned with figures of one width and thousands
+separators. Zeros are in the secondary text colour, at its full contrast, so
+a count that isn't zero, above all a failure, stands out.
+
+**Nothing to show** is a dimmer grey dash, read as "none" by screen readers: the
+times of a monitor no run of which finished, the mean of one that reported
+no score, the last failure of one that never failed. A monitor that has
+never run is still a row, of zeros and dashes, its name grey.
+
+**The histogram.** Ten bars, one for each tenth of the range 0 to 1 (the
+last holds 1.0 too), each as tall as its count against the row's largest, so
+the shape reads within a row, not across rows. A count too small to show
+gets a bar two pixels tall, so no score is lost to rounding; an empty tenth
+has no bar, over a faint baseline. Pointing at a bar gives its range and
+count, such as "0.8–0.9: 400 scores". For screen readers the histogram is
+an image labelled with how many scores and where most fell: "1,180 scores,
+most between 0.8 and 0.9", or "No scores". Neighbouring tenths tied for the
+most are given as one range ("most between 0.8 and 1.0"), tenths apart are
+each named, and a single score is "1 score, between 0.3 and 0.4". A monitor
+that scores outside 0 to 1 (say 0 to 10) has those scores counted at the
+nearer end; a small grey "312 outside 0–1" under the bars says how many,
+and pointing at it, or the label, explains.
+
+**The last failure** is the exception's class name, then the time in the
+viewer's time zone on a 24-hour clock, with the day ("Dec 19, 19:06") when it
+isn't today. A long class name is cut short with an ellipsis; pointing at it
+shows it whole, and pointing at the time gives the full date and time.
+Names, paths and class names come from the sentinel's code and
+configuration, and are shown only as text.
+
+**A sentinel with no monitors** shows "none", as the Configuration cards do.
+
+**Narrow screens.** The table keeps its width and scrolls sideways inside
+its card, so the page itself never does. The Monitor column stays in place
+while the figures scroll under it, with an edge to scroll behind, and on a
+phone is narrower, so a few figure columns show beside it; long names wrap
+after a slash or underscore. Where the table is wider than its card, the
+scrolling box is a keyboard stop, named "Monitors table", so it can be
+scrolled with the arrow keys, with a focus outline.
+
 ## Refresh
 
-The strip and the chart poll every 5 seconds, with the status, and follow
+The strip, the chart and the Monitors table poll every 5 seconds, with the status, and follow
 the footer's Live / Paused control the same way: Paused stops the interval and the
 refetch on focus, reconnect and return to the page; Live fetches at once.
 
 The footer's "Updated Ns ago" gives the age of the oldest data on screen, so
-on Overview it is whichever of the status, the strip and the chart was
-fetched longer ago. Normally they are fetched together and read the same.
+on Overview it is whichever of the status, the strip, the chart and the
+Monitors table was fetched longest ago. Normally they are fetched together and read the same.
 
 ## Loading and errors
 
@@ -213,13 +280,21 @@ These hold for the strip and the chart alike.
   page; if only the strip's own request failed (an error answer, or an
   answer of the wrong shape), the footer says "Update failed". No second
   banner.
-- **Never had counts**: a dash in place of each; the chart says "No data".
+- **Never had counts**: a dash in place of each; the chart says "No data";
+  the Monitors card says "The monitors could not be read."
+- **The Monitors table** shows three grey two-line placeholder rows before its first
+  answer, and after a failed poll keeps its rows, faded.
 - **An answer of the wrong shape**, for the chart: buckets out of order or
   missing, a count that is not a whole number of at least 0, more marks in a
   bucket than calls, or totals that are not the buckets' sums. For judging
   time: more judged calls than calls, a percentile where none was judged or
   none where some were, a p50 above the p95, or a judging-time field missing.
-  It is treated as a failed poll.
+  For the Monitors table: runs that are not the sum of their four parts,
+  other than ten score counts, a count that is not a whole number of at
+  least 0, one percentile without the other or a p50 above the p95, a mean
+  outside 0 to 1 or present exactly when no score was counted (or missing
+  when one was), or a last failure present exactly when none failed (or
+  missing when one did). It is treated as a failed poll.
 - **An older server**, without judging time, is answering the wrong shape:
   the app ships inside the server it talks to, built with it, so it never
   meets an older one, and an answer without these fields means something
