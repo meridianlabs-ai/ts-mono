@@ -226,7 +226,7 @@ describe("when the counts can't be read", () => {
     fireEvent.click(nav.getByRole("link", { name: "Configuration" }));
     await settle();
     expect(within(footer()).queryByText("Update failed")).toBeNull();
-    expect(within(footer()).queryByRole("alert")).toBeNull();
+    expect(within(footer()).getByRole("status").textContent).toBe("");
   });
 
   it("shows dashes when it has never had counts", async () => {
@@ -250,11 +250,9 @@ describe("when the counts can't be read", () => {
     await renderOverview();
     server.use(http.get("*/api/status", () => HttpResponse.error()));
     await nextPoll();
-    expect(
-      within(footer())
-        .getAllByRole("alert")
-        .map((a) => a.textContent)
-    ).toEqual(["Server unreachable"]);
+    expect(within(footer()).getByRole("status").textContent).toBe(
+      "Server unreachable"
+    );
     expect(value("Running")).toBe("9");
   });
 });

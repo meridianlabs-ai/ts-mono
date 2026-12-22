@@ -454,7 +454,9 @@ describe("when the monitors can't be read", () => {
       within(card()).getByText(/before the last update failed/)
     ).toBeTruthy();
     expect(within(footer()).getByText("Update failed")).toBeTruthy();
-    expect(within(footer()).getAllByRole("alert")).toHaveLength(1);
+    expect(within(footer()).getByRole("status").textContent).toBe(
+      "Update failed"
+    );
 
     await nextPoll();
     expect(cells(rowOf("refusal_check")).Runs).toBe("2");

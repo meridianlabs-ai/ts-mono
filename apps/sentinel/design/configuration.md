@@ -47,7 +47,8 @@ no settings at all, the card says "The server sent no settings."
   limit". An empty list and null are both shown as "none", so they count as
   equal.
 - **Certificate expiry.** Grey normally; amber with "(in N days)" within 30
-  days; red and "expired Jan 9 2027" once past, so color is never the only
+  days (in dark, VS Code's warning colour, since the theme's warning text
+  is grey there); red and "expired Jan 9 2027" once past, so color is never the only
   signal. The date is UTC, as the notice band writes it. "In N days" rounds up
   (anything under a day is "in 1 day") and is the card's own wording, not the
   notice band's.
@@ -138,9 +139,16 @@ usual "Could not load the settings" error, rather than half a page.
 ## Narrow screens
 
 As the spec says, the table keeps a minimum width (560px) and scrolls
-sideways inside its card; the page itself never scrolls sideways. The card
+sideways inside its card; the page itself never scrolls sideways. As the
+Overview's tables do, where it is wider than its card the scrolling box is a
+keyboard stop named "Settings table", scrolled with the arrow keys; where it
+fits, it is no stop. The card
 header wraps the control under the title when it has to. The body's 450px
-minimum, inherited from Scout's scaffold, is gone, so at 400px nothing on the
-page scrolls sideways. In the right column, long values (a URL, a path, the
+minimum, inherited from Scout's scaffold, is gone, and so is the theme's 400px
+minimum for a body in dark (see the shell), so down to 320px nothing on the
+page scrolls sideways in either theme. A setting's name wraps after an
+underscore or a dot; only a piece between them too long for the column
+breaks anywhere. The Source column keeps "command
+line" on one line at every width. In the right column, long values (a URL, a path, the
 command line) wrap anywhere rather than widen the card, and below 480px the
 label column narrows.

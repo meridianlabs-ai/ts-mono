@@ -1,0 +1,17 @@
+/* A table keeps its width and scrolls inside the card, so the page never
+   scrolls sideways on a phone. Positioned, so the visually hidden text in its
+   cells is clipped with them rather than widening the page. */
+.scroll {
+  position: relative;
+  overflow-x: auto;
+  /* The visually hidden caption's -1px margin leaves the table 1px taller
+     than the box; were that scrollable, the box would be a keyboard stop
+     with nothing to scroll. */
+  overflow-y: hidden;
+}
+
+/* Inset, as the card around it clips anything outside it. */
+.scroll:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: -2px;
+}

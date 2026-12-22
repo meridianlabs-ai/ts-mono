@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { FC, useState } from "react";
+import { FC, useId, useState } from "react";
 
-import { PulsingDots, SegmentedControl } from "@tsmono/react/components";
+import { PulsingDots } from "@tsmono/react/components";
 
 import { useApi } from "../../state/api";
 import type { UiConfiguration } from "../../types/api-types";
+import { Breakable, SidewaysScroll } from "../overview/OverviewTable";
 import { configurationOptions } from "../server/queries";
+import { Choice } from "../shell/Choice";
 import { useNow } from "../shell/useNow";
 
 import { ConfigCard } from "./ConfigCard";
@@ -43,18 +45,16 @@ export const SettingsCard: FC = () => {
       title="Settings"
       control={
         known && (
-          <div role="group" aria-label="Show">
-            <SegmentedControl
-              segments={[
-                { id: "all", label: `All ${countRows(all)}` },
-                { id: "changed", label: `Changed ${countRows(changed)}` },
-              ]}
-              selectedId={view}
-              onSegmentChange={(id) =>
-                setView(id === "changed" ? "changed" : "all")
-              }
-            />
-          </div>
+          <Choice
+            label="Show"
+            options={[
+              { id: "all", label: `All ${countRows(all)}` },
+              { id: "changed", label: `Changed ${countRows(changed)}` },
+            ]}
+            selected={view}
+            onChange={(id) => setView(id === "changed" ? "changed" : "all")}
+            size="medium"
+          />
         )
       }
     >
@@ -104,76 +104,85 @@ const SettingsTable: FC<SettingsTableProps> = ({
   configuration,
   groups,
   sources,
-}) => (
-  <div className={styles.scroll}>
-    <table className={styles.table}>
-      <colgroup>
-        <col className={sources ? styles.keyColumn : styles.keyColumnWide} />
-        <col />
-        {sources && <col className={styles.sourceColumn} />}
-        {sources && <col className={styles.defaultColumn} />}
-      </colgroup>
-      <thead>
-        <tr>
-          <th scope="col">Setting</th>
-          <th scope="col">Value</th>
-          {sources && <th scope="col">Source</th>}
-          {sources && <th scope="col">Default</th>}
-        </tr>
-      </thead>
-      {groups.map((group) => (
-        <tbody key={group.name}>
+}) => {
+  const captionId = useId();
+  return (
+    <SidewaysScroll labelledBy={captionId}>
+      <table className={styles.table}>
+        <caption id={captionId} className="visually-hidden">
+          Settings table
+        </caption>
+        <colgroup>
+          <col className={sources ? styles.keyColumn : styles.keyColumnWide} />
+          <col />
+          {sources && <col className={styles.sourceColumn} />}
+          {sources && <col className={styles.defaultColumn} />}
+        </colgroup>
+        <thead>
           <tr>
-            <th
-              colSpan={sources ? 4 : 2}
-              scope="rowgroup"
-              className={styles.group}
-            >
-              {group.name}
-            </th>
+            <th scope="col">Setting</th>
+            <th scope="col">Value</th>
+            {sources && <th scope="col">Source</th>}
+            {sources && <th scope="col">Default</th>}
           </tr>
-          {group.rows.map((row) => (
-            <tr key={row.key}>
-              <th scope="row" className={styles.mono}>
-                {row.key}
-              </th>
-              <td
-                className={clsx(
-                  styles.mono,
-                  row.value.none && styles.secondary
-                )}
+        </thead>
+        {groups.map((group) => (
+          <tbody key={group.name}>
+            <tr>
+              <th
+                colSpan={sources ? 4 : 2}
+                scope="rowgroup"
+                className={styles.group}
               >
-                {row.changed ? (
-                  <strong className={styles.changed} title={row.value.title}>
-                    {row.value.text}
-                  </strong>
-                ) : (
-                  <span title={row.value.title}>{row.value.text}</span>
-                )}
-                <RowNote row={row} configuration={configuration} />
-              </td>
-              {sources && (
-                <td
-                  className={clsx(row.source === "default" && styles.secondary)}
-                >
-                  {row.source}
-                </td>
-              )}
-              {sources && (
-                <td
-                  className={clsx(styles.mono, styles.secondary)}
-                  title={row.default?.title}
-                >
-                  {row.default?.text}
-                </td>
-              )}
+                {group.name}
+              </th>
             </tr>
-          ))}
-        </tbody>
-      ))}
-    </table>
-  </div>
-);
+            {group.rows.map((row) => (
+              <tr key={row.key}>
+                <th scope="row" className={styles.mono}>
+                  <Breakable text={row.key} after="key" />
+                </th>
+                <td
+                  className={clsx(
+                    styles.mono,
+                    row.value.none && styles.secondary
+                  )}
+                >
+                  {row.changed ? (
+                    <strong className={styles.changed} title={row.value.title}>
+                      {row.value.text}
+                    </strong>
+                  ) : (
+                    <span title={row.value.title}>{row.value.text}</span>
+                  )}
+                  <RowNote row={row} configuration={configuration} />
+                </td>
+                {sources && (
+                  <td
+                    className={clsx(
+                      styles.source,
+                      row.source === "default" && styles.secondary
+                    )}
+                  >
+                    {row.source}
+                  </td>
+                )}
+                {sources && (
+                  <td
+                    className={clsx(styles.mono, styles.secondary)}
+                    title={row.default?.title}
+                  >
+                    {row.default?.text}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </SidewaysScroll>
+  );
+};
 
 const RowNote: FC<{ row: SettingRow; configuration: UiConfiguration }> = ({
   row,

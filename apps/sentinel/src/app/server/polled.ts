@@ -1,6 +1,9 @@
 import { Query, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
+import { ApiError } from "@tsmono/util";
+
+import { UnexpectedResponseError } from "../../api/api-server";
 import { useApi } from "../../state/api";
 import type {
   CallsWindow,
@@ -94,12 +97,21 @@ export type PollFailure = "unreachable" | "failed" | null;
 export interface PollHealth {
   /** When the oldest data on screen was fetched, if any has been. */
   updatedAt: number | undefined;
-  /** The status failing means the server can't be reached; any other
-   * polled query failing means only that its data could not be read. */
+  /** The status getting no answer means the server can't be reached; a
+   * wrong answer to it, or any other polled query failing, means only that
+   * data could not be read. */
   failure: PollFailure;
 }
 
 const isStatus = (query: Query): boolean => query.queryKey[0] === "status";
+
+// Whether any polled query on screen is failing: the status, with its error
+// (null while it refetches), or only others.
+type Failing = "none" | "other" | "status" | Error;
+
+// An error status or a body that doesn't parse is still an answer.
+const answered = (error: unknown): boolean =>
+  error instanceof ApiError || error instanceof UnexpectedResponseError;
 
 /** How fresh the polled data on screen is, across the shell and the page. */
 export const usePollHealth = (): PollHealth => {
@@ -121,12 +133,23 @@ export const usePollHealth = (): PollHealth => {
       .filter((at) => at > 0);
     return Math.min(...times);
   });
-  const failure = useSyncExternalStore(subscribe, (): PollFailure => {
-    const failing = onScreen().filter((query) => isFailing(query.state));
-    if (failing.some(isStatus)) {
-      return "unreachable";
-    }
-    return failing.length > 0 ? "failed" : null;
+  const failing = useSyncExternalStore(subscribe, (): Failing => {
+    const queries = onScreen().filter((query) => isFailing(query.state));
+    const status = queries.find(isStatus);
+    if (!status) return queries.length > 0 ? "other" : "none";
+    return status.state.error === null ? "status" : status.state.error;
   });
+  // react-query clears the error while a query that never answered refetches,
+  // so the last error's verdict holds until the next error.
+  const [lastAnswered, setLastAnswered] = useState(false);
+  const statusAnswered =
+    failing instanceof Error ? answered(failing) : lastAnswered;
+  if (statusAnswered !== lastAnswered) setLastAnswered(statusAnswered);
+  const failure: PollFailure =
+    failing === "none"
+      ? null
+      : failing === "other" || statusAnswered
+        ? "failed"
+        : "unreachable";
   return { updatedAt, failure };
 };

@@ -21,19 +21,6 @@
   font-size: 0.8rem;
 }
 
-/* A table keeps its width and scrolls inside the card, so the page never
-   scrolls sideways on a phone. Positioned, so the visually hidden text in its
-   cells is clipped with them rather than widening the page. */
-.scroll {
-  position: relative;
-  overflow-x: auto;
-}
-
-.scroll:focus-visible {
-  outline: 2px solid var(--bs-primary);
-  outline-offset: -2px;
-}
-
 .table {
   width: 100%;
   table-layout: fixed;

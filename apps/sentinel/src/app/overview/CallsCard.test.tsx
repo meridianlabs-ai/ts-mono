@@ -490,6 +490,28 @@ describe("reading a bucket", () => {
     fireEvent.keyDown(slider(), { key: "Escape" });
     expect(inCard().queryByText("17:30–17:31")).toBeNull();
   });
+
+  it("moves a tenth of the window at a time with PageUp and PageDown", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    const now = () => slider().getAttribute("aria-valuenow");
+    fireEvent.focus(slider());
+
+    fireEvent.keyDown(slider(), { key: "PageDown" });
+    expect(now()).toBe("54");
+    fireEvent.keyDown(slider(), { key: "PageUp" });
+    expect(now()).toBe("60");
+    fireEvent.keyDown(slider(), { key: "PageUp" });
+    expect(now()).toBe("60");
+
+    fireEvent.keyDown(slider(), { key: "Home" });
+    fireEvent.keyDown(slider(), { key: "PageUp" });
+    expect(now()).toBe("7");
+    expect(readout()).toMatch(/^16:37–16:38, /);
+    fireEvent.keyDown(slider(), { key: "PageDown" });
+    fireEvent.keyDown(slider(), { key: "PageDown" });
+    expect(now()).toBe("1");
+  });
 });
 
 describe("refreshing", () => {

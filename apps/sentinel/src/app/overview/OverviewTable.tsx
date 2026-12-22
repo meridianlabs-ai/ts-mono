@@ -9,6 +9,7 @@ import { useNow } from "../shell/useNow";
 
 import { formatCount, formatDuration } from "./calls";
 import { localTime } from "./monitors";
+import scrollStyles from "./SidewaysScroll.module.css";
 import styles from "./Tables.module.css";
 
 // In local time, as the chart above and the failure times below are.
@@ -56,6 +57,29 @@ export const ScrollingTable: FC<ScrollingTableProps> = ({
   children,
 }) => {
   const captionId = useId();
+  return (
+    <SidewaysScroll labelledBy={captionId}>
+      <table className={clsx(styles.table, className, stale && styles.stale)}>
+        <caption id={captionId} className="visually-hidden">
+          {caption}
+        </caption>
+        {children}
+      </table>
+    </SidewaysScroll>
+  );
+};
+
+interface SidewaysScrollProps {
+  /** The id of the caption that names the table. */
+  labelledBy: string;
+  children: ReactNode;
+}
+
+/** The box a table scrolls sideways in, where it is wider than the box. */
+export const SidewaysScroll: FC<SidewaysScrollProps> = ({
+  labelledBy,
+  children,
+}) => {
   const [scrolls, setScrolls] = useState(false);
   const scrollRef = useResizeObserver((entry) => {
     setScrolls(entry.target.scrollWidth > entry.target.clientWidth);
@@ -65,17 +89,12 @@ export const ScrollingTable: FC<ScrollingTableProps> = ({
     // is a named region and a keyboard stop, to be scrolled with the arrows.
     <div
       ref={scrollRef}
-      className={styles.scroll}
+      className={scrollStyles.scroll}
       role={scrolls ? "region" : undefined}
-      aria-labelledby={scrolls ? captionId : undefined}
+      aria-labelledby={scrolls ? labelledBy : undefined}
       tabIndex={scrolls ? 0 : undefined}
     >
-      <table className={clsx(styles.table, className, stale && styles.stale)}>
-        <caption id={captionId} className="visually-hidden">
-          {caption}
-        </caption>
-        {children}
-      </table>
+      {children}
     </div>
   );
 };
@@ -120,10 +139,20 @@ export const Count: FC<{ value: number; failed?: boolean }> = ({
   </td>
 );
 
-/** A name that may wrap after a slash or underscore rather than mid-word. */
-export const Breakable: FC<{ text: string }> = ({ text }) => (
+const BREAK_AFTER = {
+  /** A slash or underscore, as in names and registry paths. */
+  name: /(?<=[/_])/,
+  /** An underscore or dot, as in setting keys such as `tls.cert`. */
+  key: /(?<=[_.])/,
+};
+
+/** A name that may wrap after the given marks rather than mid-word. */
+export const Breakable: FC<{
+  text: string;
+  after?: keyof typeof BREAK_AFTER;
+}> = ({ text, after = "name" }) => (
   <>
-    {text.split(/(?<=[/_])/).map((part, i) => (
+    {text.split(BREAK_AFTER[after]).map((part, i) => (
       <Fragment key={i}>
         {i > 0 && <wbr />}
         {part}

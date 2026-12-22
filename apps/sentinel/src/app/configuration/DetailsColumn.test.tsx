@@ -14,6 +14,7 @@ import {
   STATUS,
 } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
+import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { UiConfiguration } from "../../types/api-types";
@@ -52,12 +53,14 @@ const value = (name: string, label: string) => {
 };
 
 beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("process card", () => {

@@ -41,9 +41,13 @@ export const Shell: FC = () => {
   return (
     <div className={styles.shell}>
       <Header status={data} now={now} />
-      {pageShowsNotice && notice !== null && notice !== dismissed && (
-        <NoticeBand notice={notice} onDismiss={() => setDismissed(notice)} />
-      )}
+      {/* Always there, so a notice that arrives with a later poll is
+          announced, politely; empty, it takes no space. */}
+      <div role="status" aria-label="Notice">
+        {pageShowsNotice && notice !== null && notice !== dismissed && (
+          <NoticeBand notice={notice} onDismiss={() => setDismissed(notice)} />
+        )}
+      </div>
       <main className={styles.content}>
         <LiveContext.Provider value={live}>
           <Outlet />

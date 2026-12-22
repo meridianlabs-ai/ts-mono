@@ -45,18 +45,30 @@ polled data (Overview's in-flight counts).
 
 ## When the server can't be reached
 
-- After a success, a failed fetch leaves everything on screen and the footer
-  reads "Server unreachable" (in red) beside "Updated Ns ago". The message
-  clears on the next success.
-- If the status answers but a page's own polled request fails, the footer
-  reads "Update failed" instead.
+- After a success, a status fetch that gets no answer at all (a network
+  failure) leaves everything on screen and the footer reads "Server
+  unreachable" (in red) beside "Updated Ns ago". The message clears on the
+  next success.
+- If the status does answer, but with an error status (such as a 500) or a
+  body that isn't the status, or if a page's own polled request fails, the
+  footer reads "Update failed" instead: the server is there. That holds for
+  any HTTP error, a proxy's 502, 503 or 504 included: the UI port is not
+  meant to sit behind a proxy, so any answer means something answered.
+- While a failed status is fetched again, the message stays as it was.
+- The message sits in a polite live region that is always in the footer, so
+  a screen reader announces it when it appears or changes, not on every
+  poll.
 - If no fetch has ever succeeded, the header shows no chip, uptime or
   address (there is nothing true to show) and the footer reads "Server
-  unreachable". The page content is unaffected.
+  unreachable", or "Update failed" if the status answered wrongly. The page
+  content is unaffected.
 - A 401 still sends the browser to `login`, as before.
 
 ## Calls where health-ui.md is silent or open
 
+- **Announcing the notice.** The band sits in a polite live region, named
+  "Notice", that is always in the shell, so a notice that first arrives with
+  a later poll is announced; dismissing it announces nothing.
 - **Notice dismissal** (open question 6): hidden until the notice's text
   changes, kept in memory only. A reload shows it again. A changed notice
   is new news, and the app persists nothing. The shell holds the dismissed
@@ -75,10 +87,23 @@ polled data (Overview's in-flight counts).
 - **The tab highlight.** Set directly on the active tab: `#e3eaf1` in light,
   as base.css uses, and `--bs-secondary-bg` in dark, where base.css has no
   value of its own (its dark pill colour is barely visible on the header).
+- **The chip in dark.** Its background and border are green or red, and its
+  text is the emphasis colour: the theme's green and red text fall just
+  under 4.5:1 on VS Code's translucent diff backgrounds.
+- **The segmented controls' size.** The window choice, All / Changed and
+  Live / Paused use the shared `SegmentedControl` through the app's
+  `Choice`, which gives them the design's size without changing the shared
+  component: labels at the text size around them, and 28px tall beside the
+  Calls legend, 26px in a card header, 24px in the footer.
 - **Dark mode needs `@tsmono/theme/vscode`.** In dark, the theme routes
   `--bs-*` through `--vscode-*` values that only that stylesheet defines, as
   Scout and Inspect import it. Without it the header, band and footer had
   no background in dark.
+- **No minimum width in dark.** In dark the body has the `vscode-dark` class,
+  and the theme gives such a body a 400px minimum, meant for VS Code's
+  panels. The shell sets it back to none, so a phone (down to 320px) never
+  scrolls sideways, in dark as in light. The theme's other `vscode-*` rules
+  change only colours, or style classes the app doesn't use.
 
 ## Known limits
 

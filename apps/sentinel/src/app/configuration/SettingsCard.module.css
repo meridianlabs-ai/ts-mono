@@ -20,12 +20,6 @@
   --bs-btn-font-size: 0.8rem;
 }
 
-/* The table keeps its width and scrolls inside the card, so the page never
-   scrolls sideways on a phone. */
-.scroll {
-  overflow-x: auto;
-}
-
 .table {
   width: 100%;
   min-width: 560px;
@@ -43,8 +37,9 @@
   width: 35%;
 }
 
+/* Wide enough for "command line", the longest source, at any table width. */
 .sourceColumn {
-  width: 14%;
+  width: 7.5rem;
 }
 
 .defaultColumn {
@@ -99,6 +94,10 @@
   color: var(--bs-secondary-color);
 }
 
+.source {
+  white-space: nowrap;
+}
+
 .changed {
   font-weight: 600;
 }
@@ -112,6 +111,12 @@
 
 .soon {
   color: var(--bs-warning-text-emphasis);
+}
+
+/* In dark the theme points --bs-warning-text-emphasis at VS Code's input
+   text, which is grey; its warning colour is the amber. */
+:global([data-bs-theme="dark"]) .soon {
+  color: var(--vscode-editorWarning-foreground);
 }
 
 .expired {

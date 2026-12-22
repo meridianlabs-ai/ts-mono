@@ -308,9 +308,15 @@ export const CallsChart: FC<CallsChartProps> = ({
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (count === 0) return;
     const index = at?.index;
+    // As a slider's PageUp and PageDown do: a tenth of the window.
+    const page = Math.max(1, Math.round(count / 10));
+    const from = (step: number) =>
+      index === undefined ? count - 1 : index + step;
     const next: Record<string, number | null> = {
-      ArrowLeft: index === undefined ? count - 1 : index - 1,
-      ArrowRight: index === undefined ? count - 1 : index + 1,
+      ArrowLeft: from(-1),
+      ArrowRight: from(1),
+      PageDown: from(-page),
+      PageUp: from(page),
       Home: 0,
       End: count - 1,
       Escape: null,

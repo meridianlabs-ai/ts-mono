@@ -10,8 +10,9 @@
   font-size: 0.75rem;
 }
 
-.spacer {
+.status {
   flex: 1 1 auto;
+  text-align: right;
 }
 
 .failure {
