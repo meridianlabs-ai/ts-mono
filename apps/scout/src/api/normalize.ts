@@ -222,8 +222,8 @@ export const normalizeActiveScans = (
 
 /**
  * A transcript's own fields plus its messages/events/timelines, whichever
- * endpoint they arrived from. `eventsData` (the condensed-events side table)
- * is applied here so every transcript leaves the boundary fully expanded.
+ * endpoint they arrived from. Transcript endpoints supply `eventsData` for
+ * expansion. Scan details retain the pools until an event view is requested.
  */
 export const normalizeTranscript = (
   raw: WireTranscript,
@@ -233,7 +233,9 @@ export const normalizeTranscript = (
   metadata: raw.metadata ?? {},
   messages: normalizeChatMessages(raw.messages),
   timelines: normalizeTimelines(wireTimelines(raw.timelines)),
-  events: expandEvents(normalizeEvents(raw.events), eventsData),
+  events: eventsData
+    ? expandEvents(normalizeEvents(raw.events), eventsData)
+    : normalizeEvents(raw.events),
 });
 
 // Timelines are trusted no further than events: a non-array or an entry
