@@ -13,7 +13,10 @@ import { encodeBase64Url } from "@tsmono/util";
 
 import { apiScoutServer } from "../../api/api-scout-server";
 import { server } from "../../test/setup-msw";
-import type { ScannerInputResponse } from "../../types/api-types";
+import type {
+  InputReferenceError,
+  ScannerInputResponse,
+} from "../../types/api-types";
 
 import {
   isInvalidationTopic,
@@ -89,13 +92,16 @@ describe("scanDataframeDetailQuery", () => {
     expect(queryKey).not.toContain(topicTag("scans"));
   });
 
-  it("keeps a resolved input fresh but refetches one that failed to resolve", async () => {
-    const fetchTwice = async (response: Record<string, unknown>) => {
+  it("keeps resolved inputs and deterministic input errors fresh, but refetches changeable ones", async () => {
+    type WireDetailResponse = Omit<DetailResponse, "input_error"> & {
+      input_error?: { reason: string; message: string } | null;
+    };
+    const fetchTwice = async (response: WireDetailResponse) => {
       let requests = 0;
       server.use(
         http.get(detailUrl, () => {
           requests++;
-          return HttpResponse.json(response);
+          return HttpResponse.json<WireDetailResponse>(response);
         })
       );
       // Built after MSW patched fetch, unlike the module-level api.
@@ -105,7 +111,8 @@ describe("scanDataframeDetailQuery", () => {
       await queryClient.query(query);
       return requests;
     };
-    const row = {
+    const row: DetailResponse = {
+      input: null,
       input_type: "transcript",
       input_data: null,
       input_storage: "reference",
@@ -124,16 +131,36 @@ describe("scanDataframeDetailQuery", () => {
         },
       })
     ).toBe(1);
-    expect(
-      await fetchTwice({
-        ...row,
-        input: null,
-        input_error: {
-          reason: "unavailable",
-          message: "Timed out reading the sample.",
-        },
-      })
-    ).toBe(2);
+
+    const permanentReasons: InputReferenceError["reason"][] = [
+      "not_resolved",
+      "too_large",
+    ];
+    for (const reason of permanentReasons) {
+      expect(
+        await fetchTwice({
+          ...row,
+          input_error: { reason, message: `Permanent failure: ${reason}` },
+        }),
+        `reason ${reason} should stay fresh`
+      ).toBe(1);
+    }
+
+    const refetchableReasons: string[] = [
+      "unavailable",
+      "forbidden",
+      "not_found",
+      "future_reason",
+    ];
+    for (const reason of refetchableReasons) {
+      expect(
+        await fetchTwice({
+          ...row,
+          input_error: { reason, message: `Refetchable failure: ${reason}` },
+        }),
+        `reason ${reason} should refetch on revisit`
+      ).toBe(2);
+    }
   });
 
   it.each([
@@ -154,7 +181,10 @@ describe("scanDataframeDetailQuery", () => {
         return HttpResponse.json<DetailResponse>({
           ...row,
           input_storage: "reference",
-          input_error: { reason: "too_large", message: "Too large." },
+          input_error: {
+            reason: "unavailable",
+            message: "Timed out reading the sample.",
+          },
         });
       }),
       http.get(`${detailUrl}-transport`, () =>
