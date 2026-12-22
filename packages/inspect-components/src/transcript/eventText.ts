@@ -13,7 +13,7 @@ import {
 import { fenced, inlineCode, quoted } from "../content/markdownBlocks";
 
 import { eventTitle } from "./event/utils";
-import { recentInputMessages } from "./recentInputMessages";
+import { modelPanelInput, recentInputMessages } from "./recentInputMessages";
 import { formatModifiedCall, formatSuspicion } from "./transform/toolSentinels";
 import type { EventType } from "./types";
 import { EventNode } from "./types";
@@ -170,7 +170,8 @@ export const extractEventFields = (
         : modelEvent.input.filter(
             (msg) => msg.role === "user" || msg.role === "system"
           );
-      for (const msg of input) {
+      const messages = find ? modelPanelInput(input) : input;
+      for (const msg of messages ?? []) {
         for (const text of contentTexts(msg.content)) {
           fields.push([msg.role, text]);
         }
