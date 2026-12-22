@@ -27,6 +27,8 @@ import {
   ScanResultSummary,
 } from "../types";
 
+import { eventsForDisplay } from "./scannerEvents";
+
 export type MakeReferenceUrl = (
   ref: string,
   type: "message" | "event"
@@ -118,6 +120,19 @@ const referenceTable = (
     return {};
   }
 
+  let list: Event[] | null | undefined;
+  const preview = (event: Event, id: string, siblings?: Event[]) => {
+    if (siblings && list === undefined) {
+      list = eventsForDisplay(siblings, inputData.eventsData) ?? null;
+    }
+    const events = list ?? eventsForDisplay([event], inputData.eventsData);
+    return events === undefined ? (
+      <div role="status">This event cannot be previewed.</div>
+    ) : (
+      <TranscriptView collapseKey={collapseKey} id={id} events={events} />
+    );
+  };
+
   if (isMessageInput(inputData)) {
     if (!inputData.input.id) {
       return {};
@@ -157,29 +172,15 @@ const referenceTable = (
     }
 
     return {
-      [inputData.input.uuid]: () => {
-        return (
-          <TranscriptView
-            collapseKey={collapseKey}
-            id={"input-event-preview"}
-            events={[inputData.input]}
-          />
-        );
-      },
+      [inputData.input.uuid]: () =>
+        preview(inputData.input, "input-event-preview"),
     };
   } else if (isEventsInput(inputData)) {
     return inputData.input.reduce<Record<string, () => ReactNode>>(
       (acc, event, index) => {
         if (event.uuid) {
-          acc[event.uuid] = () => {
-            return (
-              <TranscriptView
-                collapseKey={collapseKey}
-                id={`input-event-preview-${index}`}
-                events={inputData.input}
-              />
-            );
-          };
+          acc[event.uuid] = () =>
+            preview(event, `input-event-preview-${index}`, inputData.input);
         }
         return acc;
       },
@@ -190,15 +191,7 @@ const referenceTable = (
       Record<string, () => ReactNode>
     >((acc, event) => {
       if (event.uuid) {
-        acc[event.uuid] = () => {
-          return (
-            <TranscriptView
-              collapseKey={collapseKey}
-              id={"input-event-preview"}
-              events={[event]}
-            />
-          );
-        };
+        acc[event.uuid] = () => preview(event, "input-event-preview");
       }
       return acc;
     }, {});
@@ -251,13 +244,16 @@ const TranscriptView: FC<{
   );
 
   return (
-    <TranscriptViewNodes
-      id={id}
-      eventNodes={eventNodes}
-      defaultCollapsedIds={defaultCollapsedIds}
-      collapsedTranscript={collapsedTranscript}
-      onCollapseTranscript={onCollapseTranscript}
-      keyboardNavDisabled={true}
-    />
+    // The virtual rows are absolutely positioned, so the popover needs a width.
+    <div style={{ width: "min(36rem, 80vw)" }}>
+      <TranscriptViewNodes
+        id={id}
+        eventNodes={eventNodes}
+        defaultCollapsedIds={defaultCollapsedIds}
+        collapsedTranscript={collapsedTranscript}
+        onCollapseTranscript={onCollapseTranscript}
+        keyboardNavDisabled={true}
+      />
+    </div>
   );
 };
