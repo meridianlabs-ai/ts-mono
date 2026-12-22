@@ -124,11 +124,6 @@
   stroke-width: 2;
 }
 
-/* The bucket now falls in: counted so far, so not drawn as part of the line. */
-.current {
-  fill: var(--bs-tertiary-bg);
-}
-
 /* No data: the time before counting began, hatched so it can't be taken for
    a line at zero. */
 .hatch {

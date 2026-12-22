@@ -99,19 +99,22 @@ const scaleFor = (model: CallsModel, width: number): Scale => {
   };
 };
 
-// The line runs through each whole bucket's centre, held flat to the outer
-// edges of the first and last so it fills the buckets it stands for.
+// The line runs through each whole bucket's centre. At each end it is held
+// flat across the bucket counted only in part: back to the moment counting
+// began, and on to the chart's right edge. Those buckets' own low counts are
+// never drawn, so the line neither dips nor stops short of the edges.
 const linePoints = (model: CallsModel, scale: Scale): [number, number][] => {
   const first = model.line[0];
   const last = model.line.at(-1);
   if (!first || !last) return [];
+  const fromMs = Math.min(first.startMs, Math.max(model.sinceMs, model.fromMs));
   return [
-    [scale.x(first.startMs), scale.y(first.rate)],
+    [scale.x(fromMs), scale.y(first.rate)],
     ...model.line.map((bucket): [number, number] => [
       scale.centre(bucket),
       scale.y(bucket.rate),
     ]),
-    [scale.x(last.endMs), scale.y(last.rate)],
+    [scale.x(model.toMs), scale.y(last.rate)],
   ];
 };
 
@@ -331,7 +334,6 @@ export const CallsChart: FC<CallsChartProps> = ({
     line.length > 0
       ? `${path(line)} L${line.at(-1)?.[0] ?? 0},${AREA_H} L${line[0]?.[0] ?? 0},${AREA_H} Z`
       : "";
-  const current = model?.buckets.at(-1);
   const tickList = model && scale ? ticks(model, scale.width) : [];
 
   return (
@@ -403,17 +405,6 @@ export const CallsChart: FC<CallsChartProps> = ({
         ))}
         {model && scale && (
           <g className={styles.drawn}>
-            {current && current.kind === "current" && (
-              <g data-region="current">
-                <rect
-                  className={styles.current}
-                  x={scale.x(current.startMs)}
-                  y={PAD_TOP}
-                  width={scale.bucketWidth}
-                  height={AREA_H - PAD_TOP}
-                />
-              </g>
-            )}
             {areaPath && <path className={styles.area} d={areaPath} />}
             {line.length > 0 && (
               <path
@@ -526,15 +517,6 @@ export const CallsChart: FC<CallsChartProps> = ({
         />
         {model && scale && (
           <g className={styles.drawn}>
-            {current && current.kind === "current" && (
-              <rect
-                className={styles.current}
-                x={scale.x(current.startMs)}
-                y={0}
-                width={scale.bucketWidth}
-                height={STRIP_H}
-              />
-            )}
             <JudgingLines model={model} scale={scale} at={at} />
             <BeforeRegion
               model={model}
