@@ -6,7 +6,7 @@ import { ConfigCard } from "../configuration/ConfigCard";
 import { useMonitors } from "../server/polled";
 import { useNow } from "../shell/useNow";
 
-import { formatCount, formatDuration } from "./calls";
+import { formatCount } from "./calls";
 import {
   binRange,
   failureTitle,
@@ -23,6 +23,7 @@ import {
   Count,
   Missing,
   ScrollingTable,
+  Seconds,
   Since,
   StaleNote,
 } from "./OverviewTable";
@@ -147,12 +148,6 @@ const MonitorsTable: FC<MonitorsTableProps> = ({ data, stale }) => {
     </ScrollingTable>
   );
 };
-
-const Seconds: FC<{ seconds: number | null }> = ({ seconds }) => (
-  <td className={table.num}>
-    {seconds === null ? <Missing /> : formatDuration(seconds)}
-  </td>
-);
 
 interface MonitorRowProps {
   monitor: UiMonitor;

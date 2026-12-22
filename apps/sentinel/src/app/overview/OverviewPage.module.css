@@ -7,17 +7,33 @@
   margin: 0 auto;
 }
 
-/* Cards side by side, the wide one taking most of the width, that stack on
-   a narrow screen: a narrower card beside it takes flex: 1 1 its least
-   width, and wraps under it when the row can't hold both. */
+/* Cards side by side, the wide one taking the width the narrower one
+   doesn't need, that stack on a narrow screen. Each least width holds its
+   card's table without scrolling (Model roles' 700px, Endpoints' 340px with
+   its "Since" header on one line), so the two stack rather than both
+   scrolling sideways. */
 .pair {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 1rem;
+  container-type: inline-size;
 }
 
 .wide {
-  flex: 3 1 640px;
+  flex: 3 1 720px;
   min-width: 0;
+}
+
+/* Beside the wide card it keeps its own width, so the wide card's table
+   has the room; stacked under it, it takes the row as the other cards do. */
+.narrow {
+  flex: 0 1 400px;
+}
+
+/* 720px + 1rem + 400px: the row can't hold both. */
+@container (max-width: 1135.98px) {
+  .narrow {
+    flex-grow: 1;
+  }
 }

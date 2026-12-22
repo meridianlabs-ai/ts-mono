@@ -7,7 +7,7 @@ import { utcDateTime } from "../configuration/details";
 import { formatElapsed } from "../shell/elapsed";
 import { useNow } from "../shell/useNow";
 
-import { formatCount } from "./calls";
+import { formatCount, formatDuration } from "./calls";
 import { localTime } from "./monitors";
 import styles from "./Tables.module.css";
 
@@ -95,6 +95,13 @@ export const Missing: FC = () => (
     </span>
     <span className="visually-hidden">none</span>
   </>
+);
+
+/** A percentile of time, or a dash where nothing was timed. */
+export const Seconds: FC<{ seconds: number | null }> = ({ seconds }) => (
+  <td className={styles.num}>
+    {seconds === null ? <Missing /> : formatDuration(seconds)}
+  </td>
 );
 
 export const Count: FC<{ value: number; failed?: boolean }> = ({

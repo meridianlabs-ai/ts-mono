@@ -1,6 +1,7 @@
 import { FC } from "react";
 
 import { CallsCard } from "./CallsCard";
+import { EndpointUseCard } from "./EndpointUseCard";
 import { InFlightStrip } from "./InFlightStrip";
 import { ModelRoleUseCard } from "./ModelRoleUseCard";
 import { MonitorsCard } from "./MonitorsCard";
@@ -15,6 +16,7 @@ export const OverviewPage: FC = () => (
       <div className={styles.wide}>
         <ModelRoleUseCard />
       </div>
+      <EndpointUseCard className={styles.narrow} />
     </div>
   </div>
 );

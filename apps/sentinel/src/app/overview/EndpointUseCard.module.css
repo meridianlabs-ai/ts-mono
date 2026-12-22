@@ -1,0 +1,33 @@
+.card {
+  min-width: 0;
+}
+
+/* Room for an endpoint's name beside its four figures. */
+.table {
+  min-width: 340px;
+}
+
+.endpointColumn {
+  width: 36%;
+}
+
+.countColumn {
+  width: 17%;
+}
+
+.timeColumn {
+  width: 15%;
+}
+
+.endpoint {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+/* An endpoint never called is present but quiet. */
+.idle .endpoint {
+  font-weight: 400;
+  color: var(--bs-secondary-color);
+}
