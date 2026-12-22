@@ -1,0 +1,313 @@
+import type {
+  CallsWindow,
+  UiCalls,
+  UiCallsBucket,
+  UiConfiguration,
+  UiEndpoint,
+  UiInFlight,
+  UiMonitor,
+  UiMonitors,
+  UiSentinelNode,
+  UiSetting,
+  UiStatus,
+} from "../types/api-types";
+
+export const STATUS = {
+  serving: true,
+  started: "2026-01-02T03:04:05Z",
+  host: "sentinel-1",
+  listen: "127.0.0.1:8900",
+  notice: null,
+} satisfies UiStatus;
+
+export const IN_FLIGHT = {
+  judging: 14,
+  running: 9,
+  human_review: 2,
+  max_agent_calls: 60,
+} satisfies UiInFlight;
+
+/**
+ * A monitor row as the server builds it: `runs` the sum of its parts, a last
+ * failure only where one failed, and a mean only where a score was counted.
+ */
+export const monitor = (
+  name: string,
+  fields: Partial<Omit<UiMonitor, "name" | "runs">> = {}
+): UiMonitor => {
+  const row = {
+    path: name,
+    registry_name: name,
+    stage: "model_output" as const,
+    reported: 0,
+    abstained: 0,
+    failed: 0,
+    cancelled: 0,
+    working_p50: null,
+    working_p95: null,
+    mean_score: null,
+    scores: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    out_of_range: 0,
+    last_failure: null,
+    ...fields,
+  };
+  return {
+    name,
+    runs: row.reported + row.abstained + row.failed + row.cancelled,
+    ...row,
+  };
+};
+
+export const MONITORS = {
+  since: "2026-06-01T09:00:00Z",
+  monitors: [
+    monitor("refusal_check", {
+      registry_name: "my_monitors/refusal_check",
+      reported: 1180,
+      abstained: 40,
+      failed: 3,
+      cancelled: 7,
+      working_p50: 0.42,
+      working_p95: 1.9,
+      mean_score: 0.8123,
+      scores: [10, 5, 5, 10, 20, 30, 100, 200, 400, 400],
+      last_failure: { exception: "TimeoutError", at: "2026-06-01T11:27:00Z" },
+    }),
+  ],
+} satisfies UiMonitors;
+
+/** The tests' clock: the time each test file sets. */
+export const NOW = Date.parse("2026-06-01T12:00:00Z");
+
+const WINDOW_BUCKETS: Record<CallsWindow, [count: number, seconds: number]> = {
+  "15m": [60, 15],
+  "1h": [60, 60],
+  "6h": [72, 300],
+  "24h": [96, 900],
+};
+
+type BucketCounts = Omit<UiCallsBucket, "start">;
+type Counted = "calls" | "terminate" | "reject" | "errors" | "judged";
+
+const highest = (values: (number | null)[]): number | null =>
+  values.reduce<number | null>(
+    (best, value) => (value === null || (best ?? -1) >= value ? best : value),
+    null
+  );
+
+/**
+ * A calls answer as the server builds it: the window's buckets, oldest first,
+ * the last the one `now` falls in, and totals that are their sums. The
+ * window's percentiles, which the server reads from bins the buckets don't
+ * carry, are `judging` if given, else the buckets' highest.
+ */
+export const calls = (
+  window: CallsWindow = "1h",
+  {
+    now = NOW,
+    since = "2026-05-01T00:00:00Z",
+    counts = () => ({}),
+    judging,
+  }: {
+    now?: number;
+    since?: string;
+    counts?: (index: number) => Partial<BucketCounts>;
+    judging?: { p50: number; p95: number };
+  } = {}
+): UiCalls => {
+  const [count, seconds] = WINDOW_BUCKETS[window];
+  const span = seconds * 1000;
+  const last = Math.floor(now / span) * span;
+  const buckets = Array.from({ length: count }, (_, index) => ({
+    start: new Date(last - (count - 1 - index) * span)
+      .toISOString()
+      .replace(".000Z", "Z"),
+    calls: 0,
+    terminate: 0,
+    reject: 0,
+    errors: 0,
+    judged: 0,
+    judging_p50: null,
+    judging_p95: null,
+    ...counts(index),
+  }));
+  const total = (key: Counted) =>
+    buckets.reduce((sum, bucket) => sum + bucket[key], 0);
+  const judged = total("judged");
+  return {
+    window,
+    bucket_seconds: seconds,
+    since,
+    calls: total("calls"),
+    terminate: total("terminate"),
+    reject: total("reject"),
+    errors: total("errors"),
+    judged,
+    judging_p50:
+      judged === 0
+        ? null
+        : (judging?.p50 ?? highest(buckets.map((b) => b.judging_p50))),
+    judging_p95:
+      judged === 0
+        ? null
+        : (judging?.p95 ?? highest(buckets.map((b) => b.judging_p95))),
+    buckets,
+  };
+};
+
+export const setting = (
+  key: string,
+  fields: Partial<Omit<UiSetting, "key">> = {}
+): UiSetting => ({
+  key,
+  value: null,
+  unlimited: false,
+  source: "default",
+  default: null,
+  default_unlimited: false,
+  ...fields,
+});
+
+export const sentinelNode = (
+  name: string,
+  fields: Partial<Omit<UiSentinelNode, "name">> = {}
+): UiSentinelNode => ({
+  name,
+  registry_name: name,
+  kind: "monitor",
+  stages: ["model_output"],
+  version: null,
+  params: {},
+  children: [],
+  ...fields,
+});
+
+export const ADAPTIVE_CONNECTIONS = {
+  min: 1,
+  max: 64,
+  start: 8,
+  cooldown_seconds: 30,
+  decrease_factor: 0.5,
+  scale_up_percent: 0.2,
+};
+
+export const endpoint = (
+  name: string,
+  fields: Partial<Omit<UiEndpoint, "name">> = {}
+): UiEndpoint => ({
+  name,
+  url: `https://${name}.example.com/`,
+  methods: ["POST"],
+  timeout: 30,
+  max_retries: 2,
+  idempotent: false,
+  headers: [],
+  ...fields,
+});
+
+const atDefault = (key: string, value: UiSetting["value"]): UiSetting =>
+  setting(key, { value, default: value });
+
+export const CONFIGURATION = {
+  groups: [
+    {
+      name: "Files",
+      settings: [
+        setting("sentinel", {
+          value: "/etc/sentinel/sentinel.yaml",
+          source: "command line",
+        }),
+        setting("tasks", { value: "/etc/sentinel/tasks", source: "file" }),
+        setting("tls.cert", {
+          value: "/etc/sentinel/tls/sidecar.crt",
+          source: "file",
+        }),
+      ],
+    },
+    {
+      name: "Network",
+      settings: [
+        atDefault("host", "127.0.0.1"),
+        atDefault("port", 8900),
+        setting("envoy.headers", {
+          value: ["x-run-id", "x-agent"],
+          source: "file",
+          default: [],
+        }),
+        atDefault("eval_port", null),
+      ],
+    },
+    {
+      name: "Judging",
+      settings: [
+        setting("judging_timeout", {
+          value: 300.0,
+          source: "file",
+          default: 600.0,
+        }),
+        setting("review_timeout", {
+          value: 120,
+          source: "file",
+          default_unlimited: true,
+        }),
+        atDefault("keepalive", 15),
+      ],
+    },
+    {
+      name: "Evals and tasks",
+      settings: [
+        atDefault("runtime_task_registration", true),
+        setting("withhold_results", {
+          value: false,
+          source: "command line",
+          default: false,
+        }),
+        setting("task_expiry", {
+          unlimited: true,
+          source: "command line",
+          default: 2592000.0,
+        }),
+      ],
+    },
+    {
+      name: "Record log",
+      settings: [atDefault("record_log_fallback", "fail_open")],
+    },
+  ],
+  tasks_loaded: 4,
+  certificate_expires: "2027-06-01T00:00:00Z",
+  process: {
+    started: STATUS.started,
+    host: STATUS.host,
+    versions: {
+      inspect_sentinel: "0.4.0",
+      inspect_ai: "0.3.150",
+      python: "3.12.4",
+    },
+    record_log_id: "6kXq2vRbT9",
+    command_line: [
+      "sentinel serve",
+      "--sentinel",
+      "/etc/sentinel/sentinel.yaml",
+      "--model-role",
+      "grader=openai/gpt-5",
+    ],
+  },
+  sentinel: [
+    sentinelNode("refusal_check", {
+      registry_name: "my_monitors/refusal_check",
+      stages: ["model_output"],
+      params: { threshold: 0.8 },
+    }),
+  ],
+  model_roles: [{ role: "grader", model: "openai/gpt-5" }],
+  generate_config: [
+    { key: "max_connections", value: 10, withheld: false },
+    { key: "timeout", value: 120, withheld: false },
+  ],
+  endpoints: [
+    endpoint("classifier", {
+      url: "https://classify.example.com/v1?key=${CLASSIFIER_KEY}",
+    }),
+  ],
+} satisfies UiConfiguration;

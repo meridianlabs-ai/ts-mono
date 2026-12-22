@@ -68,6 +68,7 @@ Workspace scripts are single-concern leaf commands; all composition lives in
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | [`apps/inspect`](apps/inspect/README.md)               | Inspect log viewer — runs standalone, statically hosted, in VS Code, or embedded via `@meridianlabs/log-viewer` |
 | [`apps/scout`](apps/scout/README.md)                   | Inspect Scout viewer — browse scans, scanner results, and transcripts                                          |
+| [`apps/sentinel`](apps/sentinel/README.md)             | Inspect Sentinel health page — server status, served on the sentinel server's `--ui-port`                      |
 | [`packages/filter-expression`](packages/filter-expression) | The sample filter's expression language: a filtrex-compatible parser and evaluator that never generates code |
 | [`packages/inspect-common`](packages/inspect-common)   | Shared non-UI code for eval logs: generated API types, boundary normalization, query builder, test fixtures    |
 | [`packages/inspect-components`](packages/inspect-components) | Shared React components for rendering eval logs (chat, transcript, content, usage, …)                    |
@@ -84,6 +85,7 @@ API types are generated from OpenAPI schemas exported by the Python repos —
 no schema copies are committed here:
 
 - **`apps/scout`** generates from inspect_scout's `openapi.json`
+- **`apps/sentinel`** generates from inspect_sentinel's `openapi.json`
 - **`packages/inspect-common`** generates from inspect_ai's
   `inspect-openapi.json`
 

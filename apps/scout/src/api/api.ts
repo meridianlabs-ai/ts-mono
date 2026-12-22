@@ -7,6 +7,7 @@ import {
   ActiveScansResponse,
   AppConfig,
   CreateValidationSetRequest,
+  InputReferenceError,
   InvalidationTopic,
   Pagination,
   ProjectConfig,
@@ -30,9 +31,13 @@ export type ClientStorage = StateStorage;
 
 export type ScalarValue = string | number | boolean | null;
 
+export type { InputReferenceError };
+
 export interface ScanResultDetail {
   input: ScannerInput;
   scanEvents: Event[];
+  inputStorage?: "inline" | "reference" | "unavailable";
+  inputError?: InputReferenceError;
 }
 
 export interface SearchResultScope {
@@ -132,6 +137,9 @@ export interface ScoutApiV2 {
   // around as a value (destructured, used as a prop) rather than invoked on the
   // api object; this keeps @typescript-eslint/unbound-method satisfied.
   downloadScan?: (scansDir: string, scanPath: string) => Promise<Blob>;
+  // Return a root-relative path or an absolute HTTP(S) URL for the sample.
+  // Encode transcriptId as untrusted route data. The viewer applies its link policy.
+  inputReferenceUrl?: (transcriptId: string) => string | undefined;
 
   storage: ClientStorage;
   capability: "scans" | "workbench";

@@ -1,0 +1,299 @@
+/* The right column's cards share one key and value layout with one label
+   width, so labels and values line up from card to card. */
+.details {
+  --label-width: 8.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+@media (max-width: 480px) {
+  .details {
+    --label-width: 7rem;
+  }
+}
+
+.rows {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--label-width) minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--bs-light-border-subtle);
+}
+
+.rows > .row:last-child {
+  border-bottom: none;
+}
+
+/* A value too wide to sit beside its label: the label goes above it. */
+.stacked {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 4px;
+}
+
+.row > dt {
+  color: var(--bs-secondary-color);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.row > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+}
+
+.secondary {
+  color: var(--bs-secondary-color);
+}
+
+.note {
+  margin-left: 0.25em;
+  color: var(--bs-secondary-color);
+}
+
+.message {
+  margin: 0;
+  padding: 1rem 0.75rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+}
+
+.group {
+  margin: 0;
+  padding: 14px 12px 6px;
+  border-top: 1px solid var(--bs-light-border-subtle);
+  border-bottom: 1px solid var(--bs-border-color);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+/* The command line */
+
+.command {
+  position: relative;
+  margin: 0;
+  padding: 6px 2rem 6px 8px;
+  border-radius: var(--bs-border-radius-sm);
+  background-color: var(--bs-tertiary-bg);
+  color: var(--bs-body-color);
+  white-space: normal;
+}
+
+/* The line wraps between arguments; an argument breaks only when it is longer
+   than a whole line. */
+.word {
+  display: inline-block;
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 4px 0 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+}
+
+.copy {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  padding: 0 4px;
+  color: var(--bs-secondary-color);
+}
+
+/* Model roles */
+
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8rem;
+}
+
+/* Lines the model up with the values of the rows below. */
+.labelColumn {
+  width: calc(var(--label-width) + 12px);
+}
+
+.table th,
+.table td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--bs-light-border-subtle);
+  text-align: left;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+}
+
+.table thead th {
+  border-bottom-color: var(--bs-border-color);
+  background-color: var(--bs-tertiary-bg);
+  color: var(--bs-secondary-color);
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.table tbody tr:last-child > * {
+  border-bottom: none;
+}
+
+/* Lists of entries: endpoints and the sentinel's nodes */
+
+.entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entries > li + li {
+  border-top: 1px solid var(--bs-border-color);
+}
+
+.entryName {
+  margin: 0;
+  padding: 8px 12px 2px;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.8rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.entryRows > .row {
+  padding-left: 24px;
+  grid-template-columns: calc(var(--label-width) - 12px) minmax(0, 1fr);
+}
+
+/* The sentinel's tree */
+
+.tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.node {
+  padding: 8px 12px;
+  font-size: 0.8rem;
+}
+
+.tree > .node + .node {
+  border-top: 1px solid var(--bs-light-border-subtle);
+}
+
+.nodeHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
+  row-gap: 2px;
+}
+
+.nodeName {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.8rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.registry {
+  min-width: 0;
+  color: var(--bs-secondary-color);
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.kind {
+  color: var(--bs-secondary-color);
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.stages {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 0 6px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 999px;
+  background-color: var(--bs-tertiary-bg);
+  color: var(--bs-secondary-color);
+  font-family: var(--bs-font-monospace);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.params {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  column-gap: 12px;
+  margin: 4px 0 0;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+}
+
+.params dt {
+  color: var(--bs-secondary-color);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.params dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.children {
+  margin-top: 6px;
+}
+
+.childParam {
+  color: var(--bs-secondary-color);
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+}
+
+/* Nested nodes sit under their param, behind a guide line. */
+.children .tree {
+  margin: 2px 0 0 4px;
+  border-left: 2px solid var(--bs-border-color);
+}
+
+.children .node {
+  padding: 4px 0 4px 12px;
+}
+
+.children .tree > .node + .node {
+  border-top: none;
+}
+
+.param {
+  display: contents;
+}

@@ -1,6 +1,6 @@
 # ts-mono
 
-TypeScript monorepo sharing code between inspect_ai, inspect_scout, vs code extension, etc.
+TypeScript monorepo sharing code between inspect_ai, inspect_scout, inspect_sentinel, vs code extension, etc.
 
 ## Documentation
 
