@@ -1,12 +1,24 @@
 // @vitest-environment jsdom
-import { QueryClient, skipToken } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryObserver,
+  skipToken,
+} from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it, vi } from "vitest";
+
+import { encodeBase64Url } from "@tsmono/util";
 
 import { apiScoutServer } from "../../api/api-scout-server";
+import { server } from "../../test/setup-msw";
+import type { ScannerInputResponse } from "../../types/api-types";
 
 import {
   isInvalidationTopic,
   projectConfigQuery,
+  scanDataframeDetailQuery,
   scanQuery,
   topicQueries,
   topicTag,
@@ -56,5 +68,143 @@ describe("transcriptsByIdsQuery", () => {
       skipToken
     );
     expect(transcriptsByIdsQuery(api, "/t", []).queryFn).toBe(skipToken);
+  });
+});
+
+describe("scanDataframeDetailQuery", () => {
+  const params = {
+    scansDir: "/scans",
+    scanPath: "a.scan",
+    scanner: "s",
+    uuid: "u",
+  };
+  const detailUrl = `/api/v2/scans/${encodeBase64Url(params.scansDir)}/${encodeBase64Url(params.scanPath)}/s/u`;
+  type DetailResponse = ScannerInputResponse & {
+    input_storage?: unknown;
+    scan_events?: unknown;
+  };
+
+  it("is not keyed on the scans topic: a written row never changes", () => {
+    const { queryKey } = scanDataframeDetailQuery(api, params);
+    expect(queryKey).not.toContain(topicTag("scans"));
+  });
+
+  it("keeps a resolved input fresh but refetches one that failed to resolve", async () => {
+    const fetchTwice = async (response: Record<string, unknown>) => {
+      let requests = 0;
+      server.use(
+        http.get(detailUrl, () => {
+          requests++;
+          return HttpResponse.json(response);
+        })
+      );
+      // Built after MSW patched fetch, unlike the module-level api.
+      const query = scanDataframeDetailQuery(apiScoutServer(), params);
+      const queryClient = new QueryClient();
+      await queryClient.query(query);
+      await queryClient.query(query);
+      return requests;
+    };
+    const row = {
+      input_type: "transcript",
+      input_data: null,
+      input_storage: "reference",
+      scan_events: [],
+    };
+
+    expect(
+      await fetchTwice({
+        ...row,
+        input: {
+          transcript_id: "t-1",
+          messages: [],
+          events: [],
+          timelines: [],
+          metadata: {},
+        },
+      })
+    ).toBe(1);
+    expect(
+      await fetchTwice({
+        ...row,
+        input: null,
+        input_error: {
+          reason: "unavailable",
+          message: "Timed out reading the sample.",
+        },
+      })
+    ).toBe(2);
+  });
+
+  it.each([
+    ["window focus", (focused: boolean) => focusManager.setFocused(focused)],
+    ["reconnect", (online: boolean) => onlineManager.setOnline(online)],
+  ])("refetches only the transport failure on %s", async (_, setActive) => {
+    const row: DetailResponse = {
+      input: null,
+      input_type: "transcript",
+      input_data: null,
+      scan_events: [],
+    };
+    let resolutionRequests = 0;
+    let transportRequests = 0;
+    server.use(
+      http.get(detailUrl, () => {
+        resolutionRequests++;
+        return HttpResponse.json<DetailResponse>({
+          ...row,
+          input_storage: "reference",
+          input_error: { reason: "too_large", message: "Too large." },
+        });
+      }),
+      http.get(`${detailUrl}-transport`, () =>
+        ++transportRequests === 1
+          ? new HttpResponse(null, { status: 503 })
+          : HttpResponse.json<DetailResponse>(row)
+      )
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const serverApi = apiScoutServer();
+    const unresolved = new QueryObserver(
+      client,
+      scanDataframeDetailQuery(serverApi, params)
+    );
+    const transport = new QueryObserver(
+      client,
+      scanDataframeDetailQuery(serverApi, {
+        ...params,
+        uuid: `${params.uuid}-transport`,
+      })
+    );
+    const wasOnline = onlineManager.isOnline();
+    client.mount();
+    const stopUnresolved = unresolved.subscribe(() => undefined);
+    const stopTransport = transport.subscribe(() => undefined);
+    try {
+      await vi.waitFor(() => {
+        expect(unresolved.getCurrentResult().isSuccess).toBe(true);
+        expect(transport.getCurrentResult().isError).toBe(true);
+      });
+      expect(unresolved.getCurrentResult().isStale).toBe(true);
+
+      setActive(false);
+      setActive(true);
+
+      // The successful refetch proves the client has handled the event.
+      await vi.waitFor(() => {
+        expect(transport.getCurrentResult().isSuccess).toBe(true);
+      });
+      expect(transportRequests).toBe(2);
+      expect(resolutionRequests).toBe(1);
+      expect(client.isFetching()).toBe(0);
+    } finally {
+      stopTransport();
+      stopUnresolved();
+      client.unmount();
+      focusManager.setFocused(undefined);
+      onlineManager.setOnline(wasOnline);
+    }
   });
 });
