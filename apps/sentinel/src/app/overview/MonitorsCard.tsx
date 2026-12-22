@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { FC } from "react";
 
-import type { UiMonitor, UiMonitors } from "../../types/api-types";
+import type { MonitorInfo, MonitorsResponse } from "../../types/api-types";
 import { ConfigCard } from "../configuration/ConfigCard";
 import { useMonitors } from "../server/polled";
 import { useNow } from "../shell/useNow";
@@ -62,7 +62,7 @@ export const MonitorsCard: FC = () => {
 };
 
 interface MonitorsTableProps {
-  data: UiMonitors | undefined;
+  data: MonitorsResponse | undefined;
   stale: boolean;
 }
 
@@ -150,7 +150,7 @@ const MonitorsTable: FC<MonitorsTableProps> = ({ data, stale }) => {
 };
 
 interface MonitorRowProps {
-  monitor: UiMonitor;
+  monitor: MonitorInfo;
   /** Another instance has this name, so the path tells them apart. */
   showPath: boolean;
   now: number;

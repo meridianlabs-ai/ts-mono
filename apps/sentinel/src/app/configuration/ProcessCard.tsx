@@ -3,7 +3,7 @@ import { FC, Fragment } from "react";
 
 import { CopyButton } from "@tsmono/react/components";
 
-import type { UiProcess } from "../../types/api-types";
+import type { ProcessInfo } from "../../types/api-types";
 import { formatElapsed } from "../shell/elapsed";
 import { useNow } from "../shell/useNow";
 
@@ -17,7 +17,7 @@ import {
 import styles from "./Details.module.css";
 import { orNone, Row, Rows, Value } from "./Rows";
 
-export const ProcessCard: FC<{ process: UiProcess }> = ({ process }) => (
+export const ProcessCard: FC<{ process: ProcessInfo }> = ({ process }) => (
   <ConfigCard title="Process">
     <Rows>
       <Row label="Started">

@@ -17,7 +17,7 @@ import { withProviders } from "../../test/providers";
 import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
-import type { UiConfiguration } from "../../types/api-types";
+import type { ConfigurationResponse } from "../../types/api-types";
 import { routes } from "../routes";
 import { createQueryClient } from "../server/queryClient";
 
@@ -375,7 +375,7 @@ describe("loading and errors", () => {
   });
 
   it("treats an answer without the right column's fields as the wrong shape", async () => {
-    const older: Partial<UiConfiguration> = {
+    const older: Partial<ConfigurationResponse> = {
       groups: CONFIGURATION.groups,
       tasks_loaded: CONFIGURATION.tasks_loaded,
       certificate_expires: CONFIGURATION.certificate_expires,

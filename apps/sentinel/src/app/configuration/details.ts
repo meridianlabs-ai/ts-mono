@@ -1,4 +1,4 @@
-import type { UiGenerateSetting } from "../../types/api-types";
+import type { GenerateSettingInfo } from "../../types/api-types";
 
 import { formatSeconds, Shown, utcDate } from "./settings";
 
@@ -56,7 +56,7 @@ const namedNumber = (name: string, n: number): string =>
     ? `${name.slice(0, -"_seconds".length)} ${formatSeconds(n)}`
     : `${name} ${n}`;
 
-export const generateValue = (setting: UiGenerateSetting): Shown => {
+export const generateValue = (setting: GenerateSettingInfo): Shown => {
   const { key, value } = setting;
   if (setting.withheld) return { text: "set (hidden)", none: true };
   if (value === null) return NONE;

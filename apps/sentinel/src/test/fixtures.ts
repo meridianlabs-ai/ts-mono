@@ -1,19 +1,19 @@
 import type {
+  CallsBucket,
+  CallsResponse,
   CallsWindow,
-  UiCalls,
-  UiCallsBucket,
-  UiConfiguration,
-  UiEndpoint,
-  UiEndpoints,
-  UiEndpointUse,
-  UiInFlight,
-  UiModelRoles,
-  UiModelRoleUse,
-  UiMonitor,
-  UiMonitors,
-  UiSentinelNode,
-  UiSetting,
-  UiStatus,
+  ConfigurationResponse,
+  EndpointInfo,
+  EndpointsResponse,
+  EndpointUse,
+  InFlightResponse,
+  ModelRolesResponse,
+  ModelRoleUse,
+  MonitorInfo,
+  MonitorsResponse,
+  SentinelNodeInfo,
+  SettingInfo,
+  StatusResponse,
 } from "../types/api-types";
 
 export const STATUS = {
@@ -22,14 +22,14 @@ export const STATUS = {
   host: "sentinel-1",
   listen: "127.0.0.1:8900",
   notice: null,
-} satisfies UiStatus;
+} satisfies StatusResponse;
 
 export const IN_FLIGHT = {
   judging: 14,
   running: 9,
   human_review: 2,
   max_agent_calls: 60,
-} satisfies UiInFlight;
+} satisfies InFlightResponse;
 
 /**
  * A monitor row as the server builds it: `runs` the sum of its parts, a last
@@ -37,8 +37,8 @@ export const IN_FLIGHT = {
  */
 export const monitor = (
   name: string,
-  fields: Partial<Omit<UiMonitor, "name" | "runs">> = {}
-): UiMonitor => {
+  fields: Partial<Omit<MonitorInfo, "name" | "runs">> = {}
+): MonitorInfo => {
   const row = {
     path: name,
     registry_name: name,
@@ -78,13 +78,13 @@ export const MONITORS = {
       last_failure: { exception: "TimeoutError", at: "2026-06-01T11:27:00Z" },
     }),
   ],
-} satisfies UiMonitors;
+} satisfies MonitorsResponse;
 
 /** A model role's row; a pool of its own, with no fixed limit, unless given. */
 export const modelRole = (
   role: string,
-  fields: Partial<Omit<UiModelRoleUse, "role">> = {}
-): UiModelRoleUse => ({
+  fields: Partial<Omit<ModelRoleUse, "role">> = {}
+): ModelRoleUse => ({
   role,
   model: "openai/gpt-4o-mini",
   calls: 0,
@@ -119,13 +119,13 @@ export const MODEL_ROLES = {
     }),
   ],
   other: NO_OTHER,
-} satisfies UiModelRoles;
+} satisfies ModelRolesResponse;
 
 /** An endpoint's row; never called, so with no times, unless given. */
 export const endpointUse = (
   name: string,
-  fields: Partial<Omit<UiEndpointUse, "name">> = {}
-): UiEndpointUse => ({
+  fields: Partial<Omit<EndpointUse, "name">> = {}
+): EndpointUse => ({
   name,
   calls: 0,
   errors: 0,
@@ -144,7 +144,7 @@ export const ENDPOINTS = {
       p95: 0.64,
     }),
   ],
-} satisfies UiEndpoints;
+} satisfies EndpointsResponse;
 
 /** The tests' clock: the time each test file sets. */
 export const NOW = Date.parse("2026-06-01T12:00:00Z");
@@ -156,7 +156,7 @@ const WINDOW_BUCKETS: Record<CallsWindow, [count: number, seconds: number]> = {
   "24h": [96, 900],
 };
 
-type BucketCounts = Omit<UiCallsBucket, "start">;
+type BucketCounts = Omit<CallsBucket, "start">;
 type Counted = "calls" | "terminate" | "reject" | "errors" | "judged";
 
 const highest = (values: (number | null)[]): number | null =>
@@ -184,7 +184,7 @@ export const calls = (
     counts?: (index: number) => Partial<BucketCounts>;
     judging?: { p50: number; p95: number };
   } = {}
-): UiCalls => {
+): CallsResponse => {
   const [count, seconds] = WINDOW_BUCKETS[window];
   const span = seconds * 1000;
   const last = Math.floor(now / span) * span;
@@ -227,8 +227,8 @@ export const calls = (
 
 export const setting = (
   key: string,
-  fields: Partial<Omit<UiSetting, "key">> = {}
-): UiSetting => ({
+  fields: Partial<Omit<SettingInfo, "key">> = {}
+): SettingInfo => ({
   key,
   value: null,
   unlimited: false,
@@ -240,8 +240,8 @@ export const setting = (
 
 export const sentinelNode = (
   name: string,
-  fields: Partial<Omit<UiSentinelNode, "name">> = {}
-): UiSentinelNode => ({
+  fields: Partial<Omit<SentinelNodeInfo, "name">> = {}
+): SentinelNodeInfo => ({
   name,
   registry_name: name,
   kind: "monitor",
@@ -263,8 +263,8 @@ export const ADAPTIVE_CONNECTIONS = {
 
 export const endpoint = (
   name: string,
-  fields: Partial<Omit<UiEndpoint, "name">> = {}
-): UiEndpoint => ({
+  fields: Partial<Omit<EndpointInfo, "name">> = {}
+): EndpointInfo => ({
   name,
   url: `https://${name}.example.com/`,
   methods: ["POST"],
@@ -275,7 +275,7 @@ export const endpoint = (
   ...fields,
 });
 
-const atDefault = (key: string, value: UiSetting["value"]): UiSetting =>
+const atDefault = (key: string, value: SettingInfo["value"]): SettingInfo =>
   setting(key, { value, default: value });
 
 export const CONFIGURATION = {
@@ -380,4 +380,4 @@ export const CONFIGURATION = {
       url: "https://classify.example.com/v1?key=${CLASSIFIER_KEY}",
     }),
   ],
-} satisfies UiConfiguration;
+} satisfies ConfigurationResponse;

@@ -26,13 +26,14 @@ import { withProviders } from "../../test/providers";
 import { ImmediateResizeObserver, OBSERVED_WIDTH } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
-import type { CallsWindow, UiCalls } from "../../types/api-types";
+import type { CallsResponse, CallsWindow } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 
 import { isCallsWindow, Series } from "./calls";
 
-type Reply = UiCalls | "down" | "hang" | "malformed" | Promise<UiCalls>;
+type Reply =
+  CallsResponse | "down" | "hang" | "malformed" | Promise<CallsResponse>;
 
 // Answers each calls request with `reply` for the window asked for, and counts
 // the requests of each route.
@@ -192,8 +193,10 @@ describe("the window", () => {
   });
 
   it("keeps the last window's chart, muted, until the new one answers, and leaves the in-flight strip alone", async () => {
-    let release: (body: UiCalls) => void = () => undefined;
-    const pending = new Promise<UiCalls>((resolve) => (release = resolve));
+    let release: (body: CallsResponse) => void = () => undefined;
+    const pending = new Promise<CallsResponse>(
+      (resolve) => (release = resolve)
+    );
     const { inFlight } = serve((window) =>
       window === "24h" ? pending : calls(window)
     );
@@ -673,8 +676,10 @@ describe("the judging-time strip", () => {
   });
 
   it("keeps the last window's strip, muted, until the new one answers", async () => {
-    let release: (body: UiCalls) => void = () => undefined;
-    const pending = new Promise<UiCalls>((resolve) => (release = resolve));
+    let release: (body: CallsResponse) => void = () => undefined;
+    const pending = new Promise<CallsResponse>(
+      (resolve) => (release = resolve)
+    );
     serve((window) => (window === "24h" ? pending : JUDGED));
     await renderOverview();
     fireEvent.click(windowButton("24h"));

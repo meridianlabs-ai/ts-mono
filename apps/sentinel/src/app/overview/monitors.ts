@@ -1,4 +1,4 @@
-import type { UiMonitor } from "../../types/api-types";
+import type { MonitorInfo } from "../../types/api-types";
 
 import { clock, dayOf, plural, shortDay } from "./calls";
 
@@ -45,7 +45,7 @@ export const scoresText = (scores: number[], outOfRange: number): string => {
 };
 
 /** Names that two or more instances share, at different paths. */
-export const sharedNames = (monitors: UiMonitor[]): Set<string> => {
+export const sharedNames = (monitors: MonitorInfo[]): Set<string> => {
   const paths = new Map<string, Set<string>>();
   for (const { name, path } of monitors) {
     const found = paths.get(name) ?? new Set<string>();

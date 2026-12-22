@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { FC, ReactNode } from "react";
 
-import type { UiCalls } from "../../types/api-types";
+import type { CallsResponse } from "../../types/api-types";
 
 import {
   CallsModel,
@@ -148,7 +148,7 @@ const Key: FC<{ percentile: Percentile }> = ({ percentile }) => (
 
 /** The strip's title and its legend: each line's key and its window value. */
 export const JudgingLegend: FC<{
-  data: UiCalls | undefined;
+  data: CallsResponse | undefined;
   loading: boolean;
   muted: boolean;
 }> = ({ data, loading, muted }) => {

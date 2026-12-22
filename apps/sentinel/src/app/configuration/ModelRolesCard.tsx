@@ -1,6 +1,6 @@
 import { FC } from "react";
 
-import type { UiGenerateSetting, UiModelRole } from "../../types/api-types";
+import type { GenerateSettingInfo, ModelRoleInfo } from "../../types/api-types";
 
 import { ConfigCard } from "./ConfigCard";
 import { generateValue } from "./details";
@@ -8,8 +8,8 @@ import styles from "./Details.module.css";
 import { Key, Row, Rows, Value } from "./Rows";
 
 interface ModelRolesCardProps {
-  roles: UiModelRole[] | null;
-  generateConfig: UiGenerateSetting[] | null;
+  roles: ModelRoleInfo[] | null;
+  generateConfig: GenerateSettingInfo[] | null;
 }
 
 export const ModelRolesCard: FC<ModelRolesCardProps> = ({
@@ -34,7 +34,7 @@ export const ModelRolesCard: FC<ModelRolesCardProps> = ({
   </ConfigCard>
 );
 
-const RolesTable: FC<{ roles: UiModelRole[] }> = ({ roles }) => (
+const RolesTable: FC<{ roles: ModelRoleInfo[] }> = ({ roles }) => (
   <table className={styles.table}>
     <colgroup>
       <col className={styles.labelColumn} />
@@ -59,7 +59,7 @@ const RolesTable: FC<{ roles: UiModelRole[] }> = ({ roles }) => (
   </table>
 );
 
-const GenerateConfig: FC<{ settings: UiGenerateSetting[] }> = ({
+const GenerateConfig: FC<{ settings: GenerateSettingInfo[] }> = ({
   settings,
 }) => (
   <>

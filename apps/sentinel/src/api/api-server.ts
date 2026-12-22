@@ -1,32 +1,32 @@
 import { ApiError } from "@tsmono/util";
 
 import type {
+  CallsBucket,
+  CallsResponse,
   CallsWindow,
+  ConfigurationResponse,
+  EndpointInfo,
+  EndpointsResponse,
+  EndpointUse,
+  GenerateSettingInfo,
   GenerateValue,
+  InFlightResponse,
+  ModelRoleInfo,
+  ModelRolesResponse,
+  ModelRoleUse,
+  ModelUse,
+  MonitorFailureInfo,
+  MonitorInfo,
+  MonitorsResponse,
+  ProcessInfo,
+  SentinelChildrenInfo,
+  SentinelNodeInfo,
+  SettingGroup,
+  SettingInfo,
   SettingValue,
-  UiCalls,
-  UiCallsBucket,
-  UiConfiguration,
-  UiEndpoint,
-  UiEndpoints,
-  UiEndpointUse,
-  UiGenerateSetting,
-  UiInFlight,
-  UiModelRole,
-  UiModelRoles,
-  UiModelRoleUse,
-  UiModelUse,
-  UiMonitor,
-  UiMonitorFailure,
-  UiMonitors,
-  UiProcess,
-  UiSentinelChildren,
-  UiSentinelNode,
-  UiSetting,
-  UiSettingGroup,
-  UiStage,
-  UiStatus,
-  UiVersions,
+  StageName,
+  StatusResponse,
+  VersionsInfo,
 } from "../types/api-types";
 
 import type { SentinelUiApi } from "./api";
@@ -40,7 +40,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isNullableString = (value: unknown): value is string | null =>
   value === null || typeof value === "string";
 
-const isUiStatus = (value: unknown): value is UiStatus =>
+const isStatusResponse = (value: unknown): value is StatusResponse =>
   isRecord(value) &&
   typeof value.serving === "boolean" &&
   typeof value.started === "string" &&
@@ -55,7 +55,7 @@ const isSettingValue = (value: unknown): value is SettingValue =>
   typeof value === "string" ||
   (Array.isArray(value) && value.every((item) => typeof item === "string"));
 
-const isUiSetting = (value: unknown): value is UiSetting =>
+const isSettingInfo = (value: unknown): value is SettingInfo =>
   isRecord(value) &&
   typeof value.key === "string" &&
   isSettingValue(value.value) &&
@@ -67,26 +67,26 @@ const isUiSetting = (value: unknown): value is UiSetting =>
   isSettingValue(value.default) &&
   typeof value.default_unlimited === "boolean";
 
-const isUiSettingGroup = (value: unknown): value is UiSettingGroup =>
+const isSettingGroup = (value: unknown): value is SettingGroup =>
   isRecord(value) &&
   typeof value.name === "string" &&
   Array.isArray(value.settings) &&
-  value.settings.every(isUiSetting);
+  value.settings.every(isSettingInfo);
 
 const isStringList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
-const isUiVersions = (value: unknown): value is UiVersions =>
+const isVersionsInfo = (value: unknown): value is VersionsInfo =>
   isRecord(value) &&
   typeof value.inspect_sentinel === "string" &&
   typeof value.inspect_ai === "string" &&
   typeof value.python === "string";
 
-const isUiProcess = (value: unknown): value is UiProcess =>
+const isProcessInfo = (value: unknown): value is ProcessInfo =>
   isRecord(value) &&
   typeof value.started === "string" &&
   typeof value.host === "string" &&
-  isUiVersions(value.versions) &&
+  isVersionsInfo(value.versions) &&
   isNullableString(value.record_log_id) &&
   (value.command_line === null || isStringList(value.command_line));
 
@@ -95,17 +95,19 @@ const STAGES: readonly unknown[] = [
   "model_output",
   "tool_call",
   "tool_result",
-] satisfies UiStage[];
+] satisfies StageName[];
 
-const isUiSentinelChildren = (value: unknown): value is UiSentinelChildren =>
+const isSentinelChildrenInfo = (
+  value: unknown
+): value is SentinelChildrenInfo =>
   isRecord(value) &&
   typeof value.param === "string" &&
   Array.isArray(value.nodes) &&
-  value.nodes.every(isUiSentinelNode);
+  value.nodes.every(isSentinelNodeInfo);
 
 // A param's value is any JSON the record log's `start` entry holds, so a
 // record is all a node's params need to be.
-const isUiSentinelNode = (value: unknown): value is UiSentinelNode =>
+const isSentinelNodeInfo = (value: unknown): value is SentinelNodeInfo =>
   isRecord(value) &&
   typeof value.name === "string" &&
   typeof value.registry_name === "string" &&
@@ -119,9 +121,9 @@ const isUiSentinelNode = (value: unknown): value is UiSentinelNode =>
   isRecord(value.params) &&
   !Array.isArray(value.params) &&
   Array.isArray(value.children) &&
-  value.children.every(isUiSentinelChildren);
+  value.children.every(isSentinelChildrenInfo);
 
-const isUiModelRole = (value: unknown): value is UiModelRole =>
+const isModelRoleInfo = (value: unknown): value is ModelRoleInfo =>
   isRecord(value) &&
   typeof value.role === "string" &&
   typeof value.model === "string";
@@ -135,13 +137,13 @@ const isGenerateValue = (value: unknown): value is GenerateValue =>
     !Array.isArray(value) &&
     Object.values(value).every((item) => typeof item === "number"));
 
-const isUiGenerateSetting = (value: unknown): value is UiGenerateSetting =>
+const isGenerateSettingInfo = (value: unknown): value is GenerateSettingInfo =>
   isRecord(value) &&
   typeof value.key === "string" &&
   isGenerateValue(value.value) &&
   typeof value.withheld === "boolean";
 
-const isUiEndpoint = (value: unknown): value is UiEndpoint =>
+const isEndpointInfo = (value: unknown): value is EndpointInfo =>
   isRecord(value) &&
   typeof value.name === "string" &&
   typeof value.url === "string" &&
@@ -159,26 +161,28 @@ const isNullableList = <T>(
 
 // Every field is required: the app ships with the server it talks to, so an
 // answer that lacks one is the wrong shape, not an older server to humour.
-const isUiConfiguration = (value: unknown): value is UiConfiguration =>
+const isConfigurationResponse = (
+  value: unknown
+): value is ConfigurationResponse =>
   isRecord(value) &&
   Array.isArray(value.groups) &&
-  value.groups.every(isUiSettingGroup) &&
+  value.groups.every(isSettingGroup) &&
   (value.tasks_loaded === null || typeof value.tasks_loaded === "number") &&
   isNullableString(value.certificate_expires) &&
-  isUiProcess(value.process) &&
+  isProcessInfo(value.process) &&
   Array.isArray(value.sentinel) &&
-  value.sentinel.every(isUiSentinelNode) &&
-  isNullableList(value.model_roles, isUiModelRole) &&
-  isNullableList(value.generate_config, isUiGenerateSetting) &&
+  value.sentinel.every(isSentinelNodeInfo) &&
+  isNullableList(value.model_roles, isModelRoleInfo) &&
+  isNullableList(value.generate_config, isGenerateSettingInfo) &&
   Array.isArray(value.endpoints) &&
-  value.endpoints.every(isUiEndpoint);
+  value.endpoints.every(isEndpointInfo);
 
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
 
 // The limit is at least 1 (the server has no setting for no limit), so the
 // strip can always divide by it.
-const isUiInFlight = (value: unknown): value is UiInFlight =>
+const isInFlightResponse = (value: unknown): value is InFlightResponse =>
   isRecord(value) &&
   isCount(value.judging) &&
   isCount(value.running) &&
@@ -206,7 +210,7 @@ const hasJudgingTime = (value: Record<string, unknown>): boolean =>
 
 // A call is counted once, with at most one of the three marks, so a bucket's
 // marks never outnumber its calls; only calls are judged.
-const isUiCallsBucket = (value: unknown): value is UiCallsBucket =>
+const isCallsBucket = (value: unknown): value is CallsBucket =>
   isRecord(value) &&
   isTime(value.start) &&
   isCount(value.calls) &&
@@ -217,7 +221,7 @@ const isUiCallsBucket = (value: unknown): value is UiCallsBucket =>
   hasJudgingTime(value);
 
 type Counted = Pick<
-  UiCalls,
+  CallsResponse,
   "calls" | "terminate" | "reject" | "errors" | "judged"
 >;
 const COUNTED: (keyof Counted)[] = [
@@ -231,7 +235,10 @@ const COUNTED: (keyof Counted)[] = [
 // The buckets come oldest first with none missing, and the window's totals
 // are their sums; the chart's x-axis and legend rely on both. The judging
 // fields are required: the app ships with the server it talks to.
-const isUiCalls = (value: unknown, window: CallsWindow): value is UiCalls => {
+const isCallsResponse = (
+  value: unknown,
+  window: CallsWindow
+): value is CallsResponse => {
   if (
     !isRecord(value) ||
     value.window !== window ||
@@ -241,7 +248,7 @@ const isUiCalls = (value: unknown, window: CallsWindow): value is UiCalls => {
     !isTime(value.since) ||
     !Array.isArray(value.buckets) ||
     value.buckets.length === 0 ||
-    !value.buckets.every(isUiCallsBucket)
+    !value.buckets.every(isCallsBucket)
   ) {
     return false;
   }
@@ -264,7 +271,7 @@ const isUiCalls = (value: unknown, window: CallsWindow): value is UiCalls => {
 
 const SCORE_BINS = 10;
 
-const isUiMonitorFailure = (value: unknown): value is UiMonitorFailure =>
+const isMonitorFailureInfo = (value: unknown): value is MonitorFailureInfo =>
   isRecord(value) && typeof value.exception === "string" && isTime(value.at);
 
 // Each run is counted once, however it ended, so `runs` is the sum of the
@@ -272,7 +279,7 @@ const isUiMonitorFailure = (value: unknown): value is UiMonitorFailure =>
 // come from one row's bins, so they are null together and p50 never passes
 // p95. Scores outside 0 to 1 are brought into it before the mean is taken, so
 // the mean lies within 0 to 1 and is null exactly when no score was counted.
-const isUiMonitor = (value: unknown): value is UiMonitor => {
+const isMonitorInfo = (value: unknown): value is MonitorInfo => {
   if (
     !isRecord(value) ||
     typeof value.name !== "string" ||
@@ -306,15 +313,15 @@ const isUiMonitor = (value: unknown): value is UiMonitor => {
       : typeof mean === "number" && mean >= 0 && mean <= 1) &&
     (value.failed === 0
       ? value.last_failure === null
-      : isUiMonitorFailure(value.last_failure))
+      : isMonitorFailureInfo(value.last_failure))
   );
 };
 
-const isUiMonitors = (value: unknown): value is UiMonitors =>
+const isMonitorsResponse = (value: unknown): value is MonitorsResponse =>
   isRecord(value) &&
   isTime(value.since) &&
   Array.isArray(value.monitors) &&
-  value.monitors.every(isUiMonitor);
+  value.monitors.every(isMonitorInfo);
 
 // Failures are among the calls.
 const hasUse = (value: Record<string, unknown>): boolean =>
@@ -324,7 +331,7 @@ const hasUse = (value: Record<string, unknown>): boolean =>
   isCount(value.output_tokens) &&
   value.failed <= value.calls;
 
-const isUiModelUse = (value: unknown): value is UiModelUse =>
+const isModelUse = (value: unknown): value is ModelUse =>
   isRecord(value) && hasUse(value);
 
 // Any whole number: the server passes on the limit the operator set, so a
@@ -333,7 +340,7 @@ const isLimit = (value: unknown): value is number | null =>
   value === null || Number.isInteger(value);
 
 // A pool that adapts has no fixed limit, so the two limits are never both set.
-const isUiModelRoleUse = (value: unknown): value is UiModelRoleUse =>
+const isModelRoleUse = (value: unknown): value is ModelRoleUse =>
   isRecord(value) &&
   hasUse(value) &&
   typeof value.role === "string" &&
@@ -349,8 +356,8 @@ const isUiModelRoleUse = (value: unknown): value is UiModelRoleUse =>
 // share its connections and whether it adapts. Each row's own fixed limit is
 // shown, so roles of one pool needn't agree on it. Roles are named once each,
 // as the configuration names them.
-const hasConsistentPools = (roles: UiModelRoleUse[]): boolean => {
-  const pools = new Map<number, UiModelRoleUse>();
+const hasConsistentPools = (roles: ModelRoleUse[]): boolean => {
+  const pools = new Map<number, ModelRoleUse>();
   const names = new Set<string>();
   for (const role of roles) {
     if (names.has(role.role)) return false;
@@ -371,21 +378,21 @@ const hasConsistentPools = (roles: UiModelRoleUse[]): boolean => {
 
 // A host the server doesn't count has neither roles nor other calls, so the
 // two are null together.
-const isUiModelRoles = (value: unknown): value is UiModelRoles =>
+const isModelRolesResponse = (value: unknown): value is ModelRolesResponse =>
   isRecord(value) &&
   isTime(value.since) &&
   (value.roles === null
     ? value.other === null
     : Array.isArray(value.roles) &&
-      value.roles.every(isUiModelRoleUse) &&
+      value.roles.every(isModelRoleUse) &&
       hasConsistentPools(value.roles) &&
-      isUiModelUse(value.other));
+      isModelUse(value.other));
 
 // Errors are among the calls. Both times are read from one row's bins, so
 // they are null together, where no call was sent and returned or raised, and
 // p50 never passes p95. A row with calls may still have no times, as when
 // every call was cancelled or refused before it was sent.
-const isUiEndpointUse = (value: unknown): value is UiEndpointUse =>
+const isEndpointUse = (value: unknown): value is EndpointUse =>
   isRecord(value) &&
   typeof value.name === "string" &&
   isCount(value.calls) &&
@@ -397,10 +404,10 @@ const isUiEndpointUse = (value: unknown): value is UiEndpointUse =>
 
 // Each endpoint is named once, as the configuration names them. A host the
 // server doesn't count has no rows: null, not empty.
-const isUiEndpoints = (value: unknown): value is UiEndpoints =>
+const isEndpointsResponse = (value: unknown): value is EndpointsResponse =>
   isRecord(value) &&
   isTime(value.since) &&
-  isNullableList(value.endpoints, isUiEndpointUse) &&
+  isNullableList(value.endpoints, isEndpointUse) &&
   (value.endpoints === null ||
     new Set(value.endpoints.map((endpoint) => endpoint.name)).size ===
       value.endpoints.length);
@@ -431,13 +438,16 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   };
 
   return {
-    getStatus: () => getJson("api/status", isUiStatus),
-    getConfiguration: () => getJson("api/configuration", isUiConfiguration),
-    getInFlight: () => getJson("api/in-flight", isUiInFlight),
+    getStatus: () => getJson("api/status", isStatusResponse),
+    getConfiguration: () =>
+      getJson("api/configuration", isConfigurationResponse),
+    getInFlight: () => getJson("api/in-flight", isInFlightResponse),
     getCalls: (window) =>
-      getJson(`api/calls?window=${window}`, (body) => isUiCalls(body, window)),
-    getMonitors: () => getJson("api/monitors", isUiMonitors),
-    getModelRoles: () => getJson("api/model-roles", isUiModelRoles),
-    getEndpoints: () => getJson("api/endpoints", isUiEndpoints),
+      getJson(`api/calls?window=${window}`, (body) =>
+        isCallsResponse(body, window)
+      ),
+    getMonitors: () => getJson("api/monitors", isMonitorsResponse),
+    getModelRoles: () => getJson("api/model-roles", isModelRolesResponse),
+    getEndpoints: () => getJson("api/endpoints", isEndpointsResponse),
   };
 };

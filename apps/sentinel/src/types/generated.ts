@@ -119,12 +119,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        JsonValue: unknown;
         /**
-         * UiCalls
+         * CallsBucket
+         * @description The calls that ended in one bucket of time.
+         */
+        CallsBucket: {
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Calls */
+            calls: number;
+            /** Terminate */
+            terminate: number;
+            /** Reject */
+            reject: number;
+            /** Errors */
+            errors: number;
+            /** Judged */
+            judged: number;
+            /** Judging P50 */
+            judging_p50: number | null;
+            /** Judging P95 */
+            judging_p95: number | null;
+        };
+        /**
+         * CallsResponse
          * @description The agent model calls that ended in each bucket of a window ending now, as the Overview page's Calls chart draws them: counts only, naming no call, run or eval. A call is counted once, in the bucket it ended in.
          */
-        UiCalls: {
+        CallsResponse: {
             /**
              * Window
              * @enum {string}
@@ -152,59 +176,34 @@ export interface components {
             /** Judging P95 */
             judging_p95: number | null;
             /** Buckets */
-            buckets: components["schemas"]["UiCallsBucket"][];
+            buckets: components["schemas"]["CallsBucket"][];
         };
         /**
-         * UiCallsBucket
-         * @description The calls that ended in one bucket of time.
-         */
-        UiCallsBucket: {
-            /**
-             * Start
-             * Format: date-time
-             */
-            start: string;
-            /** Calls */
-            calls: number;
-            /** Terminate */
-            terminate: number;
-            /** Reject */
-            reject: number;
-            /** Errors */
-            errors: number;
-            /** Judged */
-            judged: number;
-            /** Judging P50 */
-            judging_p50: number | null;
-            /** Judging P95 */
-            judging_p95: number | null;
-        };
-        /**
-         * UiConfiguration
+         * ConfigurationResponse
          * @description The settings the server runs with, which don't change while it runs.
          */
-        UiConfiguration: {
+        ConfigurationResponse: {
             /** Groups */
-            groups: components["schemas"]["UiSettingGroup"][];
+            groups: components["schemas"]["SettingGroup"][];
             /** Tasks Loaded */
             tasks_loaded: number | null;
             /** Certificate Expires */
             certificate_expires: string | null;
-            process: components["schemas"]["UiProcess"];
+            process: components["schemas"]["ProcessInfo"];
             /** Sentinel */
-            sentinel: components["schemas"]["UiSentinelNode"][];
+            sentinel: components["schemas"]["SentinelNodeInfo"][];
             /** Model Roles */
-            model_roles: components["schemas"]["UiModelRole"][] | null;
+            model_roles: components["schemas"]["ModelRoleInfo"][] | null;
             /** Generate Config */
-            generate_config: components["schemas"]["UiGenerateSetting"][] | null;
+            generate_config: components["schemas"]["GenerateSettingInfo"][] | null;
             /** Endpoints */
-            endpoints: components["schemas"]["UiEndpoint"][];
+            endpoints: components["schemas"]["EndpointInfo"][];
         };
         /**
-         * UiEndpoint
+         * EndpointInfo
          * @description An endpoint monitors may call with `Host.fetch`, as the record log's `start` entry records it.
          */
-        UiEndpoint: {
+        EndpointInfo: {
             /** Name */
             name: string;
             /** Url */
@@ -221,10 +220,10 @@ export interface components {
             headers: string[];
         };
         /**
-         * UiEndpointUse
+         * EndpointUse
          * @description One endpoint monitors may call with `Host.fetch`: a row of the Overview page's Endpoints table, counted since the server began counting.
          */
-        UiEndpointUse: {
+        EndpointUse: {
             /** Name */
             name: string;
             /** Calls */
@@ -237,31 +236,31 @@ export interface components {
             p95: number | null;
         };
         /**
-         * UiEndpoints
+         * EndpointsResponse
          * @description What each endpoint of the server's host has been called since the server began counting, as the Overview page's Endpoints table shows it: counts and times only, naming no call, run or eval, and holding no URL, header, query, body, status or error message.
          */
-        UiEndpoints: {
+        EndpointsResponse: {
             /**
              * Since
              * Format: date-time
              */
             since: string;
             /** Endpoints */
-            endpoints: components["schemas"]["UiEndpointUse"][] | null;
+            endpoints: components["schemas"]["EndpointUse"][] | null;
         };
         /**
-         * UiError
+         * ErrorResponse
          * @description Why a request to the API was refused.
          */
-        UiError: {
+        ErrorResponse: {
             /** Error */
             error: string;
         };
         /**
-         * UiGenerateSetting
+         * GenerateSettingInfo
          * @description One of the settings for every judge model, `generate_config`.
          */
-        UiGenerateSetting: {
+        GenerateSettingInfo: {
             /** Key */
             key: string;
             /** Value */
@@ -272,10 +271,10 @@ export interface components {
             withheld: boolean;
         };
         /**
-         * UiInFlight
+         * InFlightResponse
          * @description The agent model calls in flight now, as the Overview page's in-flight strip counts them: counts only, naming no call, run or eval.
          */
-        UiInFlight: {
+        InFlightResponse: {
             /** Judging */
             judging: number;
             /** Running */
@@ -285,21 +284,22 @@ export interface components {
             /** Max Agent Calls */
             max_agent_calls: number;
         };
+        JsonValue: unknown;
         /**
-         * UiModelRole
+         * ModelRoleInfo
          * @description A judge model role and the model it resolves to.
          */
-        UiModelRole: {
+        ModelRoleInfo: {
             /** Role */
             role: string;
             /** Model */
             model: string;
         };
         /**
-         * UiModelRoleUse
+         * ModelRoleUse
          * @description One judge model role: a row of the Overview page's Model roles table, counted since the server began counting.
          */
-        UiModelRoleUse: {
+        ModelRoleUse: {
             /** Role */
             role: string;
             /** Model */
@@ -322,24 +322,24 @@ export interface components {
             pool: number;
         };
         /**
-         * UiModelRoles
+         * ModelRolesResponse
          * @description What each judge model role has called since the server began counting, as the Overview page's Model roles table shows it: counts only, naming no call, run or eval, and holding no prompt, reply or error message.
          */
-        UiModelRoles: {
+        ModelRolesResponse: {
             /**
              * Since
              * Format: date-time
              */
             since: string;
             /** Roles */
-            roles: components["schemas"]["UiModelRoleUse"][] | null;
-            other: components["schemas"]["UiModelUse"] | null;
+            roles: components["schemas"]["ModelRoleUse"][] | null;
+            other: components["schemas"]["ModelUse"] | null;
         };
         /**
-         * UiModelUse
+         * ModelUse
          * @description The judge model calls the server's host made that name a model with `model=` rather than through a configured role, added up whatever the model: counts only, naming no model, so that the names a monitor's code chooses don't add rows.
          */
-        UiModelUse: {
+        ModelUse: {
             /** Calls */
             calls: number;
             /** Failed */
@@ -350,10 +350,23 @@ export interface components {
             output_tokens: number;
         };
         /**
-         * UiMonitor
+         * MonitorFailureInfo
+         * @description The last run of a monitor that raised.
+         */
+        MonitorFailureInfo: {
+            /** Exception */
+            exception: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /**
+         * MonitorInfo
          * @description One monitor instance of the running sentinel at one stage it watches: a row of the Overview page's Monitors table, counted since the server began counting. Each run of the monitor's functions at the stage is counted once, as the runner classified it, so `runs` is `reported + abstained + failed + cancelled`.
          */
-        UiMonitor: {
+        MonitorInfo: {
             /** Name */
             name: string;
             /** Path */
@@ -385,39 +398,26 @@ export interface components {
             scores: number[];
             /** Out Of Range */
             out_of_range: number;
-            last_failure: components["schemas"]["UiMonitorFailure"] | null;
+            last_failure: components["schemas"]["MonitorFailureInfo"] | null;
         };
         /**
-         * UiMonitorFailure
-         * @description The last run of a monitor that raised.
-         */
-        UiMonitorFailure: {
-            /** Exception */
-            exception: string;
-            /**
-             * At
-             * Format: date-time
-             */
-            at: string;
-        };
-        /**
-         * UiMonitors
+         * MonitorsResponse
          * @description How each monitor of the running sentinel has fared since the server began counting, as the Overview page's Monitors table shows it: counts only, naming no call, run or eval, and holding no explanation, exception message or score of any one call.
          */
-        UiMonitors: {
+        MonitorsResponse: {
             /**
              * Since
              * Format: date-time
              */
             since: string;
             /** Monitors */
-            monitors: components["schemas"]["UiMonitor"][];
+            monitors: components["schemas"]["MonitorInfo"][];
         };
         /**
-         * UiProcess
+         * ProcessInfo
          * @description The server's process, as the Configuration page's Process card shows it.
          */
-        UiProcess: {
+        ProcessInfo: {
             /**
              * Started
              * Format: date-time
@@ -425,27 +425,27 @@ export interface components {
             started: string;
             /** Host */
             host: string;
-            versions: components["schemas"]["UiVersions"];
+            versions: components["schemas"]["VersionsInfo"];
             /** Record Log Id */
             record_log_id: string | null;
             /** Command Line */
             command_line: string[] | null;
         };
         /**
-         * UiSentinelChildren
+         * SentinelChildrenInfo
          * @description The monitors and protocols one param of a monitor or protocol holds.
          */
-        UiSentinelChildren: {
+        SentinelChildrenInfo: {
             /** Param */
             param: string;
             /** Nodes */
-            nodes: components["schemas"]["UiSentinelNode"][];
+            nodes: components["schemas"]["SentinelNodeInfo"][];
         };
         /**
-         * UiSentinelNode
+         * SentinelNodeInfo
          * @description A monitor or protocol of the running sentinel, as the record log's `start` entry records it.
          */
-        UiSentinelNode: {
+        SentinelNodeInfo: {
             /** Name */
             name: string;
             /** Registry Name */
@@ -461,13 +461,23 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             };
             /** Children */
-            children: components["schemas"]["UiSentinelChildren"][];
+            children: components["schemas"]["SentinelChildrenInfo"][];
         };
         /**
-         * UiSetting
+         * SettingGroup
+         * @description Settings the Configuration page shows together, under a heading.
+         */
+        SettingGroup: {
+            /** Name */
+            name: string;
+            /** Settings */
+            settings: components["schemas"]["SettingInfo"][];
+        };
+        /**
+         * SettingInfo
          * @description One setting of the server, as the Configuration page lists it.
          */
-        UiSetting: {
+        SettingInfo: {
             /** Key */
             key: string;
             /** Value */
@@ -482,20 +492,10 @@ export interface components {
             default_unlimited: boolean;
         };
         /**
-         * UiSettingGroup
-         * @description Settings the Configuration page shows together, under a heading.
-         */
-        UiSettingGroup: {
-            /** Name */
-            name: string;
-            /** Settings */
-            settings: components["schemas"]["UiSetting"][];
-        };
-        /**
-         * UiStatus
+         * StatusResponse
          * @description What the UI's header shows of the server.
          */
-        UiStatus: {
+        StatusResponse: {
             /** Serving */
             serving: boolean;
             /**
@@ -514,10 +514,10 @@ export interface components {
             notice: string | null;
         };
         /**
-         * UiVersions
+         * VersionsInfo
          * @description The versions the server runs, as the record log's `start` entry writes them.
          */
-        UiVersions: {
+        VersionsInfo: {
             /** Inspect Sentinel */
             inspect_sentinel: string;
             /** Inspect Ai */
@@ -549,7 +549,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UiStatus"];
+                    "application/json": components["schemas"]["StatusResponse"];
                 };
             };
         };
@@ -569,7 +569,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UiConfiguration"];
+                    "application/json": components["schemas"]["ConfigurationResponse"];
                 };
             };
         };
@@ -589,7 +589,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UiInFlight"];
+                    "application/json": components["schemas"]["InFlightResponse"];
                 };
             };
         };
@@ -612,7 +612,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UiCalls"];
+                    "application/json": components["schemas"]["CallsResponse"];
                 };
             };
             /** @description A query parameter is not one taken */
@@ -621,7 +621,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UiError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -641,7 +641,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UiMonitors"];
+                    "application/json": components["schemas"]["MonitorsResponse"];
                 };
             };
         };
@@ -661,7 +661,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UiModelRoles"];
+                    "application/json": components["schemas"]["ModelRolesResponse"];
                 };
             };
         };
@@ -681,7 +681,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UiEndpoints"];
+                    "application/json": components["schemas"]["EndpointsResponse"];
                 };
             };
         };

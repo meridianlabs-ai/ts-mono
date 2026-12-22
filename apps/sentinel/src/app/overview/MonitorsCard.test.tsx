@@ -27,11 +27,11 @@ import { withProviders } from "../../test/providers";
 import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
-import type { UiMonitor, UiMonitors } from "../../types/api-types";
+import type { MonitorInfo, MonitorsResponse } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 
-type Answer = UiMonitors | "down" | "hang" | { malformed: JsonBodyType };
+type Answer = MonitorsResponse | "down" | "hang" | { malformed: JsonBodyType };
 
 // Answers each monitors request with the next entry, repeating the last.
 const answer = (...answers: Answer[]) => {
@@ -48,13 +48,13 @@ const answer = (...answers: Answer[]) => {
       if (next === "hang") return new Promise<never>(() => undefined);
       if (next === "down" || next === undefined) return HttpResponse.error();
       if ("malformed" in next) return HttpResponse.json(next.malformed);
-      return HttpResponse.json<UiMonitors>(next);
+      return HttpResponse.json<MonitorsResponse>(next);
     })
   );
   return () => asked;
 };
 
-const withRows = (...monitors: UiMonitor[]): UiMonitors => ({
+const withRows = (...monitors: MonitorInfo[]): MonitorsResponse => ({
   since: MONITORS.since,
   monitors,
 });

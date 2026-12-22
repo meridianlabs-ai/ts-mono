@@ -1,20 +1,20 @@
 import type {
+  CallsResponse,
   CallsWindow,
-  UiCalls,
-  UiConfiguration,
-  UiEndpoints,
-  UiInFlight,
-  UiModelRoles,
-  UiMonitors,
-  UiStatus,
+  ConfigurationResponse,
+  EndpointsResponse,
+  InFlightResponse,
+  ModelRolesResponse,
+  MonitorsResponse,
+  StatusResponse,
 } from "../types/api-types";
 
 export interface SentinelUiApi {
-  getStatus(): Promise<UiStatus>;
-  getConfiguration(): Promise<UiConfiguration>;
-  getInFlight(): Promise<UiInFlight>;
-  getCalls(window: CallsWindow): Promise<UiCalls>;
-  getMonitors(): Promise<UiMonitors>;
-  getModelRoles(): Promise<UiModelRoles>;
-  getEndpoints(): Promise<UiEndpoints>;
+  getStatus(): Promise<StatusResponse>;
+  getConfiguration(): Promise<ConfigurationResponse>;
+  getInFlight(): Promise<InFlightResponse>;
+  getCalls(window: CallsWindow): Promise<CallsResponse>;
+  getMonitors(): Promise<MonitorsResponse>;
+  getModelRoles(): Promise<ModelRolesResponse>;
+  getEndpoints(): Promise<EndpointsResponse>;
 }

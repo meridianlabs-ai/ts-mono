@@ -1,8 +1,8 @@
 import type {
+  ConfigurationResponse,
+  SettingInfo,
   SettingSource,
   SettingValue,
-  UiConfiguration,
-  UiSetting,
 } from "../../types/api-types";
 
 export interface Shown {
@@ -110,12 +110,12 @@ const sameValue = (a: SettingValue, b: SettingValue): boolean => {
     : x === y;
 };
 
-const isDefault = (setting: UiSetting): boolean =>
+const isDefault = (setting: SettingInfo): boolean =>
   setting.unlimited || setting.default_unlimited
     ? setting.unlimited === setting.default_unlimited
     : sameValue(setting.value, setting.default);
 
-const settingRow = (setting: UiSetting): SettingRow => ({
+const settingRow = (setting: SettingInfo): SettingRow => ({
   key: setting.key,
   value: show(setting.value, setting.unlimited, unitOf(setting.key)),
   source: setting.source,
@@ -131,7 +131,10 @@ const hostPort = (host: string, port: number): string =>
 
 // One row only when it can carry one true source and one default; otherwise
 // host and port stay two rows.
-const hostPortRow = (host: UiSetting, port: UiSetting): SettingRow | null => {
+const hostPortRow = (
+  host: SettingInfo,
+  port: SettingInfo
+): SettingRow | null => {
   if (
     host.source !== port.source ||
     typeof host.value !== "string" ||
@@ -157,9 +160,9 @@ const hostPortRow = (host: UiSetting, port: UiSetting): SettingRow | null => {
   };
 };
 
-const groupRows = (settings: UiSetting[]): SettingRow[] => {
+const groupRows = (settings: SettingInfo[]): SettingRow[] => {
   const rows: SettingRow[] = [];
-  let pending: UiSetting | null = null;
+  let pending: SettingInfo | null = null;
   for (const setting of settings) {
     if (pending) {
       const merged =
@@ -179,7 +182,7 @@ const groupRows = (settings: UiSetting[]): SettingRow[] => {
   return rows;
 };
 
-export const rowGroups = (configuration: UiConfiguration): RowGroup[] =>
+export const rowGroups = (configuration: ConfigurationResponse): RowGroup[] =>
   configuration.groups
     .map((group) => ({ name: group.name, rows: groupRows(group.settings) }))
     .filter((group) => group.rows.length > 0);

@@ -1,12 +1,12 @@
 import { FC } from "react";
 
-import type { UiSentinelNode } from "../../types/api-types";
+import type { SentinelNodeInfo } from "../../types/api-types";
 
 import { ConfigCard } from "./ConfigCard";
 import { paramText } from "./details";
 import styles from "./Details.module.css";
 
-export const SentinelCard: FC<{ nodes: UiSentinelNode[] }> = ({ nodes }) => (
+export const SentinelCard: FC<{ nodes: SentinelNodeInfo[] }> = ({ nodes }) => (
   <ConfigCard title="Sentinel">
     {nodes.length === 0 ? (
       <p className={styles.message}>none</p>
@@ -16,7 +16,7 @@ export const SentinelCard: FC<{ nodes: UiSentinelNode[] }> = ({ nodes }) => (
   </ConfigCard>
 );
 
-const Tree: FC<{ nodes: UiSentinelNode[]; label: string }> = ({
+const Tree: FC<{ nodes: SentinelNodeInfo[]; label: string }> = ({
   nodes,
   label,
 }) => (
@@ -28,7 +28,7 @@ const Tree: FC<{ nodes: UiSentinelNode[]; label: string }> = ({
   </ul>
 );
 
-const Node: FC<{ node: UiSentinelNode }> = ({ node }) => {
+const Node: FC<{ node: SentinelNodeInfo }> = ({ node }) => {
   const params = Object.entries(node.params);
   return (
     <li className={styles.node}>

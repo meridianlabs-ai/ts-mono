@@ -25,11 +25,11 @@ import { withProviders } from "../../test/providers";
 import { ImmediateResizeObserver } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
-import type { UiInFlight } from "../../types/api-types";
+import type { InFlightResponse } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 
-type Answer = UiInFlight | "down" | "hang" | { malformed: true };
+type Answer = InFlightResponse | "down" | "hang" | { malformed: true };
 
 // Answers each in-flight request with the next entry, repeating the last.
 const answer = (...answers: Answer[]) => {
@@ -46,7 +46,7 @@ const answer = (...answers: Answer[]) => {
       if (next === "hang") return new Promise<never>(() => undefined);
       if (next === "down" || next === undefined) return HttpResponse.error();
       if ("malformed" in next) return HttpResponse.json({ judging: "lots" });
-      return HttpResponse.json<UiInFlight>(next);
+      return HttpResponse.json<InFlightResponse>(next);
     })
   );
   return () => calls;

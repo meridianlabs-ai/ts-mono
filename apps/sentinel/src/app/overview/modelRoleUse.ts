@@ -1,4 +1,4 @@
-import type { UiModelRoleUse } from "../../types/api-types";
+import type { ModelRoleUse } from "../../types/api-types";
 
 import { formatCount, plural } from "./calls";
 
@@ -24,7 +24,7 @@ const list = (names: string[]): string =>
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 
 /** For each role, the other roles that share its pool, in the server's order. */
-export const poolMates = (roles: UiModelRoleUse[]): Map<string, string[]> =>
+export const poolMates = (roles: ModelRoleUse[]): Map<string, string[]> =>
   new Map(
     roles.map(({ role, pool }) => [
       role,
@@ -52,7 +52,7 @@ export type Connections =
 
 export type LimitState = "under" | "at" | "over";
 
-export const connectionsOf = (role: UiModelRoleUse): Connections => {
+export const connectionsOf = (role: ModelRoleUse): Connections => {
   const inFlight = role.connections;
   if (role.max_connections !== null) {
     const limit = role.max_connections;

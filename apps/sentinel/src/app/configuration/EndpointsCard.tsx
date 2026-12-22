@@ -1,13 +1,13 @@
 import { FC } from "react";
 
-import type { UiEndpoint } from "../../types/api-types";
+import type { EndpointInfo } from "../../types/api-types";
 
 import { ConfigCard } from "./ConfigCard";
 import { secondsShown } from "./details";
 import styles from "./Details.module.css";
 import { orNone, Row, Rows, Value } from "./Rows";
 
-export const EndpointsCard: FC<{ endpoints: UiEndpoint[] }> = ({
+export const EndpointsCard: FC<{ endpoints: EndpointInfo[] }> = ({
   endpoints,
 }) => (
   <ConfigCard title="Endpoints">

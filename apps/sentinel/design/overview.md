@@ -15,7 +15,7 @@ whole row.
 ## The in-flight strip
 
 One bordered row of three cells, read from `GET /api/in-flight`
-(`UiInFlight`).
+(`InFlightResponse`).
 
 | Cell         | Shows                      | Means                                                                                   |
 | ------------ | -------------------------- | --------------------------------------------------------------------------------------- |
@@ -41,7 +41,7 @@ Each label's tooltip gives the server's state name and that meaning.
 
 ## The Calls chart
 
-A card titled "Calls", read from `GET /api/calls?window=…` (`UiCalls`).
+A card titled "Calls", read from `GET /api/calls?window=…` (`CallsResponse`).
 
 **What it counts.** Each model call the proxy sent the server, counted once,
 when it ended, in the time bucket it ended in, with how it ended. A call still
@@ -201,7 +201,7 @@ answer the values are grey placeholders, and a dash if there never was one.
 ## The Monitors table
 
 A card titled "Monitors" under the Calls card, read from `GET /api/monitors`
-(`UiMonitors`): one row for each monitor instance and stage it watches, in
+(`MonitorsResponse`): one row for each monitor instance and stage it watches, in
 the order the server sends, which is the sentinel's configuration order. A
 monitor that watches several stages has a row for each. The rows don't sort.
 
@@ -268,7 +268,7 @@ scrolled with the arrow keys, with a focus outline.
 ## The Model roles table
 
 A card titled "Model roles" under the Monitors card, read from
-`GET /api/model-roles` (`UiModelRoles`): one row for each judge model role,
+`GET /api/model-roles` (`ModelRolesResponse`): one row for each judge model role,
 in the order the Configuration page lists them, whether or not it has been
 called. Its header says "Since the server started at …", as the Monitors
 card's does, and the counts likewise ignore the Calls chart's window.
@@ -333,7 +333,7 @@ from the Configuration page's `ModelRolesCard`.
 ## The Endpoints table
 
 A card titled "Endpoints" beside the Model roles card, read from
-`GET /api/endpoints` (`UiEndpoints`): one row for each endpoint monitors may
+`GET /api/endpoints` (`EndpointsResponse`): one row for each endpoint monitors may
 call with `fetch`, in the order the Configuration page lists them, whether or
 not it has been called. Its header says "Since the server started at …", as
 the other tables' do; both cards keep it, though side by side they say the
