@@ -1,4 +1,11 @@
-import { testModelEvent } from "@tsmono/inspect-common/testing";
+import {
+  testModelEvent,
+  testScore,
+  testScoreEvent,
+  testUserMessage,
+} from "@tsmono/inspect-common/testing";
+
+import { createTranscript } from "../src/test/objectFactories";
 
 import { expect, test } from "./fixtures/app";
 import {
@@ -129,4 +136,59 @@ test("prev/next follows the sorted, filtered results list, including for a resul
   await expect(page.getByText("b1 explanation").first()).toBeVisible();
   await next.click();
   await expect(page).toHaveURL(/\/b2\?/);
+});
+
+test("a score citation in the result value previews the score alongside chat", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(
+    network,
+    "citations",
+    [
+      createScanResultRow("mixed", {
+        value_type: "array",
+        value: JSON.stringify(["Grade [E1]"]),
+        event_references: JSON.stringify([
+          { type: "event", id: "score1", cite: "[E1]" },
+        ]),
+      }),
+    ],
+    {
+      input_type: "transcript",
+      input: createTranscript({
+        messages: [testUserMessage({ content: "Top-level chat" })],
+        events: [
+          testScoreEvent({
+            uuid: "score1",
+            score: testScore({ explanation: "Cited score detail" }),
+          }),
+          testModelEvent({ input_refs: [[0, 1]] }),
+        ],
+      }),
+      input_data: { messages: [testUserMessage()], calls: [] },
+    }
+  );
+
+  await page.goto(scanResultsRoute("citations"));
+  await page.getByText("mixed explanation").first().click();
+  await expect(page.getByText("Top-level chat")).toBeVisible();
+  await page.locator('a[data-ref-id="score1"]').hover();
+  await expect(page.getByText("Cited score detail")).toBeVisible();
+});
+
+test("an Events link falls back to Result when the row has no detail UUID", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(
+    network,
+    "legacy",
+    [createScanResultRow("old-row", { uuid: null })],
+    { input_type: "transcript", input: null }
+  );
+  const route = scanResultsRoute("legacy").replace("?", "/old-row?");
+  await page.goto(route + "&tab=transcript");
+  await expect(page.getByText("No input for this result")).toBeVisible();
+  await expect(page.getByText("old-row explanation")).toBeVisible();
 });

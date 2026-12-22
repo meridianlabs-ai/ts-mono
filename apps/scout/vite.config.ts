@@ -70,7 +70,14 @@ export default defineConfig(({ command, mode }) => {
         inlineWorkerUrls(),
         dts({
           insertTypesEntry: true,
-          exclude: ["**/*.test.ts", "**/*.test.tsx", "src/tests/**/*"],
+          // Keep declarations under lib/src when src is the only input tree.
+          entryRoot: ".",
+          exclude: [
+            "**/*.test.ts",
+            "**/*.test.tsx",
+            "src/tests/**/*",
+            "e2e/**/*",
+          ],
         }),
       ],
       build: {

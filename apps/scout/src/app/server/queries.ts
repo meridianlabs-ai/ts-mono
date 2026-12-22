@@ -9,7 +9,7 @@ import {
 
 import { ApiError, decodeArrowBytes } from "@tsmono/util";
 
-import { ScalarValue, ScoutApiV2 } from "../../api/api";
+import { InputReferenceError, ScalarValue, ScoutApiV2 } from "../../api/api";
 import { Column, Condition, OrderByModel } from "../../query";
 import { InvalidationTopic, ValidationCase } from "../../types/api-types";
 import { expandResultsetRows, withTableSource } from "../utils/arrow";
@@ -186,15 +186,34 @@ export type ScanDataframeDetailParams = {
   uuid: string;
 };
 
+// Exhaustive over InputReferenceError["reason"] so adding a server reason
+// requires deciding whether a revisit could ever resolve it.
+const kPermanentInputErrorReasons: Record<
+  InputReferenceError["reason"],
+  boolean
+> = {
+  not_resolved: true,
+  too_large: true,
+  unavailable: false,
+  forbidden: false,
+  not_found: false,
+};
+
+const isPermanentInputError = (error: InputReferenceError): boolean =>
+  Object.hasOwn(kPermanentInputErrorReasons, error.reason) &&
+  kPermanentInputErrorReasons[error.reason];
+
 export const scanDataframeDetailQuery = (
   api: ScoutApiV2,
   params: ScanDataframeDetailParams | typeof skipToken
 ) =>
   queryOptions({
+    // No topic tag: a written row never changes, and re-fetching it would
+    // re-resolve a by-reference input on every scans tick.
     queryKey:
       params === skipToken
         ? kSkipped
-        : (["scanDataframeDetail", params, topicTag("scans")] as const),
+        : (["scanDataframeDetail", params] as const),
     queryFn:
       params === skipToken
         ? skipToken
@@ -205,8 +224,25 @@ export const scanDataframeDetailQuery = (
               params.scanner,
               params.uuid
             ),
-    staleTime: Infinity,
+    // Non-permanent resolution failures (unavailable, forbidden, not_found, or
+    // an unrecognized reason from a newer server) may succeed on a later visit;
+    // resolved inputs, not_resolved, and too_large stay fresh.
+    staleTime: (query) => {
+      const error = query.state.data?.inputError;
+      return error && !isPermanentInputError(error) ? 0 : Infinity;
+    },
+    // A cached reference failure suppresses automatic refetches even after
+    // a transport error. Retry and the next visit can still refresh it.
+    refetchOnWindowFocus: (query) => !query.state.data?.inputError,
+    refetchOnReconnect: (query) => !query.state.data?.inputError,
   });
+
+/** Shown detail queries whose input may still resolve: what Retry refetches. */
+export const unresolvedScanDataframeDetails: QueryFilters = {
+  queryKey: ["scanDataframeDetail"],
+  type: "active",
+  stale: true,
+};
 
 export type ColumnValuesParams = {
   location: string;
