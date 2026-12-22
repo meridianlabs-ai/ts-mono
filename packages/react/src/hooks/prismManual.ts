@@ -1,9 +1,9 @@
 import { isRecord } from "@tsmono/util";
 
-// Without `Prism.manual` set before Prism evaluates, it highlights the whole
-// document, untrusted content included. Reuse a host's Prism: replacing it
-// breaks the language components that register on the cached core's global.
+// Must run before Prism loads, or Prism highlights untrusted content too.
+// Listed in package.json `sideEffects` so bundlers keep this bare import.
 const existing: unknown = Reflect.get(globalThis, "Prism");
+// Replacing a host's Prism would orphan the languages registered on it.
 if (isRecord(existing)) {
   existing.manual = true;
 } else {
