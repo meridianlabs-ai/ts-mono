@@ -3,6 +3,7 @@ import type {
   UiCalls,
   UiConfiguration,
   UiInFlight,
+  UiModelRoles,
   UiMonitors,
   UiStatus,
 } from "../types/api-types";
@@ -13,4 +14,5 @@ export interface SentinelUiApi {
   getInFlight(): Promise<UiInFlight>;
   getCalls(window: CallsWindow): Promise<UiCalls>;
   getMonitors(): Promise<UiMonitors>;
+  getModelRoles(): Promise<UiModelRoles>;
 }

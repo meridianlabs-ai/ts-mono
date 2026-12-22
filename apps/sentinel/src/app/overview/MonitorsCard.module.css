@@ -2,48 +2,9 @@
   min-width: 0;
 }
 
-.since {
-  margin: 0;
-  color: var(--bs-secondary-color);
-  font-size: 0.75rem;
-}
-
-.sinceTime {
-  font-family: var(--bs-font-monospace);
-}
-
-.age {
-  white-space: nowrap;
-}
-
-.message {
-  margin: 0;
-  padding: 1rem 0.75rem;
-  color: var(--bs-secondary-color);
-  font-size: 0.8rem;
-}
-
-/* The table keeps its width and scrolls inside the card, so the page never
-   scrolls sideways on a phone, and the Monitor column keeps room for names.
-   Positioned, so the visually hidden text in its cells is clipped with them
-   rather than widening the page. */
-.scroll {
-  position: relative;
-  overflow-x: auto;
-}
-
-.scroll:focus-visible {
-  outline: 2px solid var(--bs-primary);
-  outline-offset: -2px;
-}
-
+/* Room for the Monitor column's names beside every figure. */
 .table {
-  width: 100%;
   min-width: 1180px;
-  table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: 0.8rem;
 }
 
 .monitorColumn {
@@ -78,45 +39,6 @@
   width: 16%;
 }
 
-.table th,
-.table td {
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--bs-light-border-subtle);
-  text-align: left;
-  vertical-align: baseline;
-}
-
-.table thead th {
-  border-bottom-color: var(--bs-border-color);
-  background-color: var(--bs-tertiary-bg);
-  color: var(--bs-secondary-color);
-  font-size: 0.65rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  vertical-align: bottom;
-}
-
-.table thead abbr {
-  text-decoration: none;
-  cursor: help;
-}
-
-.table tbody tr:last-child > * {
-  border-bottom: none;
-}
-
-.table .num {
-  text-align: right;
-  white-space: nowrap;
-}
-
-.table td.num {
-  font-family: var(--bs-font-monospace);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .monitor {
   font-weight: 400;
   overflow-wrap: break-word;
@@ -136,42 +58,10 @@
   font-size: 0.7rem;
 }
 
-/* The Monitor column stays put while the figures scroll under it, with an
-   opaque background and an edge to scroll behind. */
-.table .sticky {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background-color: var(--bs-body-bg);
-  box-shadow: inset -1px 0 0 var(--bs-border-color);
-}
-
-.table thead .sticky {
-  background-color: var(--bs-tertiary-bg);
-}
-
 .stage {
   font-family: var(--bs-font-monospace);
   font-size: 0.75rem;
   white-space: nowrap;
-}
-
-/* Zeros recede, so a count that isn't zero, above all a failure, stands
-   out; they are data, so stay at the secondary colour's full contrast. Only
-   the dash, which stands for nothing, is dimmer. */
-.zero {
-  color: var(--bs-secondary-color);
-}
-
-.missing {
-  color: var(--bs-secondary-color);
-  opacity: 0.7;
-}
-
-/* The design's failed-count red, #b02a37, and its lighter dark-mode pair. */
-.table td.failed {
-  color: var(--inspect-check-reject-text);
-  font-weight: 700;
 }
 
 /* A monitor that has never run is present but quiet. */
@@ -238,26 +128,15 @@
   white-space: pre;
 }
 
-.placeholder,
-.placeholderNote {
-  display: inline-block;
-  width: 3em;
-  max-width: 100%;
-  height: 0.8em;
-  border-radius: 2px;
-  background-color: var(--bs-secondary-bg);
-}
-
 /* A second line, as a registry name under a monitor's name makes. */
 .placeholderNote {
   display: block;
   width: 7em;
+  max-width: 100%;
+  height: 0.8em;
   margin-top: 0.45em;
-}
-
-/* Counts from before a failed update: kept, muted. */
-.stale tbody {
-  opacity: 0.55;
+  border-radius: 2px;
+  background-color: var(--bs-secondary-bg);
 }
 
 /* On a phone the Monitor column is narrower, so figures show beside it.

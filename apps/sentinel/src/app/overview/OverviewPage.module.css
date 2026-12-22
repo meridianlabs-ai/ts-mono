@@ -6,3 +6,18 @@
   max-width: 1440px;
   margin: 0 auto;
 }
+
+/* Cards side by side, the wide one taking most of the width, that stack on
+   a narrow screen: a narrower card beside it takes flex: 1 1 its least
+   width, and wraps under it when the row can't hold both. */
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.wide {
+  flex: 3 1 640px;
+  min-width: 0;
+}

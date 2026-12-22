@@ -11,6 +11,9 @@ import type {
   UiGenerateSetting,
   UiInFlight,
   UiModelRole,
+  UiModelRoles,
+  UiModelRoleUse,
+  UiModelUse,
   UiMonitor,
   UiMonitorFailure,
   UiMonitors,
@@ -311,6 +314,71 @@ const isUiMonitors = (value: unknown): value is UiMonitors =>
   Array.isArray(value.monitors) &&
   value.monitors.every(isUiMonitor);
 
+// Failures are among the calls.
+const hasUse = (value: Record<string, unknown>): boolean =>
+  isCount(value.calls) &&
+  isCount(value.failed) &&
+  isCount(value.input_tokens) &&
+  isCount(value.output_tokens) &&
+  value.failed <= value.calls;
+
+const isUiModelUse = (value: unknown): value is UiModelUse =>
+  isRecord(value) && hasUse(value);
+
+// Any whole number: the server passes on the limit the operator set, so a
+// mistyped 0 or below is shown as it is rather than blanking the table.
+const isLimit = (value: unknown): value is number | null =>
+  value === null || Number.isInteger(value);
+
+// A pool that adapts has no fixed limit, so the two limits are never both set.
+const isUiModelRoleUse = (value: unknown): value is UiModelRoleUse =>
+  isRecord(value) &&
+  hasUse(value) &&
+  typeof value.role === "string" &&
+  typeof value.model === "string" &&
+  isCount(value.connections) &&
+  isLimit(value.max_connections) &&
+  isLimit(value.adaptive_max_connections) &&
+  (value.max_connections === null || value.adaptive_max_connections === null) &&
+  isCount(value.pool) &&
+  value.pool >= 1;
+
+// Pools are numbered from 1 in the order of the roles, and roles of one pool
+// share its connections and whether it adapts. Each row's own fixed limit is
+// shown, so roles of one pool needn't agree on it. Roles are named once each,
+// as the configuration names them.
+const hasConsistentPools = (roles: UiModelRoleUse[]): boolean => {
+  const pools = new Map<number, UiModelRoleUse>();
+  const names = new Set<string>();
+  for (const role of roles) {
+    if (names.has(role.role)) return false;
+    names.add(role.role);
+    const first = pools.get(role.pool);
+    if (first === undefined) {
+      if (role.pool !== pools.size + 1) return false;
+      pools.set(role.pool, role);
+    } else if (
+      first.connections !== role.connections ||
+      first.adaptive_max_connections !== role.adaptive_max_connections
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+// A host the server doesn't count has neither roles nor other calls, so the
+// two are null together.
+const isUiModelRoles = (value: unknown): value is UiModelRoles =>
+  isRecord(value) &&
+  isTime(value.since) &&
+  (value.roles === null
+    ? value.other === null
+    : Array.isArray(value.roles) &&
+      value.roles.every(isUiModelRoleUse) &&
+      hasConsistentPools(value.roles) &&
+      isUiModelUse(value.other));
+
 export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   const fetchFn = customFetch ?? fetch;
 
@@ -343,5 +411,6 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
     getCalls: (window) =>
       getJson(`api/calls?window=${window}`, (body) => isUiCalls(body, window)),
     getMonitors: () => getJson("api/monitors", isUiMonitors),
+    getModelRoles: () => getJson("api/model-roles", isUiModelRoles),
   };
 };
