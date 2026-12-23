@@ -16,6 +16,7 @@ export interface ChunkedRowsModel {
   /** Kick off decode of a placeholder's chunk (idempotent, deduped). */
   materialize: (chunkIdx: number) => void;
   rowIndexForOrdinal: (ordinal: number) => number;
+  rowIndexShowing: (ordinal: number) => number;
   /** Effective collapsed span ids (store overrides over defaults). */
   isCollapsed: (spanId: string) => boolean;
 }
@@ -101,6 +102,7 @@ export const useChunkedRows = (
         });
       },
       rowIndexForOrdinal: (ordinal) => rowSpace.rowIndexForOrdinal(ordinal),
+      rowIndexShowing: (ordinal) => rowSpace.rowIndexShowing(ordinal),
       isCollapsed: (spanId) => collapsed.has(spanId),
     }),
     [rowSpace, ctx, version, collapsed]
