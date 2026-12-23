@@ -26,7 +26,7 @@ import {
 } from "../app_config";
 import { HostMessage } from "../client/api/types.ts";
 import { webviewStorage } from "../client/storage";
-import { FetchEngineController, imperativeLogData } from "../log_data";
+import { imperativeLogData } from "../log_data";
 import { queryClient } from "../state/queryClient.ts";
 import { storeImplementation } from "../state/store.ts";
 import {
@@ -117,7 +117,6 @@ export const AppContent: FC = () => {
   return (
     <>
       <ThemePreferenceSyncController />
-      <FetchEngineController />
       <AppProviders>
         <RouterProvider router={router} />
       </AppProviders>

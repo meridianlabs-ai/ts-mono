@@ -5,7 +5,7 @@ import { getApi } from "../app_config";
 import { ClientAPI } from "../client/api/types";
 import { queryClient } from "../state/queryClient";
 
-import { syncLogs } from "./replicationControl";
+import { syncLogs } from "./engineSession";
 import { useFetchEngineStatus } from "./useFetchEngineStatus";
 
 const logsSyncKey = ["log_data", "sync"] as const;

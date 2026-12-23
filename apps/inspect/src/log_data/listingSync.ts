@@ -7,10 +7,9 @@ import { ListingUpdate } from "./fetchEngine";
 /** The engine surface a listing sync drives: the local listing to diff
  *  against, and application of the diff result. */
 export interface ListingTarget {
-  listing(): LogHandle[];
+  listing(): Promise<LogHandle[]>;
   /** Whether a listing sync has landed in this session. */
   synced(): boolean;
-  epoch(): number;
   applyListing(update: ListingUpdate): Promise<LogHandle[]>;
 }
 
@@ -25,8 +24,7 @@ export const syncListing = async (
   api: ClientAPI,
   engine: ListingTarget
 ): Promise<LogHandle[]> => {
-  const localFiles = engine.listing();
-  const epoch = engine.epoch();
+  const localFiles = await engine.listing();
   const mtime = Math.max(0, ...localFiles.map((file) => file.mtime || 0));
 
   // A local listing with no mtime data is just a static list — no
@@ -53,7 +51,6 @@ export const syncListing = async (
         deleted,
         complete: true,
         persistListing: true,
-        epoch,
       });
     }
     // Unchanged: re-activate the current listing (backfilling any gaps).
@@ -62,7 +59,6 @@ export const syncListing = async (
       invalidated: [],
       deleted: [],
       persistListing: false,
-      epoch,
     });
   }
 
@@ -112,6 +108,5 @@ export const syncListing = async (
     deleted,
     complete,
     persistListing: true,
-    epoch,
   });
 };

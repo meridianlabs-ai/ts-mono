@@ -17,13 +17,9 @@ import { queryClient } from "../state/queryClient";
 import { startTestApp } from "../test/testApp";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
-import { fetchEngine } from "./fetchEngine";
+import { releaseEngine } from "./engineSession";
 import { useLogHeader } from "./log";
 import { pendingSamplesKey } from "./pendingSamples";
-import {
-  activateFetchEngine,
-  deactivateFetchEngine,
-} from "./replicationControl";
 import { mergeSampleSummaries, useSampleSummaries } from "./sampleSummaries";
 import {
   testClientAPI,
@@ -142,18 +138,13 @@ describe("useSampleSummaries during a running eval", () => {
 
   beforeEach(async () => {
     await acquireDatabase();
-    // What <AppConfigGate> and <FetchEngineController> do: resolve the
-    // config, then start the engine from it (acquisition paths only await
-    // readiness).
-    activateFetchEngine(
-      startTestApp({ api, logDir: LOG_DIR, singleFileMode: false })
-    );
+    // What <AppConfigGate> does: resolve the config.
+    startTestApp({ api, logDir: LOG_DIR, singleFileMode: false });
   });
 
   afterEach(async () => {
     cleanup();
-    deactivateFetchEngine();
-    fetchEngine.stop();
+    releaseEngine();
     await releaseDatabase();
     await Dexie.delete(DB_NAME);
     queryClient.clear();
@@ -316,7 +307,7 @@ describe("useSampleSummaries during a running eval", () => {
   //          totalSampleCount === 1
   //      so the buffer change is observable BEFORE s1 is readable.
   //   3. The next poll tick gets 200-OK (etag changed) and fires the one and only
-  //      get_log_details re-read (`void fetchEngine.ensure(detailed)`), which
+  //      get_log_details re-read (`void engine.ensure(detailed)`), which
   //      races the flush and reads the pre-flush zip.
   //          .eval zip: [] (still pre-flush at read time).
   //          Server pending buffer: [s2].

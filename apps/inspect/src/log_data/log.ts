@@ -8,8 +8,8 @@ import { LogHeader } from "../client/api/types";
 import { StoredLog } from "../client/database";
 
 import { sessionDatabase } from "./databaseInstance";
+import { fetchLog } from "./engineSession";
 import { logKey } from "./logsContent";
-import { fetchLog } from "./replicationControl";
 import { useDetailsFetchError } from "./useFetchEngineStatus";
 
 /**
