@@ -31,6 +31,11 @@ import type {
   EventStats,
   SampleSkeleton,
 } from "./types";
+import {
+  validateEventStats,
+  validateMessageRefs,
+  validateSkeleton,
+} from "./validation";
 
 export interface ChunkedSample {
   shell: ChunkedSampleShell;
@@ -74,7 +79,8 @@ const readJson = async <T>(
  * Open a chunked sample. `entryNames` is the log's central-directory name
  * set — the persisted chunk layout (per-sequence starts) plus optional
  * metadata detection; the three parsed artifacts — shell, skeleton,
- * stats — are fetched in parallel.
+ * stats — are fetched in parallel, then the last messages chunk is read
+ * to bound `message_refs`. Throws if the sidecars disagree.
  */
 export const openChunkedSample = async (
   source: EntryByteSource,
@@ -89,16 +95,12 @@ export const openChunkedSample = async (
     readJson<EventStats>(source, statsEntryName(id, epoch)),
   ]);
 
-  // the exact events count: sequence counts are not persisted, but the
-  // stats sidecar's per-chunk type counts sum to it. Deliberately stats,
-  // not skeleton.counts.events: stats is the events-side sidecar (one
-  // entry per chunk), the skeleton a derived UI artifact — corpus tests
-  // assert the two agree
-  const eventsCount = stats.chunks.reduce(
-    (n, chunk) =>
-      n + Object.values(chunk.type_counts).reduce((a, b) => a + b, 0),
-    0
+  validateMessageRefs(shell.message_refs);
+  const eventsCount = validateEventStats(
+    stats,
+    sequenceChunkStarts(entryNames, id, epoch, "events")
   );
+  validateSkeleton(skeleton, eventsCount);
 
   const bytes = new ChunkByteStore(source, byteBudget);
   const reader = <T>(
@@ -111,6 +113,16 @@ export const openChunkedSample = async (
       sequenceChunkStarts(entryNames, id, epoch, sequence),
       count
     );
+
+  const messages = reader<ChatMessage>("messages");
+  // The final chunk alone gives the message count; the rest stays lazy.
+  const lastMessageStart = messages.starts.at(-1);
+  const messageCount =
+    lastMessageStart === undefined
+      ? 0
+      : lastMessageStart +
+        (await messages.loadChunk(messages.starts.length - 1)).length;
+  validateMessageRefs(shell.message_refs, messageCount);
 
   const uuidsEntry = uuidsEntryName(id, epoch);
   let uuidOrdinals: Promise<Map<string, number>> | undefined;
@@ -147,7 +159,7 @@ export const openChunkedSample = async (
     skel: new SkeletonIndex(skeleton),
     stats: stats.chunks,
     events: reader<ChunkedEvent>("events", eventsCount),
-    messages: reader<ChatMessage>("messages"),
+    messages,
     calls: reader<unknown>("calls"),
     attachments: reader<string>("attachments"),
     uuidToOrdinal,
