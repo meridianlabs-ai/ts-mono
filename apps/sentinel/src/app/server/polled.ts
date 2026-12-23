@@ -8,6 +8,7 @@ import { useApi } from "../../state/api";
 import type {
   CallsResponse,
   CallsWindow,
+  DecisionsResponse,
   EndpointsResponse,
   InFlightResponse,
   ModelRolesResponse,
@@ -18,6 +19,7 @@ import type {
 import { useLive } from "./live";
 import {
   callsOptions,
+  decisionsOptions,
   endpointsOptions,
   inFlightOptions,
   isPolled,
@@ -49,6 +51,11 @@ export const useStatus = (live: boolean): Polled<StatusResponse> => {
 
 export const useInFlight = (): Polled<InFlightResponse> => {
   const query = useQuery(inFlightOptions(useApi(), useLive()));
+  return { data: query.data, failing: isFailing(query) };
+};
+
+export const useDecisions = (): Polled<DecisionsResponse> => {
+  const query = useQuery(decisionsOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 

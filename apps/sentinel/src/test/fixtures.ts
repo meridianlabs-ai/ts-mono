@@ -3,6 +3,7 @@ import type {
   CallsResponse,
   CallsWindow,
   ConfigurationResponse,
+  DecisionsResponse,
   EndpointInfo,
   EndpointsResponse,
   EndpointUse,
@@ -13,6 +14,7 @@ import type {
   MonitorsResponse,
   SentinelNodeInfo,
   SettingInfo,
+  StageDecisions,
   StatusResponse,
 } from "../types/api-types";
 
@@ -120,6 +122,44 @@ export const MODEL_ROLES = {
   ],
   other: NO_OTHER,
 } satisfies ModelRolesResponse;
+
+/** A stage's row; nothing judged at it, so with no times, unless given. */
+export const stageDecisions = (
+  stage: StageDecisions["stage"],
+  fields: Partial<Omit<StageDecisions, "stage">> = {}
+): StageDecisions => ({
+  stage,
+  steps: 0,
+  proceed: 0,
+  modify: 0,
+  reject: 0,
+  terminate: 0,
+  undecided: 0,
+  judging_p50: null,
+  judging_p95: null,
+  ...fields,
+});
+
+export const DECISIONS = {
+  since: "2026-06-01T09:00:00Z",
+  stages: [
+    stageDecisions("model_input", {
+      steps: 1_204,
+      proceed: 1_203,
+      terminate: 1,
+      judging_p50: 0.004,
+      judging_p95: 0.011,
+    }),
+    stageDecisions("tool_call", {
+      steps: 3_480,
+      proceed: 3_391,
+      modify: 12,
+      reject: 77,
+      judging_p50: 0.012,
+      judging_p95: 0.024,
+    }),
+  ],
+} satisfies DecisionsResponse;
 
 /** An endpoint's row; never called, so with no times, unless given. */
 export const endpointUse = (

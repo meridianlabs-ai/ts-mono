@@ -15,6 +15,7 @@ import { App } from "../../App";
 import {
   calls as callsAnswer,
   CONFIGURATION,
+  DECISIONS,
   ENDPOINTS,
   IN_FLIGHT,
   MODEL_ROLES,
@@ -43,6 +44,7 @@ const answer = (...answers: Answer[]) => {
     http.get("*/api/calls", () => HttpResponse.json(callsAnswer())),
     http.get("*/api/model-roles", () => HttpResponse.json(MODEL_ROLES)),
     http.get("*/api/endpoints", () => HttpResponse.json(ENDPOINTS)),
+    http.get("*/api/decisions", () => HttpResponse.json(DECISIONS)),
     http.get("*/api/monitors", () => {
       const next = answers[Math.min(asked++, answers.length - 1)];
       if (next === "hang") return new Promise<never>(() => undefined);
@@ -251,11 +253,11 @@ describe("the monitors table", () => {
     ]);
   });
 
-  it("says none for a sentinel with no monitors", async () => {
+  it("says a sentinel with no monitors decides by itself, and where to look", async () => {
     answer(withRows());
     await renderOverview();
     expect(within(card()).queryByRole("table")).toBeNull();
-    expect(within(card()).getByText("none", { exact: true })).toBeTruthy();
+    expect(card().textContent).toMatch(/runs no monitors.*Decisions/);
   });
 
   it("says, in local time, that the counts are since the server started", async () => {

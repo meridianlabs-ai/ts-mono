@@ -67,6 +67,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["decisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitors": {
         parameters: {
             query?: never;
@@ -198,6 +214,19 @@ export interface components {
             generate_config: components["schemas"]["GenerateSettingInfo"][] | null;
             /** Endpoints */
             endpoints: components["schemas"]["EndpointInfo"][];
+        };
+        /**
+         * DecisionsResponse
+         * @description What the running sentinel has decided at each stage since the server began counting, as the Overview page's Decisions table shows it: counts only, naming no call, run or eval, and holding no step or explanation.
+         */
+        DecisionsResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Stages */
+            stages: components["schemas"]["StageDecisions"][];
         };
         /**
          * EndpointInfo
@@ -492,6 +521,33 @@ export interface components {
             default_unlimited: boolean;
         };
         /**
+         * StageDecisions
+         * @description What the running sentinel decided at one stage it watches: a row of the Overview page's Decisions table, counted since the server began counting. Each step the sentinel judged at the stage is counted once, so `steps` is `proceed + modify + reject + terminate + undecided`.
+         */
+        StageDecisions: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "model_input" | "model_output" | "tool_call" | "tool_result";
+            /** Steps */
+            steps: number;
+            /** Proceed */
+            proceed: number;
+            /** Modify */
+            modify: number;
+            /** Reject */
+            reject: number;
+            /** Terminate */
+            terminate: number;
+            /** Undecided */
+            undecided: number;
+            /** Judging P50 */
+            judging_p50: number | null;
+            /** Judging P95 */
+            judging_p95: number | null;
+        };
+        /**
          * StatusResponse
          * @description What the UI's header shows of the server.
          */
@@ -622,6 +678,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionsResponse"];
                 };
             };
         };

@@ -15,6 +15,7 @@ import { App } from "../../App";
 import {
   calls as callsAnswer,
   CONFIGURATION,
+  DECISIONS,
   ENDPOINTS,
   IN_FLIGHT,
   MODEL_ROLES,
@@ -38,6 +39,7 @@ const answer = (...answers: Answer[]) => {
     http.get("*/api/status", () => HttpResponse.json(STATUS)),
     http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION)),
     http.get("*/api/calls", () => HttpResponse.json(callsAnswer())),
+    http.get("*/api/decisions", () => HttpResponse.json(DECISIONS)),
     http.get("*/api/monitors", () => HttpResponse.json(MONITORS)),
     http.get("*/api/model-roles", () => HttpResponse.json(MODEL_ROLES)),
     http.get("*/api/endpoints", () => HttpResponse.json(ENDPOINTS)),

@@ -23,13 +23,7 @@ const FIELD = {
   p50: "judging_p50",
   p95: "judging_p95",
 } as const satisfies Record<Percentile, keyof ChartBucket>;
-const LINE_CLASS: Record<Percentile, string | undefined> = {
-  p50: styles.p50,
-  p95: styles.p95,
-};
-// A run of one bucket is drawn at least this wide, so it shows on a narrow
-// chart, and a dashed one shows at least one dash.
-const MIN_RUN_PX = 8;
+const LONE_R = 2.5;
 
 export interface StripScale {
   x: (ms: number) => number;
@@ -41,7 +35,9 @@ const stripY = (model: CallsModel, seconds: number): number =>
   (Math.min(seconds, model.judgingTop) / model.judgingTop) *
     (STRIP_H - STRIP_TOP);
 
-const path = (points: [number, number][]): string =>
+type Point = [number, number];
+
+const segments = (points: Point[]): string =>
   points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x},${y}`).join(" ");
 
 // Like the chart's line, each run passes through its buckets' centres, held
@@ -51,29 +47,73 @@ const runPoints = (
   scale: StripScale,
   run: ChartBucket[],
   percentile: Percentile
-): [number, number][] => {
+): Point[] => {
   const first = run[0];
   const last = run.at(-1);
   if (!first || !last) return [];
   const y = (bucket: ChartBucket) =>
     stripY(model, bucket[FIELD[percentile]] ?? 0);
-  let left = scale.x(first.startMs);
-  let right = scale.x(last.endMs);
-  if (right - left < MIN_RUN_PX) {
-    const centre = (left + right) / 2;
-    left = centre - MIN_RUN_PX / 2;
-    right = centre + MIN_RUN_PX / 2;
-  }
   return [
-    [left, y(first)],
-    ...run.map((bucket): [number, number] => [scale.centre(bucket), y(bucket)]),
-    [right, y(last)],
+    [scale.x(first.startMs), y(first)],
+    ...run.map((bucket): Point => [scale.centre(bucket), y(bucket)]),
+    [scale.x(last.endMs), y(last)],
   ];
 };
 
+// From the p95 along the top and back along the p50, so the band has an edge
+// at each end of its run.
+const bandPath = (
+  model: CallsModel,
+  scale: StripScale,
+  run: ChartBucket[]
+): string =>
+  `${segments([
+    ...runPoints(model, scale, run, "p95"),
+    ...runPoints(model, scale, run, "p50").reverse(),
+  ])} Z`;
+
+interface LoneProps {
+  model: CallsModel;
+  scale: StripScale;
+  bucket: ChartBucket;
+  percentile: Percentile;
+  /** The bucket is counted only in part. */
+  partial?: boolean;
+}
+
+// A bucket with no neighbour to join: a dot at its p50 and a tick up to its
+// p95, since one bucket's worth of line or band would be a speck.
+const Lone: FC<LoneProps> = ({ model, scale, bucket, percentile, partial }) => {
+  const x = scale.centre(bucket);
+  const y50 = stripY(model, bucket.judging_p50 ?? 0);
+  const marks = partial
+    ? { "data-partial": bucket.kind }
+    : { "data-start": bucket.start, "data-buckets": 1 };
+  return percentile === "p50" ? (
+    <circle
+      className={clsx(styles.lone, partial && styles.faint)}
+      cx={x}
+      cy={y50}
+      r={LONE_R}
+      {...marks}
+    />
+  ) : (
+    <path
+      className={clsx(styles.tick, partial && styles.faint)}
+      d={segments([
+        [x, y50],
+        [x, stripY(model, bucket.judging_p95 ?? 0)],
+      ])}
+      {...marks}
+    />
+  );
+};
+
 /**
- * The judging-time strip's two lines, and the buckets counted only in part
- * drawn faint and apart from them, in its SVG.
+ * The judging-time strip's marks, in its SVG: for each run of buckets with
+ * judged calls, the p50 as a line and a band from it up to the p95; a bucket
+ * alone between gaps as a dot and a tick; and the buckets counted only in
+ * part drawn the same way, faint.
  */
 export const JudgingLines: FC<{
   model: CallsModel;
@@ -86,23 +126,45 @@ export const JudgingLines: FC<{
   );
   return (
     <>
-      {PERCENTILES.map((percentile) => (
+      {/* The band first, so the p50 line is drawn over its lower edge. */}
+      {[...PERCENTILES].reverse().map((percentile) => (
         <g key={percentile} data-judging={percentile}>
-          {runs.map((run) => (
-            <path
-              key={run[0]?.index}
-              className={LINE_CLASS[percentile]}
-              d={path(runPoints(model, scale, run, percentile))}
-              data-start={run[0]?.start}
-              data-buckets={run.length}
-            />
-          ))}
+          {runs.map((run) => {
+            const [first, second] = run;
+            if (!first) return null;
+            if (!second) {
+              return (
+                <Lone
+                  key={first.index}
+                  model={model}
+                  scale={scale}
+                  bucket={first}
+                  percentile={percentile}
+                />
+              );
+            }
+            return (
+              <path
+                key={first.index}
+                className={percentile === "p50" ? styles.p50 : styles.band}
+                d={
+                  percentile === "p50"
+                    ? segments(runPoints(model, scale, run, "p50"))
+                    : bandPath(model, scale, run)
+                }
+                data-start={first.start}
+                data-buckets={run.length}
+              />
+            );
+          })}
           {partial.map((bucket) => (
-            <path
+            <Lone
               key={bucket.index}
-              className={clsx(LINE_CLASS[percentile], styles.faint)}
-              d={path(runPoints(model, scale, [bucket], percentile))}
-              data-partial={bucket.kind}
+              model={model}
+              scale={scale}
+              bucket={bucket}
+              percentile={percentile}
+              partial
             />
           ))}
         </g>
@@ -140,9 +202,14 @@ export const JudgingAxis: FC<{ model: CallsModel; className?: string }> = ({
   </>
 );
 
+// The p50's key is its line; the p95's is the band whose top it is.
 const Key: FC<{ percentile: Percentile }> = ({ percentile }) => (
   <svg aria-hidden="true" width={18} height={8} className={styles.key}>
-    <line className={LINE_CLASS[percentile]} x1={1} x2={17} y1={4} y2={4} />
+    {percentile === "p50" ? (
+      <line className={styles.p50} x1={1} x2={17} y1={4} y2={4} />
+    ) : (
+      <rect className={styles.band} x={1} y={0} width={16} height={8} />
+    )}
   </svg>
 );
 

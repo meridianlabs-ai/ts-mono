@@ -1,8 +1,8 @@
-/* Both lines share one colour, a deeper blue than the calls line above (a
-   lighter one in dark), so the strip reads as its own measure; solid and
-   dashed tell them apart without colour. */
-.p50,
-.p95 {
+/* One colour, a deeper blue than the calls line above (a lighter one in
+   dark), so the strip reads as its own measure. The p50 is a line and the p95
+   the top of a band over it, which tells them apart without colour and gives
+   each run an edge where it starts and stops. */
+.p50 {
   fill: none;
   stroke: var(--bs-primary-text-emphasis);
   stroke-width: 1.75;
@@ -10,13 +10,29 @@
   stroke-linecap: butt;
 }
 
-.p95 {
-  stroke-dasharray: 5 3;
+.band {
+  fill: var(--bs-primary-text-emphasis);
+  fill-opacity: 0.22;
+  stroke: none;
 }
 
-/* A bucket counted only in part: drawn apart from the lines, and faint. */
+/* A bucket alone: a dot at its p50 and a tick up to its p95. */
+.lone {
+  fill: var(--bs-primary-text-emphasis);
+  stroke: none;
+}
+
+.tick {
+  fill: none;
+  stroke: var(--bs-primary-text-emphasis);
+  stroke-opacity: 0.5;
+  stroke-width: 1.75;
+  stroke-linecap: butt;
+}
+
+/* A bucket counted only in part: drawn apart from the runs, and faint. */
 .faint {
-  stroke-opacity: 0.45;
+  opacity: 0.45;
 }
 
 .dot {

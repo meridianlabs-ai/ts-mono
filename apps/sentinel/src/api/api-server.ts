@@ -5,6 +5,7 @@ import type {
   CallsResponse,
   CallsWindow,
   ConfigurationResponse,
+  DecisionsResponse,
   EndpointInfo,
   EndpointsResponse,
   EndpointUse,
@@ -24,6 +25,7 @@ import type {
   SettingGroup,
   SettingInfo,
   SettingValue,
+  StageDecisions,
   StageName,
   StatusResponse,
   VersionsInfo,
@@ -269,6 +271,48 @@ const isCallsResponse = (
   );
 };
 
+const DECIDED = [
+  "proceed",
+  "modify",
+  "reject",
+  "terminate",
+  "undecided",
+] as const;
+
+// Each step is counted once, under what was decided of it, so `steps` is the
+// sum of the five. Both percentiles come from one row's bins, so they are
+// null together, exactly where no step was judged, and p50 never passes p95.
+const isStageDecisions = (value: unknown): value is StageDecisions => {
+  if (
+    !isRecord(value) ||
+    !STAGES.includes(value.stage) ||
+    !isCount(value.steps)
+  ) {
+    return false;
+  }
+  let decided = 0;
+  for (const key of DECIDED) {
+    const count = value[key];
+    if (!isCount(count)) return false;
+    decided += count;
+  }
+  const { judging_p50: p50, judging_p95: p95 } = value;
+  return (
+    value.steps === decided &&
+    (value.steps === 0
+      ? p50 === null && p95 === null
+      : isSeconds(p50) && isSeconds(p95) && p50 <= p95)
+  );
+};
+
+// A stage has one row.
+const isDecisionsResponse = (value: unknown): value is DecisionsResponse =>
+  isRecord(value) &&
+  isTime(value.since) &&
+  Array.isArray(value.stages) &&
+  value.stages.every(isStageDecisions) &&
+  new Set(value.stages.map((row) => row.stage)).size === value.stages.length;
+
 const SCORE_BINS = 10;
 
 const isMonitorFailureInfo = (value: unknown): value is MonitorFailureInfo =>
@@ -446,6 +490,7 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
       getJson(`api/calls?window=${window}`, (body) =>
         isCallsResponse(body, window)
       ),
+    getDecisions: () => getJson("api/decisions", isDecisionsResponse),
     getMonitors: () => getJson("api/monitors", isMonitorsResponse),
     getModelRoles: () => getJson("api/model-roles", isModelRolesResponse),
     getEndpoints: () => getJson("api/endpoints", isEndpointsResponse),

@@ -1,6 +1,7 @@
 import { FC } from "react";
 
 import { CallsCard } from "./CallsCard";
+import { DecisionsCard } from "./DecisionsCard";
 import { EndpointUseCard } from "./EndpointUseCard";
 import { InFlightStrip } from "./InFlightStrip";
 import { ModelRoleUseCard } from "./ModelRoleUseCard";
@@ -11,6 +12,7 @@ export const OverviewPage: FC = () => (
   <div className={styles.page}>
     <InFlightStrip />
     <CallsCard />
+    <DecisionsCard />
     <MonitorsCard />
     <div className={styles.pair}>
       <div className={styles.wide}>

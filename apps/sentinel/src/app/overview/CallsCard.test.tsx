@@ -15,6 +15,7 @@ import { App } from "../../App";
 import {
   calls,
   CONFIGURATION,
+  DECISIONS,
   ENDPOINTS,
   IN_FLIGHT,
   MODEL_ROLES,
@@ -46,6 +47,7 @@ const serve = (
   server.use(
     http.get("*/api/status", () => HttpResponse.json(STATUS)),
     http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION)),
+    http.get("*/api/decisions", () => HttpResponse.json(DECISIONS)),
     http.get("*/api/monitors", () => HttpResponse.json(MONITORS)),
     http.get("*/api/model-roles", () => HttpResponse.json(MODEL_ROLES)),
     http.get("*/api/endpoints", () => HttpResponse.json(ENDPOINTS)),
@@ -597,7 +599,7 @@ describe("the judging-time strip", () => {
     expect(partialJudging("p50")).toEqual([]);
   });
 
-  it("breaks both lines where no call was judged, and keeps a bucket alone between gaps", async () => {
+  it("draws nothing where no call was judged, and keeps a bucket alone between gaps", async () => {
     serve(() => JUDGED);
     await renderOverview();
     const want = [
@@ -607,9 +609,46 @@ describe("the judging-time strip", () => {
     ];
     expect(runs("p50")).toEqual(want);
     expect(runs("p95")).toEqual(want);
-    for (const run of card().querySelectorAll("[data-buckets]")) {
-      expect(run.getAttribute("d")).toMatch(/^M[^M]+$/);
-    }
+  });
+
+  it("draws each run's p50 as a line under a band that reaches its p95", async () => {
+    serve(() => JUDGED);
+    await renderOverview();
+    const mark = (percentile: string) =>
+      card().querySelector(
+        `[data-judging=${percentile}] [data-start="${at(20)}"]`
+      );
+    const line = mark("p50")?.getAttribute("d") ?? "";
+    const band = mark("p95")?.getAttribute("d") ?? "";
+    // One open line; one closed shape, out along the p95 and back along the
+    // p50, so twice the line's points, ending where the line starts.
+    expect(line).toMatch(/^M[^MZ]+$/);
+    expect(band).toMatch(/^M[^MZ]+ Z$/);
+    const points = (d: string) => d.match(/[ML][^ML Z]+/g) ?? [];
+    expect(points(band)).toHaveLength(2 * points(line).length);
+    expect(points(band).at(-1)?.slice(1)).toBe(points(line)[0]?.slice(1));
+  });
+
+  it("draws a bucket alone as a dot at its p50 with a tick up to its p95", async () => {
+    serve(() => JUDGED);
+    await renderOverview();
+    const lone = (percentile: string) =>
+      card().querySelector(
+        `[data-judging=${percentile}] [data-start="${at(15)}"]`
+      );
+    const dot = lone("p50");
+    const tick = lone("p95");
+    expect(dot?.tagName).toBe("circle");
+    const centre = (15.5 * OBSERVED_WIDTH) / 60;
+    expect(Number(dot?.getAttribute("cx"))).toBeCloseTo(centre);
+    // The tick is upright at the dot, from it up to a higher point.
+    const [from, to] = (tick?.getAttribute("d") ?? "")
+      .split(" ")
+      .map((point) => point.slice(1).split(",").map(Number));
+    expect(from?.[0]).toBeCloseTo(centre);
+    expect(to?.[0]).toBeCloseTo(centre);
+    expect(from?.[1]).toBeCloseTo(Number(dot?.getAttribute("cy")));
+    expect(to?.[1]).toBeLessThan(from?.[1] ?? NaN);
   });
 
   it("puts each bucket at the same x as the chart does", async () => {
