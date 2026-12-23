@@ -26,7 +26,6 @@ import {
 import {
   useChromeNavOwnership,
   useLatestRef,
-  useMirrorToStore,
   useOpenEventFocus,
   useReflectEventNavigationInUrl,
   type ChromeTarget,
@@ -321,9 +320,6 @@ export const TranscriptPanel: FC<TranscriptPanelProps> = memo((props) => {
   const setSelectedOutlineId = useStore(
     (state) => state.sampleActions.setSelectedOutlineId
   );
-
-  // Scroll tracking writes this selection too, and the later write wins.
-  useMirrorToStore(initialEventId || undefined, setSelectedOutlineId);
 
   // ---------------------------------------------------------------------------
   // Deep-link URL builder

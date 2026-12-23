@@ -79,10 +79,11 @@ export function useScrollTrack(
      */
     advanceDetectionPointAtEnd?: boolean;
   }
-) {
+): { ignoreUntilScroll: () => void } {
   const currentVisibleRef = useRef<string | null>(null);
   const lastCheckRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
+  const ignoredAtRef = useRef<number | null>(null);
 
   // Some consumers rebuild the ids array every render; keying the Set and
   // the subscription effect on array identity would tear down and re-register
@@ -158,6 +159,12 @@ export function useScrollTrack(
   ]);
 
   const checkVisibility = useCallback(() => {
+    if (ignoredAtRef.current !== null) {
+      if (scrollRef?.current?.scrollTop === ignoredAtRef.current) return;
+      ignoredAtRef.current = null;
+      currentVisibleRef.current = null;
+    }
+
     const now = Date.now();
     const checkInterval = options?.checkInterval ?? 100;
 
@@ -174,7 +181,7 @@ export function useScrollTrack(
         onElementVisibleRef.current(topmostId);
       }
     }
-  }, [findTopmostVisibleElement, options?.checkInterval]);
+  }, [findTopmostVisibleElement, options?.checkInterval, scrollRef]);
 
   const handleScroll = useCallback(() => {
     if (rafRef.current !== null) {
@@ -223,4 +230,12 @@ export function useScrollTrack(
       }
     };
   }, [stableIds, scrollRef, handleScroll, checkVisibility]);
+
+  return {
+    /** Report nothing until the scroll position moves, then report the top
+     *  element even if it hasn't changed. */
+    ignoreUntilScroll: () => {
+      ignoredAtRef.current = scrollRef?.current?.scrollTop ?? null;
+    },
+  };
 }
