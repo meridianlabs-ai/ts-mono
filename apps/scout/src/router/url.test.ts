@@ -3,14 +3,43 @@ import { describe, expect, it } from "vitest";
 import {
   getRailParam,
   getValidationParam,
+  isValidScanPath,
   kRailQueryParam,
   kValidationQueryParam,
   kValidationSetQueryParam,
   nextRailValue,
+  parseScanResultPath,
   transcriptRoute,
   updateRailParam,
   updateValidationParam,
 } from "./url";
+
+describe("scan paths", () => {
+  it.each([
+    "scan_id=scan-000",
+    "team/scan_id=3oUGqQCpPQ9WSNPV4oy7Fe",
+    "team/scan_id=3oUGqQCpPQ9WSNPV4oy7Fe2",
+    "team/scan_id=online-scan-check-zy4zq8m2k7x1p9wd",
+    "scan_id=parent/scan_id=子集_1.0",
+  ])("keeps %s intact with or without a result", (scanPath) => {
+    expect(isValidScanPath(scanPath)).toBe(true);
+    expect(parseScanResultPath(scanPath)).toEqual({ scanPath });
+    expect(parseScanResultPath(`${scanPath}/result-a`)).toEqual({
+      scanPath,
+      scanResultUuid: "result-a",
+    });
+  });
+
+  it.each(["team/scan_id=", "team/not_scan_id=3oUGqQCpPQ9WSNPV4oy7Fe"])(
+    "rejects %s as a scan or result parent",
+    (path) => {
+      expect(isValidScanPath(path)).toBe(false);
+      expect(
+        parseScanResultPath(`${path}/result-a`).scanResultUuid
+      ).toBeUndefined();
+    }
+  );
+});
 
 describe("validation param helpers", () => {
   it("opens the validation sidebar with validation=1", () => {
