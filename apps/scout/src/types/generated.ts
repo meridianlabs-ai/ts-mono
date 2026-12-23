@@ -1774,6 +1774,8 @@ export interface components {
             max_tokens?: number | null;
             /** Max Tool Output */
             max_tool_output?: number | null;
+            /** Max Transient Retries */
+            max_transient_retries?: number | null;
             /** Modalities */
             modalities?: ("image" | components["schemas"]["ImageOutput"])[] | null;
             /** Num Choices */
@@ -1865,6 +1867,8 @@ export interface components {
             max_tokens?: number | null;
             /** Max Tool Output */
             max_tool_output?: number | null;
+            /** Max Transient Retries */
+            max_transient_retries?: number | null;
             /** Modalities */
             modalities?: ("image" | components["schemas"]["ImageOutput"])[] | null;
             /** Num Choices */
@@ -2239,8 +2243,8 @@ export interface components {
             op: "remove" | "add" | "replace" | "move" | "test" | "copy";
             /** Path */
             path: string;
-            replaced: components["schemas"]["JsonValue"];
-            value: components["schemas"]["JsonValue"];
+            replaced?: components["schemas"]["JsonValue"] | null;
+            value?: components["schemas"]["JsonValue"] | null;
         };
         JsonValue: JsonValue;
         /**
