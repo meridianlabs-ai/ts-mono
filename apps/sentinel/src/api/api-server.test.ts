@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   calls,
   CONFIGURATION,
+  DECISIONS,
   ENDPOINTS,
   endpointUse,
   IN_FLIGHT,
@@ -15,6 +16,7 @@ import {
   NO_OTHER,
   sentinelNode,
   setting,
+  stageDecisions,
   STATUS,
 } from "../test/fixtures";
 import { server } from "../test/setup-msw";
@@ -471,11 +473,67 @@ describe("apiServer", () => {
     );
   });
 
+  it("reads the decisions, including a stage nothing was judged at", async () => {
+    const body = {
+      ...DECISIONS,
+      stages: [
+        ...DECISIONS.stages,
+        stageDecisions("tool_result"),
+        stageDecisions("model_output", {
+          steps: 2,
+          undecided: 2,
+          judging_p50: 0.5,
+          judging_p95: 0.5,
+        }),
+      ],
+    };
+    server.use(http.get("*/api/decisions", () => HttpResponse.json(body)));
+    await expect(apiServer().getDecisions()).resolves.toEqual(body);
+  });
+
+  it("reads decisions for a sentinel that watches no stage", async () => {
+    const body = { ...DECISIONS, stages: [] };
+    server.use(http.get("*/api/decisions", () => HttpResponse.json(body)));
+    await expect(apiServer().getDecisions()).resolves.toEqual(body);
+  });
+
+  const [stage] = DECISIONS.stages;
+  const stages = (...rows: unknown[]) => ({ ...DECISIONS, stages: rows });
+  it.each([
+    ["no since", { stages: DECISIONS.stages }],
+    ["a since that is not a time", { ...DECISIONS, since: "soon" }],
+    ["no stages", { since: DECISIONS.since }],
+    ["stages that are not a list", { ...DECISIONS, stages: {} }],
+    ["a stage that is not one", stages({ ...stage, stage: "tool" })],
+    ["steps that are not the sum", stages({ ...stage, steps: 5 })],
+    ["a negative count", stages({ ...stage, reject: -1 })],
+    ["a fractional count", stages({ ...stage, modify: 1.5 })],
+    ["a missing count", stages({ ...stage, undecided: undefined })],
+    ["a p50 without a p95", stages({ ...stage, judging_p95: null })],
+    ["a p50 above the p95", stages({ ...stage, judging_p50: 2 })],
+    ["a negative time", stages({ ...stage, judging_p50: -1 })],
+    [
+      "steps without times",
+      stages({ ...stage, judging_p50: null, judging_p95: null }),
+    ],
+    [
+      "times without steps",
+      stages(stageDecisions("tool_call", { judging_p50: 1, judging_p95: 1 })),
+    ],
+    ["a stage given twice", stages(stage, stageDecisions("model_input"))],
+  ])("rejects decisions with %s", async (_, body) => {
+    server.use(http.get("*/api/decisions", () => HttpResponse.json(body)));
+    await expect(apiServer().getDecisions()).rejects.toThrow(
+      /Unexpected response shape/
+    );
+  });
+
   it.each([
     ["status", () => apiServer().getStatus()],
     ["configuration", () => apiServer().getConfiguration()],
     ["in-flight", () => apiServer().getInFlight()],
     ["calls", () => apiServer().getCalls("1h")],
+    ["decisions", () => apiServer().getDecisions()],
     ["monitors", () => apiServer().getMonitors()],
     ["model-roles", () => apiServer().getModelRoles()],
     ["endpoints", () => apiServer().getEndpoints()],

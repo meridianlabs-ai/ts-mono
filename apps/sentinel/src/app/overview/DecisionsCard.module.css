@@ -1,0 +1,45 @@
+.card {
+  min-width: 0;
+}
+
+/* Room for a stage's name beside its seven figures. */
+.table {
+  min-width: 640px;
+}
+
+.stageColumn {
+  width: 23%;
+}
+
+.countColumn {
+  width: 11%;
+}
+
+.timeColumn {
+  width: 11%;
+}
+
+.stage {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* A stage nothing has reached is present but quiet. */
+.idle .stage {
+  font-weight: 400;
+  color: var(--bs-secondary-color);
+}
+
+/* The chart's mark for the decision, before its heading. */
+.key {
+  margin-right: 5px;
+  overflow: visible;
+  vertical-align: -1px;
+}
+
+/* A step rejected or ended stands out by weight; its column's mark, not the
+   figure, carries the colour. */
+.table .marked {
+  font-weight: 700;
+}

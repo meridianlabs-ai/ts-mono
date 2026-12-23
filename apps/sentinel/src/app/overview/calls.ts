@@ -118,9 +118,9 @@ export const judgingRuns = (model: CallsModel): ChartBucket[][] => {
 
 // Axis tops in seconds, each a round number in the unit it is shown in.
 const DURATION_TOPS = [
-  0.001, 0.002, 0.003, 0.005, 0.01, 0.02, 0.03, 0.05, 0.1, 0.2, 0.3, 0.4, 0.6,
-  0.8, 1, 1.5, 2, 3, 4, 6, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600,
-  900, 1200,
+  0.001, 0.002, 0.003, 0.005, 0.01, 0.02, 0.03, 0.04, 0.06, 0.08, 0.1, 0.2, 0.3,
+  0.4, 0.6, 0.8, 1, 1.5, 2, 3, 4, 6, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180,
+  300, 600, 900, 1200,
 ];
 
 /** A round axis top a little above `max` seconds; a second when there is nothing. */

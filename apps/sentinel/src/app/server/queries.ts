@@ -47,6 +47,13 @@ export const inFlightOptions = (api: SentinelUiApi, live: boolean) =>
     ...polled(live),
   });
 
+export const decisionsOptions = (api: SentinelUiApi, live: boolean) =>
+  queryOptions({
+    queryKey: ["decisions"] as const,
+    queryFn: () => api.getDecisions(),
+    ...polled(live),
+  });
+
 export const monitorsOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
     queryKey: ["monitors"] as const,

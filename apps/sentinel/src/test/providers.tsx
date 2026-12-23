@@ -7,6 +7,7 @@ import { ApiProvider } from "../state/api";
 import {
   calls,
   CONFIGURATION,
+  DECISIONS,
   ENDPOINTS,
   IN_FLIGHT,
   MODEL_ROLES,
@@ -21,6 +22,7 @@ export const fakeApi = (
   getConfiguration: () => Promise.resolve(CONFIGURATION),
   getInFlight: () => Promise.resolve(IN_FLIGHT),
   getCalls: (window) => Promise.resolve(calls(window)),
+  getDecisions: () => Promise.resolve(DECISIONS),
   getMonitors: () => Promise.resolve(MONITORS),
   getModelRoles: () => Promise.resolve(MODEL_ROLES),
   getEndpoints: () => Promise.resolve(ENDPOINTS),
