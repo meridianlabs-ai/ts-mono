@@ -249,13 +249,13 @@ export const ListPage = <Row extends RowData>({
             {count.text}
           </span>
         )}
-        {filtering && (
+        {count && filtering && (
           <button
             type="button"
             className={styles.clear}
             onClick={() => setFilters({})}
           >
-            Clear column filters
+            Clear filters
           </button>
         )}
       </PageCount>

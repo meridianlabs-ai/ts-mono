@@ -15,6 +15,15 @@
   text-overflow: ellipsis;
 }
 
+/* On a phone the count is what must stay whole: it keeps its width, and
+   what is beside it goes to a line of its own (the footer wraps there). */
+@media (max-width: 575.98px) {
+  .count {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+}
+
 .clear {
   flex: 0 0 auto;
   padding: 0;

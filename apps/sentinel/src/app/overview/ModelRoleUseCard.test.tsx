@@ -422,7 +422,8 @@ describe("when the model roles can't be read", () => {
     expect(
       within(card()).getByText(/before the last update failed/)
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
 
     await nextPoll();
     expect(cells(rowOf("monitor")).Calls).toBe("0");
@@ -437,7 +438,8 @@ describe("when the model roles can't be read", () => {
     expect(
       within(card()).getByText("The model roles could not be read.")
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   const [role] = MODEL_ROLES.roles;
@@ -453,6 +455,7 @@ describe("when the model roles can't be read", () => {
     expect(
       within(card()).getByText("The model roles could not be read.")
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 });

@@ -363,7 +363,8 @@ being left out, which would read as having no endpoints. Where it has never
 had an answer, it says "The endpoints could not be read."; after a failed
 poll it keeps its rows, faded. A server with no endpoints stays without the card
 after a failed poll, as the endpoints can't change while it runs, so an
-empty list can't go stale; the footer's chip still reads "Unreachable".
+empty list can't go stale; the footer's chip still reads "Unreachable" once
+the read has failed twice in a row.
 
 **Narrow screens.** The shared frame: the table scrolls sideways in its card
 with the Endpoint column in place, and where it overflows the box is a
@@ -384,9 +385,9 @@ These hold for the strip and the chart alike.
   frame at full size, so nothing moves when the data comes.
 - **A failed poll after a success**: the last counts stay, in the muted
   text colour, and the bar fades, as does the chart's drawing. The
-  footer's chip reads "Unreachable", whether the status failed too or only
-  the strip's own request did (an error answer, or an answer of the wrong
-  shape). No second banner.
+  footer's chip reads "Unreachable" at once where the status failed too,
+  and where only the strip's own request did (an error answer, or an answer
+  of the wrong shape) once it has failed twice in a row. No second banner.
 - **Never had counts**: a dash in place of each; the chart says "No data";
   the Monitors card says "The monitors could not be read.", the Model roles
   card "The model roles could not be read.", the Endpoints card "The

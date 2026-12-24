@@ -69,8 +69,14 @@
   }
 }
 
+/* On a phone the count's side wraps, so the count itself is never cut. */
 @media (max-width: 575.98px) {
   .uptime {
     display: none;
+  }
+
+  .count {
+    flex-wrap: wrap;
+    row-gap: 0.1rem;
   }
 }

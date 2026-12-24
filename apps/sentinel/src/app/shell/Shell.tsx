@@ -7,43 +7,12 @@ import { useMountEffect } from "@tsmono/react/hooks";
 import { useOutOfTouch, useStatus } from "../server/polled";
 
 import { Footer } from "./Footer";
-import { Header, Place } from "./Header";
+import { Header } from "./Header";
 import { NoticeBand } from "./NoticeBand";
 import { PageCountSlot } from "./pageCount";
+import { pageHandleOf } from "./pageHandle";
 import styles from "./Shell.module.css";
 import { useNow } from "./useNow";
-
-/** What a route says of its page, for the shell to lay it out by. */
-export interface PageHandle {
-  /** The page shows the notice band. */
-  notice?: boolean;
-  /** The page is a list that fills the content area, edge to edge. */
-  fill?: boolean;
-  /** What the page is called, said to a screen reader on arriving at it. */
-  name?: string;
-  /** Where the page is, for the header's trail and the tab it marks. */
-  place?: Place;
-}
-
-const showsNotice = (handle: unknown): boolean =>
-  typeof handle === "object" &&
-  handle !== null &&
-  "notice" in handle &&
-  handle.notice === true;
-
-const fillsContent = (handle: unknown): boolean =>
-  typeof handle === "object" &&
-  handle !== null &&
-  "fill" in handle &&
-  handle.fill === true;
-
-const nameOf = (handle: unknown): string | undefined =>
-  typeof handle === "object" &&
-  handle !== null &&
-  "name" in handle &&
-  typeof handle.name === "string"
-    ? handle.name
-    : undefined;
 
 // Mounted afresh for each address, so that arriving at a page from another
 // moves the focus to the page: the row or link that led there is gone, and
@@ -74,12 +43,12 @@ export const Shell: FC = () => {
   const now = useNow(1000);
   // Held here, not in the band, so a page without the band keeps it dismissed.
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const matches = useMatches();
-  const pageShowsNotice = matches.some((match) => showsNotice(match.handle));
-  const pageFills = matches.some((match) => fillsContent(match.handle));
-  const pageName = matches
-    .map((match) => nameOf(match.handle))
-    .findLast((name) => name !== undefined);
+  const handles = useMatches().map((match) => pageHandleOf(match.handle));
+  const pageShowsNotice = handles.some((handle) => handle.notice);
+  const pageFills = handles.some((handle) => handle.fill);
+  const pageName = handles.findLast(
+    (handle) => handle.name !== undefined
+  )?.name;
   const { pathname } = useLocation();
   const pageRef = useRef<HTMLElement | null>(null);
   const fromRef = useRef<string | null>(null);

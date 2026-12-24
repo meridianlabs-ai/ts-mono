@@ -32,24 +32,24 @@ export const heldTally = (held: number, total: number): Tally | undefined =>
 /**
  * How many samples an eval's session page lists. Where the server holds
  * them all and says how many runs of its samples the eval is to make, "6 of
- * 40 sample runs". Where older ones have made way, "Latest 4 of this
- * session's 6 samples", the total left out where the server's count may
- * hold a run twice. Nothing otherwise, and the list says "6 samples".
+ * 40 sample runs". Where older ones are no longer kept, "Latest 4 of this
+ * session's 6 samples". Where the server's count may hold a run twice, it
+ * can't be told whether any are missing, and the page says only how many it
+ * lists: "4 samples listed". Nothing otherwise, and the list says "6
+ * samples".
  */
 export const samplesTally = (
   held: number,
   session: SessionInfo
 ): Tally | undefined => {
   const seen = session.samples_seen;
-  if (seen > held || session.recounted) {
-    return latestOfOwn(
-      held,
-      Math.max(seen, held + 1),
-      "session",
-      "sample",
-      !session.recounted
-    );
+  if (session.recounted) {
+    return {
+      text: `${plural(held, "sample")} listed`,
+      tip: "The server keeps only the most recent samples, of all sessions together, so some of this session's earlier ones may no longer be listed.",
+    };
   }
+  if (seen > held) return latestOfOwn(held, seen, "session", "sample");
   return session.sample_runs === null || seen > session.sample_runs
     ? undefined
     : {

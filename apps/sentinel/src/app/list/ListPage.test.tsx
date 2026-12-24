@@ -439,15 +439,25 @@ describe("a list's filters", () => {
         "No things pass both the choice below and the column filters."
       )
     ).not.toHaveLength(0);
-    expect(count()).toBe("Showing 0 of 3 thingsClear column filters");
+    expect(count()).toBe("Showing 0 of 3 thingsClear filters");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Clear column filters" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(names()).toEqual(["pear", "plum"]);
-    expect(
-      screen.queryByRole("button", { name: "Clear column filters" })
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("offers to clear the filters only beside a count", () => {
+    const { rerender } = render(list(THINGS));
+    filterSize("9");
+    expect(count()).toBe("Showing 1 of 3 thingsClear filters");
+
+    // no rows held: no count, so no link standing alone in the footer
+    rerender(list([]));
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+
+    // the filter is still set when rows come back, and the link with it
+    rerender(list(THINGS));
+    expect(count()).toBe("Showing 1 of 3 thingsClear filters");
   });
 
   it("keeps a column's filter when the server next answers", () => {

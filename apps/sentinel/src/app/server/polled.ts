@@ -1,4 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Query,
+  QueryCacheNotifyEvent,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
 import { useApi } from "../../state/api";
@@ -27,6 +32,7 @@ import {
   endpointsOptions,
   inFlightOptions,
   isPolled,
+  isStatus,
   modelRolesOptions,
   monitorsOptions,
   recentEventsOptions,
@@ -126,19 +132,46 @@ export const useCalls = (window: CallsWindow): PolledCalls => {
   };
 };
 
+// How many reads in a row each query has failed, kept as the cache says how
+// each read ended: one more for a failure, none again after a success.
+// Keyed by the cache's own query, which goes when the cache drops it.
+const failuresInARow = new WeakMap<object, number>();
+
+const noteHowAReadEnded = (event: QueryCacheNotifyEvent): void => {
+  if (event.type !== "updated") return;
+  if (event.action.type === "error") {
+    failuresInARow.set(event.query, (failuresInARow.get(event.query) ?? 0) + 1);
+  } else if (event.action.type === "success") {
+    failuresInARow.delete(event.query);
+  }
+};
+
+// One failed read among those read again every few seconds says little: the
+// next is seconds away. So a read counts once it has failed twice in a row.
+// The status counts at its first failure, being the read that says whether
+// the server is there; so does a read that isn't read again by itself, which
+// has had its retry already.
+const countsAsOutOfTouch = (query: Query): boolean =>
+  isFailing(query.state) &&
+  (isStatus(query) ||
+    !isPolled(query) ||
+    (failuresInARow.get(query) ?? 0) >= 2);
+
 /**
- * Whether the page is out of touch with the server: the latest read of
- * something on screen failed, the status among them. It holds until each has
- * been read again.
+ * Whether the page is out of touch with the server: the latest read of the
+ * status failed, or of anything else on screen and the one before it too. It
+ * holds until that has been read again.
  */
 export const useOutOfTouch = (): boolean => {
   const cache = useQueryClient().getQueryCache();
-  const subscribe = (onChange: () => void) => cache.subscribe(onChange);
+  const subscribe = (onChange: () => void) =>
+    cache.subscribe((event) => {
+      noteHowAReadEnded(event);
+      onChange();
+    });
   return useSyncExternalStore(subscribe, () =>
     cache
-      .findAll({
-        predicate: (query) => isPolled(query) && query.getObserversCount() > 0,
-      })
-      .some((query) => isFailing(query.state))
+      .findAll({ predicate: (query) => query.getObserversCount() > 0 })
+      .some(countsAsOutOfTouch)
   );
 };

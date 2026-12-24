@@ -259,7 +259,8 @@ describe("when the decisions can't be read", () => {
     expect(
       within(card()).getByText(/from before the last update failed/)
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   it("says so in the card when it has never had rows", async () => {

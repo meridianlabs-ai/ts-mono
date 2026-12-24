@@ -53,10 +53,16 @@ describe("the count in the footer", () => {
       "Latest 4 of this session's 6 samples",
     ],
     [
-      "no total where the server's count may hold a run twice",
+      "only how many it lists where the server's count may hold a run twice",
       4,
-      { samples_seen: 4, recounted: true },
-      "Latest 4 of this session's samples",
+      { samples_seen: 5, recounted: true },
+      "4 samples listed",
+    ],
+    [
+      "the same where that count is far past what is listed",
+      1,
+      { samples_seen: 9, recounted: true },
+      "1 sample listed",
     ],
   ])("says %s", (_, held, fields, text) => {
     expect(samplesTally(held, evalSession(fields))?.text).toBe(text);

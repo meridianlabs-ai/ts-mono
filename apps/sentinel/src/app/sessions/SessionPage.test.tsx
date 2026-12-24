@@ -315,9 +315,9 @@ describe("a session's page", () => {
     ],
     ["of every epoch's", { sample_runs: 120 }, "2 of 120 sample runs"],
     [
-      "as the latest, with no total, where a run may be counted twice",
+      "as only how many it lists, where a run may be counted twice",
       { recounted: true },
-      "Latest 2 of this session's samples",
+      "2 samples listed",
     ],
     ["plainly where it is past the total", { sample_runs: 1 }, "2 samples"],
     [

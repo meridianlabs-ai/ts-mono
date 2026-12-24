@@ -8,6 +8,7 @@ import { useCall, useSample, useSession } from "../server/polled";
 import { pageNumber } from "../sessions/sessions";
 
 import styles from "./Header.module.css";
+import { pageHandleOf } from "./pageHandle";
 import { TABS } from "./tabs";
 import {
   callWhere,
@@ -19,35 +20,14 @@ import {
   Where,
 } from "./where";
 
-/** What a route says of where its page is, for the header's trail. */
-export type Place =
-  /** A tab's own page, by the tab's path. */
-  | { tab: string }
-  /** The page of one session, sample or call, by the number in its address. */
-  | { one: "session" | "sample" | "call" };
-
-const placeOf = (handle: unknown): Place | undefined => {
-  if (typeof handle !== "object" || handle === null) return undefined;
-  if (!("place" in handle)) return undefined;
-  const place = handle.place;
-  if (typeof place !== "object" || place === null) return undefined;
-  if ("tab" in place && typeof place.tab === "string") {
-    return { tab: place.tab };
-  }
-  if (
-    "one" in place &&
-    (place.one === "session" || place.one === "sample" || place.one === "call")
-  ) {
-    return { one: place.one };
-  }
-  return undefined;
-};
-
 // The trail at the left, the tabs at the right. A part of the trail is cut
 // with an ellipsis where the window is too narrow for it, the ones in the
 // middle first, and says its whole name in a hover tip.
 const Bar: FC<{ where: Where }> = ({ where }) => {
   const last = where.parts.length - 1;
+  // On a tab's own page the lit tab is what says "current page"; the trail's
+  // one part would say it a second time.
+  const current = where.parts.length > 1 || where.tab === null;
   return (
     <header className={styles.header}>
       <nav aria-label="Where you are" className={styles.trail}>
@@ -70,7 +50,7 @@ const Bar: FC<{ where: Where }> = ({ where }) => {
               </Link>
             ) : (
               <span
-                aria-current="page"
+                aria-current={current ? "page" : undefined}
                 title={part.label}
                 className={clsx(styles.part, styles.here)}
               >
@@ -123,7 +103,7 @@ const CallBar: FC<{ number: number }> = ({ number }) => {
  */
 export const Header: FC = () => {
   const match = useMatches().at(-1);
-  const place = placeOf(match?.handle);
+  const place = pageHandleOf(match?.handle).place;
   if (place === undefined) return <Bar where={{ tab: null, parts: [] }} />;
   if ("tab" in place) return <Bar where={tabWhere(place.tab)} />;
   const number = pageNumber(match?.params.id);

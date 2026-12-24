@@ -160,11 +160,20 @@ describe("header", () => {
     await renderApp("/overview");
     expect(trail()).toBe("Sentinel›Overview");
     expect(within(header()).queryByText("Health")).toBeNull();
-    expect(
-      within(header())
-        .getByText("Overview", { selector: "span" })
-        .getAttribute("aria-current")
-    ).toBe("page");
+  });
+
+  it("marks the current page once: the lit tab on a tab's own page, the trail's last part on a page under it", async () => {
+    answer(STATUS);
+    const router = await renderApp("/overview");
+    const current = () =>
+      [...header().querySelectorAll('[aria-current="page"]')].map(
+        (marked) => marked.tagName
+      );
+    expect(current()).toEqual(["A"]);
+
+    await act(() => router.navigate("/sessions/999"));
+    await settle();
+    expect(current()).toContain("SPAN");
   });
 
   it("leads back to Overview from Sentinel", async () => {
@@ -383,10 +392,70 @@ describe("when the server can't be read", () => {
     }
   );
 
-  it("says Unreachable where the page's own read fails though the status answers", async () => {
+  it("says Unreachable where the page's own read has failed twice in a row though the status answers", async () => {
     answer(STATUS);
     server.use(http.get("*/api/in-flight", () => HttpResponse.error()));
     await renderApp("/overview");
+    expect(chip().textContent).toBe("Serving");
+
+    await nextPoll();
+    expect(chip().textContent).toBe("Unreachable");
+  });
+
+  it("stays green, and says nothing, where one read among several fails once", async () => {
+    answer(STATUS);
+    let reads = 0;
+    server.use(
+      http.get("*/api/in-flight", () =>
+        reads++ === 1 ? HttpResponse.error() : HttpResponse.json(IN_FLIGHT)
+      )
+    );
+    await renderApp("/overview");
+    const region = chip();
+    const said = vi.fn();
+    const watch = new MutationObserver(said);
+    watch.observe(region, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+
+    await nextPoll();
+    expect(reads).toBe(2);
+    expect(chip().textContent).toBe("Serving");
+
+    await nextPoll();
+    expect(reads).toBe(3);
+    expect(chip().textContent).toBe("Serving");
+    watch.disconnect();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it("turns green again at the next read that succeeds", async () => {
+    answer(STATUS);
+    let reads = 0;
+    server.use(
+      http.get("*/api/in-flight", () =>
+        reads++ < 2 ? HttpResponse.error() : HttpResponse.json(IN_FLIGHT)
+      )
+    );
+    await renderApp("/overview");
+    await nextPoll();
+    expect(chip().textContent).toBe("Unreachable");
+
+    await nextPoll();
+    expect(chip().textContent).toBe("Serving");
+  });
+
+  it("says Unreachable where a read that isn't made again has failed, as the settings'", async () => {
+    answer(STATUS);
+    server.use(
+      http.get(
+        "*/api/configuration",
+        () => new HttpResponse(null, { status: 403 })
+      )
+    );
+    await renderApp("/configuration");
     expect(chip().textContent).toBe("Unreachable");
   });
 
@@ -400,9 +469,18 @@ describe("when the server can't be read", () => {
     expect(chip().textContent).toBe("Unreachable");
   });
 
-  it("shows no band over the page for it", async () => {
-    answer({ ...STATUS, serving: false });
-    await renderApp("/sessions");
+  it("shows no band or banner anywhere on the page for it", async () => {
+    answer({ ...STATUS, notice: null }, "down");
+    await renderApp("/overview");
+    await nextPoll();
+    expect(chip().textContent).toBe("Unreachable");
+
     expect(screen.getByRole("status", { name: "Notice" }).textContent).toBe("");
+    expect(screen.queryAllByRole("alert")).toEqual([]);
+    const saying = screen.getAllByText(
+      /unreachable|out of service|could not|can't be read/i
+    );
+    expect(saying).toHaveLength(1);
+    expect(chip().contains(saying[0] ?? null)).toBe(true);
   });
 });

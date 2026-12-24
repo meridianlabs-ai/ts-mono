@@ -525,7 +525,8 @@ describe("refreshing", () => {
     expect(
       inCard().getByText("These counts are from before the last update failed.")
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   it.each([
@@ -541,7 +542,8 @@ describe("refreshing", () => {
       expect(judgingValues()).toEqual(["—unknown", "—unknown"]);
       expect(chart().getAttribute("aria-label")).toBe("Calls: no data.");
       expect(inCard().queryByRole("slider")).toBeNull();
-      expect(chip()).toBe("Unreachable");
+      // one failed read of the card's doesn't turn the chip: the card says it
+      expect(chip()).toBe("Serving");
     }
   );
 });

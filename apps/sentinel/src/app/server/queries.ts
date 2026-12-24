@@ -14,7 +14,7 @@ import type { CallsWindow } from "../../types/api-types";
 export const POLL_MS = 5000;
 
 // What every query read again every few seconds shares. The footer's chip
-// finds these queries by their meta.
+// tells these queries by their meta.
 const POLLED = {
   meta: { polled: true },
   // The interval is the retry: a failed poll is simply followed by the next.
@@ -24,9 +24,14 @@ const POLLED = {
 
 export const isPolled = (query: Query): boolean => query.meta?.polled === true;
 
+const STATUS_KEY = ["status"] as const;
+
+export const isStatus = (query: Query): boolean =>
+  query.queryKey.length === 1 && query.queryKey[0] === STATUS_KEY[0];
+
 export const statusOptions = (api: SentinelUiApi) =>
   queryOptions({
-    queryKey: ["status"] as const,
+    queryKey: STATUS_KEY,
     queryFn: () => api.getStatus(),
     ...POLLED,
   });

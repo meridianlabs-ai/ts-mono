@@ -8,7 +8,8 @@ import { OverviewPage } from "./overview/OverviewPage";
 import { SamplePage } from "./sessions/SamplePage";
 import { SessionPage } from "./sessions/SessionPage";
 import { SessionsPage } from "./sessions/SessionsPage";
-import { PageHandle, Shell } from "./shell/Shell";
+import type { PageHandle } from "./shell/pageHandle";
+import { Shell } from "./shell/Shell";
 
 // The dashboards show the notice band and keep their margins; the lists reach
 // the edges of the window.

@@ -270,7 +270,8 @@ describe("when the endpoints can't be read", () => {
     expect(
       within(card()).getByText(/before the last update failed/)
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
 
     await nextPoll();
     expect(cells(rowOf("moderation")).Calls).toBe("7");
@@ -281,7 +282,8 @@ describe("when the endpoints can't be read", () => {
     answer(withEndpoints([]), "down");
     await renderOverview();
     await nextPoll();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
     expect(noCard()).toBeNull();
   });
 
@@ -289,7 +291,8 @@ describe("when the endpoints can't be read", () => {
     answer(withEndpoints(null), "down");
     await renderOverview();
     await nextPoll();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
     expect(
       within(card()).getByText("Not available for this host")
     ).toBeTruthy();
@@ -303,7 +306,8 @@ describe("when the endpoints can't be read", () => {
     expect(
       within(card()).getByText("The endpoints could not be read.")
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   it("treats an answer of the wrong shape as unreadable", async () => {
@@ -315,6 +319,7 @@ describe("when the endpoints can't be read", () => {
     expect(
       within(card()).getByText("The endpoints could not be read.")
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 });

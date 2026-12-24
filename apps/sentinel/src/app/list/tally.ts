@@ -21,22 +21,19 @@ const TOGETHER = (whats: string): string =>
 
 /**
  * Said on the page of a session or a sample that has had more rows than the
- * server still holds: "Latest 50 of this session's 58 calls". The total is
- * left out where it isn't `exact`. Nothing where the server holds them all.
+ * server still holds: "Latest 50 of this session's 58 calls". Nothing where
+ * the server holds them all.
  */
 export const latestOfOwn = (
   held: number,
   total: number,
   owner: "session" | "sample",
-  one: "sample" | "call",
-  exact = true
+  one: "sample" | "call"
 ): Tally | undefined => {
   if (total <= held) return undefined;
   const whats = `${one}s`;
   return {
-    text: exact
-      ? `Latest ${formatCount(held)} of this ${owner}'s ${plural(total, one)}`
-      : `Latest ${formatCount(held)} of this ${owner}'s ${whats}`,
+    text: `Latest ${formatCount(held)} of this ${owner}'s ${plural(total, one)}`,
     tip: TOGETHER(whats),
   };
 };

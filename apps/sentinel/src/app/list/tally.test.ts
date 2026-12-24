@@ -20,12 +20,6 @@ describe("the count where the server has had more than it keeps", () => {
     );
   });
 
-  it("leaves the total out where it isn't exact", () => {
-    expect(latestOfOwn(50, 58, "session", "call", false)?.text).toBe(
-      "Latest 50 of this session's calls"
-    );
-  });
-
   it("says nothing where the server holds them all", () => {
     expect(latestOf(4, 4, "call", "why")).toBeUndefined();
     expect(latestOfOwn(4, 4, "session", "call")).toBeUndefined();

@@ -424,7 +424,8 @@ describe("when the monitors can't be read", () => {
     expect(
       within(card()).getByText(/before the last update failed/)
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
 
     await nextPoll();
     expect(cells(rowOf("refusal_check")).Runs).toBe("2");
@@ -441,7 +442,8 @@ describe("when the monitors can't be read", () => {
     expect(
       within(card()).getByText("The monitors could not be read.")
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   const row = MONITORS.monitors[0]!;
@@ -454,6 +456,7 @@ describe("when the monitors can't be read", () => {
     expect(
       within(card()).getByText("The monitors could not be read.")
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 });

@@ -106,7 +106,10 @@ Terminates and Errors.
 
 What is in progress is not in the title block or the footer. The Sessions
 list keeps its In progress column, and on an eval's page each sample that is
-still running shows "open", with a green dot, in the State column.
+still running shows "open", with a green dot, in the State column. The word
+is "open" and not "running" because that is all the server knows: the eval
+has not said the sample is finished, which is also true of a sample whose
+eval stopped without saying so.
 
 **How many samples.** The footer counts the samples listed. It reads "5 of
 120 sample runs" where the server sends how many runs the eval is to make
@@ -141,8 +144,9 @@ would link to the page it is on. A call's row opens the call's page
 and the latest 500 calls of all sessions together, so a busy server may
 hold only some of one session's. Where it does, the footer reads "Latest 50
 of this session's 58 calls", and a hover tip says why. For samples whose
-count may hold a run twice (`recounted`), it leaves the total out: "Latest 4
-of this session's samples".
+count may hold a run twice (`recounted`), the page can't tell whether any
+are missing, and the footer says only how many it lists, "4 samples listed",
+with a hover tip that earlier ones may no longer be listed.
 
 **A session not held any more.** Where the server holds no session of the
 number in the address (it made way for newer ones), where the server has

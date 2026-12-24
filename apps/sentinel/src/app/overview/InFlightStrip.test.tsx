@@ -179,7 +179,8 @@ describe("when the counts can't be read", () => {
     expect(
       within(strip()).getByText(/before the last update failed/)
     ).toBeTruthy();
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
 
     await nextPoll();
     expect(value("Running")).toBe("1");
@@ -193,6 +194,8 @@ describe("when the counts can't be read", () => {
     answer(IN_FLIGHT, "down");
     await renderOverview();
     await nextPoll();
+    await nextPoll();
+    // the strip's read has failed twice in a row
     expect(chip()).toBe("Unreachable");
 
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
@@ -214,7 +217,8 @@ describe("when the counts can't be read", () => {
     answer({ malformed: true });
     await renderOverview();
     expect(value("Running")).toBe("—unknown");
-    expect(chip()).toBe("Unreachable");
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   it("says the same when the status fails too", async () => {

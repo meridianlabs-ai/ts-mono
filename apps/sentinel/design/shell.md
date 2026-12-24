@@ -24,8 +24,9 @@ The top bar and the footer stay put; only the content area scrolls.
 
 The trail says where the page in view is, starting from "Sentinel", which
 leads to Overview. Every part but the last is a link; the last is the page
-in view, in bold, and is marked as the current page for screen readers. The
-word "Health" is not in it.
+in view, in bold, and is marked as the current page for screen readers,
+except on a tab's own page, where the lit tab is what is marked, so that
+"current page" is heard once. The word "Health" is not in it.
 
 | Page | Trail |
 |---|---|
@@ -149,10 +150,11 @@ in view has. Overview and Configuration have no grid and say nothing there.
 | Case | Reads |
 |---|---|
 | Every row the server has is listed | "212 sessions", "1 call", "5 steps" |
-| A filter hides some | "Showing 40 of 500 calls", and a "Clear column filters" link while a column is filtered |
+| A filter hides some | "Showing 40 of 500 calls", and a "Clear filters" link while a column is filtered. The link is never shown without the count beside it |
 | The server has had more than it keeps | "Latest 500 of 1,912 calls" |
 | A session's or a sample's page, where the server has had more of its rows than it keeps | "Latest 50 of this session's 58 calls" |
 | An eval's session, where the server says how many runs it is to make | "6 of 40 sample runs" |
+| An eval's session, where the server's count of its samples may hold a run twice | "4 samples listed" |
 | A call's page, where the sentinel began more steps than the server kept | "First 32 of 40 steps" |
 
 - Where the count is not the plain one, a hover tip says why: the server
@@ -165,8 +167,10 @@ in view has. Overview and Configuration have no grid and say nothing there.
 - The page renders the count through a portal into the footer (`PageCount`
   in `shell/pageCount.tsx`); the shell hands the footer's element to the
   pages through a context. A page with no rows puts nothing there.
-- Under 992px the host and address give way, and under 576px the uptime, so
-  the count and the chip always fit.
+- Under 992px the host and address give way, and under 576px the uptime.
+  Under 576px the count's side also wraps: the count keeps its whole width,
+  and the All / Active choice or the "Clear filters" link goes to a line of
+  its own before the count is cut.
 
 ## The title block
 
@@ -217,14 +221,19 @@ is.
 
 | Chip | When |
 |---|---|
-| "Serving", green | The server says it is serving, and the page's latest reads succeeded |
+| "Serving", green | The server says it is serving, and the page can read it |
 | "Out of service", red | The server says it is not serving |
-| "Unreachable", red | The page can't read the server: the latest read of the status, or of anything else on screen, failed. That is a network failure, an error answer, or an answer of the wrong shape alike |
+| "Unreachable", red | The page can't read the server: the latest read of the status failed; or of anything else on screen that is read again every few seconds, and the read before it too; or of something read once, as the settings are, after its one retry. That is a network failure, an error answer, or an answer of the wrong shape alike |
 | none | Before the first answer |
 
-- "Unreachable" takes the place of the other two for as long as the latest
-  read failed, and clears on the next success. While a failed read is tried
-  again it stays as it was.
+- "Unreachable" takes the place of the other two for as long as that
+  holds, and clears on the next success of the read that failed. While a
+  failed read is tried again it stays as it was.
+- One failed read among the several a page makes does not turn the chip:
+  the next is seconds away, and a chip that went red and green again at
+  each would be announced each time. The card or grid whose read failed
+  still marks its own figures or rows as out of date at once. The status is
+  the exception, as the read that says whether the server is there.
 - The host, address and uptime stay as last read while the chip is red. If
   the server has never answered there is nothing true to show, and the chip
   stands alone.
