@@ -13,6 +13,7 @@ import {
   MODEL_ROLES,
   MONITORS,
   RECENT_EVENTS,
+  RUNS,
   STATUS,
   TASKS,
 } from "./fixtures";
@@ -27,6 +28,7 @@ export const fakeApi = (
   getDecisions: () => Promise.resolve(DECISIONS),
   getRecentEvents: () => Promise.resolve(RECENT_EVENTS),
   getTasks: () => Promise.resolve(TASKS),
+  getRuns: () => Promise.resolve(RUNS),
   getMonitors: () => Promise.resolve(MONITORS),
   getModelRoles: () => Promise.resolve(MODEL_ROLES),
   getEndpoints: () => Promise.resolve(ENDPOINTS),

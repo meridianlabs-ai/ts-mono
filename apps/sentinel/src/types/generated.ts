@@ -115,6 +115,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitors": {
         parameters: {
             query?: never;
@@ -575,6 +591,68 @@ export interface components {
             events: components["schemas"]["RecentEvent"][];
         };
         /**
+         * RunsResponse
+         * @description The samples and sessions whose calls ended latest, as the Samples and sessions page lists them.
+         */
+        RunsResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Capacity */
+            capacity: number;
+            /** Total */
+            total: number;
+            /** Runs */
+            runs: components["schemas"]["SeenRun"][];
+        };
+        /**
+         * SeenRun
+         * @description One row of the Samples and sessions page: a sample of an eval, or a session of an agent no eval names, by the calls of it that ended. It holds counts and times, and nothing a call held: no message, tool call, input, description, metadata or store, no token, and neither a sample's uuid nor the name a caller gave a session.
+         */
+        SeenRun: {
+            /** Number */
+            number: number;
+            /**
+             * Named By
+             * @enum {string}
+             */
+            named_by: "eval" | "header" | "opening";
+            /** Session */
+            session: string | null;
+            /** Eval Id */
+            eval_id: string | null;
+            /** Task */
+            task: string | null;
+            /** Sample Id */
+            sample_id: string | null;
+            /** Epoch */
+            epoch: number | null;
+            /** Attempt */
+            attempt: number | null;
+            /** Calls */
+            calls: number;
+            /** Rejected */
+            rejected: number;
+            /** Terminated */
+            terminated: number;
+            /** Errors */
+            errors: number;
+            /** Judging Time */
+            judging_time: number;
+            /**
+             * Last Call
+             * Format: date-time
+             */
+            last_call: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "terminated" | "finished";
+        };
+        /**
          * SentinelChildrenInfo
          * @description The monitors and protocols one param of a monitor or protocol holds.
          */
@@ -862,6 +940,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TasksResponse"];
+                };
+            };
+        };
+    };
+    runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsResponse"];
                 };
             };
         };

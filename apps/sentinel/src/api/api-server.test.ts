@@ -19,7 +19,10 @@ import {
   RECENT_EVENTS,
   recentError,
   recentEvent,
+  RUNS,
+  sampleRun,
   sentinelNode,
+  sessionRun,
   setting,
   stageDecisions,
   STATUS,
@@ -579,6 +582,71 @@ describe("apiServer", () => {
     await expect(apiServer().getTasks()).rejects.toBeInstanceOf(
       UnexpectedResponseError
     );
+  });
+
+  it("reads the samples and sessions, however each is named", async () => {
+    server.use(http.get("*/api/runs", () => HttpResponse.json(RUNS)));
+    await expect(apiServer().getRuns()).resolves.toEqual(RUNS);
+  });
+
+  it("reads a sample the server sent without its task, id or eval, and a server with none", async () => {
+    for (const body of [
+      {
+        ...RUNS,
+        total: 9,
+        runs: [sampleRun({ task: null, sample_id: null, eval_id: null })],
+      },
+      { ...RUNS, total: 0, runs: [] },
+    ]) {
+      server.use(http.get("*/api/runs", () => HttpResponse.json(body)));
+      await expect(apiServer().getRuns()).resolves.toEqual(body);
+    }
+  });
+
+  it.each([
+    ["a name it doesn't know", [{ ...sampleRun(), named_by: "cookie" }]],
+    ["a state it doesn't know", [{ ...sampleRun(), state: "paused" }]],
+    ["a sample with a session", [sampleRun({ session: "997d1260" })]],
+    ["a sample with no epoch", [sampleRun({ epoch: null })]],
+    ["a sample with no attempt", [sampleRun({ attempt: null })]],
+    ["a session with no digits", [sessionRun({ session: null })]],
+    [
+      "a session whose digits are a name",
+      [sessionRun({ session: "my agent" })],
+    ],
+    ["a session with a task", [sessionRun({ task: "weather_report" })]],
+    ["a session with an eval", [sessionRun({ eval_id: "eval_1" })]],
+    ["a session with an attempt", [sessionRun({ attempt: 1 })]],
+    ["a session an eval ended", [sessionRun({ state: "finished" })]],
+    ["a row with no call", [sampleRun({ calls: 0 })]],
+    ["more rejected than calls", [sampleRun({ calls: 2, rejected: 3 })]],
+    ["more errors than calls", [sampleRun({ calls: 2, errors: 3 })]],
+    [
+      "a call counted as both rejected and an error",
+      [sampleRun({ calls: 2, rejected: 1, terminated: 1, errors: 1 })],
+    ],
+    ["a judging time below zero", [sampleRun({ judging_time: -1 })]],
+    ["a last call that is no time", [sampleRun({ last_call: "lately" })]],
+    ["a number that is no count", [sampleRun({ number: 0 })]],
+    ["one number twice", [sampleRun({ number: 1 }), sessionRun({ number: 1 })]],
+  ])("rejects samples and sessions with %s", async (_, runs) => {
+    const body = { ...RUNS, total: 9, runs };
+    server.use(http.get("*/api/runs", () => HttpResponse.json(body)));
+    await expect(apiServer().getRuns()).rejects.toBeInstanceOf(
+      UnexpectedResponseError
+    );
+  });
+
+  it("rejects more samples and sessions than the server says there have been, or than it holds", async () => {
+    for (const body of [
+      { ...RUNS, total: 2 },
+      { ...RUNS, capacity: 2 },
+    ]) {
+      server.use(http.get("*/api/runs", () => HttpResponse.json(body)));
+      await expect(apiServer().getRuns()).rejects.toBeInstanceOf(
+        UnexpectedResponseError
+      );
+    }
   });
 
   it("rejects more tasks than the server says it holds", async () => {

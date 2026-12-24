@@ -14,6 +14,7 @@ import type {
   ModelRolesResponse,
   MonitorsResponse,
   RecentEventsResponse,
+  RunsResponse,
   StatusResponse,
   TasksResponse,
 } from "../../types/api-types";
@@ -28,6 +29,7 @@ import {
   modelRolesOptions,
   monitorsOptions,
   recentEventsOptions,
+  runsOptions,
   statusOptions,
   tasksOptions,
 } from "./queries";
@@ -70,6 +72,11 @@ export const useRecentEvents = (): Polled<RecentEventsResponse> => {
 
 export const useTasks = (): Polled<TasksResponse> => {
   const query = useQuery(tasksOptions(useApi(), useLive()));
+  return { data: query.data, failing: isFailing(query) };
+};
+
+export const useRuns = (): Polled<RunsResponse> => {
+  const query = useQuery(runsOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 

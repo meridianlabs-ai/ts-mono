@@ -3,6 +3,7 @@ import { Navigate, RouteObject } from "react-router";
 import { ConfigurationPage } from "./configuration/ConfigurationPage";
 import { DecisionsPage } from "./decisions/DecisionsPage";
 import { OverviewPage } from "./overview/OverviewPage";
+import { SamplesPage } from "./samples/SamplesPage";
 import { PageHandle, Shell } from "./shell/Shell";
 import { TasksPage } from "./tasks/TasksPage";
 
@@ -16,6 +17,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <Navigate to="/overview" replace /> },
       { path: "overview", element: <OverviewPage />, handle: withNotice },
       { path: "decisions", element: <DecisionsPage /> },
+      { path: "samples", element: <SamplesPage /> },
       { path: "tasks", element: <TasksPage /> },
       {
         path: "configuration",

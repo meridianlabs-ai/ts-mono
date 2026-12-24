@@ -24,6 +24,8 @@ import type {
   ProcessInfo,
   RecentEvent,
   RecentEventsResponse,
+  RunsResponse,
+  SeenRun,
   SentinelChildrenInfo,
   SentinelNodeInfo,
   SettingGroup,
@@ -409,6 +411,67 @@ const isTasksResponse = (value: unknown): value is TasksResponse =>
   value.tasks.every(isHeldTask) &&
   value.tasks.length <= value.total;
 
+const SESSION = /^[0-9a-f]{8}$/;
+const RUN_STATES: readonly unknown[] = ["open", "terminated", "finished"];
+
+// A sample is named by its eval, and each part of its name is null where the
+// server did not send it. A session has only the digits that tell it apart,
+// and is never finished, as only an eval ends a sample. A call is counted as
+// rejected, terminated or an error at most once, so the three together are no
+// more than the row's calls.
+const isSeenRun = (value: unknown): value is SeenRun => {
+  if (
+    !isRecord(value) ||
+    !isCount(value.number) ||
+    value.number < 1 ||
+    !isCount(value.calls) ||
+    value.calls < 1 ||
+    !isCount(value.rejected) ||
+    !isCount(value.terminated) ||
+    !isCount(value.errors) ||
+    value.rejected + value.terminated + value.errors > value.calls ||
+    !isSeconds(value.judging_time) ||
+    !isTime(value.last_call) ||
+    !RUN_STATES.includes(value.state)
+  ) {
+    return false;
+  }
+  if (value.named_by === "eval") {
+    return (
+      value.session === null &&
+      isNullableString(value.eval_id) &&
+      isNullableString(value.task) &&
+      isNullableString(value.sample_id) &&
+      isCount(value.epoch) &&
+      isCount(value.attempt)
+    );
+  }
+  return (
+    (value.named_by === "header" || value.named_by === "opening") &&
+    typeof value.session === "string" &&
+    SESSION.test(value.session) &&
+    value.eval_id === null &&
+    value.task === null &&
+    value.sample_id === null &&
+    value.epoch === null &&
+    value.attempt === null &&
+    value.state !== "finished"
+  );
+};
+
+// The server holds no more than its capacity, of all there have been, and
+// numbers each row once, which the rows are keyed by.
+const isRunsResponse = (value: unknown): value is RunsResponse =>
+  isRecord(value) &&
+  isTime(value.since) &&
+  isCount(value.capacity) &&
+  isCount(value.total) &&
+  Array.isArray(value.runs) &&
+  value.runs.every(isSeenRun) &&
+  value.runs.length <= value.capacity &&
+  value.runs.length <= value.total &&
+  new Set(value.runs.map((run) => run.number)).size === value.runs.length;
+
 const SCORE_BINS = 10;
 
 const isMonitorFailureInfo = (value: unknown): value is MonitorFailureInfo =>
@@ -590,6 +653,7 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
     getRecentEvents: () =>
       getJson("api/decisions/recent", isRecentEventsResponse),
     getTasks: () => getJson("api/tasks", isTasksResponse),
+    getRuns: () => getJson("api/runs", isRunsResponse),
     getMonitors: () => getJson("api/monitors", isMonitorsResponse),
     getModelRoles: () => getJson("api/model-roles", isModelRolesResponse),
     getEndpoints: () => getJson("api/endpoints", isEndpointsResponse),

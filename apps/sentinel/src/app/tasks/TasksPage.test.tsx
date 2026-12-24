@@ -198,24 +198,6 @@ describe("the Tasks page", () => {
     expect(within(card()).queryByRole("table")).toBeNull();
   });
 
-  it("is busy, with placeholder rows, until the first answer", async () => {
-    answer("hang");
-    await renderPage();
-
-    expect(card().getAttribute("aria-busy")).toBe("true");
-    expect(within(table()).queryAllByRole("row")).toHaveLength(1);
-  });
-
-  it("says the tasks could not be read when the first answer fails", async () => {
-    answer("down");
-    await renderPage();
-    await advance(POLL_MS);
-
-    expect(
-      within(card()).getByText("The tasks could not be read.")
-    ).toBeTruthy();
-  });
-
   it("refuses an answer that is not the shape it expects", async () => {
     answer({ malformed: { total: 1, tasks: [{ task: "swe_fix" }] } });
     await renderPage();
@@ -240,19 +222,5 @@ describe("the Tasks page", () => {
       "new_task",
       "weather_report",
     ]);
-  });
-
-  it("keeps the last rows, and says they are old, when an update fails", async () => {
-    answer(TASKS, "down");
-    await renderPage();
-
-    await advance(POLL_MS);
-
-    expect(rows()).toHaveLength(3);
-    expect(
-      within(card()).getByText(
-        "These tasks are from before the last update failed."
-      )
-    ).toBeTruthy();
   });
 });

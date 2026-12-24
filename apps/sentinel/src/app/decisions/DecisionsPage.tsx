@@ -1,17 +1,16 @@
-import clsx from "clsx";
 import { FC, useState } from "react";
 
 import type { RecentEvent, RecentEventsResponse } from "../../types/api-types";
-import { ConfigCard } from "../configuration/ConfigCard";
-import { clock, dayOf, formatDuration, shortDay } from "../overview/calls";
+import { formatDuration } from "../overview/calls";
 import { Mark } from "../overview/CallsChart";
 import marks from "../overview/Marks.module.css";
+import { Breakable, Missing, ScrollingTable } from "../overview/OverviewTable";
 import {
-  Breakable,
-  Missing,
-  ScrollingTable,
-  StaleNote,
-} from "../overview/OverviewTable";
+  NAME_CELL,
+  PlaceholderRows,
+  TableCard,
+  TimeCell,
+} from "../overview/TableCard";
 import table from "../overview/Tables.module.css";
 import { useRecentEvents } from "../server/polled";
 import { Choice } from "../shell/Choice";
@@ -39,8 +38,6 @@ const HELP = {
   call: "The call's request_id or exchange in the record log, where the explanation is",
 };
 
-// Rows drawn while the first answer loads, so the card doesn't jump far.
-const LOADING_ROWS = 3;
 const COLUMNS = 7;
 
 /**
@@ -50,53 +47,41 @@ const COLUMNS = 7;
 export const DecisionsPage: FC = () => {
   const { data, failing } = useRecentEvents();
   const [filter, setFilter] = useState<Filter>("all");
-  const loading = data === undefined && !failing;
-  const stale = data !== undefined && failing;
-  const note = data && heldNote(data.events.length, data.total);
-
   return (
-    <div className={clsx(marks.marks, styles.page)}>
-      <div className={styles.card}>
-        <ConfigCard
-          title="Recent decisions"
-          hint={HINT}
-          busy={loading}
-          control={
-            data &&
-            data.events.length > 0 && (
-              <Choice
-                label="Show"
-                size="medium"
-                options={FILTERS.map((id) => ({
-                  id,
-                  label: filterLabel(id, data.events),
-                }))}
-                selected={filter}
-                onChange={(id) => {
-                  if (isFilter(id)) setFilter(id);
-                }}
-              />
-            )
-          }
-        >
-          {data === undefined && failing ? (
-            <p className={table.message}>
-              The recent decisions could not be read.
-            </p>
-          ) : data?.events.length === 0 ? (
-            <p className={table.message}>
-              No rejects, terminates or errors since the server started.
-            </p>
-          ) : (
-            <>
-              {stale && <StaleNote what="events" />}
-              <EventsTable data={data} filter={filter} stale={stale} />
-              {note && <p className={styles.held}>{note}</p>}
-            </>
-          )}
-        </ConfigCard>
-      </div>
-    </div>
+    <TableCard
+      title="Recent decisions"
+      hint={HINT}
+      className={marks.marks}
+      rows={data?.events.length}
+      failing={failing}
+      unread="The recent decisions could not be read."
+      none="No rejects, terminates or errors since the server started."
+      what="events"
+      note={data && heldNote(data.events.length, data.total)}
+      control={
+        data &&
+        data.events.length > 0 && (
+          <Choice
+            label="Show"
+            size="medium"
+            options={FILTERS.map((id) => ({
+              id,
+              label: filterLabel(id, data.events),
+            }))}
+            selected={filter}
+            onChange={(id) => {
+              if (isFilter(id)) setFilter(id);
+            }}
+          />
+        )
+      }
+    >
+      <EventsTable
+        data={data}
+        filter={filter}
+        stale={data !== undefined && failing}
+      />
+    </TableCard>
   );
 };
 
@@ -144,15 +129,7 @@ const EventsTable: FC<EventsTableProps> = ({ data, filter, stale }) => {
       </thead>
       <tbody>
         {rows === undefined ? (
-          Array.from({ length: LOADING_ROWS }, (_, i) => (
-            <tr key={i} aria-hidden="true">
-              {Array.from({ length: COLUMNS }, (_, j) => (
-                <td key={j}>
-                  <span className={table.placeholder} />
-                </td>
-              ))}
-            </tr>
-          ))
+          <PlaceholderRows columns={COLUMNS} />
         ) : rows.length === 0 ? (
           <tr>
             <td colSpan={COLUMNS} className={styles.none}>
@@ -171,9 +148,7 @@ const EventRow: FC<{ event: RecentEvent }> = ({ event }) => {
   const at = Date.parse(event.at);
   return (
     <tr data-kind={event.kind}>
-      <td className={styles.time} title={`${dayOf(at)} ${clock(at, true)}`}>
-        <span className={styles.day}>{shortDay(at)}</span> {clock(at, true)}
-      </td>
+      <TimeCell at={at} />
       <td>
         <svg aria-hidden="true" width={10} height={10} className={styles.key}>
           <Mark series={SERIES[event.kind]} cx={5} cy={5} />
@@ -186,17 +161,17 @@ const EventRow: FC<{ event: RecentEvent }> = ({ event }) => {
           </>
         )}
       </td>
-      <td className={styles.name}>
+      <td className={NAME_CELL}>
         {event.stage === null ? <Missing /> : <Breakable text={event.stage} />}
       </td>
-      <td className={styles.name}>
+      <td className={NAME_CELL}>
         {event.decided_by === null ? (
           <Missing />
         ) : (
           <Breakable text={event.decided_by} />
         )}
       </td>
-      <td className={styles.name}>
+      <td className={NAME_CELL}>
         {event.monitors.length === 0 ? (
           <Missing />
         ) : (
@@ -223,7 +198,7 @@ const EventRow: FC<{ event: RecentEvent }> = ({ event }) => {
           formatDuration(event.judging_time)
         )}
       </td>
-      <td className={styles.name}>{event.call_id ?? <Missing />}</td>
+      <td className={NAME_CELL}>{event.call_id ?? <Missing />}</td>
     </tr>
   );
 };

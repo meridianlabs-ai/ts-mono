@@ -1,0 +1,40 @@
+/* Room for a row's ten cells without squeezing the names. */
+.table {
+  min-width: 1000px;
+}
+
+.nameColumn {
+  width: 26%;
+}
+
+.clientColumn {
+  width: 4.5rem;
+}
+
+.evalColumn {
+  width: 12%;
+}
+
+/* A day and a time to the second, on one line. */
+.timeColumn {
+  width: 9.5rem;
+}
+
+/* The longest state's name, terminated, unbroken. */
+.stateColumn {
+  width: 6.5rem;
+}
+
+/* Between the parts of a sample's name. */
+.dot {
+  color: var(--bs-secondary-color);
+}
+
+/* A run the sentinel ended stands out from the open ones. */
+.terminated {
+  font-weight: 600;
+}
+
+.finished {
+  color: var(--bs-secondary-color);
+}
