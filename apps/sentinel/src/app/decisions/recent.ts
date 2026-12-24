@@ -37,5 +37,15 @@ export const heldNote = (held: number, total: number): string | undefined =>
     ? `The latest ${formatCount(held)} of ${plural(total, "event")}. Older ones are in the record log.`
     : undefined;
 
+const NONE: Record<Kind, string> = {
+  reject: "No rejects among these events.",
+  terminate: "No terminates among these events.",
+  error: "No errors among these events.",
+};
+
+/** Said where a filter shows none of the events held. */
+export const noneOf = (filter: Filter): string =>
+  filter === "all" ? "No events." : NONE[filter];
+
 /** A monitor's score, to two places: "0.90". */
 export const formatScore = (score: number): string => score.toFixed(2);

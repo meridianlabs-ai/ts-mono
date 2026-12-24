@@ -501,6 +501,21 @@ describe("apiServer", () => {
     await expect(apiServer().getRecentEvents()).resolves.toEqual(RECENT_EVENTS);
   });
 
+  it("reads events whose call the server kept no id of", async () => {
+    const body = {
+      ...RECENT_EVENTS,
+      total: 2,
+      events: [
+        recentError("busy", { call_id: null }),
+        recentEvent({ call_id: null }),
+      ],
+    };
+    server.use(
+      http.get("*/api/decisions/recent", () => HttpResponse.json(body))
+    );
+    await expect(apiServer().getRecentEvents()).resolves.toEqual(body);
+  });
+
   it("reads recent events from a server that has none", async () => {
     const body = { ...RECENT_EVENTS, total: 0, events: [] };
     server.use(
@@ -513,7 +528,20 @@ describe("apiServer", () => {
     ["a kind it doesn't know", [{ ...recentEvent(), kind: "modify" }]],
     ["a decision with no stage", [recentEvent({ stage: null })]],
     ["a decision with no judging time", [recentEvent({ judging_time: null })]],
-    ["a decision with no step", [recentEvent({ step_id: null })]],
+    [
+      "a decision with a judging time below zero",
+      [recentEvent({ judging_time: -1 })],
+    ],
+    ["an error with a decider", [recentError("busy", { decided_by: "gate" })]],
+    [
+      "an error with a judging time",
+      [recentError("busy", { judging_time: 1 })],
+    ],
+    [
+      "an error with a monitor's score",
+      [recentError("busy", { monitors: [{ path: "m", score: 0.5 }] })],
+    ],
+    ["two events of one number", [recentEvent(), recentEvent()]],
     ["a decision with a reason", [recentEvent({ reason: "busy" })]],
     ["an error with no reason", [recentError("busy", { reason: null })]],
     ["an error with a stage", [recentError("busy", { stage: "tool_call" })]],

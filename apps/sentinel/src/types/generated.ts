@@ -488,9 +488,11 @@ export interface components {
         };
         /**
          * RecentEvent
-         * @description One row of the Decisions page: a step the sentinel rejected or ended its run at, or a call it failed to judge. It says what happened and holds nothing that was said: no message, tool call, explanation, metadata or exception, and no eval, task or sample.
+         * @description One row of the Decisions page: a step the sentinel rejected or ended its run at, or a call it failed to judge. It says what happened and holds nothing that was said: no message, tool call or its id, explanation, metadata or exception, and no eval, task or sample.
          */
         RecentEvent: {
+            /** Number */
+            number: number;
             /**
              * At
              * Format: date-time
@@ -511,8 +513,8 @@ export interface components {
             monitors: components["schemas"]["MonitorScoreInfo"][];
             /** Judging Time */
             judging_time: number | null;
-            /** Step Id */
-            step_id: string | null;
+            /** Call Id */
+            call_id: string | null;
         };
         /**
          * RecentEventsResponse

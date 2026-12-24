@@ -22,10 +22,10 @@ The header and footer stay put; only the content area scrolls.
 
 ## Routes and tabs
 
-The router uses the URL hash (`#/overview`, `#/configuration`), as Scout
-does, so the server only ever has to serve `index.html` at `/`. `#/` and any
-unknown path go to Overview. Only the two tabs in scope are shown (the plan's
-answer to open question 2).
+The router uses the URL hash (`#/overview`, `#/decisions`,
+`#/configuration`), as Scout does, so the server only ever has to serve
+`index.html` at `/`. `#/` and any unknown path go to Overview. Only the tabs
+that are built are shown (the plan's answer to open question 2).
 
 ## Live and Paused
 

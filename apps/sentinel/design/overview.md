@@ -68,7 +68,8 @@ looks cut off.
 **The lanes.** Under the area, on the same time axis: terminate as a red
 square, reject as an orange dot (larger when a bucket holds more than one),
 errors as a dark triangle. The shapes differ, so they read without colour.
-The marks are not links yet; the Decisions tab they will lead to isn't built.
+The marks are not links: the chart counts calls, and the Decisions page lists
+steps (see `decisions.md`).
 
 **Time.** The x-axis labels are clock times in the viewer's own time zone,
 on a 24-hour clock, at round times. The design asks for five labels; they

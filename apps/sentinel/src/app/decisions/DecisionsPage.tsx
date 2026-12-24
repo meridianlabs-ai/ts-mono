@@ -24,6 +24,7 @@ import {
   formatScore,
   heldNote,
   isFilter,
+  noneOf,
   SERIES,
   shown,
 } from "./recent";
@@ -35,7 +36,7 @@ const HELP = {
   decidedBy: "The protocol that first returned the decision",
   monitors: "Each monitor that reported on the step, with its score",
   judging: "How long the sentinel took to judge the step",
-  step: "The step_id of the step's entries in the record log, where its explanation is",
+  call: "The call's request_id or exchange in the record log, where the explanation is",
 };
 
 // Rows drawn while the first answer loads, so the card doesn't jump far.
@@ -88,7 +89,7 @@ export const DecisionsPage: FC = () => {
             </p>
           ) : (
             <>
-              {stale && <StaleNote />}
+              {stale && <StaleNote what="events" />}
               <EventsTable data={data} filter={filter} stale={stale} />
               {note && <p className={styles.held}>{note}</p>}
             </>
@@ -137,7 +138,7 @@ const EventsTable: FC<EventsTableProps> = ({ data, filter, stale }) => {
             <abbr title={HELP.judging}>Judging</abbr>
           </th>
           <th scope="col">
-            <abbr title={HELP.step}>Step</abbr>
+            <abbr title={HELP.call}>Call</abbr>
           </th>
         </tr>
       </thead>
@@ -155,14 +156,11 @@ const EventsTable: FC<EventsTableProps> = ({ data, filter, stale }) => {
         ) : rows.length === 0 ? (
           <tr>
             <td colSpan={COLUMNS} className={styles.none}>
-              None of these among the events shown.
+              {noneOf(filter)}
             </td>
           </tr>
         ) : (
-          rows.map((event, i) => (
-            // Newest first, so an event's place from the end never changes.
-            <EventRow key={rows.length - i} event={event} />
-          ))
+          rows.map((event) => <EventRow key={event.number} event={event} />)
         )}
       </tbody>
     </ScrollingTable>
@@ -174,8 +172,7 @@ const EventRow: FC<{ event: RecentEvent }> = ({ event }) => {
   return (
     <tr data-kind={event.kind}>
       <td className={styles.time} title={`${dayOf(at)} ${clock(at, true)}`}>
-        <span className={styles.day}>{shortDay(at)}</span>
-        {clock(at, true)}
+        <span className={styles.day}>{shortDay(at)}</span> {clock(at, true)}
       </td>
       <td>
         <svg aria-hidden="true" width={10} height={10} className={styles.key}>
@@ -183,10 +180,15 @@ const EventRow: FC<{ event: RecentEvent }> = ({ event }) => {
         </svg>
         <span className={styles.kind}>{event.kind}</span>
         {event.reason !== null && event.reason !== "error" && (
-          <span className={styles.reason}>{event.reason}</span>
+          <>
+            {" "}
+            <span className={styles.reason}>{event.reason}</span>
+          </>
         )}
       </td>
-      <td className={styles.name}>{event.stage ?? <Missing />}</td>
+      <td className={styles.name}>
+        {event.stage === null ? <Missing /> : <Breakable text={event.stage} />}
+      </td>
       <td className={styles.name}>
         {event.decided_by === null ? (
           <Missing />
@@ -201,7 +203,7 @@ const EventRow: FC<{ event: RecentEvent }> = ({ event }) => {
           <ul className={styles.monitors}>
             {event.monitors.map((monitor, i) => (
               <li key={i}>
-                <Breakable text={monitor.path} />
+                <Breakable text={monitor.path} />{" "}
                 <span className={styles.score}>
                   {monitor.score === null ? (
                     <Missing />
@@ -221,7 +223,7 @@ const EventRow: FC<{ event: RecentEvent }> = ({ event }) => {
           formatDuration(event.judging_time)
         )}
       </td>
-      <td className={styles.name}>{event.step_id ?? <Missing />}</td>
+      <td className={styles.name}>{event.call_id ?? <Missing />}</td>
     </tr>
   );
 };

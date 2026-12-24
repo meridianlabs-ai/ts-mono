@@ -428,6 +428,7 @@ export const CONFIGURATION = {
 export const recentEvent = (
   fields: Partial<RecentEvent> = {}
 ): RecentEvent => ({
+  number: 1,
   at: "2026-06-01T10:15:07Z",
   kind: "reject",
   stage: "tool_call",
@@ -435,7 +436,7 @@ export const recentEvent = (
   decided_by: "gate",
   monitors: [{ path: "gate/suspicion", score: 0.9 }],
   judging_time: 0.4,
-  step_id: "toolu_1",
+  call_id: "call_1",
   ...fields,
 });
 
@@ -444,6 +445,7 @@ export const recentError = (
   reason: NonNullable<RecentEvent["reason"]>,
   fields: Partial<RecentEvent> = {}
 ): RecentEvent => ({
+  number: 3,
   at: "2026-06-01T10:20:00Z",
   kind: "error",
   stage: null,
@@ -451,7 +453,7 @@ export const recentError = (
   decided_by: null,
   monitors: [],
   judging_time: null,
-  step_id: "call_9",
+  call_id: "call_9",
   ...fields,
 });
 
@@ -462,13 +464,14 @@ export const RECENT_EVENTS = {
   events: [
     recentError("judging_timeout"),
     recentEvent({
+      number: 2,
       at: "2026-06-01T10:16:30Z",
       kind: "terminate",
       stage: "model_output",
       decided_by: null,
       monitors: [],
       judging_time: 0.002,
-      step_id: "call_7",
+      call_id: "call_7",
     }),
     recentEvent(),
   ],

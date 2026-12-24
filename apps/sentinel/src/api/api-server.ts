@@ -324,14 +324,15 @@ const isMonitorScoreInfo = (value: unknown): value is MonitorScoreInfo =>
 
 const ERROR_REASONS: readonly unknown[] = ["error", "judging_timeout", "busy"];
 
-// A decision is a step's: it has a stage, a judging time and the step's id.
-// An error is a call's, so it has a reason and none of a step's fields.
+// A decision is a step's: it has a stage and a judging time. An error is a
+// call's, so it has a reason and none of a step's fields.
 const isRecentEvent = (value: unknown): value is RecentEvent => {
   if (
     !isRecord(value) ||
+    !isCount(value.number) ||
     !isTime(value.at) ||
     !isNullableString(value.decided_by) ||
-    !isNullableString(value.step_id) ||
+    !isNullableString(value.call_id) ||
     !Array.isArray(value.monitors) ||
     !value.monitors.every(isMonitorScoreInfo)
   ) {
@@ -350,12 +351,12 @@ const isRecentEvent = (value: unknown): value is RecentEvent => {
     (value.kind === "reject" || value.kind === "terminate") &&
     STAGES.includes(value.stage) &&
     value.reason === null &&
-    isSeconds(value.judging_time) &&
-    typeof value.step_id === "string"
+    isSeconds(value.judging_time)
   );
 };
 
-// The server holds no more than its capacity, of all there have been.
+// The server holds no more than its capacity, of all there have been, and
+// numbers each event once, which the rows are keyed by.
 const isRecentEventsResponse = (
   value: unknown
 ): value is RecentEventsResponse =>
@@ -366,7 +367,9 @@ const isRecentEventsResponse = (
   Array.isArray(value.events) &&
   value.events.every(isRecentEvent) &&
   value.events.length <= value.capacity &&
-  value.events.length <= value.total;
+  value.events.length <= value.total &&
+  new Set(value.events.map((event) => event.number)).size ===
+    value.events.length;
 
 const SCORE_BINS = 10;
 

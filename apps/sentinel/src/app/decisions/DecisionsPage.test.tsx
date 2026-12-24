@@ -120,12 +120,12 @@ describe("the Decisions page", () => {
       "Decided by",
       "Monitors",
       "Judging",
-      "Step",
+      "Call",
     ]);
     expect(rows().map((row) => cells(row).slice(1))).toEqual([
-      ["errorjudging_timeout", "—none", "—none", "—none", "—none", "call_9"],
+      ["error judging_timeout", "—none", "—none", "—none", "—none", "call_9"],
       ["terminate", "model_output", "—none", "—none", "2.0ms", "call_7"],
-      ["reject", "tool_call", "gate", "gate/suspicion0.90", "400ms", "toolu_1"],
+      ["reject", "tool_call", "gate", "gate/suspicion 0.90", "400ms", "call_1"],
     ]);
   });
 
@@ -134,15 +134,15 @@ describe("the Decisions page", () => {
     await renderPage();
 
     const [time] = within(rows()[0]!).getAllByRole("cell");
-    expect(time?.textContent).toMatch(/Jun 1\s*15:45:07/);
+    expect(time?.textContent).toBe("Jun 1 15:45:07");
     expect(time?.getAttribute("title")).toBe("Jun 1, 2026 15:45:07");
   });
 
   it("says a failure to judge without repeating the word error", async () => {
-    answer(holding([recentError("error"), recentError("busy")]));
+    answer(holding([recentError("error"), recentError("busy", { number: 2 })]));
     await renderPage();
 
-    expect(rows().map((row) => cells(row)[1])).toEqual(["error", "errorbusy"]);
+    expect(rows().map((row) => cells(row)[1])).toEqual(["error", "error busy"]);
   });
 
   it("shows a score that is no number as none", async () => {
@@ -151,7 +151,7 @@ describe("the Decisions page", () => {
     );
     await renderPage();
 
-    expect(cells(rows()[0]!)[4]).toBe("broken—none");
+    expect(cells(rows()[0]!)[4]).toBe("broken —none");
   });
 
   it("shows one kind at a time, with how many of each it holds", async () => {
@@ -168,7 +168,7 @@ describe("the Decisions page", () => {
 
     show(/^errors/);
     expect(rows().map((row) => cells(row)[1])).toEqual([
-      "errorjudging_timeout",
+      "error judging_timeout",
     ]);
 
     show(/^All/);
@@ -181,13 +181,16 @@ describe("the Decisions page", () => {
 
     show(/^terminate/);
 
-    expect(rows().map(cells)).toEqual([
-      ["None of these among the events shown."],
-    ]);
+    expect(rows().map(cells)).toEqual([["No terminates among these events."]]);
   });
 
   it("says how many it holds of how many there have been", async () => {
-    answer(holding([recentEvent(), recentEvent()], 1_234));
+    answer(
+      holding(
+        [recentEvent({ number: 1_234 }), recentEvent({ number: 1_233 })],
+        1_234
+      )
+    );
     await renderPage();
 
     expect(
@@ -248,14 +251,45 @@ describe("the Decisions page", () => {
   it("shows a new event when the server next answers", async () => {
     answer(
       holding([recentEvent()]),
-      holding([recentError("busy"), recentEvent()])
+      holding([recentError("busy", { number: 2 }), recentEvent()])
     );
     await renderPage();
     expect(rows()).toHaveLength(1);
 
     await advance(POLL_MS);
 
-    expect(rows().map((row) => cells(row)[1])).toEqual(["errorbusy", "reject"]);
+    expect(rows().map((row) => cells(row)[1])).toEqual([
+      "error busy",
+      "reject",
+    ]);
+  });
+
+  it("keeps the kind chosen as new events arrive, with their counts", async () => {
+    answer(
+      holding([recentEvent()]),
+      holding([
+        recentEvent({ number: 3, call_id: "call_3" }),
+        recentError("busy", { number: 2 }),
+        recentEvent(),
+      ])
+    );
+    await renderPage();
+    show(/^reject/);
+
+    await advance(POLL_MS);
+
+    expect(rows().map((row) => cells(row)[6])).toEqual(["call_3", "call_1"]);
+    const group = within(screen.getByRole("group", { name: "Show" }));
+    expect(
+      group.getAllByRole("button").map((button) => button.textContent)
+    ).toEqual(["All 3", "reject 2", "terminate 0", "errors 1"]);
+  });
+
+  it("shows a dash for a call whose id the server did not keep", async () => {
+    answer(holding([recentEvent({ call_id: null })]));
+    await renderPage();
+
+    expect(cells(rows()[0]!)[6]).toBe("—none");
   });
 
   it("keeps the last events on screen when an update fails", async () => {
@@ -268,7 +302,7 @@ describe("the Decisions page", () => {
     expect(rows()).toHaveLength(3);
     expect(
       within(card()).getByText(
-        "These counts are from before the last update failed."
+        "These events are from before the last update failed."
       )
     ).toBeTruthy();
   });
