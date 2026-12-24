@@ -6,6 +6,8 @@ import type {
   CallsWindow,
   ConfigurationResponse,
   DecisionsResponse,
+  EndedCall,
+  EndedCallsResponse,
   EndpointInfo,
   EndpointsResponse,
   EndpointUse,
@@ -472,6 +474,93 @@ const isRunsResponse = (value: unknown): value is RunsResponse =>
   value.runs.length <= value.total &&
   new Set(value.runs.map((run) => run.number)).size === value.runs.length;
 
+const CALL_STAGES: readonly unknown[] = [
+  "model_input",
+  "model_output",
+  "tool_call",
+  "tool_result",
+];
+const OUTCOMES: readonly unknown[] = ["proceed", "reject", "terminate"];
+const REASONS: readonly unknown[] = [
+  "unreadable",
+  "unregistered",
+  "judging_timeout",
+  "client_timeout",
+  "error",
+  "provider_error",
+  "cut_off",
+  "replaced_attempt",
+  "cancelled",
+  "result_under_review",
+  "expired",
+  "busy",
+  "completed",
+  "terminated",
+  "other",
+];
+const CALL_MARKS: readonly unknown[] = ["terminate", "errors", "reject"];
+
+// Whose a call was, as a row of the runs is named: a sample's, a session's,
+// or no one's, where every part is null.
+const isNamed = (value: Record<string, unknown>): boolean => {
+  if (value.named_by === "eval") {
+    return (
+      value.session === null &&
+      isNullableString(value.eval_id) &&
+      isNullableString(value.task) &&
+      isNullableString(value.sample_id) &&
+      isCount(value.epoch) &&
+      isCount(value.attempt)
+    );
+  }
+  return (
+    (value.named_by === null
+      ? value.session === null
+      : (value.named_by === "header" || value.named_by === "opening") &&
+        typeof value.session === "string" &&
+        SESSION.test(value.session)) &&
+    value.eval_id === null &&
+    value.task === null &&
+    value.sample_id === null &&
+    value.epoch === null &&
+    value.attempt === null
+  );
+};
+
+// A call was decided or it was not judged, so it has an outcome or a reason
+// and never both. Its mark follows from them as the Calls chart counts it: a
+// terminate is marked so, and only a call that was not judged is an error.
+const isEndedCall = (value: unknown): value is EndedCall =>
+  isRecord(value) &&
+  isCount(value.number) &&
+  value.number >= 1 &&
+  isTime(value.ended) &&
+  isNamed(value) &&
+  (value.stage === null || CALL_STAGES.includes(value.stage)) &&
+  (value.outcome === null
+    ? REASONS.includes(value.reason)
+    : OUTCOMES.includes(value.outcome) && value.reason === null) &&
+  (value.mark === null || CALL_MARKS.includes(value.mark)) &&
+  (value.outcome === "terminate") === (value.mark === "terminate") &&
+  (value.mark !== "errors" || value.outcome === null) &&
+  (value.outcome !== "reject" || value.mark === "reject") &&
+  (value.judging_time === null ||
+    (isSeconds(value.judging_time) && value.outcome !== null)) &&
+  isNullableString(value.call_id);
+
+// The server holds no more than its capacity, of all that have ended, and
+// numbers each call once, which the rows are keyed by.
+const isEndedCallsResponse = (value: unknown): value is EndedCallsResponse =>
+  isRecord(value) &&
+  isTime(value.since) &&
+  isCount(value.capacity) &&
+  isCount(value.total) &&
+  Array.isArray(value.calls) &&
+  value.calls.every(isEndedCall) &&
+  value.calls.length <= value.capacity &&
+  value.calls.length <= value.total &&
+  new Set(value.calls.map((call) => call.number)).size === value.calls.length;
+
 const SCORE_BINS = 10;
 
 const isMonitorFailureInfo = (value: unknown): value is MonitorFailureInfo =>
@@ -654,6 +743,7 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
       getJson("api/decisions/recent", isRecentEventsResponse),
     getTasks: () => getJson("api/tasks", isTasksResponse),
     getRuns: () => getJson("api/runs", isRunsResponse),
+    getEndedCalls: () => getJson("api/calls/recent", isEndedCallsResponse),
     getMonitors: () => getJson("api/monitors", isMonitorsResponse),
     getModelRoles: () => getJson("api/model-roles", isModelRolesResponse),
     getEndpoints: () => getJson("api/endpoints", isEndpointsResponse),

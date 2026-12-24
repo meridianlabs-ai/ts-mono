@@ -127,8 +127,9 @@ describe("header", () => {
     expect(overview()).toBeTruthy();
     expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Overview",
-      "Decisions",
+      "Calls",
       "Samples & sessions",
+      "Decisions",
       "Tasks",
       "Configuration",
     ]);

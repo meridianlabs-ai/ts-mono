@@ -2,12 +2,10 @@ import clsx from "clsx";
 import { FC } from "react";
 
 import type { RunsResponse, SeenRun } from "../../types/api-types";
-import { formatCount } from "../overview/calls";
-import { Breakable, Missing, ScrollingTable } from "../overview/OverviewTable";
+import { ScrollingTable } from "../overview/OverviewTable";
 import {
   Figure,
   NAME_CELL,
-  NotShown,
   PlaceholderRows,
   ROW_NAME,
   TableCard,
@@ -16,7 +14,8 @@ import {
 import table from "../overview/Tables.module.css";
 import { useRuns } from "../server/polled";
 
-import { client, heldNote, judgingTotal, sessionName } from "./samples";
+import { client, EvalId, RunName } from "./RunName";
+import { heldNote, judgingTotal } from "./samples";
 import styles from "./SamplesPage.module.css";
 
 const HINT =
@@ -35,7 +34,6 @@ const HELP = {
   lastCall: "When a call of it last ended",
   state:
     "open; terminated while the latest call to end was ended by the sentinel; finished once the eval ended the sample",
-  unnamed: "What the eval sent doesn't look like what it should be",
 };
 
 const COLUMNS = 10;
@@ -126,53 +124,16 @@ const RunsTable: FC<RunsTableProps> = ({ data, stale }) => (
   </ScrollingTable>
 );
 
-const Unnamed: FC<{ what: string }> = ({ what }) => (
-  <NotShown what={what} why={HELP.unnamed} />
-);
-
-const Dot: FC = () => <span className={styles.dot}> · </span>;
-
-// A sample's name, "weather_report · 4 · epoch 1", each part said to be not
-// shown where the server left it out.
-const SampleName: FC<{ run: SeenRun }> = ({ run }) => (
-  <>
-    {run.task === null ? (
-      <Unnamed what="task" />
-    ) : (
-      <Breakable text={run.task} />
-    )}
-    <Dot />
-    {run.sample_id === null ? (
-      <Unnamed what="id" />
-    ) : (
-      <Breakable text={run.sample_id} />
-    )}
-    {run.epoch !== null && (
-      <>
-        <Dot />
-        epoch {formatCount(run.epoch)}
-      </>
-    )}
-  </>
-);
-
 const RunRow: FC<{ run: SeenRun }> = ({ run }) => {
   const last = Date.parse(run.last_call);
-  const sample = run.named_by === "eval";
   return (
     <tr>
       <th scope="row" className={ROW_NAME}>
-        {sample ? <SampleName run={run} /> : sessionName(run)}
+        <RunName named={run} />
       </th>
       <td>{client(run)}</td>
       <td className={NAME_CELL}>
-        {run.eval_id !== null ? (
-          run.eval_id
-        ) : sample ? (
-          <Unnamed what="id" />
-        ) : (
-          <Missing />
-        )}
+        <EvalId named={run} />
       </td>
       <Figure value={run.attempt} />
       <Figure value={run.calls} />

@@ -6,6 +6,7 @@ import {
   calls,
   CONFIGURATION,
   DECISIONS,
+  ENDED_CALLS,
   ENDPOINTS,
   endpointUse,
   evalTask,
@@ -19,9 +20,12 @@ import {
   RECENT_EVENTS,
   recentError,
   recentEvent,
+  refusedCall,
   RUNS,
+  sampleCall,
   sampleRun,
   sentinelNode,
+  sessionCall,
   sessionRun,
   setting,
   stageDecisions,
@@ -644,6 +648,88 @@ describe("apiServer", () => {
     ]) {
       server.use(http.get("*/api/runs", () => HttpResponse.json(body)));
       await expect(apiServer().getRuns()).rejects.toBeInstanceOf(
+        UnexpectedResponseError
+      );
+    }
+  });
+
+  it("reads the calls that ended, whoever's each was", async () => {
+    server.use(
+      http.get("*/api/calls/recent", () => HttpResponse.json(ENDED_CALLS))
+    );
+    await expect(apiServer().getEndedCalls()).resolves.toEqual(ENDED_CALLS);
+  });
+
+  it("reads a call the server sent without its sample's name or its own id, and a server with none", async () => {
+    for (const body of [
+      {
+        ...ENDED_CALLS,
+        calls: [
+          sampleCall({ task: null, sample_id: null, eval_id: null }),
+          sessionCall({ call_id: null, stage: null }),
+          sampleCall({ number: 9, mark: "reject" }),
+          refusedCall({ reason: "other", mark: null }),
+        ],
+      },
+      { ...ENDED_CALLS, total: 0, calls: [] },
+    ]) {
+      server.use(http.get("*/api/calls/recent", () => HttpResponse.json(body)));
+      await expect(apiServer().getEndedCalls()).resolves.toEqual(body);
+    }
+  });
+
+  it.each([
+    ["a name it doesn't know", [{ ...sampleCall(), named_by: "cookie" }]],
+    ["a sample's call with a session", [sampleCall({ session: "997d1260" })]],
+    ["a sample's call with no epoch", [sampleCall({ epoch: null })]],
+    ["a sample's call with no attempt", [sampleCall({ attempt: null })]],
+    [
+      "a session that is not 8 hex digits",
+      [sessionCall({ session: "rm -rf" })],
+    ],
+    ["a session's call with a task", [sessionCall({ task: "weather_report" })]],
+    ["no one's call with a session", [refusedCall({ session: "997d1260" })]],
+    ["no one's call with an eval", [refusedCall({ eval_id: "eval_1" })]],
+    ["a stage it doesn't know", [{ ...sampleCall(), stage: "thinking" }]],
+    ["an outcome it doesn't know", [{ ...sampleCall(), outcome: "maybe" }]],
+    ["a reason it doesn't know", [{ ...refusedCall(), reason: "ask me" }]],
+    ["a mark it doesn't know", [{ ...sampleCall(), mark: "star" }]],
+    ["an outcome and a reason", [sampleCall({ reason: "busy" })]],
+    ["neither an outcome nor a reason", [refusedCall({ reason: null })]],
+    [
+      "a terminate the chart doesn't mark",
+      [sampleCall({ outcome: "terminate" })],
+    ],
+    [
+      "a terminate mark on a call that went on",
+      [sampleCall({ mark: "terminate" })],
+    ],
+    ["an error mark on a decided call", [sampleCall({ mark: "errors" })]],
+    ["a reject the chart doesn't mark", [sampleCall({ outcome: "reject" })]],
+    ["a judging time on a call not judged", [refusedCall({ judging_time: 1 })]],
+    ["a judging time below zero", [sampleCall({ judging_time: -1 })]],
+    ["an end that is no time", [sampleCall({ ended: "lately" })]],
+    ["a number that is no count", [sampleCall({ number: 0 })]],
+    ["a call id that is no string", [{ ...sampleCall(), call_id: 7 }]],
+    [
+      "one number twice",
+      [sampleCall({ number: 1 }), sessionCall({ number: 1 })],
+    ],
+  ])("rejects calls with %s", async (_, calls) => {
+    const body = { ...ENDED_CALLS, total: 9, calls };
+    server.use(http.get("*/api/calls/recent", () => HttpResponse.json(body)));
+    await expect(apiServer().getEndedCalls()).rejects.toBeInstanceOf(
+      UnexpectedResponseError
+    );
+  });
+
+  it("rejects more calls than the server says have ended, or than it holds", async () => {
+    for (const body of [
+      { ...ENDED_CALLS, total: 3 },
+      { ...ENDED_CALLS, capacity: 3 },
+    ]) {
+      server.use(http.get("*/api/calls/recent", () => HttpResponse.json(body)));
+      await expect(apiServer().getEndedCalls()).rejects.toBeInstanceOf(
         UnexpectedResponseError
       );
     }

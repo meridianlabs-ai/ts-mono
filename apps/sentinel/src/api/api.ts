@@ -3,6 +3,7 @@ import type {
   CallsWindow,
   ConfigurationResponse,
   DecisionsResponse,
+  EndedCallsResponse,
   EndpointsResponse,
   InFlightResponse,
   ModelRolesResponse,
@@ -22,6 +23,7 @@ export interface SentinelUiApi {
   getRecentEvents(): Promise<RecentEventsResponse>;
   getTasks(): Promise<TasksResponse>;
   getRuns(): Promise<RunsResponse>;
+  getEndedCalls(): Promise<EndedCallsResponse>;
   getMonitors(): Promise<MonitorsResponse>;
   getModelRoles(): Promise<ModelRolesResponse>;
   getEndpoints(): Promise<EndpointsResponse>;
