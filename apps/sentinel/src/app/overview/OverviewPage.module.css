@@ -28,8 +28,8 @@
 
 /* Cards side by side, the wide one taking the width the narrower one
    doesn't need, that stack on a narrow screen. Each least width holds its
-   card's table without scrolling (Model roles' 700px, Endpoints' 340px with
-   its "Since" header on one line), so the two stack rather than both
+   card's table without scrolling (Model roles' 700px, Endpoints' 340px), so
+   the two stack rather than both
    scrolling sideways. */
 .pair {
   display: flex;

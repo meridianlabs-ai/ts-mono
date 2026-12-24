@@ -11,7 +11,6 @@ import {
   Count,
   ScrollingTable,
   Seconds,
-  Since,
   StaleNote,
 } from "./OverviewTable";
 import table from "./Tables.module.css";
@@ -50,7 +49,7 @@ export const EndpointUseCard: FC<{ className?: string }> = ({ className }) => {
     return null;
   }
   return (
-    <Frame className={className} since={data.since}>
+    <Frame className={className}>
       {failing && <StaleNote />}
       <EndpointsTable endpoints={data.endpoints} stale={failing} />
     </Frame>
@@ -59,19 +58,12 @@ export const EndpointUseCard: FC<{ className?: string }> = ({ className }) => {
 
 interface FrameProps {
   className?: string;
-  /** Where the rows are counted, when they are. */
-  since?: string;
   children: ReactNode;
 }
 
-const Frame: FC<FrameProps> = ({ className, since, children }) => (
+const Frame: FC<FrameProps> = ({ className, children }) => (
   <div className={clsx(styles.card, className)}>
-    <ConfigCard
-      title="Endpoints"
-      control={since !== undefined && <Since since={since} />}
-    >
-      {children}
-    </ConfigCard>
+    <ConfigCard title="Endpoints">{children}</ConfigCard>
   </div>
 );
 

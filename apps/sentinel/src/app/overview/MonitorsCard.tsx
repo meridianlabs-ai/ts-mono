@@ -24,7 +24,6 @@ import {
   Missing,
   ScrollingTable,
   Seconds,
-  Since,
   StaleNote,
 } from "./OverviewTable";
 import table from "./Tables.module.css";
@@ -41,17 +40,13 @@ export const MonitorsCard: FC = () => {
 
   return (
     <div className={styles.card}>
-      <ConfigCard
-        title="Monitors"
-        busy={loading}
-        control={data && <Since since={data.since} />}
-      >
+      <ConfigCard title="Monitors" busy={loading}>
         {data === undefined && failing ? (
           <p className={table.message}>The monitors could not be read.</p>
         ) : data?.monitors.length === 0 ? (
           <p className={table.message}>
-            This sentinel runs no monitors: its protocols decide by themselves.
-            Decisions, above, counts what they decided.
+            This sentinel has no monitors. See Decisions, above, for what it
+            decided.
           </p>
         ) : (
           <>

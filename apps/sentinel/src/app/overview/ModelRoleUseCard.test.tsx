@@ -193,15 +193,6 @@ describe("the model roles table", () => {
     });
   });
 
-  it("says, in local time, that the counts are since the server started", async () => {
-    answer(MODEL_ROLES);
-    await renderOverview();
-    const since = within(card()).getByText(/Since the server started/);
-    expect(since.textContent).toBe(
-      "Since the server started at 14:30 · 3h 0m ago"
-    );
-  });
-
   it("can be scrolled by keyboard, as a named region, where it overflows", async () => {
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(700);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
@@ -399,7 +390,6 @@ describe("with nothing to count", () => {
     expect(
       within(card()).getByText("Not available for this host")
     ).toBeTruthy();
-    expect(within(card()).queryByText(/Since the server started/)).toBeNull();
   });
 });
 

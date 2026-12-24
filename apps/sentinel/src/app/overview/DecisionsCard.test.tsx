@@ -204,13 +204,26 @@ describe("the decisions table", () => {
       p95: "—",
     });
   });
+});
 
-  it("says, in local time, that the counts are since the server started", async () => {
+describe("what the tables count from", () => {
+  it("is said once, in local time, over the tables and not in each card", async () => {
     answer(DECISIONS);
     await renderOverview();
-    expect(
-      within(card()).getByText(/Since the server started at/)
-    ).toBeTruthy();
+    const since = screen.getByText(/since the server started at/);
+    expect(since.textContent).toBe(
+      "Counts below are since the server started at 14:30"
+    );
+    expect(since.querySelector("time")?.getAttribute("title")).toBe(
+      "Jun 1 2026 09:00:00 UTC"
+    );
+    expect(card().contains(since)).toBe(false);
+  });
+
+  it("is still said when the decisions can't be read", async () => {
+    answer("down");
+    await renderOverview();
+    expect(screen.getByText(/since the server started at/)).toBeTruthy();
   });
 });
 

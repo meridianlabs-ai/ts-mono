@@ -207,14 +207,6 @@ describe("the endpoints table", () => {
     expect(cells(rowOf("local"))).toMatchObject({ p50: "<1ms", p95: "<1ms" });
   });
 
-  it("says, in local time, that the counts are since the server started", async () => {
-    answer(ENDPOINTS);
-    await renderOverview();
-    expect(
-      within(card()).getByText(/Since the server started/).textContent
-    ).toBe("Since the server started at 14:30 · 3h 0m ago");
-  });
-
   it("can be scrolled by keyboard, as a named region, where it overflows", async () => {
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(340);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
@@ -243,7 +235,6 @@ describe("with nothing to count", () => {
     expect(
       within(card()).getByText("Not available for this host")
     ).toBeTruthy();
-    expect(within(card()).queryByText(/Since the server started/)).toBeNull();
   });
 });
 

@@ -4,7 +4,12 @@ import { FC, Fragment, ReactNode, useId, useState } from "react";
 import { useResizeObserver } from "@tsmono/react/hooks";
 
 import { utcDateTime } from "../configuration/details";
-import { formatElapsed } from "../shell/elapsed";
+import {
+  useDecisions,
+  useEndpoints,
+  useModelRoles,
+  useMonitors,
+} from "../server/polled";
 import { useNow } from "../shell/useNow";
 
 import { formatCount, formatDuration } from "./calls";
@@ -12,16 +17,29 @@ import { localTime } from "./monitors";
 import scrollStyles from "./SidewaysScroll.module.css";
 import styles from "./Tables.module.css";
 
-// In local time, as the chart above and the failure times below are.
-export const Since: FC<{ since: string }> = ({ since }) => {
-  const now = useNow(1000);
-  const age = formatElapsed(now - Date.parse(since));
+/**
+ * Says once, over the tables of counts, what they count from. Each table's
+ * answer carries the same start, so the first that has loaded gives it.
+ */
+export const CountedSince: FC = () => {
+  const now = useNow(60_000);
+  const decisions = useDecisions().data;
+  const monitors = useMonitors().data;
+  const modelRoles = useModelRoles().data;
+  const endpoints = useEndpoints().data;
+  const since =
+    decisions?.since ??
+    monitors?.since ??
+    modelRoles?.since ??
+    endpoints?.since;
+  if (since === undefined) return null;
   return (
     <p
       className={styles.since}
-      title="Counted since the server started; these do not follow the Calls chart's window."
+      title="These tables do not follow the Calls chart's window."
     >
-      Since the server started at{" "}
+      Counts below are since the server started at{" "}
+      {/* In local time, as the chart above and the failure times below are. */}
       <time
         className={styles.sinceTime}
         dateTime={since}
@@ -29,12 +47,6 @@ export const Since: FC<{ since: string }> = ({ since }) => {
       >
         {localTime(since, now)}
       </time>
-      {age && (
-        <>
-          {" "}
-          <span className={styles.age}>· {age} ago</span>
-        </>
-      )}
     </p>
   );
 };
