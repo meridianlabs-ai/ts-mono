@@ -1,0 +1,99 @@
+.page {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.card {
+  min-width: 0;
+}
+
+/* Room for a row's seven cells without squeezing the names. */
+.table {
+  min-width: 860px;
+}
+
+.timeColumn {
+  width: 13%;
+}
+
+.whatColumn {
+  width: 15%;
+}
+
+.stageColumn {
+  width: 11%;
+}
+
+.decidedColumn {
+  width: 15%;
+}
+
+.monitorsColumn {
+  width: 20%;
+}
+
+.judgingColumn {
+  width: 9%;
+}
+
+.time {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.day {
+  margin-right: 0.5em;
+  color: var(--bs-secondary-color);
+}
+
+.name {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+/* The chart's mark for the event, before its name. */
+.key {
+  margin-right: 6px;
+  overflow: visible;
+  vertical-align: -1px;
+}
+
+.kind {
+  font-weight: 600;
+}
+
+.reason {
+  margin-left: 0.5em;
+  color: var(--bs-secondary-color);
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+}
+
+.monitors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.score {
+  margin-left: 0.5em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* How many are shown of how many there have been. */
+.held {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--bs-border-color);
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+}
+
+/* A filter that matches none of the events held. */
+.none {
+  color: var(--bs-secondary-color);
+}

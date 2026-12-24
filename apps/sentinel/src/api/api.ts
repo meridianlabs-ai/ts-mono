@@ -7,6 +7,7 @@ import type {
   InFlightResponse,
   ModelRolesResponse,
   MonitorsResponse,
+  RecentEventsResponse,
   StatusResponse,
 } from "../types/api-types";
 
@@ -16,6 +17,7 @@ export interface SentinelUiApi {
   getInFlight(): Promise<InFlightResponse>;
   getCalls(window: CallsWindow): Promise<CallsResponse>;
   getDecisions(): Promise<DecisionsResponse>;
+  getRecentEvents(): Promise<RecentEventsResponse>;
   getMonitors(): Promise<MonitorsResponse>;
   getModelRoles(): Promise<ModelRolesResponse>;
   getEndpoints(): Promise<EndpointsResponse>;

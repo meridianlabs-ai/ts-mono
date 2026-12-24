@@ -14,6 +14,9 @@ import {
   monitor,
   MONITORS,
   NO_OTHER,
+  RECENT_EVENTS,
+  recentError,
+  recentEvent,
   sentinelNode,
   setting,
   stageDecisions,
@@ -489,6 +492,58 @@ describe("apiServer", () => {
     };
     server.use(http.get("*/api/decisions", () => HttpResponse.json(body)));
     await expect(apiServer().getDecisions()).resolves.toEqual(body);
+  });
+
+  it("reads the recent events, decisions and errors alike", async () => {
+    server.use(
+      http.get("*/api/decisions/recent", () => HttpResponse.json(RECENT_EVENTS))
+    );
+    await expect(apiServer().getRecentEvents()).resolves.toEqual(RECENT_EVENTS);
+  });
+
+  it("reads recent events from a server that has none", async () => {
+    const body = { ...RECENT_EVENTS, total: 0, events: [] };
+    server.use(
+      http.get("*/api/decisions/recent", () => HttpResponse.json(body))
+    );
+    await expect(apiServer().getRecentEvents()).resolves.toEqual(body);
+  });
+
+  it.each([
+    ["a kind it doesn't know", [{ ...recentEvent(), kind: "modify" }]],
+    ["a decision with no stage", [recentEvent({ stage: null })]],
+    ["a decision with no judging time", [recentEvent({ judging_time: null })]],
+    ["a decision with no step", [recentEvent({ step_id: null })]],
+    ["a decision with a reason", [recentEvent({ reason: "busy" })]],
+    ["an error with no reason", [recentError("busy", { reason: null })]],
+    ["an error with a stage", [recentError("busy", { stage: "tool_call" })]],
+    [
+      "a score that is no number",
+      [{ ...recentEvent(), monitors: [{ path: "m", score: "high" }] }],
+    ],
+    ["a time that is none", [recentEvent({ at: "soon" })]],
+  ])("rejects recent events with %s", async (_, events) => {
+    const body = { ...RECENT_EVENTS, total: events.length, events };
+    server.use(
+      http.get("*/api/decisions/recent", () => HttpResponse.json(body))
+    );
+    await expect(apiServer().getRecentEvents()).rejects.toBeInstanceOf(
+      UnexpectedResponseError
+    );
+  });
+
+  it.each([
+    ["more events than there have been", { total: 2 }],
+    ["more events than it holds", { capacity: 2 }],
+    ["no time it began", { since: null }],
+  ])("rejects recent events with %s", async (_, fields) => {
+    const body = { ...RECENT_EVENTS, ...fields };
+    server.use(
+      http.get("*/api/decisions/recent", () => HttpResponse.json(body))
+    );
+    await expect(apiServer().getRecentEvents()).rejects.toBeInstanceOf(
+      UnexpectedResponseError
+    );
   });
 
   it("reads decisions for a sentinel that watches no stage", async () => {

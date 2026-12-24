@@ -83,6 +83,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/decisions/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["decisions/recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitors": {
         parameters: {
             query?: never;
@@ -430,6 +446,16 @@ export interface components {
             last_failure: components["schemas"]["MonitorFailureInfo"] | null;
         };
         /**
+         * MonitorScoreInfo
+         * @description What one monitor scored a step the sentinel rejected or ended its run at.
+         */
+        MonitorScoreInfo: {
+            /** Path */
+            path: string;
+            /** Score */
+            score: number | null;
+        };
+        /**
          * MonitorsResponse
          * @description How each monitor of the running sentinel has fared since the server began counting, as the Overview page's Monitors table shows it: counts only, naming no call, run or eval, and holding no explanation, exception message or score of any one call.
          */
@@ -459,6 +485,51 @@ export interface components {
             record_log_id: string | null;
             /** Command Line */
             command_line: string[] | null;
+        };
+        /**
+         * RecentEvent
+         * @description One row of the Decisions page: a step the sentinel rejected or ended its run at, or a call it failed to judge. It says what happened and holds nothing that was said: no message, tool call, explanation, metadata or exception, and no eval, task or sample.
+         */
+        RecentEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "reject" | "terminate" | "error";
+            /** Stage */
+            stage: ("model_input" | "model_output" | "tool_call" | "tool_result") | null;
+            /** Reason */
+            reason: ("error" | "judging_timeout" | "busy") | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Monitors */
+            monitors: components["schemas"]["MonitorScoreInfo"][];
+            /** Judging Time */
+            judging_time: number | null;
+            /** Step Id */
+            step_id: string | null;
+        };
+        /**
+         * RecentEventsResponse
+         * @description The latest steps the running sentinel rejected or ended its run at, and the latest calls it failed to judge, as the Decisions page lists them.
+         */
+        RecentEventsResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Capacity */
+            capacity: number;
+            /** Total */
+            total: number;
+            /** Events */
+            events: components["schemas"]["RecentEvent"][];
         };
         /**
          * SentinelChildrenInfo
@@ -698,6 +769,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionsResponse"];
+                };
+            };
+        };
+    };
+    "decisions/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentEventsResponse"];
                 };
             };
         };

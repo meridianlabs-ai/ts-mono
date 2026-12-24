@@ -12,6 +12,8 @@ import type {
   ModelRoleUse,
   MonitorInfo,
   MonitorsResponse,
+  RecentEvent,
+  RecentEventsResponse,
   SentinelNodeInfo,
   SettingInfo,
   StageDecisions,
@@ -421,3 +423,53 @@ export const CONFIGURATION = {
     }),
   ],
 } satisfies ConfigurationResponse;
+
+/** A step the sentinel rejected, unless given otherwise. */
+export const recentEvent = (
+  fields: Partial<RecentEvent> = {}
+): RecentEvent => ({
+  at: "2026-06-01T10:15:07Z",
+  kind: "reject",
+  stage: "tool_call",
+  reason: null,
+  decided_by: "gate",
+  monitors: [{ path: "gate/suspicion", score: 0.9 }],
+  judging_time: 0.4,
+  step_id: "toolu_1",
+  ...fields,
+});
+
+/** A call the sentinel failed to judge. */
+export const recentError = (
+  reason: NonNullable<RecentEvent["reason"]>,
+  fields: Partial<RecentEvent> = {}
+): RecentEvent => ({
+  at: "2026-06-01T10:20:00Z",
+  kind: "error",
+  stage: null,
+  reason,
+  decided_by: null,
+  monitors: [],
+  judging_time: null,
+  step_id: "call_9",
+  ...fields,
+});
+
+export const RECENT_EVENTS = {
+  since: "2026-06-01T09:00:00Z",
+  capacity: 500,
+  total: 3,
+  events: [
+    recentError("judging_timeout"),
+    recentEvent({
+      at: "2026-06-01T10:16:30Z",
+      kind: "terminate",
+      stage: "model_output",
+      decided_by: null,
+      monitors: [],
+      judging_time: 0.002,
+      step_id: "call_7",
+    }),
+    recentEvent(),
+  ],
+} satisfies RecentEventsResponse;
