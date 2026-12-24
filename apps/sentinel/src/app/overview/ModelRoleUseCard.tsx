@@ -21,7 +21,12 @@ import {
   type Connections,
 } from "./modelRoleUse";
 import styles from "./ModelRoleUseCard.module.css";
-import { Breakable, ScrollingTable, StaleNote } from "./OverviewTable";
+import {
+  Breakable,
+  COUNTED_SINCE,
+  ScrollingTable,
+  StaleNote,
+} from "./OverviewTable";
 import table from "./Tables.module.css";
 
 // Rows drawn while the first answer loads, so the card doesn't jump far.
@@ -47,7 +52,7 @@ export const ModelRoleUseCard: FC = () => {
 
   return (
     <div className={styles.card}>
-      <ConfigCard title="Model roles" busy={loading}>
+      <ConfigCard title="Model roles" hint={COUNTED_SINCE} busy={loading}>
         <Body data={data} failing={failing} stale={stale} />
       </ConfigCard>
     </div>

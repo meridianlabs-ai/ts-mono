@@ -21,6 +21,7 @@ import styles from "./MonitorsCard.module.css";
 import {
   Breakable,
   Count,
+  COUNTED_SINCE,
   Missing,
   ScrollingTable,
   Seconds,
@@ -40,7 +41,7 @@ export const MonitorsCard: FC = () => {
 
   return (
     <div className={styles.card}>
-      <ConfigCard title="Monitors" busy={loading}>
+      <ConfigCard title="Monitors" hint={COUNTED_SINCE} busy={loading}>
         {data === undefined && failing ? (
           <p className={table.message}>The monitors could not be read.</p>
         ) : data?.monitors.length === 0 ? (

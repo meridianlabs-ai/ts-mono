@@ -9,6 +9,7 @@ import styles from "./EndpointUseCard.module.css";
 import {
   Breakable,
   Count,
+  COUNTED_SINCE,
   ScrollingTable,
   Seconds,
   StaleNote,
@@ -63,7 +64,9 @@ interface FrameProps {
 
 const Frame: FC<FrameProps> = ({ className, children }) => (
   <div className={clsx(styles.card, className)}>
-    <ConfigCard title="Endpoints">{children}</ConfigCard>
+    <ConfigCard title="Endpoints" hint={COUNTED_SINCE}>
+      {children}
+    </ConfigCard>
   </div>
 );
 

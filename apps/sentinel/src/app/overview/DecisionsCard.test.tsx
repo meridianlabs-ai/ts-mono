@@ -207,23 +207,15 @@ describe("the decisions table", () => {
 });
 
 describe("what the tables count from", () => {
-  it("is said once, in local time, over the tables and not in each card", async () => {
+  it("is a hover tip on each table card's title, not a line of text", async () => {
     answer(DECISIONS);
     await renderOverview();
-    const since = screen.getByText(/since the server started at/);
-    expect(since.textContent).toBe(
-      "Counts below are since the server started at 14:30"
-    );
-    expect(since.querySelector("time")?.getAttribute("title")).toBe(
-      "Jun 1 2026 09:00:00 UTC"
-    );
-    expect(card().contains(since)).toBe(false);
-  });
-
-  it("is still said when the decisions can't be read", async () => {
-    answer("down");
-    await renderOverview();
-    expect(screen.getByText(/since the server started at/)).toBeTruthy();
+    for (const name of ["Decisions", "Monitors", "Model roles", "Endpoints"]) {
+      expect(screen.getByRole("heading", { name }).getAttribute("title")).toBe(
+        "Counted since the server started; these do not follow the Calls chart's window."
+      );
+    }
+    expect(screen.queryByText(/since the server started at/i)).toBeNull();
   });
 });
 

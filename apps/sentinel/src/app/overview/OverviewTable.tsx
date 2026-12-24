@@ -3,53 +3,13 @@ import { FC, Fragment, ReactNode, useId, useState } from "react";
 
 import { useResizeObserver } from "@tsmono/react/hooks";
 
-import { utcDateTime } from "../configuration/details";
-import {
-  useDecisions,
-  useEndpoints,
-  useModelRoles,
-  useMonitors,
-} from "../server/polled";
-import { useNow } from "../shell/useNow";
-
 import { formatCount, formatDuration } from "./calls";
-import { localTime } from "./monitors";
 import scrollStyles from "./SidewaysScroll.module.css";
 import styles from "./Tables.module.css";
 
-/**
- * Says once, over the tables of counts, what they count from. Each table's
- * answer carries the same start, so the first that has loaded gives it.
- */
-export const CountedSince: FC = () => {
-  const now = useNow(60_000);
-  const decisions = useDecisions().data;
-  const monitors = useMonitors().data;
-  const modelRoles = useModelRoles().data;
-  const endpoints = useEndpoints().data;
-  const since =
-    decisions?.since ??
-    monitors?.since ??
-    modelRoles?.since ??
-    endpoints?.since;
-  if (since === undefined) return null;
-  return (
-    <p
-      className={styles.since}
-      title="These tables do not follow the Calls chart's window."
-    >
-      Counts below are since the server started at{" "}
-      {/* In local time, as the chart above and the failure times below are. */}
-      <time
-        className={styles.sinceTime}
-        dateTime={since}
-        title={utcDateTime(since)}
-      >
-        {localTime(since, now)}
-      </time>
-    </p>
-  );
-};
+/** A table card's hover tip: what its counts cover. */
+export const COUNTED_SINCE =
+  "Counted since the server started; these do not follow the Calls chart's window.";
 
 interface ScrollingTableProps {
   /** Names the table, and the scrolling box where it overflows. */
