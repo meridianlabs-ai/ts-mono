@@ -131,6 +131,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sample"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["call"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/calls/recent": {
         parameters: {
             query?: never;
@@ -199,6 +231,43 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * CallResponse
+         * @description One call that ended, with its steps, as the call's page shows it.
+         */
+        CallResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            call: components["schemas"]["EndedCall"] | null;
+            /** Steps */
+            steps: components["schemas"]["CallStep"][];
+            /** Steps Begun */
+            steps_begun: number;
+        };
+        /**
+         * CallStep
+         * @description One step of a call, on the call's page: what the sentinel decided of it, who decided, and what each monitor scored it. It holds nothing that was said: no message, tool call or its id, name or arguments, explanation, reference, metadata or exception.
+         */
+        CallStep: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "model_input" | "model_output" | "tool_call" | "tool_result";
+            /** Judged */
+            judged: boolean;
+            /** Action */
+            action: ("proceed" | "modify" | "reject" | "terminate") | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Monitors */
+            monitors: components["schemas"]["MonitorScoreInfo"][];
+            /** Judging Time */
+            judging_time: number | null;
+        };
         /**
          * CallsBucket
          * @description The calls that ended in one bucket of time.
@@ -312,6 +381,8 @@ export interface components {
             session: string | null;
             /** Session Number */
             session_number: number | null;
+            /** Sample Number */
+            sample_number: number | null;
             /** Eval Id */
             eval_id: string | null;
             /** Task */
@@ -633,6 +704,8 @@ export interface components {
             judging_time: number | null;
             /** Call Id */
             call_id: string | null;
+            /** Call Number */
+            call_number: number | null;
         };
         /**
          * RecentEventsResponse
@@ -650,6 +723,21 @@ export interface components {
             total: number;
             /** Events */
             events: components["schemas"]["RecentEvent"][];
+        };
+        /**
+         * SampleResponse
+         * @description One sample of an eval, with its session and the calls its page lists.
+         */
+        SampleResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            sample: components["schemas"]["SeenSample"] | null;
+            session: components["schemas"]["SessionInfo"] | null;
+            /** Calls */
+            calls: components["schemas"]["EndedCall"][];
         };
         /**
          * SeenSample
@@ -1073,6 +1161,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    sample: {
+        parameters: {
+            query: {
+                /** @description The sample's number, as `/session` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                number: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampleResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    call: {
+        parameters: {
+            query: {
+                /** @description The call's number, as `/calls/recent` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                number: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallResponse"];
                 };
             };
             /** @description A query parameter is not one taken */

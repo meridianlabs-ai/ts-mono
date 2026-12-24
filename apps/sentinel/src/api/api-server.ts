@@ -1,8 +1,10 @@
 import { ApiError } from "@tsmono/util";
 
 import type {
+  CallResponse,
   CallsBucket,
   CallsResponse,
+  CallStep,
   CallsWindow,
   ConfigurationResponse,
   DecisionsResponse,
@@ -26,6 +28,7 @@ import type {
   ProcessInfo,
   RecentEvent,
   RecentEventsResponse,
+  SampleResponse,
   SeenSample,
   SentinelChildrenInfo,
   SentinelNodeInfo,
@@ -340,12 +343,18 @@ const isMonitorScoreInfo = (value: unknown): value is MonitorScoreInfo =>
 
 const ERROR_REASONS: readonly unknown[] = ["error", "judging_timeout", "busy"];
 
+// A number the server gives a session, a sample or a call, from 1; null where
+// it holds none to name.
+const isNullableNumber = (value: unknown): value is number | null =>
+  value === null || (isCount(value) && value >= 1);
+
 // A decision is a step's: it has a stage and a judging time. An error is a
 // call's, so it has a reason and none of a step's fields.
 const isRecentEvent = (value: unknown): value is RecentEvent => {
   if (
     !isRecord(value) ||
     !isCount(value.number) ||
+    !isNullableNumber(value.call_number) ||
     !isTime(value.at) ||
     !isNullableString(value.decided_by) ||
     !isNullableString(value.call_id) ||
@@ -508,10 +517,10 @@ const CALL_MARKS: readonly unknown[] = ["terminate", "errors", "reject"];
 // longer held the session as the call ended.
 const isNamed = (value: Record<string, unknown>): boolean => {
   if (
-    value.session_number !== null &&
-    (!isCount(value.session_number) ||
-      value.session_number < 1 ||
-      value.named_by === null)
+    !isNullableNumber(value.session_number) ||
+    (value.session_number !== null && value.named_by === null) ||
+    !isNullableNumber(value.sample_number) ||
+    (value.sample_number !== null && value.named_by !== "eval")
   ) {
     return false;
   }
@@ -747,6 +756,91 @@ const isSessionResponse = (
   );
 };
 
+// The page of one sample: the sample, the eval's session where the server
+// still holds it, and the sample's calls; none of them where the server holds
+// no sample of that number.
+const isSampleResponse = (
+  value: unknown,
+  number: number
+): value is SampleResponse => {
+  if (
+    !isRecord(value) ||
+    !isTime(value.since) ||
+    !Array.isArray(value.calls) ||
+    !value.calls.every(isEndedCall) ||
+    !numberedOnce(value.calls)
+  ) {
+    return false;
+  }
+  if (value.sample === null) {
+    return value.session === null && value.calls.length === 0;
+  }
+  return (
+    isSeenSample(value.sample) &&
+    value.sample.number === number &&
+    (value.session === null ||
+      (isSessionInfo(value.session) && value.session.kind === "eval")) &&
+    value.calls.every((call) => call.sample_number === number)
+  );
+};
+
+const STEP_ACTIONS: readonly unknown[] = [
+  "proceed",
+  "modify",
+  "reject",
+  "terminate",
+];
+
+// A step the sentinel judged has how long that took, and its decision where
+// a protocol made one. One it began and didn't judge has only its stage.
+const isCallStep = (value: unknown): value is CallStep => {
+  if (
+    !isRecord(value) ||
+    !CALL_STAGES.includes(value.stage) ||
+    !isNullableString(value.decided_by) ||
+    !Array.isArray(value.monitors) ||
+    !value.monitors.every(isMonitorScoreInfo)
+  ) {
+    return false;
+  }
+  if (value.judged !== true) {
+    return (
+      value.judged === false &&
+      value.action === null &&
+      value.decided_by === null &&
+      value.monitors.length === 0 &&
+      value.judging_time === null
+    );
+  }
+  return (
+    (value.action === null
+      ? value.decided_by === null
+      : STEP_ACTIONS.includes(value.action)) &&
+    (value.judging_time === null || isSeconds(value.judging_time))
+  );
+};
+
+// The page of one call: the call and the steps the server kept of it, which
+// are no more than those it began; neither where the server holds no call of
+// that number.
+const isCallResponse = (
+  value: unknown,
+  number: number
+): value is CallResponse => {
+  if (
+    !isRecord(value) ||
+    !isTime(value.since) ||
+    !Array.isArray(value.steps) ||
+    !value.steps.every(isCallStep) ||
+    !isCount(value.steps_begun) ||
+    value.steps.length > value.steps_begun
+  ) {
+    return false;
+  }
+  if (value.call === null) return value.steps_begun === 0;
+  return isEndedCall(value.call) && value.call.number === number;
+};
+
 export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   const fetchFn = customFetch ?? fetch;
 
@@ -788,6 +882,14 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
     getSession: (number) =>
       getJson(`api/session?number=${number}`, (body) =>
         isSessionResponse(body, number)
+      ),
+    getSample: (number) =>
+      getJson(`api/sample?number=${number}`, (body) =>
+        isSampleResponse(body, number)
+      ),
+    getCall: (number) =>
+      getJson(`api/call?number=${number}`, (body) =>
+        isCallResponse(body, number)
       ),
     getEndedCalls: () => getJson("api/calls/recent", isEndedCallsResponse),
     getMonitors: () => getJson("api/monitors", isMonitorsResponse),

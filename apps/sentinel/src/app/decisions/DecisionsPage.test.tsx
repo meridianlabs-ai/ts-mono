@@ -62,6 +62,7 @@ const renderPage = async () => {
   const router = createMemoryRouter(routes, { initialEntries: ["/decisions"] });
   render(<App router={router} />, { wrapper: withProviders(apiServer()) });
   await settle();
+  return router;
 };
 
 const card = () => screen.getByRole("region", { name: "Recent decisions" });
@@ -329,6 +330,44 @@ describe("the Decisions page", () => {
 
     expect(rows().map((row) => cells(row)[7])).toEqual(["call_3", "call_1"]);
     expect(within(card()).getByText("Showing 2 of 3 events.")).toBeTruthy();
+  });
+
+  it("opens its call's page from an event's row, which is a link, once the call has ended and while the server holds it", async () => {
+    answer(
+      holding([
+        recentEvent({ number: 2, call_number: 7 }),
+        recentEvent({ number: 1 }),
+      ])
+    );
+    const router = await renderPage();
+
+    expect(rows().map((row) => row.getAttribute("href"))).toEqual([
+      "#/calls/7",
+      null,
+    ]);
+
+    // a call still going, or one that made way, has no page to open
+    fireEvent.click(rows()[1]!);
+    await settle();
+    expect(router.state.location.pathname).toBe("/decisions");
+
+    fireEvent.click(rows()[0]!);
+    await settle();
+    expect(router.state.location.pathname).toBe("/calls/7");
+  });
+
+  it("opens nothing on the click that ends a selection of a row's text", async () => {
+    answer(holding([recentEvent({ call_number: 7 })]));
+    const router = await renderPage();
+    const row = rows()[0]!;
+
+    window
+      .getSelection()
+      ?.selectAllChildren(within(row).getAllByRole("gridcell")[7]!);
+    fireEvent.click(row);
+    await settle();
+
+    expect(router.state.location.pathname).toBe("/decisions");
   });
 
   it("shows a dash for a call whose id the server did not keep", async () => {

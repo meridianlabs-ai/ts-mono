@@ -207,14 +207,47 @@ describe("a session's page", () => {
     expect(rows().map((row) => cells(row)[9])).toEqual(["exch-81", "exch-79"]);
   });
 
-  it("opens nothing from a sample's row or a call's, and links no call to the page it is on", async () => {
+  it("opens a sample's own page from its row, which is a link", async () => {
+    answer(EVAL_SESSION);
+    const router = await renderPage("3");
+
+    expect(rows().map((row) => row.getAttribute("href"))).toEqual([
+      "#/sessions/samples/5",
+      "#/sessions/samples/4",
+    ]);
+
+    fireEvent.click(rows()[1]!);
+    await settle();
+
+    expect(router.state.location.pathname).toBe("/sessions/samples/4");
+  });
+
+  it("opens a call's own page from its row, which is a link, and links no call to the page it is on", async () => {
     answer(AGENT_SESSION);
     const router = await renderPage("2");
 
-    expect(rows().map((row) => row.getAttribute("href"))).toEqual([null, null]);
+    expect(rows().map((row) => row.getAttribute("href"))).toEqual([
+      "#/calls/3",
+      "#/calls/1",
+    ]);
     expect(within(table()).queryByRole("link")).toBeNull();
 
     fireEvent.click(rows()[0]!);
+    await settle();
+
+    expect(router.state.location.pathname).toBe("/calls/3");
+  });
+
+  it("opens nothing on the click that ends a selection of a row's text", async () => {
+    answer(AGENT_SESSION);
+    const router = await renderPage("2");
+    const row = rows()[0]!;
+
+    // as a drag across the call's id leaves it
+    window
+      .getSelection()
+      ?.selectAllChildren(within(row).getAllByRole("gridcell")[9]!);
+    fireEvent.click(row);
     await settle();
 
     expect(router.state.location.pathname).toBe("/sessions/2");

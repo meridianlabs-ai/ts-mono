@@ -216,6 +216,37 @@ describe("the Calls page", () => {
     expect(router.state.location.pathname).toBe("/sessions/2");
   });
 
+  it("opens a call's own page from its row, by a click or by Enter", async () => {
+    answer(ENDED_CALLS);
+    const router = await renderPage();
+
+    fireEvent.click(rows()[1]!);
+    await settle();
+    expect(router.state.location.pathname).toBe("/calls/3");
+
+    await router.navigate("/calls");
+    await settle();
+    // the grid opens the row a click chose
+    fireEvent.click(rows()[3]!, { metaKey: true });
+    fireEvent.keyDown(table(), { key: "Enter" });
+    await settle();
+
+    expect(router.state.location.pathname).toBe("/calls/1");
+  });
+
+  it("opens nothing on the click that ends a selection of a row's text", async () => {
+    answer(ENDED_CALLS);
+    const router = await renderPage();
+    const row = rows()[1]!;
+
+    // as a drag across the call's id leaves it
+    window.getSelection()?.selectAllChildren(row.lastElementChild!);
+    fireEvent.click(row);
+    await settle();
+
+    expect(router.state.location.pathname).toBe("/calls");
+  });
+
   it("leaves Enter on a call's session link to the link, so the keyboard opens it", async () => {
     answer(holding([sessionCall()]));
     await renderPage();

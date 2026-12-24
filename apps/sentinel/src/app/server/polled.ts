@@ -6,6 +6,7 @@ import { ApiError } from "@tsmono/util";
 import { UnexpectedResponseError } from "../../api/api-server";
 import { useApi } from "../../state/api";
 import type {
+  CallResponse,
   CallsResponse,
   CallsWindow,
   DecisionsResponse,
@@ -15,6 +16,7 @@ import type {
   ModelRolesResponse,
   MonitorsResponse,
   RecentEventsResponse,
+  SampleResponse,
   SessionResponse,
   SessionsResponse,
   StatusResponse,
@@ -22,6 +24,7 @@ import type {
 
 import { useLive } from "./live";
 import {
+  callOptions,
   callsOptions,
   decisionsOptions,
   endedCallsOptions,
@@ -31,6 +34,7 @@ import {
   modelRolesOptions,
   monitorsOptions,
   recentEventsOptions,
+  sampleOptions,
   sessionOptions,
   sessionsOptions,
   statusOptions,
@@ -79,6 +83,16 @@ export const useSessions = (): Polled<SessionsResponse> => {
 
 export const useSession = (number: number): Polled<SessionResponse> => {
   const query = useQuery(sessionOptions(useApi(), useLive(), number));
+  return { data: query.data, failing: isFailing(query) };
+};
+
+export const useSample = (number: number): Polled<SampleResponse> => {
+  const query = useQuery(sampleOptions(useApi(), useLive(), number));
+  return { data: query.data, failing: isFailing(query) };
+};
+
+export const useCall = (number: number): Polled<CallResponse> => {
+  const query = useQuery(callOptions(useApi(), useLive(), number));
   return { data: query.data, failing: isFailing(query) };
 };
 

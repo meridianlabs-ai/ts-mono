@@ -1,5 +1,5 @@
 import { FC } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import type { EndedCall } from "../../types/api-types";
 import { CALL_REASONS, CLIENTS, STAGES } from "../list/choices";
@@ -13,6 +13,7 @@ import { client, RunName, runText } from "../sessions/RunName";
 import { sessionPath } from "../sessions/sessions";
 
 import {
+  callPath,
   COUNTED,
   countedText,
   OUTCOMES,
@@ -57,20 +58,17 @@ const Whose: FC<{ call: EndedCall; linked: boolean }> = ({ call, linked }) => (
 
 const ended = (call: EndedCall): number => Date.parse(call.ended);
 
-/**
- * The columns of a list of calls that ended. A call's session links to the
- * session's page where `linked`, and the server still held the session as the
- * call ended; on the session's own page it is plain.
- */
-export const callColumns = (linked: boolean): ListColumn<EndedCall>[] => [
-  {
-    header: "Ended",
-    kind: "time",
-    value: ended,
-    cell: (call) => <Time at={ended(call)} />,
-    tip: (call) => timeTip(ended(call)),
-    width: 130,
-  },
+const WHEN: ListColumn<EndedCall> = {
+  header: "Ended",
+  kind: "time",
+  value: ended,
+  cell: (call) => <Time at={ended(call)} />,
+  tip: (call) => timeTip(ended(call)),
+  width: 130,
+};
+
+// Whose the call was: left out of a list of one sample's calls.
+const whose = (linked: boolean): ListColumn<EndedCall>[] => [
   {
     header: "Type",
     help: "eval: a call of an eval's sample. agent: a call of an agent no eval names.",
@@ -82,7 +80,9 @@ export const callColumns = (linked: boolean): ListColumn<EndedCall>[] => [
   },
   {
     header: "Session",
-    help: "Whose call it was. An eval's by its task, the sample's id and its epoch. An agent's by 8 digits that tell it apart. It opens the session's page.",
+    help: linked
+      ? "Whose call it was. An eval's by its task, the sample's id and its epoch. An agent's by 8 digits that tell it apart. The name opens the session's page."
+      : "Whose call it was: the agent's session, by 8 digits that tell it apart.",
     kind: "text",
     value: runText,
     cell: (call) => <Whose call={call} linked={linked} />,
@@ -90,6 +90,20 @@ export const callColumns = (linked: boolean): ListColumn<EndedCall>[] => [
     width: 200,
     grow: 3,
   },
+];
+
+/**
+ * The columns of a list of calls that ended. `whose` says how the list tells
+ * whose each call was: `linked`, by its session, which opens the session's
+ * page where the server still held the session as the call ended; `plain`,
+ * by its session with no link, on that session's own page; and `left out`,
+ * on the page of the one sample they are all of.
+ */
+export const callColumns = (
+  whoseCalls: "linked" | "plain" | "left out"
+): ListColumn<EndedCall>[] => [
+  WHEN,
+  ...(whoseCalls === "left out" ? [] : whose(whoseCalls === "linked")),
   {
     header: "Attempt",
     help: "The number of the attempt at the sample the call was made in",
@@ -168,3 +182,19 @@ export const callColumns = (linked: boolean): ListColumn<EndedCall>[] => [
 
 /** What tells one call from another. */
 export const callId = (call: EndedCall): string => String(call.number);
+
+const callHref = (call: EndedCall): string => `#${callPath(call.number)}`;
+
+/**
+ * How a list of calls opens a call's page from its row. The row is a link
+ * where `linked`, which a list whose cells hold links of their own can't be.
+ */
+export const useOpenCall = (
+  linked: boolean
+): { href?: (call: EndedCall) => string; open: (call: EndedCall) => void } => {
+  const navigate = useNavigate();
+  const open = (call: EndedCall): void => {
+    navigate(callPath(call.number));
+  };
+  return linked ? { href: callHref, open } : { open };
+};

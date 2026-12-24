@@ -12,8 +12,10 @@ One list, that fills the window under the tabs with a grid and has no
 heading, as its tab says which page it is. It is laid out, sorted and
 filtered as every list is: see "List pages" in `shell.md`. Until a
 column sorts them, the rows are in the server's order, the call that ended
-latest first; a row opens nothing, as there
-is no call detail page yet. A call in progress is not listed until it ends; the
+latest first. A row opens the call's own page (`call.md`) by a click or by
+Enter. The row is not itself a link here, as its Session cell holds a link
+of its own, and the click that ends a drag across a row's text opens
+nothing. A call in progress is not listed until it ends; the
 Overview's in-flight strip counts those.
 
 | Column | Shows | From |
@@ -50,7 +52,7 @@ or the call's id, where that doesn't look like what it should be.
 
 The list and its states are `list/ListPage.tsx`, shared with the
 Decisions and Sessions pages. Its columns are `calls/columns.tsx`, which
-an agent's session page lists its calls with too.
+an agent's session page and a sample's page list their calls with too.
 
 | State | Shows |
 |---|---|

@@ -1,6 +1,8 @@
 import { FC } from "react";
+import { useNavigate } from "react-router";
 
 import type { RecentEvent } from "../../types/api-types";
+import { callPath } from "../calls/ended";
 import { EVENT_REASONS, STAGES } from "../list/choices";
 import { ListPage, Name, Time, timeTip } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
@@ -11,18 +13,11 @@ import marks from "../overview/Marks.module.css";
 import { Missing } from "../overview/OverviewTable";
 import { useRecentEvents } from "../server/polled";
 
-import styles from "./DecisionsPage.module.css";
-import {
-  formatScore,
-  heldNote,
-  KINDS,
-  monitorsText,
-  reasonText,
-  SERIES,
-} from "./recent";
+import { Monitors, monitorsText } from "./Monitors";
+import { heldNote, KINDS, reasonText, SERIES } from "./recent";
 
 const HINT =
-  "The latest steps the sentinel rejected or ended a run at, and calls it failed to judge, since the server started.";
+  "The latest steps the sentinel rejected or ended a run at, and calls it failed to judge, since the server started. A row opens its call's page, once the call has ended and while the server holds it.";
 
 const at = (event: RecentEvent): number => Date.parse(event.at);
 
@@ -43,22 +38,6 @@ const Reason: FC<{ event: RecentEvent }> = ({ event }) => {
     <span className={marked.reason}>{reason}</span>
   );
 };
-
-const Monitors: FC<{ event: RecentEvent }> = ({ event }) =>
-  event.monitors.length === 0 ? (
-    <Missing />
-  ) : (
-    <ul className={styles.monitors}>
-      {event.monitors.map((monitor, i) => (
-        <li key={i}>
-          <Name>{monitor.path}</Name>{" "}
-          <span className={styles.score}>
-            {monitor.score === null ? <Missing /> : formatScore(monitor.score)}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
 
 const COLUMNS: ListColumn<RecentEvent>[] = [
   {
@@ -116,9 +95,9 @@ const COLUMNS: ListColumn<RecentEvent>[] = [
     header: "Monitors",
     help: "Each monitor that reported on the step, with its score",
     kind: "text",
-    value: monitorsText,
-    cell: (event) => <Monitors event={event} />,
-    tip: (event) => monitorsText(event) ?? undefined,
+    value: (event) => monitorsText(event.monitors),
+    cell: (event) => <Monitors monitors={event.monitors} />,
+    tip: (event) => monitorsText(event.monitors) ?? undefined,
     width: 220,
     grow: 3,
   },
@@ -150,12 +129,21 @@ const COLUMNS: ListColumn<RecentEvent>[] = [
 
 const rowId = (event: RecentEvent): string => String(event.number);
 
+// Where the event's call has a page: once it has ended, while the server
+// holds it.
+const href = (event: RecentEvent): string | undefined =>
+  event.call_number === null ? undefined : `#${callPath(event.call_number)}`;
+
 /**
  * The Decisions page: the latest steps the sentinel rejected or ended a run
  * at, and the latest calls it failed to judge, newest first.
  */
 export const DecisionsPage: FC = () => {
   const { data, failing } = useRecentEvents();
+  const navigate = useNavigate();
+  const open = (event: RecentEvent): void => {
+    if (event.call_number !== null) navigate(callPath(event.call_number));
+  };
   return (
     <ListPage
       title="Recent decisions"
@@ -165,6 +153,7 @@ export const DecisionsPage: FC = () => {
       rows={data?.events}
       columns={COLUMNS}
       rowId={rowId}
+      opens={{ href, open }}
       failing={failing}
       unread="The recent decisions could not be read."
       none="No rejects, terminates or errors since the server started."

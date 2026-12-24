@@ -16,20 +16,6 @@ export const SERIES: Record<Kind, Series> = {
 export const heldNote = (kept: number, total: number): string | undefined =>
   held(kept, total, "event");
 
-/** A monitor's score, to two places: "0.90". */
-export const formatScore = (score: number): string => score.toFixed(2);
-
 /** Why a call wasn't judged, where the server's word says more than "error". */
 export const reasonText = (event: RecentEvent): string | null =>
   event.reason === null || event.reason === "error" ? null : event.reason;
-
-/** An event's monitors and their scores, as text; null where none reported. */
-export const monitorsText = (event: RecentEvent): string | null =>
-  event.monitors.length === 0
-    ? null
-    : event.monitors
-        .map(
-          (monitor) =>
-            `${monitor.path} ${monitor.score === null ? "—" : formatScore(monitor.score)}`
-        )
-        .join(", ");

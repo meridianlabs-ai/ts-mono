@@ -1,6 +1,8 @@
 import type {
+  CallResponse,
   CallsBucket,
   CallsResponse,
+  CallStep,
   CallsWindow,
   ConfigurationResponse,
   DecisionsResponse,
@@ -16,6 +18,7 @@ import type {
   MonitorsResponse,
   RecentEvent,
   RecentEventsResponse,
+  SampleResponse,
   SeenSample,
   SentinelNodeInfo,
   SessionInfo,
@@ -447,6 +450,7 @@ export const recentEvent = (
   monitors: [{ path: "gate/suspicion", score: 0.9 }],
   judging_time: 0.4,
   call_id: "call_1",
+  call_number: null,
   ...fields,
 });
 
@@ -464,6 +468,7 @@ export const recentError = (
   monitors: [],
   judging_time: null,
   call_id: "call_9",
+  call_number: null,
   ...fields,
 });
 
@@ -586,6 +591,7 @@ export const sampleCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
   epoch: 1,
   attempt: 2,
   session_number: 3,
+  sample_number: 5,
   stage: "tool_call",
   outcome: "proceed",
   reason: null,
@@ -607,6 +613,7 @@ export const sessionCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
   epoch: null,
   attempt: null,
   session_number: 2,
+  sample_number: null,
   stage: "tool_call",
   outcome: "reject",
   reason: null,
@@ -628,6 +635,7 @@ export const refusedCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
   epoch: null,
   attempt: null,
   session_number: null,
+  sample_number: null,
   stage: null,
   outcome: null,
   reason: "busy",
@@ -704,3 +712,71 @@ export const NO_SESSION = {
   samples: [],
   calls: [],
 } satisfies SessionResponse;
+
+/** The page of the eval's sample: its calls that ended, newest first. */
+export const SAMPLE = {
+  since: "2026-06-01T08:00:00Z",
+  sample: seenSample(),
+  session: evalSession(),
+  calls: [
+    sampleCall(),
+    sampleCall({
+      number: 2,
+      ended: "2026-06-01T10:09:00Z",
+      attempt: 1,
+      outcome: "reject",
+      mark: "reject",
+      judging_time: 0.8,
+      call_id: "Jx3mT7",
+    }),
+  ],
+} satisfies SampleResponse;
+
+/** What the server answers for a number it holds no sample of. */
+export const NO_SAMPLE = {
+  since: "2026-06-01T08:00:00Z",
+  sample: null,
+  session: null,
+  calls: [],
+} satisfies SampleResponse;
+
+/** A step the sentinel judged and let proceed, unless given otherwise. */
+export const callStep = (fields: Partial<CallStep> = {}): CallStep => ({
+  stage: "model_input",
+  judged: true,
+  action: "proceed",
+  decided_by: null,
+  monitors: [],
+  judging_time: 0.3,
+  ...fields,
+});
+
+/** The page of the agent's rejected call: each step the sentinel judged. */
+export const CALL = {
+  since: "2026-06-01T08:00:00Z",
+  call: sessionCall(),
+  steps: [
+    callStep(),
+    callStep({
+      stage: "model_output",
+      monitors: [{ path: "gate/suspicion", score: 0.1 }],
+      judging_time: 0.05,
+    }),
+    callStep({
+      stage: "tool_call",
+      action: "reject",
+      decided_by: "gate",
+      monitors: [{ path: "gate/suspicion", score: 0.9 }],
+      judging_time: 0.1,
+    }),
+  ],
+  steps_begun: 3,
+} satisfies CallResponse;
+
+/** What the server answers for a number it holds no call of. */
+export const NO_CALL = {
+  since: "2026-06-01T08:00:00Z",
+  call: null,
+  steps: [],
+  steps_begun: 0,
+} satisfies CallResponse;
