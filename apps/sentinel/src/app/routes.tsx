@@ -4,6 +4,7 @@ import { ConfigurationPage } from "./configuration/ConfigurationPage";
 import { DecisionsPage } from "./decisions/DecisionsPage";
 import { OverviewPage } from "./overview/OverviewPage";
 import { PageHandle, Shell } from "./shell/Shell";
+import { TasksPage } from "./tasks/TasksPage";
 
 const withNotice: PageHandle = { notice: true };
 
@@ -15,6 +16,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <Navigate to="/overview" replace /> },
       { path: "overview", element: <OverviewPage />, handle: withNotice },
       { path: "decisions", element: <DecisionsPage /> },
+      { path: "tasks", element: <TasksPage /> },
       {
         path: "configuration",
         element: <ConfigurationPage />,

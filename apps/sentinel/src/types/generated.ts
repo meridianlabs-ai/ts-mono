@@ -99,6 +99,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitors": {
         parameters: {
             query?: never;
@@ -314,6 +330,31 @@ export interface components {
             } | null;
             /** Withheld */
             withheld: boolean;
+        };
+        /**
+         * HeldTask
+         * @description One row of the Tasks page: a task the server holds, by its name and counts. It holds nothing a sentinel is told of the task: no description, sample input, sample id or metadata, and no token, run or file path.
+         */
+        HeldTask: {
+            /** Task */
+            task: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "file" | "eval";
+            /** Eval Id */
+            eval_id: string | null;
+            /** Samples */
+            samples: number;
+            /** Epochs */
+            epochs: number | null;
+            /** Runs In Progress */
+            runs_in_progress: number | null;
+            /** Last Used */
+            last_used: string | null;
+            /** Expires In */
+            expires_in: number | null;
         };
         /**
          * InFlightResponse
@@ -643,6 +684,16 @@ export interface components {
             notice: string | null;
         };
         /**
+         * TasksResponse
+         * @description The tasks the server holds now, as the Tasks page lists them.
+         */
+        TasksResponse: {
+            /** Total */
+            total: number;
+            /** Tasks */
+            tasks: components["schemas"]["HeldTask"][];
+        };
+        /**
          * VersionsInfo
          * @description The versions the server runs, as the record log's `start` entry writes them.
          */
@@ -791,6 +842,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecentEventsResponse"];
+                };
+            };
+        };
+    };
+    tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasksResponse"];
                 };
             };
         };

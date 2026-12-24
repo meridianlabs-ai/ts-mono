@@ -90,7 +90,7 @@ afterEach(() => {
 });
 
 describe("the Decisions page", () => {
-  it("is a tab beside Overview and Configuration", async () => {
+  it("is a tab after Overview", async () => {
     answer(RECENT_EVENTS);
     await renderPage();
 
@@ -98,6 +98,7 @@ describe("the Decisions page", () => {
     expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Overview",
       "Decisions",
+      "Tasks",
       "Configuration",
     ]);
     expect(

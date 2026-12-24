@@ -11,6 +11,7 @@ import type {
   EndpointUse,
   GenerateSettingInfo,
   GenerateValue,
+  HeldTask,
   InFlightResponse,
   ModelRoleInfo,
   ModelRolesResponse,
@@ -31,6 +32,7 @@ import type {
   StageDecisions,
   StageName,
   StatusResponse,
+  TasksResponse,
   VersionsInfo,
 } from "../types/api-types";
 
@@ -371,6 +373,42 @@ const isRecentEventsResponse = (
   new Set(value.events.map((event) => event.number)).size ===
     value.events.length;
 
+// A file's task has only a name and its samples: the server counts no runs
+// of it and never drops it. An eval's task has all the rest; its name is null
+// where the server did not send it, and its expiry while a call waiting for a
+// person keeps it.
+const isHeldTask = (value: unknown): value is HeldTask => {
+  if (!isRecord(value) || !isCount(value.samples)) return false;
+  if (value.source === "file") {
+    return (
+      typeof value.task === "string" &&
+      value.eval_id === null &&
+      value.epochs === null &&
+      value.runs_in_progress === null &&
+      value.last_used === null &&
+      value.expires_in === null
+    );
+  }
+  return (
+    value.source === "eval" &&
+    isNullableString(value.task) &&
+    isNullableString(value.eval_id) &&
+    isCount(value.epochs) &&
+    value.epochs >= 1 &&
+    isCount(value.runs_in_progress) &&
+    isTime(value.last_used) &&
+    (value.expires_in === null || isSeconds(value.expires_in))
+  );
+};
+
+// The server lists no more tasks than it holds.
+const isTasksResponse = (value: unknown): value is TasksResponse =>
+  isRecord(value) &&
+  isCount(value.total) &&
+  Array.isArray(value.tasks) &&
+  value.tasks.every(isHeldTask) &&
+  value.tasks.length <= value.total;
+
 const SCORE_BINS = 10;
 
 const isMonitorFailureInfo = (value: unknown): value is MonitorFailureInfo =>
@@ -551,6 +589,7 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
     getDecisions: () => getJson("api/decisions", isDecisionsResponse),
     getRecentEvents: () =>
       getJson("api/decisions/recent", isRecentEventsResponse),
+    getTasks: () => getJson("api/tasks", isTasksResponse),
     getMonitors: () => getJson("api/monitors", isMonitorsResponse),
     getModelRoles: () => getJson("api/model-roles", isModelRolesResponse),
     getEndpoints: () => getJson("api/endpoints", isEndpointsResponse),
