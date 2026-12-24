@@ -7,9 +7,12 @@ inspect_sentinel's `design/health-ui.md`, and reads `GET /api/tasks`
 
 ## What it shows
 
-One card, "Tasks", with one table. The rows are in the server's order: the
+One list, that fills the window under the tabs with a grid and has no
+heading, as its tab says which page it is. It is laid out, sorted and
+filtered as every list is: see "List pages" in `shell.md`. Until a
+column sorts them, the rows are in the server's order: the
 folder's tasks first, by name, then the tasks evals registered, the latest
-used first. The page does not sort or filter them, and a row links nowhere, as
+used first. A row links nowhere, as
 there is no task detail page.
 
 | Column | Shows | From |
@@ -28,19 +31,20 @@ it: no description, sample, metadata or token. It leaves out the name of an
 eval's task, or the eval's id, where that doesn't look like a name or an id,
 and the page says so in the cell.
 
-**How many.** The server lists 500 at most. Where it holds more, a line under
-the table says how many are listed of how many are held, and in what order.
+**How many.** The server lists 500 at most. Where it holds more, the bar says,
+how many are listed of how many are held, and in what order.
 
-**Rows** are keyed by their place in the list. The server gives a row no id of
-its own (two evals can register one name, and a name can be left out), and a
-row holds no state.
+**Rows** are keyed by source, eval and name, and by their turn among rows
+that share all three, so a row keeps its key as the list updates. The server
+gives a row no id of its own (two evals can register one name, and a name can
+be left out).
 
 ## States
 
 | State | Shows |
 |---|---|
-| Before the first answer | The card busy, with placeholder rows under the table's header |
-| No tasks | "This server holds no tasks: none were registered beforehand, and no eval has registered one.", with no table |
+| Before the first answer | The list busy, and "Loading…" in the grid |
+| No tasks | "This server holds no tasks: none were registered beforehand, and no eval has registered one.", with no grid and no bar |
 | The first answer failed, or was not the shape expected | "The tasks could not be read." |
 | An update failed | The last rows, dimmed, and a note for screen readers that they are from before it |
 

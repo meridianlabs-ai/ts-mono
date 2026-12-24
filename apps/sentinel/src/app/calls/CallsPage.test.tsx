@@ -22,7 +22,7 @@ import {
   STATUS,
 } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
-import { ImmediateResizeObserver } from "../../test/resize";
+import { ImmediateResizeObserver, stubLayout } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { EndedCall, EndedCallsResponse } from "../../types/api-types";
@@ -58,7 +58,7 @@ const renderPage = async () => {
 };
 
 const card = () => screen.getByRole("region", { name: "Recent calls" });
-const table = () => within(card()).getByRole("table");
+const table = () => within(card()).getByRole("grid");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 // A row's cells in the order they are drawn: the time, then its header.
 const cells = (row: HTMLElement) =>
@@ -67,12 +67,14 @@ const cells = (row: HTMLElement) =>
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
   vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
+  stubLayout();
 });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("the Calls page", () => {
@@ -152,12 +154,12 @@ describe("the Calls page", () => {
     answer(ENDED_CALLS);
     await renderPage();
 
-    expect(rows().map((row) => row.getAttribute("data-mark"))).toEqual([
-      null,
-      "reject",
-      "terminate",
-      "errors",
-    ]);
+    expect(
+      rows().map(
+        (row) =>
+          row.querySelector("[data-mark]")?.getAttribute("data-mark") ?? null
+      )
+    ).toEqual([null, "reject", "terminate", "errors"]);
     expect(rows().map((row) => row.querySelectorAll("svg").length)).toEqual([
       0, 1, 1, 1,
     ]);
@@ -209,9 +211,10 @@ describe("the Calls page", () => {
     fireEvent.click(
       within(choice).getByRole("button", { name: "terminate 0" })
     );
-    expect(rows().map((row) => row.textContent)).toEqual([
-      "No terminates among these calls.",
-    ]);
+    expect(rows()).toEqual([]);
+    expect(
+      within(table()).getAllByText("No terminates among these calls.")
+    ).not.toHaveLength(0);
   });
 
   it("gives no reason where the server has no word of its own for it", async () => {
@@ -261,5 +264,59 @@ describe("the Calls page", () => {
     await advance(POLL_MS);
 
     expect(rows().map((row) => cells(row)[7])).toEqual(["Jx3mT9", "exch-81"]);
+  });
+
+  it("keeps a sort and a column's filter, with the choice of mark, as calls end", async () => {
+    const slow = sampleCall({ number: 7, judging_time: 9, call_id: "slow" });
+    const quick = sessionCall({
+      number: 8,
+      judging_time: 0.1,
+      call_id: "quick",
+      outcome: "proceed",
+      mark: null,
+    });
+    const unjudged = refusedCall({ number: 9, call_id: "unjudged" });
+    const later = sessionCall({
+      number: 10,
+      judging_time: 3,
+      call_id: "later",
+    });
+    answer(
+      holding([unjudged, quick, slow]),
+      holding([later, unjudged, quick, slow], 4)
+    );
+    await renderPage();
+    const ids = () => rows().map((row) => cells(row)[7]);
+    const judging = within(table())
+      .getAllByRole("columnheader")
+      .find((cell) => cell.textContent.trim() === "Judging");
+
+    // by seconds, not by "100ms" and "9.0s" as text; a call not judged is last
+    fireEvent.click(within(judging!).getByRole("button", { name: "Judging" }));
+    fireEvent.click(within(judging!).getByRole("button", { name: "Judging" }));
+    expect(ids()).toEqual(["slow", "quick", "unjudged"]);
+
+    await advance(POLL_MS);
+    expect(ids()).toEqual(["slow", "later", "quick", "unjudged"]);
+
+    fireEvent.click(
+      within(judging!).getByRole("button", { name: "Filter Judging" })
+    );
+    fireEvent.change(screen.getByLabelText("Filter operator"), {
+      target: { value: "<" },
+    });
+    fireEvent.change(screen.getByLabelText("Filter value"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(ids()).toEqual(["later", "quick"]);
+
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Show" })).getByRole("button", {
+        name: /^reject/,
+      })
+    );
+    expect(ids()).toEqual(["later"]);
+    expect(within(card()).getByText("Showing 1 of 4 calls.")).toBeTruthy();
   });
 });

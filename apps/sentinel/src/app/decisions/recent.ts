@@ -48,3 +48,20 @@ export const noneOf = (filter: Filter): string =>
 
 /** A monitor's score, to two places: "0.90". */
 export const formatScore = (score: number): string => score.toFixed(2);
+
+/** What an event was, as text: "reject", or "error judging_timeout". */
+export const whatText = (event: RecentEvent): string =>
+  event.reason !== null && event.reason !== "error"
+    ? `${event.kind} ${event.reason}`
+    : event.kind;
+
+/** An event's monitors and their scores, as text; null where none reported. */
+export const monitorsText = (event: RecentEvent): string | null =>
+  event.monitors.length === 0
+    ? null
+    : event.monitors
+        .map(
+          (monitor) =>
+            `${monitor.path} ${monitor.score === null ? "—" : formatScore(monitor.score)}`
+        )
+        .join(", ");

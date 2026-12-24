@@ -15,7 +15,7 @@ import {
   TASKS,
 } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
-import { ImmediateResizeObserver } from "../../test/resize";
+import { ImmediateResizeObserver, stubLayout } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { HeldTask, TasksResponse } from "../../types/api-types";
@@ -52,24 +52,24 @@ const renderPage = async () => {
 };
 
 const card = () => screen.getByRole("region", { name: "Tasks" });
-const table = () => within(card()).getByRole("table");
+const table = () => within(card()).getByRole("grid");
 const rows = () => within(table()).getAllByRole("row").slice(1);
-const cells = (row: HTMLElement) => [
-  within(row).getByRole("rowheader").textContent,
-  ...within(row)
-    .getAllByRole("cell")
-    .map((cell) => cell.textContent),
-];
+const cells = (row: HTMLElement) =>
+  within(row)
+    .getAllByRole("gridcell")
+    .map((cell) => cell.textContent);
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
   vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
+  stubLayout();
 });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("the Tasks page", () => {
@@ -139,7 +139,7 @@ describe("the Tasks page", () => {
     answer(holding([evalTask()]));
     await renderPage();
 
-    const used = within(rows()[0]!).getAllByRole("cell")[5];
+    const used = within(rows()[0]!).getAllByRole("gridcell")[6];
     expect(used?.getAttribute("title")).toBe("Jun 1, 2026 15:45:07");
   });
 

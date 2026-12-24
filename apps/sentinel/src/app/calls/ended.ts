@@ -42,3 +42,10 @@ const PLURAL: Record<Series, string> = {
 /** Said where a filter shows none of the calls held. */
 export const noneOf = (filter: Filter): string =>
   noneAmong(filter === "all" ? null : PLURAL[filter], "calls");
+
+/** What a call came to, as text: "proceed", or "not judged busy". */
+export const outcomeText = (call: EndedCall): string =>
+  call.outcome ??
+  (call.reason !== null && call.reason !== "other"
+    ? `not judged ${call.reason}`
+    : "not judged");

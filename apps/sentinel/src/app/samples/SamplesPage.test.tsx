@@ -15,7 +15,7 @@ import {
   STATUS,
 } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
-import { ImmediateResizeObserver } from "../../test/resize";
+import { ImmediateResizeObserver, stubLayout } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { RunsResponse, SeenRun } from "../../types/api-types";
@@ -53,24 +53,24 @@ const renderPage = async () => {
 };
 
 const card = () => screen.getByRole("region", { name: "Samples & sessions" });
-const table = () => within(card()).getByRole("table");
+const table = () => within(card()).getByRole("grid");
 const rows = () => within(table()).getAllByRole("row").slice(1);
-const cells = (row: HTMLElement) => [
-  within(row).getByRole("rowheader").textContent,
-  ...within(row)
-    .getAllByRole("cell")
-    .map((cell) => cell.textContent),
-];
+const cells = (row: HTMLElement) =>
+  within(row)
+    .getAllByRole("gridcell")
+    .map((cell) => cell.textContent);
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
   vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
+  stubLayout();
 });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("the Samples & sessions page", () => {
@@ -150,7 +150,7 @@ describe("the Samples & sessions page", () => {
     answer(holding([sampleRun()]));
     await renderPage();
 
-    const last = within(rows()[0]!).getAllByRole("cell")[7];
+    const last = within(rows()[0]!).getAllByRole("gridcell")[8];
     expect(last?.getAttribute("title")).toBe("Jun 1, 2026 15:45:07");
   });
 
@@ -189,7 +189,7 @@ describe("the Samples & sessions page", () => {
     answer(RUNS);
     await renderPage();
 
-    expect(within(card()).queryByText(/^The latest/)).toBeNull();
+    expect(within(card()).queryByText(/^The latest \d/)).toBeNull();
   });
 
   it("says no call has ended where there is none to list, with no table", async () => {

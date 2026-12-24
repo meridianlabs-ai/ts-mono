@@ -21,7 +21,7 @@ import {
   STATUS,
 } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
-import { ImmediateResizeObserver } from "../../test/resize";
+import { ImmediateResizeObserver, stubLayout } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { RecentEvent, RecentEventsResponse } from "../../types/api-types";
@@ -65,11 +65,11 @@ const renderPage = async () => {
 };
 
 const card = () => screen.getByRole("region", { name: "Recent decisions" });
-const table = () => within(card()).getByRole("table");
+const table = () => within(card()).getByRole("grid");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 const cells = (row: HTMLElement) =>
   within(row)
-    .getAllByRole("cell")
+    .getAllByRole("gridcell")
     .map((cell) => cell.textContent);
 const show = (name: RegExp) =>
   fireEvent.click(
@@ -81,12 +81,14 @@ const show = (name: RegExp) =>
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
   vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
+  stubLayout();
 });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("the Decisions page", () => {
@@ -128,7 +130,7 @@ describe("the Decisions page", () => {
     answer(holding([recentEvent({ at: "2026-06-01T10:15:07Z" })]));
     await renderPage();
 
-    const [time] = within(rows()[0]!).getAllByRole("cell");
+    const [time] = within(rows()[0]!).getAllByRole("gridcell");
     expect(time?.textContent).toBe("Jun 1 15:45:07");
     expect(time?.getAttribute("title")).toBe("Jun 1, 2026 15:45:07");
   });
@@ -176,7 +178,10 @@ describe("the Decisions page", () => {
 
     show(/^terminate/);
 
-    expect(rows().map(cells)).toEqual([["No terminates among these events."]]);
+    expect(rows()).toEqual([]);
+    expect(
+      within(table()).getAllByText("No terminates among these events.")
+    ).not.toHaveLength(0);
   });
 
   it("says how many it holds of how many there have been", async () => {
@@ -199,7 +204,7 @@ describe("the Decisions page", () => {
     answer(RECENT_EVENTS);
     await renderPage();
 
-    expect(within(card()).queryByText(/The latest/)).toBeNull();
+    expect(within(card()).queryByText(/^The latest \d/)).toBeNull();
   });
 
   it("says a server with none has none, with no table and no filter", async () => {

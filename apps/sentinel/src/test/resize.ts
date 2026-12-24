@@ -1,3 +1,5 @@
+import { vi } from "vitest";
+
 /** The width every observed element reports. */
 export const OBSERVED_WIDTH = 1000;
 
@@ -32,3 +34,15 @@ export class ImmediateResizeObserver implements ResizeObserver {
   unobserve() {}
   disconnect() {}
 }
+
+/**
+ * Gives every element a size, as jsdom lays nothing out and a list's grid
+ * draws only the rows that fit the height it measures. Call per test, with
+ * `vi.restoreAllMocks()` after it.
+ */
+export const stubLayout = (): void => {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(
+    OBSERVED_WIDTH
+  );
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+};

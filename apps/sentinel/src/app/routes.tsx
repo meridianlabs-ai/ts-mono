@@ -9,6 +9,8 @@ import { PageHandle, Shell } from "./shell/Shell";
 import { TasksPage } from "./tasks/TasksPage";
 
 const withNotice: PageHandle = { notice: true };
+// The lists reach the edges of the window; the dashboards keep their margins.
+const list: PageHandle = { fill: true };
 
 export const routes: RouteObject[] = [
   {
@@ -17,10 +19,10 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/overview" replace /> },
       { path: "overview", element: <OverviewPage />, handle: withNotice },
-      { path: "calls", element: <CallsPage /> },
-      { path: "samples", element: <SamplesPage /> },
-      { path: "decisions", element: <DecisionsPage /> },
-      { path: "tasks", element: <TasksPage /> },
+      { path: "calls", element: <CallsPage />, handle: list },
+      { path: "samples", element: <SamplesPage />, handle: list },
+      { path: "decisions", element: <DecisionsPage />, handle: list },
+      { path: "tasks", element: <TasksPage />, handle: list },
       {
         path: "configuration",
         element: <ConfigurationPage />,

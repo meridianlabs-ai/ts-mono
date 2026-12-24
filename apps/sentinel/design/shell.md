@@ -20,6 +20,56 @@ server change: everything it shows comes from `GET /api/status`
 
 The header and footer stay put; only the content area scrolls.
 
+## List pages
+
+Calls, Samples & sessions, Decisions and Tasks are each one list, and a list
+fills the content area from edge to edge, with no card and no margin around
+it. Overview and Configuration are dashboards and keep their cards and
+margins. A route says which it is with `fill` in its handle, as it says
+`notice` for the band, and the shell drops the content area's padding for it.
+
+A list is `list/ListPage.tsx`, top to bottom:
+
+| Part | Shows |
+|---|---|
+| Bar | How many rows are showing of how many there are, where a filter hides some or the server holds fewer than there are; "Clear column filters", while a column is filtered; at the end, the page's own filter, where it has one. It wraps where the window is narrow. A page with none of these to show has no bar |
+| Grid | The rows. It scrolls inside its own area, down through the rows and, where the window is narrower than the columns, sideways. Its header row stays at the top while the rows scroll under it, and the bar stays above it |
+
+- A list has no heading: its tab says which page it is. The page's region is
+  named for screen readers, and described by a hidden sentence saying what
+  the list is; the grid has its own name.
+- The grid is the shared `DataGrid` of `@tsmono/inspect-components`, as
+  Inspect's and Scout's lists are, behind this one wrapper. A page gives the
+  wrapper its columns: for each, the header and its hover tip, the value it
+  sorts and filters by, what the cell shows, and a width.
+- **Sorting.** Clicking a header sorts by that column, upward, then
+  downward, then not at all. Until a column sorts them, the rows are in the
+  server's order, so they don't move as the page updates. A column sorts by
+  its real value: a time by the time, a duration or a count by the number,
+  text by its letters with numbers inside it in number order. A row with no
+  value in the column ("not shown", or a dash) comes last either way.
+- **Filtering.** Each header has a filter, with the conditions that suit the
+  column's kind (text, number, time, duration). A row with no value passes
+  only "is blank". The columns' filters and the page's own filter work
+  together: a row shows where it passes all of them. Where none does, the
+  grid says so.
+- A sort and the filters stay as they are while the page updates. They are
+  not remembered once the page is left.
+- Columns can be made wider or narrower, and dragged into another order,
+  as in the shared grid. Neither is remembered.
+- A row is one line of fixed height. Text too long for its cell is cut with
+  an ellipsis and shown whole in a hover tip. Numbers start at the left of
+  their cell: the shared grid does not set them to the right.
+- A row opens nothing: there are no detail pages yet.
+- Before the first answer the grid reads "Loading…". Where there are no
+  rows at all, or the first answer failed, a line says so, with no grid and
+  no bar.
+- When an update fails after rows were shown, the rows stay, dimmed, and a
+  note for screen readers says they may be out of date.
+- In a window too short to show the bar and a few rows (under 15rem of
+  content area), the content area scrolls as well, so the grid never
+  shrinks to nothing.
+
 ## Routes and tabs
 
 The router uses the URL hash (`#/overview`, `#/calls`, `#/samples`,

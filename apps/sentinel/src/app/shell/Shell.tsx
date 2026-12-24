@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { FC, useState } from "react";
 import { Outlet, useMatches } from "react-router";
 
@@ -10,8 +11,12 @@ import { NoticeBand } from "./NoticeBand";
 import styles from "./Shell.module.css";
 import { useNow } from "./useNow";
 
+/** What a route says of its page, for the shell to lay it out by. */
 export interface PageHandle {
-  notice: boolean;
+  /** The page shows the notice band. */
+  notice?: boolean;
+  /** The page is a list that fills the content area, edge to edge. */
+  fill?: boolean;
 }
 
 const showsNotice = (handle: unknown): boolean =>
@@ -19,6 +24,12 @@ const showsNotice = (handle: unknown): boolean =>
   handle !== null &&
   "notice" in handle &&
   handle.notice === true;
+
+const fillsContent = (handle: unknown): boolean =>
+  typeof handle === "object" &&
+  handle !== null &&
+  "fill" in handle &&
+  handle.fill === true;
 
 export const Shell: FC = () => {
   const [live, setLive] = useState(true);
@@ -28,9 +39,9 @@ export const Shell: FC = () => {
   const now = useNow(1000);
   // Held here, not in the band, so a page without the band keeps it dismissed.
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const pageShowsNotice = useMatches().some((match) =>
-    showsNotice(match.handle)
-  );
+  const matches = useMatches();
+  const pageShowsNotice = matches.some((match) => showsNotice(match.handle));
+  const pageFills = matches.some((match) => fillsContent(match.handle));
   const notice = data?.notice ?? null;
 
   const handleLiveChange = (next: boolean): void => {
@@ -48,7 +59,7 @@ export const Shell: FC = () => {
           <NoticeBand notice={notice} onDismiss={() => setDismissed(notice)} />
         )}
       </div>
-      <main className={styles.content}>
+      <main className={clsx(styles.content, pageFills && styles.fill)}>
         <LiveContext.Provider value={live}>
           <Outlet />
         </LiveContext.Provider>

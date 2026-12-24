@@ -8,9 +8,11 @@ like the Overview's tables. Its route is `#/samples`.
 
 ## What it shows
 
-One card, "Samples & sessions", with one table. The rows are in the server's
-order: the one whose call ended latest first. The page does not sort or
-filter them, and a row links nowhere, as there is no sample detail page.
+One list, that fills the window under the tabs with a grid and has no
+heading, as its tab says which page it is. It is laid out, sorted and
+filtered as every list is: see "List pages" in `shell.md`. Until a
+column sorts them, the rows are in the server's order: the one whose call
+ended latest first. A row links nowhere, as there is no sample detail page.
 
 | Column | Shows | From |
 |---|---|---|
@@ -32,15 +34,15 @@ be, and the page says so in the cell. `terminated` in the response, the
 count of calls the sentinel ended, is not shown as a column: the State says
 whether the latest was one.
 
-**How many.** The server holds 500 at most. Where there have been more, a
-line under the table says how many are listed of how many there have been.
+**How many.** The server holds 500 at most. Where there have been more, the
+bar says how many are listed of how many there have been.
 
 A call is counted under Rejected or Errors at most once, as the Overview's
 Calls chart counts it, so the columns add up to the chart's marks.
 
-**Shared with the other pages.** The card, with its busy, unread, empty and
-stale states and the line under the table, the placeholder rows, the time
-cell, the count cell and the "not shown" words are `overview/TableCard.tsx`,
+**Shared with the other pages.** The list, with its bar, its grid, its busy, unread, empty and
+stale states, the time
+cell, the count cell and the "not shown" words are `list/ListPage.tsx`,
 which the Decisions, Tasks and Calls pages use too. How a sample or session
 is named is `samples/RunName.tsx`, which the Calls page uses for whose each
 call was.
@@ -49,8 +51,8 @@ call was.
 
 | State | Shows |
 |---|---|
-| Before the first answer | The card busy, with placeholder rows under the table's header |
-| Nothing to list | "No call has ended since the server started, so there is no sample or session to list yet.", with no table |
+| Before the first answer | The list busy, and "Loading…" in the grid |
+| Nothing to list | "No call has ended since the server started, so there is no sample or session to list yet.", with no grid and no bar |
 | The first answer failed, or was not the shape expected | "The samples and sessions could not be read." |
 | An update failed | The last rows, dimmed, and a note for screen readers that they are from before it |
 

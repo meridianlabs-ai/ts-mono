@@ -12,6 +12,13 @@
   padding: 1rem;
 }
 
+/* A list page reaches every edge of the content area, and scrolls its own
+   grid; the area itself scrolls only where the window is too short for the
+   list's least height. */
+.fill {
+  padding: 0;
+}
+
 /* The theme gives a body with a vscode-* class a 400px minimum, for VS Code's
    panels. In dark the body has vscode-dark, so without this a phone would
    scroll sideways in dark but not in light. html raises the specificity above

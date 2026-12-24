@@ -1,0 +1,244 @@
+import type { RowData, SortingState } from "@tanstack/react-table";
+import clsx from "clsx";
+import { ReactElement, ReactNode, useId, useState } from "react";
+
+import type {
+  ColumnFilter,
+  FilterSpec,
+  FilterType,
+} from "@tsmono/inspect-components/columnFilter";
+import {
+  DataGrid,
+  type ExtendedColumnDef,
+} from "@tsmono/inspect-components/dataGrid";
+
+import { clock, dayOf, formatCount, shortDay } from "../overview/calls";
+import { Missing, StaleNote } from "../overview/OverviewTable";
+import table from "../overview/Tables.module.css";
+
+import styles from "./ListPage.module.css";
+import { arrange, CellKind, compareValues, ListColumn } from "./rows";
+
+interface ListPageProps<Row> {
+  /** Names the page for a screen reader; the tab says it for everyone else. */
+  title: string;
+  /** What the list holds, said to a screen reader after its name. */
+  hint: string;
+  /** Names the grid: what its rows are, and their order. */
+  caption: string;
+  /** The rows the server holds, in its order; undefined until it has answered. */
+  rows: readonly Row[] | undefined;
+  columns: readonly ListColumn<Row>[];
+  /** What tells one row from another, and stays the row's as others arrive. */
+  rowId: (row: Row) => string;
+  /** The page's own filter: the rows of those held that it shows. */
+  pick?: (row: Row) => boolean;
+  /** Said in the grid where the page's own filter shows none. */
+  nonePicked?: string;
+  /** Sits at the end of the bar. */
+  control?: ReactNode;
+  /** Whether the latest update failed. */
+  failing: boolean;
+  /** Said where the first answer failed: "The tasks could not be read." */
+  unread: string;
+  /** Said in place of the grid where the server has no rows. */
+  none: string;
+  /** What the rows are, in the plural: "calls". */
+  what: string;
+  /** Said in the bar where the server has more rows than it holds. */
+  note?: string;
+  /** Set on the page, as for the colours of the chart's marks. */
+  className?: string;
+}
+
+const FILTER_TYPE: Record<CellKind, FilterType> = {
+  text: "string",
+  number: "number",
+  time: "datetime",
+  duration: "duration",
+};
+
+const gridColumn = <Row extends RowData>(
+  column: ListColumn<Row>
+): ExtendedColumnDef<Row> => ({
+  id: column.header,
+  // The grid shows a header's own tip only on a rotated label.
+  header: () => <span title={column.help}>{column.header}</span>,
+  headerTitle: column.header,
+  accessorFn: column.value,
+  cell: ({ row }) => column.cell(row.original),
+  titleValue: column.tip,
+  size: column.width,
+  minSize: column.width,
+  flex: column.grow,
+  meta: {
+    filterable: true,
+    filterType: FILTER_TYPE[column.kind],
+    sortComparator: (a, b, descending) =>
+      compareValues(valueOf(a), valueOf(b), descending),
+  },
+});
+
+const valueOf = (value: unknown): string | number | null =>
+  typeof value === "string" || typeof value === "number" ? value : null;
+
+const withFilter = (
+  filters: Record<string, ColumnFilter>,
+  columnId: string,
+  filterType: FilterType,
+  spec: FilterSpec | null
+): Record<string, ColumnFilter> => {
+  const rest = Object.entries(filters).filter(([id]) => id !== columnId);
+  return Object.fromEntries(
+    spec === null ? rest : [...rest, [columnId, { columnId, filterType, spec }]]
+  );
+};
+
+// A click on a row opens nothing, as there is no page for a row yet.
+const openNothing = (): void => undefined;
+
+/**
+ * A page that is one list of rows the server holds, filling the window
+ * under the tabs: the grid, under a bar where there is a count or a control
+ * to show. It has no heading, as its tab says which page it is. A column's
+ * header sorts by it and filters it; with neither, the rows are in the
+ * server's order. Busy until the first answer, and saying so where that
+ * answer failed, where there are no rows, and where the rows are from before
+ * a failed update.
+ */
+export const ListPage = <Row extends RowData>({
+  title,
+  hint,
+  caption,
+  rows,
+  columns,
+  rowId,
+  pick,
+  nonePicked,
+  control,
+  failing,
+  unread,
+  none,
+  what,
+  note,
+  className,
+}: ListPageProps<Row>): ReactElement => {
+  const hintId = useId();
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [filters, setFilters] = useState<Record<string, ColumnFilter>>({});
+  const filtering = Object.keys(filters).length > 0;
+
+  const held = rows ?? [];
+  const picked = pick ? held.filter(pick) : held;
+  const shown = arrange(picked, columns, sorting, filters);
+  const listed = held.length > 0;
+  const hidden = shown.length < held.length;
+  const count = [
+    listed && hidden
+      ? `Showing ${formatCount(shown.length)} of ${formatCount(held.length)} ${what}.`
+      : undefined,
+    listed ? note : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" ");
+
+  const changeFilter = (
+    columnId: string,
+    filterType: FilterType,
+    spec: FilterSpec | null
+  ): void => {
+    setFilters((before) => withFilter(before, columnId, filterType, spec));
+  };
+
+  return (
+    <section
+      className={clsx(styles.page, className)}
+      aria-label={title}
+      aria-describedby={hintId}
+      aria-busy={rows === undefined && !failing}
+    >
+      <p id={hintId} className="visually-hidden">
+        {hint}
+      </p>
+      {(count !== "" || filtering || Boolean(control)) && (
+        <div className={styles.bar}>
+          {count !== "" && <p className={styles.note}>{count}</p>}
+          {filtering && (
+            <button
+              type="button"
+              className={styles.clear}
+              onClick={() => setFilters({})}
+            >
+              Clear column filters
+            </button>
+          )}
+          {control && <div className={styles.control}>{control}</div>}
+        </div>
+      )}
+      {rows === undefined && failing ? (
+        <p className={clsx(table.message, styles.message)}>{unread}</p>
+      ) : rows?.length === 0 ? (
+        <p className={clsx(table.message, styles.message)}>{none}</p>
+      ) : (
+        <>
+          {listed && failing && <StaleNote what={what} />}
+          <div className={clsx(styles.grid, listed && failing && styles.stale)}>
+            <DataGrid<Row>
+              data={shown}
+              columns={columns.map(gridColumn)}
+              getRowId={rowId}
+              sorting={sorting}
+              onSortingChange={setSorting}
+              columnFilters={filters}
+              onColumnFilterChange={changeFilter}
+              onRowActivate={openNothing}
+              loading={rows === undefined}
+              emptyMessage={
+                filtering
+                  ? `No ${what} pass the column filters.`
+                  : (nonePicked ?? none)
+              }
+              ariaLabel={caption}
+            />
+          </div>
+        </>
+      )}
+    </section>
+  );
+};
+
+/** A count, or a dash where there is none. */
+export const Figure = ({ value }: { value: number | null }): ReactElement =>
+  value === null ? <Missing /> : <span>{formatCount(value)}</span>;
+
+/** A day and a clock time to the second, or a dash where there is none. */
+export const Time = ({ at }: { at: number | null }): ReactElement =>
+  at === null ? (
+    <Missing />
+  ) : (
+    <span className={styles.time}>
+      <span className={styles.day}>{shortDay(at)}</span> {clock(at, true)}
+    </span>
+  );
+
+/** A time's hover tip: its day with the year, and the time to the second. */
+export const timeTip = (at: number | null): string | undefined =>
+  at === null ? undefined : `${dayOf(at)} ${clock(at, true)}`;
+
+/** Said in place of a name or an id the server did not send. */
+export const NotShown = ({
+  what,
+  why,
+}: {
+  what: string;
+  why: string;
+}): ReactElement => (
+  <span className={styles.notShown} title={why}>
+    {what} not shown
+  </span>
+);
+
+/** A name or an id, set as code is. */
+export const Name = ({ children }: { children: ReactNode }): ReactElement => (
+  <span className={styles.name}>{children}</span>
+);

@@ -1,20 +1,3 @@
-/* Room for a row's eight cells without squeezing the names. */
-.table {
-  min-width: 960px;
-}
-
-.nameColumn {
-  width: 26%;
-}
-
-.clientColumn {
-  width: 4.5rem;
-}
-
-.outcomeColumn {
-  width: 17%;
-}
-
 /* Where a call has no mark, so that the outcomes line up. */
 .noKey {
   display: inline-block;
