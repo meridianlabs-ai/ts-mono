@@ -13,7 +13,7 @@ import marked from "../overview/Marked.module.css";
 import marks from "../overview/Marks.module.css";
 import { Missing } from "../overview/OverviewTable";
 import { useCall } from "../server/polled";
-import { client, RunName } from "../sessions/RunName";
+import { client, SampleOf, SessionOf } from "../sessions/RunName";
 import { pageNumber, samplePath, sessionPath } from "../sessions/sessions";
 
 import { countedText, outcomeText, reasonText } from "./ended";
@@ -114,30 +114,27 @@ const Gone: FC = () => (
   <NotHeld title="Call" back={BACK} what="call" whats="calls" />
 );
 
-// Whose the call was, opening the session's page where the server held the
-// session as the call ended.
+// The call's session by its name alone, opening the session's page where
+// the server held the session as the call ended. An eval's sample has a line
+// of its own.
 const Session: FC<{ call: EndedCall }> = ({ call }) =>
   call.session_number === null ? (
-    <RunName named={call} />
+    <SessionOf named={call} />
   ) : (
     <Link to={sessionPath(call.session_number)}>
-      {call.named_by === "eval" ? (
-        (call.task ?? "session")
-      ) : (
-        <RunName named={call} />
-      )}
+      <SessionOf named={call} />
     </Link>
   );
 
 // The call's sample, opening the sample's page.
-const Sample: FC<{ call: EndedCall }> = ({ call }) => {
-  const name = `${call.sample_id ?? "id not shown"} · epoch ${call.epoch ?? ""}`;
-  return call.sample_number === null ? (
-    name
+const Sample: FC<{ call: EndedCall }> = ({ call }) =>
+  call.sample_number === null ? (
+    <SampleOf named={call} />
   ) : (
-    <Link to={samplePath(call.sample_number)}>{name}</Link>
+    <Link to={samplePath(call.sample_number)}>
+      <SampleOf named={call} />
+    </Link>
   );
-};
 
 // Whose the call was, how far it got and what it came to.
 const Facts: FC<{ call: EndedCall }> = ({ call }) => {

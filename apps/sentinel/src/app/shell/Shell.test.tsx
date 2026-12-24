@@ -198,6 +198,38 @@ describe("page layout", () => {
   );
 });
 
+describe("arriving at a page", () => {
+  const stubLists = () =>
+    server.use(
+      http.get("*/api/calls/recent", () => HttpResponse.error()),
+      http.get("*/api/sessions", () => HttpResponse.error()),
+      http.get("*/api/decisions/recent", () => HttpResponse.error())
+    );
+
+  it.each(["/", "/sessions"])(
+    "leaves the focus alone on the first page shown, opened at %s",
+    async (path) => {
+      answer(STATUS);
+      stubLists();
+      await renderApp(path);
+
+      expect(document.activeElement).toBe(document.body);
+    }
+  );
+
+  it("moves the focus to the page, named for a screen reader, on going from one page to another", async () => {
+    answer(STATUS);
+    stubLists();
+    const router = await renderApp("/sessions");
+
+    await router.navigate("/calls");
+    await settle();
+
+    const main = screen.getByRole("main", { name: "Calls" });
+    expect(document.activeElement).toBe(main);
+  });
+});
+
 describe("notice band", () => {
   it.each(["/overview", "/configuration"])(
     "shows the notice on %s",

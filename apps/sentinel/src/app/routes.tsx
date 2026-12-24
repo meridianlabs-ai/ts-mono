@@ -10,9 +10,10 @@ import { SessionPage } from "./sessions/SessionPage";
 import { SessionsPage } from "./sessions/SessionsPage";
 import { PageHandle, Shell } from "./shell/Shell";
 
-const withNotice: PageHandle = { notice: true };
-// The lists reach the edges of the window; the dashboards keep their margins.
-const list: PageHandle = { fill: true };
+// The dashboards show the notice band and keep their margins; the lists reach
+// the edges of the window.
+const dashboard = (name: string): PageHandle => ({ notice: true, name });
+const list = (name: string): PageHandle => ({ fill: true, name });
 
 export const routes: RouteObject[] = [
   {
@@ -20,21 +21,33 @@ export const routes: RouteObject[] = [
     element: <Shell />,
     children: [
       { index: true, element: <Navigate to="/overview" replace /> },
-      { path: "overview", element: <OverviewPage />, handle: withNotice },
-      { path: "sessions", element: <SessionsPage />, handle: list },
-      { path: "sessions/:id", element: <SessionPage />, handle: list },
+      {
+        path: "overview",
+        element: <OverviewPage />,
+        handle: dashboard("Overview"),
+      },
+      { path: "sessions", element: <SessionsPage />, handle: list("Sessions") },
+      {
+        path: "sessions/:id",
+        element: <SessionPage />,
+        handle: list("Session"),
+      },
       {
         path: "sessions/samples/:id",
         element: <SamplePage />,
-        handle: list,
+        handle: list("Sample"),
       },
-      { path: "calls", element: <CallsPage />, handle: list },
-      { path: "calls/:id", element: <CallPage />, handle: list },
-      { path: "decisions", element: <DecisionsPage />, handle: list },
+      { path: "calls", element: <CallsPage />, handle: list("Calls") },
+      { path: "calls/:id", element: <CallPage />, handle: list("Call") },
+      {
+        path: "decisions",
+        element: <DecisionsPage />,
+        handle: list("Decisions"),
+      },
       {
         path: "configuration",
         element: <ConfigurationPage />,
-        handle: withNotice,
+        handle: dashboard("Configuration"),
       },
       { path: "*", element: <Navigate to="/overview" replace /> },
     ],

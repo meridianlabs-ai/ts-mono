@@ -346,8 +346,11 @@ describe("the Decisions page", () => {
       null,
     ]);
 
-    // a call still going, or one that made way, has no page to open
+    // a call still going, or one that made way, has no page to open: its
+    // row is no link, and neither a click nor Enter on it goes anywhere
+    expect(rows()[1]!.tagName).not.toBe("A");
     fireEvent.click(rows()[1]!);
+    fireEvent.keyDown(table(), { key: "Enter" });
     await settle();
     expect(router.state.location.pathname).toBe("/decisions");
 

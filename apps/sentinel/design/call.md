@@ -24,8 +24,8 @@ by, where the server sent one; then:
 | Fact | Shows | From |
 |---|---|---|
 | Type | `eval` or `agent`; a dash where the call was nobody's | `named_by` |
-| Session | An eval's task, or an agent's name as the Sessions page writes it, linking to the session's page where the server held the session as the call ended | `task`, `session`, `session_number` |
-| Sample | An eval's call only: "4 · epoch 1", linking to the sample's page where the server held the sample's row as the call ended | `sample_id`, `epoch`, `sample_number` |
+| Session | An eval's task ("task not shown" where the server left it out), or an agent's name as the Sessions page writes it, linking to the session's page where the server held the session as the call ended. It never repeats the sample, which has the next line | `task`, `session`, `session_number` |
+| Sample | An eval's call only: "4 · epoch 1" ("id not shown", with why in a hover tip, where the server left the id out), linking to the sample's page where the server held the sample's row as the call ended | `sample_id`, `epoch`, `sample_number` |
 | Attempt | The attempt at the sample the call was made in; left out otherwise | `attempt` |
 | Ended | The day and the time to the second | `ended` |
 | Last stage | The last step of the call the sentinel began; a dash where it began none | `stage` |

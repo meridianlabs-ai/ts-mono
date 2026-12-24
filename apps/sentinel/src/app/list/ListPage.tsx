@@ -254,7 +254,7 @@ export const ListPage = <Row extends RowData>({
           <div
             className={clsx(
               styles.grid,
-              opens && styles.opens,
+              opens && (opens.href ? styles.links : styles.opens),
               listed && failing && styles.stale
             )}
             onClickCapture={() => {

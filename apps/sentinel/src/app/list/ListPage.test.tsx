@@ -214,7 +214,7 @@ describe("a list's rows", () => {
       "#/things/2",
       "#/things/1",
     ]);
-    expect(grid().parentElement?.classList.contains(styles.opens)).toBe(true);
+    expect(grid().parentElement?.classList.contains(styles.links)).toBe(true);
 
     fireEvent.click(dataRows()[1]!);
 

@@ -54,26 +54,44 @@ export const RunName: FC<{ named: Named }> = ({ named }) => {
   if (named.named_by !== "eval") return sessionName(named);
   return (
     <>
-      {named.task === null ? (
-        <Unnamed what="task" />
-      ) : (
-        <Breakable text={named.task} />
-      )}
+      <SessionOf named={named} />
       <Dot />
-      {named.sample_id === null ? (
-        <Unnamed what="id" />
-      ) : (
-        <Breakable text={named.sample_id} />
-      )}
-      {named.epoch !== null && (
-        <>
-          <Dot />
-          epoch {formatCount(named.epoch)}
-        </>
-      )}
+      <SampleOf named={named} />
     </>
   );
 };
+
+/**
+ * The session a call is of, by the call alone: an eval's task, said to be
+ * not shown where the server left it out, or "opening:997d1260" for an
+ * agent's. A dash where the server could not tell.
+ */
+export const SessionOf: FC<{ named: Named }> = ({ named }) => {
+  if (named.named_by === null) return <Missing />;
+  if (named.named_by !== "eval") return sessionName(named);
+  return named.task === null ? (
+    <Unnamed what="task" />
+  ) : (
+    <Breakable text={named.task} />
+  );
+};
+
+/** A call's sample within its session: "4 · epoch 1", the id said to be not shown where the server left it out. */
+export const SampleOf: FC<{ named: Named }> = ({ named }) => (
+  <>
+    {named.sample_id === null ? (
+      <Unnamed what="id" />
+    ) : (
+      <Breakable text={named.sample_id} />
+    )}
+    {named.epoch !== null && (
+      <>
+        <Dot />
+        epoch {formatCount(named.epoch)}
+      </>
+    )}
+  </>
+);
 
 /** The id of a sample's eval: a dash for a session, and said to be not shown where the server left it out. */
 export const EvalId: FC<{ named: Pick<Named, "named_by" | "eval_id"> }> = ({

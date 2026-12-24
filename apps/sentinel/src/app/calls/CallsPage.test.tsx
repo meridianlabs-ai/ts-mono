@@ -247,14 +247,19 @@ describe("the Calls page", () => {
     expect(router.state.location.pathname).toBe("/calls");
   });
 
-  it("leaves Enter on a call's session link to the link, so the keyboard opens it", async () => {
+  it("leaves Enter on a call's session link to the link, so the keyboard opens the session and not the row's call", async () => {
     answer(holding([sessionCall()]));
-    await renderPage();
+    const router = await renderPage();
+    // the row is the one selected, as after a click on it or the arrow keys
+    fireEvent.keyDown(table(), { key: "ArrowDown" });
     const link = within(rows()[0]!).getByRole("link");
 
     // The link is reached by Tab, and the grid doesn't cancel its Enter.
     expect(link.tabIndex).toBe(0);
     expect(fireEvent.keyDown(link, { key: "Enter" })).toBe(true);
+    await settle();
+
+    expect(router.state.location.pathname).toBe("/calls");
   });
 
   it("says so where the server left out a part of a sample's name or the call's id", async () => {

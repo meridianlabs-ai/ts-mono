@@ -473,7 +473,7 @@ export const recentError = (
 });
 
 export const RECENT_EVENTS = {
-  since: "2026-06-01T09:00:00Z",
+  since: "2026-06-01T08:00:00Z",
   capacity: 500,
   total: 3,
   events: [

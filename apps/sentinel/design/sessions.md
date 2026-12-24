@@ -19,19 +19,24 @@ one the server gave the session or the sample: a plain count, never used
 twice while the server runs. An address never holds a name, a digest, an id
 or a token. One call's page, `#/calls/7`, is in `call.md`.
 
-A server that starts again counts from 1 again. The list, and the answer
-for one session, one sample or one call, each send `since`, when the server
-began keeping sessions, and the app keeps the one it last saw
-(`SESSIONS_SINCE` in `server/queries.ts`). An answer for one number from a
-server that began at another time is shown as not held, so a page left open
-across a restart, or gone back to, never shows another session, sample or
-call under an old number. An address opened afresh after a restart has
-nothing to compare with, and shows what the new server gave that number.
+A server that starts again counts from 1 again. Every answer that gives or
+reads a number sends `since`, when the server began keeping them, and it is
+the same instant in all of them: the sessions, the calls that ended, the
+recent decisions, and one session, one sample or one call. The app keeps the `since` of the list it
+last read (`NUMBERS_SINCE` in `server/queries.ts`), which is where a number
+on screen came from; a list read from a server that began at another time
+replaces it, the first time that list is read included.
 
-The Calls and Decisions lists give calls' numbers too, and each sends its
-own `since`. Once one of them is seen to be a new server's, its numbers are
-the new server's, so the app forgets the old server (`LISTS_SINCE`) and a
-call opened from it is shown.
+- A page that has shown a session, a sample or a call holds to the server
+  that came from for as long as it is open. Where a later answer is from a
+  server that began at another time, the page says it is not held: a page
+  left open across a restart never shows another's under its number.
+- A page opened from a list is checked against that list's server.
+- An answer for one number is dropped as its page is left, so a page
+  arrived at never shows what an earlier visit read.
+- An address opened with no list read has nothing to compare with, and
+  shows what the server gave that number. The same holds for a page gone
+  back to once a list of the new server has been read.
 
 ## The list
 

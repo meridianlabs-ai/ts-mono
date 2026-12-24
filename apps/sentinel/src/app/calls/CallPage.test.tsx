@@ -198,7 +198,21 @@ describe("a call's page", () => {
     );
     expect(within(fact("Session")).queryByRole("link")).toBeNull();
     expect(within(fact("Sample")).queryByRole("link")).toBeNull();
+    // the session by its task alone: the sample has its own line
+    expect(fact("Session").textContent).toBe("weather_report");
     expect(fact("Sample").textContent).toBe("id not shown · epoch 1");
+    // and why, for whoever hovers
+    expect(
+      within(fact("Sample")).getByText("id not shown").getAttribute("title")
+    ).toBeTruthy();
+  });
+
+  it("says a session's task is not shown where the server left it out, though it links the session", async () => {
+    answer({ ...CALL, call: sampleCall({ task: null }) });
+    await renderPage("4");
+
+    const link = within(fact("Session")).getByRole("link");
+    expect(link.textContent).toBe("task not shown");
   });
 
   it("says why a call the sentinel refused ended, with no step to list", async () => {
@@ -366,15 +380,68 @@ describe("a call's page", () => {
     );
   });
 
-  it("says the call could not be read where the first answer fails or is not the shape it expects", async () => {
-    answer({ malformed: { ...CALL, call: sessionCall({ number: 5 }) } });
-    await renderPage("3");
+  it("shows a call of the server that started again where the calls are listed for the first time after it did", async () => {
+    const restarted = "2026-06-01T11:00:00Z";
+    answer({ ...CALL, since: restarted });
+    // the sessions are read from the server that began at 08:00
+    const router = createMemoryRouter(routes, {
+      initialEntries: ["/sessions"],
+    });
+    render(<App router={router} />, { wrapper: withProviders(apiServer()) });
+    await settle();
+    expect(within(main()).getAllByRole("row").length).toBeGreaterThan(1);
+
+    // the server starts again, and only then are the calls first listed
+    server.use(
+      http.get("*/api/calls/recent", () =>
+        HttpResponse.json({ ...ENDED_CALLS, since: restarted })
+      )
+    );
+    await router.navigate("/calls");
+    await settle();
+    await router.navigate("/calls/3");
+    await settle();
+
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe(
+      "Call exch-81"
+    );
+  });
+
+  it("never shows what an earlier visit to a call's page read, on coming back to it", async () => {
+    answer(CALL, "down");
+    const router = await renderPage("3");
+    expect(rows()).toHaveLength(3);
+
+    await router.navigate("/calls");
+    await settle();
+    await router.navigate("/calls/3");
+    await settle();
     await advance(POLL_MS);
 
+    expect(within(main()).queryByRole("grid")).toBeNull();
     expect(
       within(main()).getByText("The call could not be read.")
     ).toBeTruthy();
   });
+
+  it.each<[string, Answer]>([
+    ["fails", "down"],
+    [
+      "is not the shape it expects",
+      { malformed: { ...CALL, call: sessionCall({ number: 5 }) } },
+    ],
+  ])(
+    "says the call could not be read where the first answer %s",
+    async (_how, first) => {
+      answer(first);
+      await renderPage("3");
+      await advance(POLL_MS);
+
+      expect(
+        within(main()).getByText("The call could not be read.")
+      ).toBeTruthy();
+    }
+  );
 
   it("keeps the steps it has when an update fails", async () => {
     answer(CALL, "down");
