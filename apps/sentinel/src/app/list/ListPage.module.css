@@ -1,0 +1,89 @@
+/* A list fills the window under the tabs, edge to edge: the grid, which is
+   what scrolls, under a bar where there is one. The least height keeps a few
+   rows in view in a short window, where the page then scrolls instead. */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 15rem;
+}
+
+.bar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  min-height: 38px;
+  padding: 0.25rem 1rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+/* How many rows are showing, and how many there are. */
+.note {
+  margin: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+}
+
+.clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bs-link-color);
+  font-size: 0.75rem;
+  text-decoration: underline;
+}
+
+.control {
+  margin-left: auto;
+  font-size: 0.8rem;
+}
+
+/* Said in place of the grid, in line with the bar. */
+.message {
+  padding-inline: 1rem;
+}
+
+/* The grid scrolls inside this area, so the bar above it stays put. */
+.grid {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* A click on a row opens nothing, so a row doesn't look as if it would. */
+.grid [role="row"] {
+  cursor: default;
+}
+
+/* A row is one line, and a <wbr> breaks even where text doesn't wrap. */
+.grid [role="gridcell"] wbr {
+  display: none;
+}
+
+/* Rows from before a failed update: kept, muted. The header is row 1. */
+.stale [role="row"]:not([aria-rowindex="1"]) {
+  opacity: 0.55;
+}
+
+/* A name or an id. */
+.name {
+  font-family: var(--bs-font-monospace);
+}
+
+/* Said in place of something the server did not send. */
+.notShown {
+  color: var(--bs-secondary-color);
+  font-style: italic;
+}
+
+/* A day and a time to the second. */
+.time {
+  font-family: var(--bs-font-monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.day {
+  color: var(--bs-secondary-color);
+}

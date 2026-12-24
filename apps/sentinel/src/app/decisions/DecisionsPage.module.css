@@ -1,25 +1,7 @@
-/* Room for a row's seven cells without squeezing the names. */
-.table {
-  min-width: 900px;
-}
-
-.whatColumn {
-  width: 15%;
-}
-
-.decidedColumn {
-  width: 15%;
-}
-
-.monitorsColumn {
-  width: 20%;
-}
-
-.judgingColumn {
-  width: 9%;
-}
-
+/* A step's monitors, side by side on the row's one line. */
 .monitors {
+  display: flex;
+  gap: 1rem;
   margin: 0;
   padding: 0;
   list-style: none;

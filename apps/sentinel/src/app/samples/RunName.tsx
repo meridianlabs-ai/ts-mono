@@ -1,9 +1,9 @@
 import { FC } from "react";
 
 import type { SeenRun } from "../../types/api-types";
+import { NotShown } from "../list/ListPage";
 import { formatCount } from "../overview/calls";
 import { Breakable, Missing } from "../overview/OverviewTable";
-import { NotShown } from "../overview/TableCard";
 
 import styles from "./RunName.module.css";
 
@@ -24,6 +24,20 @@ const Dot: FC = () => <span className={styles.dot}> · </span>;
 // A session as the pages name it: "opening:997d1260", "session:4be19c02".
 const sessionName = (named: Named): string =>
   `${named.named_by === "opening" ? "opening" : "session"}:${named.session ?? ""}`;
+
+/**
+ * Whose a row is, as text: what `RunName` shows, to sort and filter by.
+ * Null where the server could not tell.
+ */
+export const runText = (named: Named): string | null => {
+  if (named.named_by === null) return null;
+  if (named.named_by !== "eval") return sessionName(named);
+  return [
+    named.task ?? "task not shown",
+    named.sample_id ?? "id not shown",
+    ...(named.epoch === null ? [] : [`epoch ${formatCount(named.epoch)}`]),
+  ].join(" · ");
+};
 
 /** `eval` for a sample, `agent` for a session, nothing where neither is known. */
 export const client = (named: Named): string | null =>

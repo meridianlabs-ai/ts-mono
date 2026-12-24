@@ -22,7 +22,7 @@ import {
   STATUS,
 } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
-import { ImmediateResizeObserver } from "../../test/resize";
+import { ImmediateResizeObserver, stubLayout } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { EndedCall, EndedCallsResponse } from "../../types/api-types";
@@ -58,7 +58,7 @@ const renderPage = async () => {
 };
 
 const card = () => screen.getByRole("region", { name: "Recent calls" });
-const table = () => within(card()).getByRole("table");
+const table = () => within(card()).getByRole("grid");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 // A row's cells in the order they are drawn: the time, then its header.
 const cells = (row: HTMLElement) =>
@@ -67,13 +67,24 @@ const cells = (row: HTMLElement) =>
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
   vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
+  stubLayout();
 });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
+
+// Sets the Counted as column's filter to one of the values it offers.
+const filterCounted = (value: string): void => {
+  fireEvent.click(screen.getByRole("button", { name: "Filter Counted as" }));
+  fireEvent.change(screen.getByLabelText("Filter value"), {
+    target: { value },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+};
 
 describe("the Calls page", () => {
   it("is the page its tab marks as current", async () => {
@@ -96,41 +107,49 @@ describe("the Calls page", () => {
         .map((th) => th.textContent)
     ).toEqual([
       "Ended",
-      "Sample / session",
-      "Client",
+      "Type",
+      "Session",
       "Attempt",
       "Stage",
       "Outcome",
-      "Judging",
+      "Reason",
+      "Counted as",
+      "Judging time",
       "Call",
     ]);
     expect(rows().map(cells)).toEqual([
       [
         "Jun 1 15:45:07",
-        "weather_report · 4 · epoch 1",
         "eval",
+        "weather_report · 4 · epoch 1",
         "2",
         "tool_call",
         "proceed",
+        "—none",
+        "—none",
         "2.4s",
         "Jx3mT9",
       ],
       [
         "Jun 1 15:44:30",
-        "opening:997d1260",
         "agent",
+        "opening:997d1260",
         "—none",
         "tool_call",
+        "reject",
+        "—none",
         "reject",
         "450ms",
         "exch-81",
       ],
       [
         "Jun 1 15:44:02",
-        "session:4be19c02",
         "agent",
+        "session:4be19c02",
         "—none",
         "model_input",
+        "terminate",
+        "—none",
         "terminate",
         "—none",
         "exch-80",
@@ -141,7 +160,9 @@ describe("the Calls page", () => {
         "—none",
         "—none",
         "—none",
-        "not judged busy (counted as an error)",
+        "not judged",
+        "busy",
+        "error",
         "—none",
         "exch-12",
       ],
@@ -152,12 +173,12 @@ describe("the Calls page", () => {
     answer(ENDED_CALLS);
     await renderPage();
 
-    expect(rows().map((row) => row.getAttribute("data-mark"))).toEqual([
-      null,
-      "reject",
-      "terminate",
-      "errors",
-    ]);
+    expect(
+      rows().map(
+        (row) =>
+          row.querySelector("[data-mark]")?.getAttribute("data-mark") ?? null
+      )
+    ).toEqual([null, "reject", "terminate", "errors"]);
     expect(rows().map((row) => row.querySelectorAll("svg").length)).toEqual([
       0, 1, 1, 1,
     ]);
@@ -172,17 +193,19 @@ describe("the Calls page", () => {
     const [row] = rows();
     expect(row && cells(row)).toEqual([
       "Jun 1 15:45:07",
-      "task not shown · id not shown · epoch 1",
       "eval",
+      "task not shown · id not shown · epoch 1",
       "2",
       "tool_call",
       "proceed",
+      "—none",
+      "—none",
       "2.4s",
       "—none",
     ]);
   });
 
-  it("shows only the calls the chart marks one way, with how many each choice shows", async () => {
+  it("says in its own column what the chart counts a call as, which its filter picks by", async () => {
     answer(
       holding([
         sampleCall({ number: 5, mark: "reject" }),
@@ -192,33 +215,26 @@ describe("the Calls page", () => {
     );
     await renderPage();
 
-    const choice = within(card()).getByRole("group", { name: "Show" });
-    expect(
-      within(choice)
-        .getAllByRole("button")
-        .map((button) => button.textContent)
-    ).toEqual(["All 3", "reject 2", "terminate 0", "errors 1"]);
-
-    fireEvent.click(within(choice).getByRole("button", { name: "reject 2" }));
-    // said in words too, for someone who can't see the mark
-    expect(rows().map((row) => cells(row)[5])).toEqual([
-      "proceed (counted as a reject)",
-      "reject",
+    // a call that went on with a tool call rejected is counted as a reject
+    expect(rows().map((row) => [cells(row)[5], cells(row)[7]])).toEqual([
+      ["proceed", "reject"],
+      ["reject", "reject"],
+      ["not judged", "error"],
     ]);
 
-    fireEvent.click(
-      within(choice).getByRole("button", { name: "terminate 0" })
-    );
-    expect(rows().map((row) => row.textContent)).toEqual([
-      "No terminates among these calls.",
-    ]);
+    filterCounted("reject");
+    expect(rows().map((row) => cells(row)[5])).toEqual(["proceed", "reject"]);
+    expect(within(card()).getByText("Showing 2 of 3 calls.")).toBeTruthy();
+    expect(within(card()).queryByRole("group", { name: "Show" })).toBeNull();
   });
 
   it("gives no reason where the server has no word of its own for it", async () => {
     answer(holding([refusedCall({ reason: "other", mark: null })]));
     await renderPage();
 
-    expect(rows().map((row) => cells(row)[5])).toEqual(["not judged"]);
+    expect(rows().map((row) => cells(row).slice(5, 8))).toEqual([
+      ["not judged", "—none", "—none"],
+    ]);
   });
 
   it("says how many it lists of how many have ended", async () => {
@@ -232,7 +248,7 @@ describe("the Calls page", () => {
     ).toBeTruthy();
   });
 
-  it("says no call has ended where there is none to list, with no table or choice", async () => {
+  it("says no call has ended where there is none to list, with no table", async () => {
     answer(holding([]));
     await renderPage();
 
@@ -240,7 +256,6 @@ describe("the Calls page", () => {
       within(card()).getByText("No call has ended since the server started.")
     ).toBeTruthy();
     expect(within(card()).queryByRole("table")).toBeNull();
-    expect(within(card()).queryByRole("group", { name: "Show" })).toBeNull();
   });
 
   it("refuses an answer that is not the shape it expects", async () => {
@@ -256,10 +271,74 @@ describe("the Calls page", () => {
   it("puts a call that has ended since at the top when the server next answers", async () => {
     answer(holding([sessionCall()]), holding([sampleCall(), sessionCall()], 2));
     await renderPage();
-    expect(rows().map((row) => cells(row)[7])).toEqual(["exch-81"]);
+    expect(rows().map((row) => cells(row)[9])).toEqual(["exch-81"]);
 
     await advance(POLL_MS);
 
-    expect(rows().map((row) => cells(row)[7])).toEqual(["Jx3mT9", "exch-81"]);
+    expect(rows().map((row) => cells(row)[9])).toEqual(["Jx3mT9", "exch-81"]);
+  });
+
+  it("keeps a sort and a column's filter, and another's with it, as calls end", async () => {
+    const slow = sampleCall({ number: 7, judging_time: 9, call_id: "slow" });
+    const quick = sessionCall({
+      number: 8,
+      judging_time: 0.1,
+      call_id: "quick",
+      outcome: "proceed",
+      mark: null,
+    });
+    const unjudged = refusedCall({ number: 9, call_id: "unjudged" });
+    const later = sessionCall({
+      number: 10,
+      judging_time: 3,
+      call_id: "later",
+    });
+    const latest = sessionCall({
+      number: 11,
+      judging_time: 1,
+      call_id: "latest",
+    });
+    answer(
+      holding([unjudged, quick, slow]),
+      holding([later, unjudged, quick, slow], 4),
+      holding([latest, later, unjudged, quick, slow], 5)
+    );
+    await renderPage();
+    const ids = () => rows().map((row) => cells(row)[9]);
+    const judging = within(table())
+      .getAllByRole("columnheader")
+      .find((cell) => cell.textContent.trim() === "Judging time");
+
+    // by seconds, not by "100ms" and "9.0s" as text; a call not judged is last
+    fireEvent.click(
+      within(judging!).getByRole("button", { name: "Judging time" })
+    );
+    fireEvent.click(
+      within(judging!).getByRole("button", { name: "Judging time" })
+    );
+    expect(ids()).toEqual(["slow", "quick", "unjudged"]);
+
+    await advance(POLL_MS);
+    expect(ids()).toEqual(["slow", "later", "quick", "unjudged"]);
+
+    fireEvent.click(
+      within(judging!).getByRole("button", { name: "Filter Judging time" })
+    );
+    fireEvent.change(screen.getByLabelText("Filter operator"), {
+      target: { value: "<" },
+    });
+    fireEvent.change(screen.getByLabelText("Filter value"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(ids()).toEqual(["later", "quick"]);
+
+    filterCounted("reject");
+    expect(ids()).toEqual(["later"]);
+    expect(within(card()).getByText("Showing 1 of 4 calls.")).toBeTruthy();
+
+    await advance(POLL_MS);
+    expect(ids()).toEqual(["later", "latest"]);
+    expect(within(card()).getByText("Showing 2 of 5 calls.")).toBeTruthy();
   });
 });

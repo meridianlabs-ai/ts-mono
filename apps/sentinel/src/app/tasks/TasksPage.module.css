@@ -1,25 +1,3 @@
-/* Room for a row's eight cells without squeezing the names. */
-.table {
-  min-width: 900px;
-}
-
-.taskColumn {
-  width: 24%;
-}
-
-.sourceColumn {
-  width: 5rem;
-}
-
-.evalColumn {
-  width: 20%;
-}
-
-/* A day and a time to the second, on one line. */
-.timeColumn {
-  width: 9.5rem;
-}
-
 .held {
   color: var(--bs-secondary-color);
 }

@@ -21,7 +21,7 @@ import {
   STATUS,
 } from "../../test/fixtures";
 import { withProviders } from "../../test/providers";
-import { ImmediateResizeObserver } from "../../test/resize";
+import { ImmediateResizeObserver, stubLayout } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
 import type { RecentEvent, RecentEventsResponse } from "../../types/api-types";
@@ -65,28 +65,35 @@ const renderPage = async () => {
 };
 
 const card = () => screen.getByRole("region", { name: "Recent decisions" });
-const table = () => within(card()).getByRole("table");
+const table = () => within(card()).getByRole("grid");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 const cells = (row: HTMLElement) =>
   within(row)
-    .getAllByRole("cell")
+    .getAllByRole("gridcell")
     .map((cell) => cell.textContent);
-const show = (name: RegExp) =>
-  fireEvent.click(
-    within(screen.getByRole("group", { name: "Show" })).getByRole("button", {
-      name,
-    })
-  );
+const filterType = (value: string) => {
+  const type = within(table())
+    .getAllByRole("columnheader")
+    .find((cell) => cell.textContent.trim() === "Type");
+  if (!type) throw new Error("no Type column");
+  fireEvent.click(within(type).getByRole("button", { name: "Filter Type" }));
+  fireEvent.change(screen.getByLabelText("Filter value"), {
+    target: { value },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
   vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
+  stubLayout();
 });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("the Decisions page", () => {
@@ -110,17 +117,42 @@ describe("the Decisions page", () => {
         .map((th) => th.textContent)
     ).toEqual([
       "Time",
-      "What",
+      "Type",
+      "Reason",
       "Stage",
       "Decided by",
       "Monitors",
-      "Judging",
+      "Judging time",
       "Call",
     ]);
     expect(rows().map((row) => cells(row).slice(1))).toEqual([
-      ["error judging_timeout", "—none", "—none", "—none", "—none", "call_9"],
-      ["terminate", "model_output", "—none", "—none", "2.0ms", "call_7"],
-      ["reject", "tool_call", "gate", "gate/suspicion 0.90", "400ms", "call_1"],
+      [
+        "error",
+        "judging_timeout",
+        "—none",
+        "—none",
+        "—none",
+        "—none",
+        "call_9",
+      ],
+      [
+        "terminate",
+        "—none",
+        "model_output",
+        "—none",
+        "—none",
+        "2.0ms",
+        "call_7",
+      ],
+      [
+        "reject",
+        "—none",
+        "tool_call",
+        "gate",
+        "gate/suspicion 0.90",
+        "400ms",
+        "call_1",
+      ],
     ]);
   });
 
@@ -128,16 +160,19 @@ describe("the Decisions page", () => {
     answer(holding([recentEvent({ at: "2026-06-01T10:15:07Z" })]));
     await renderPage();
 
-    const [time] = within(rows()[0]!).getAllByRole("cell");
+    const [time] = within(rows()[0]!).getAllByRole("gridcell");
     expect(time?.textContent).toBe("Jun 1 15:45:07");
     expect(time?.getAttribute("title")).toBe("Jun 1, 2026 15:45:07");
   });
 
-  it("says a failure to judge without repeating the word error", async () => {
+  it("gives why a call wasn't judged in its own column, and nothing where the server only says error", async () => {
     answer(holding([recentError("error"), recentError("busy", { number: 2 })]));
     await renderPage();
 
-    expect(rows().map((row) => cells(row)[1])).toEqual(["error", "error busy"]);
+    expect(rows().map((row) => cells(row).slice(1, 3))).toEqual([
+      ["error", "—none"],
+      ["error", "busy"],
+    ]);
   });
 
   it("shows a score that is no number as none", async () => {
@@ -146,37 +181,56 @@ describe("the Decisions page", () => {
     );
     await renderPage();
 
-    expect(cells(rows()[0]!)[4]).toBe("broken —none");
+    expect(cells(rows()[0]!)[5]).toBe("broken —none");
   });
 
-  it("shows one kind at a time, with how many of each it holds", async () => {
+  it("has no choice of kind above the grid; the Type column's filter offers the three to pick from", async () => {
+    answer(RECENT_EVENTS);
+    await renderPage();
+    expect(screen.queryByRole("group", { name: "Show" })).toBeNull();
+
+    const type = within(table())
+      .getAllByRole("columnheader")
+      .find((cell) => cell.textContent.trim() === "Type");
+    fireEvent.click(within(type!).getByRole("button", { name: "Filter Type" }));
+
+    const operator =
+      screen.getByLabelText<HTMLSelectElement>("Filter operator");
+    expect(operator.value).toBe("=");
+    expect([...operator.options].map((option) => option.value)).toEqual([
+      "=",
+      "!=",
+      "in",
+      "not in",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Show all options" }));
+    expect(
+      within(screen.getByRole("listbox"))
+        .getAllByRole("option")
+        .map((option) => option.textContent)
+    ).toEqual(["reject", "terminate", "error"]);
+  });
+
+  it("shows one type at a time through the Type column's filter, and says how many", async () => {
     answer(RECENT_EVENTS);
     await renderPage();
 
-    const group = within(screen.getByRole("group", { name: "Show" }));
-    expect(
-      group.getAllByRole("button").map((button) => button.textContent)
-    ).toEqual(["All 3", "reject 1", "terminate 1", "errors 1"]);
+    filterType("terminate");
 
-    show(/^terminate/);
     expect(rows().map((row) => cells(row)[1])).toEqual(["terminate"]);
-
-    show(/^errors/);
-    expect(rows().map((row) => cells(row)[1])).toEqual([
-      "error judging_timeout",
-    ]);
-
-    show(/^All/);
-    expect(rows()).toHaveLength(3);
+    expect(within(card()).getByText("Showing 1 of 3 events.")).toBeTruthy();
   });
 
-  it("says so where a kind has none among the events held", async () => {
+  it("says so where a type has none among the events held", async () => {
     answer(holding([recentEvent()]));
     await renderPage();
 
-    show(/^terminate/);
+    filterType("terminate");
 
-    expect(rows().map(cells)).toEqual([["No terminates among these events."]]);
+    expect(rows()).toEqual([]);
+    expect(
+      within(table()).getAllByText("No events pass the column filters.")
+    ).not.toHaveLength(0);
   });
 
   it("says how many it holds of how many there have been", async () => {
@@ -199,7 +253,7 @@ describe("the Decisions page", () => {
     answer(RECENT_EVENTS);
     await renderPage();
 
-    expect(within(card()).queryByText(/The latest/)).toBeNull();
+    expect(within(card()).queryByText(/^The latest \d/)).toBeNull();
   });
 
   it("says a server with none has none, with no table and no filter", async () => {
@@ -253,13 +307,13 @@ describe("the Decisions page", () => {
 
     await advance(POLL_MS);
 
-    expect(rows().map((row) => cells(row)[1])).toEqual([
-      "error busy",
-      "reject",
+    expect(rows().map((row) => cells(row).slice(1, 3))).toEqual([
+      ["error", "busy"],
+      ["reject", "—none"],
     ]);
   });
 
-  it("keeps the kind chosen as new events arrive, with their counts", async () => {
+  it("keeps the type filtered to as new events arrive", async () => {
     answer(
       holding([recentEvent()]),
       holding([
@@ -269,22 +323,19 @@ describe("the Decisions page", () => {
       ])
     );
     await renderPage();
-    show(/^reject/);
+    filterType("reject");
 
     await advance(POLL_MS);
 
-    expect(rows().map((row) => cells(row)[6])).toEqual(["call_3", "call_1"]);
-    const group = within(screen.getByRole("group", { name: "Show" }));
-    expect(
-      group.getAllByRole("button").map((button) => button.textContent)
-    ).toEqual(["All 3", "reject 2", "terminate 0", "errors 1"]);
+    expect(rows().map((row) => cells(row)[7])).toEqual(["call_3", "call_1"]);
+    expect(within(card()).getByText("Showing 2 of 3 events.")).toBeTruthy();
   });
 
   it("shows a dash for a call whose id the server did not keep", async () => {
     answer(holding([recentEvent({ call_id: null })]));
     await renderPage();
 
-    expect(cells(rows()[0]!)[6]).toBe("—none");
+    expect(cells(rows()[0]!)[7]).toBe("—none");
   });
 
   it("keeps the last events on screen when an update fails", async () => {

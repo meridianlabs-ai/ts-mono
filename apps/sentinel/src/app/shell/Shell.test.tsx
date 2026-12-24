@@ -31,6 +31,8 @@ import type { StatusResponse } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 
+import styles from "./Shell.module.css";
+
 type Answer = StatusResponse | "down" | "hang" | "500" | "malformed";
 
 const STARTED = Date.parse(STATUS.started);
@@ -152,6 +154,39 @@ describe("header", () => {
     expect(overview()).toBeTruthy();
     expect(router.state.location.pathname).toBe("/overview");
   });
+});
+
+describe("page layout", () => {
+  const stubLists = () =>
+    server.use(
+      http.get("*/api/calls/recent", () => HttpResponse.error()),
+      http.get("*/api/runs", () => HttpResponse.error()),
+      http.get("*/api/decisions/recent", () => HttpResponse.error()),
+      http.get("*/api/tasks", () => HttpResponse.error())
+    );
+
+  it.each(["/calls", "/samples", "/decisions", "/tasks"])(
+    "lets the list on %s reach the edges of the window",
+    async (path) => {
+      answer(STATUS);
+      stubLists();
+      await renderApp(path);
+      expect(screen.getByRole("main").classList.contains(styles.fill)).toBe(
+        true
+      );
+    }
+  );
+
+  it.each(["/overview", "/configuration"])(
+    "keeps the margins around %s",
+    async (path) => {
+      answer(STATUS);
+      await renderApp(path);
+      expect(screen.getByRole("main").classList.contains(styles.fill)).toBe(
+        false
+      );
+    }
+  );
 });
 
 describe("notice band", () => {

@@ -89,6 +89,20 @@ describe("DataGrid accessibility", () => {
     expect(screen.getByRole("status").textContent).toContain("3 rows");
   });
 
+  test("status region says the owner's text where it gives one", () => {
+    render(
+      <DataGrid<Row>
+        data={rows}
+        columns={columns}
+        getRowId={(r) => r.id}
+        onRowActivate={() => {}}
+        statusText="as the owner says"
+      />
+    );
+
+    expect(screen.getByRole("status").textContent).toBe("as the owner says");
+  });
+
   test("headers carry columnheader role, aria-colindex, and aria-sort", () => {
     render(
       <DataGrid<Row>
