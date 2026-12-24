@@ -8,6 +8,8 @@ import {
   DECISIONS,
   ENDPOINTS,
   endpointUse,
+  evalTask,
+  fileTask,
   IN_FLIGHT,
   MODEL_ROLES,
   modelRole,
@@ -21,6 +23,7 @@ import {
   setting,
   stageDecisions,
   STATUS,
+  TASKS,
 } from "../test/fixtures";
 import { server } from "../test/setup-msw";
 
@@ -522,6 +525,68 @@ describe("apiServer", () => {
       http.get("*/api/decisions/recent", () => HttpResponse.json(body))
     );
     await expect(apiServer().getRecentEvents()).resolves.toEqual(body);
+  });
+
+  it("reads the tasks, an eval's and a file's alike", async () => {
+    server.use(http.get("*/api/tasks", () => HttpResponse.json(TASKS)));
+    await expect(apiServer().getTasks()).resolves.toEqual(TASKS);
+  });
+
+  it("reads an eval's task the server sent without its name, eval or expiry", async () => {
+    const body = {
+      total: 1,
+      tasks: [evalTask({ task: null, eval_id: null, expires_in: null })],
+    };
+    server.use(http.get("*/api/tasks", () => HttpResponse.json(body)));
+    await expect(apiServer().getTasks()).resolves.toEqual(body);
+  });
+
+  it("reads the tasks of a server that holds none, and of one that holds more than it lists", async () => {
+    for (const body of [
+      { total: 0, tasks: [] },
+      { total: 900, tasks: [fileTask()] },
+    ]) {
+      server.use(http.get("*/api/tasks", () => HttpResponse.json(body)));
+      await expect(apiServer().getTasks()).resolves.toEqual(body);
+    }
+  });
+
+  it.each([
+    ["a source it doesn't know", [{ ...evalTask(), source: "api" }]],
+    ["a file's task with no name", [fileTask({ task: null })]],
+    ["a file's task with an eval", [fileTask({ eval_id: "eval_1" })]],
+    ["a file's task with epochs", [fileTask({ epochs: 1 })]],
+    ["a file's task with runs", [fileTask({ runs_in_progress: 0 })]],
+    [
+      "a file's task with a last use",
+      [fileTask({ last_used: "2026-06-01T10:15:07Z" })],
+    ],
+    ["a file's task with an expiry", [fileTask({ expires_in: 60 })]],
+    ["an eval's task with no epochs", [evalTask({ epochs: null })]],
+    ["an eval's task with no epoch to run", [evalTask({ epochs: 0 })]],
+    [
+      "an eval's task with no count of runs",
+      [evalTask({ runs_in_progress: null })],
+    ],
+    ["an eval's task with no last use", [evalTask({ last_used: null })]],
+    ["a last use that is no time", [evalTask({ last_used: "lately" })]],
+    ["an expiry below zero", [evalTask({ expires_in: -1 })]],
+    ["samples that are no count", [evalTask({ samples: 1.5 })]],
+    ["a name that is no text", [{ ...evalTask(), task: 7 }]],
+  ])("rejects tasks with %s", async (_, tasks) => {
+    const body = { total: tasks.length, tasks };
+    server.use(http.get("*/api/tasks", () => HttpResponse.json(body)));
+    await expect(apiServer().getTasks()).rejects.toBeInstanceOf(
+      UnexpectedResponseError
+    );
+  });
+
+  it("rejects more tasks than the server says it holds", async () => {
+    const body = { total: 1, tasks: [evalTask(), fileTask()] };
+    server.use(http.get("*/api/tasks", () => HttpResponse.json(body)));
+    await expect(apiServer().getTasks()).rejects.toBeInstanceOf(
+      UnexpectedResponseError
+    );
   });
 
   it.each([

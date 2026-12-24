@@ -125,6 +125,12 @@ describe("header", () => {
     const router = await renderApp("/");
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
     expect(overview()).toBeTruthy();
+    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Overview",
+      "Decisions",
+      "Tasks",
+      "Configuration",
+    ]);
     expect(
       nav.getByRole("link", { name: "Overview" }).getAttribute("aria-current")
     ).toBe("page");

@@ -7,6 +7,7 @@ import type {
   EndpointInfo,
   EndpointsResponse,
   EndpointUse,
+  HeldTask,
   InFlightResponse,
   ModelRolesResponse,
   ModelRoleUse,
@@ -18,6 +19,7 @@ import type {
   SettingInfo,
   StageDecisions,
   StatusResponse,
+  TasksResponse,
 } from "../types/api-types";
 
 export const STATUS = {
@@ -476,3 +478,45 @@ export const RECENT_EVENTS = {
     recentEvent(),
   ],
 } satisfies RecentEventsResponse;
+
+/** A task an eval registered, unless given otherwise. */
+export const evalTask = (fields: Partial<HeldTask> = {}): HeldTask => ({
+  task: "swe_fix",
+  source: "eval",
+  eval_id: "7Hq2vN4mK",
+  samples: 40,
+  epochs: 1,
+  runs_in_progress: 6,
+  last_used: "2026-06-01T10:15:07Z",
+  expires_in: 86_400,
+  ...fields,
+});
+
+/** A task of the server's tasks folder. */
+export const fileTask = (fields: Partial<HeldTask> = {}): HeldTask => ({
+  task: "weather_report",
+  source: "file",
+  eval_id: null,
+  samples: 12,
+  epochs: null,
+  runs_in_progress: null,
+  last_used: null,
+  expires_in: null,
+  ...fields,
+});
+
+export const TASKS = {
+  total: 3,
+  tasks: [
+    evalTask(),
+    evalTask({
+      task: "web_research",
+      samples: 25,
+      epochs: 2,
+      runs_in_progress: 0,
+      last_used: "2026-05-30T08:00:00Z",
+      expires_in: 2_577_600,
+    }),
+    fileTask(),
+  ],
+} satisfies TasksResponse;

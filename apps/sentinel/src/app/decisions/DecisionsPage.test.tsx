@@ -90,16 +90,11 @@ afterEach(() => {
 });
 
 describe("the Decisions page", () => {
-  it("is a tab beside Overview and Configuration", async () => {
+  it("is the page its tab marks as current", async () => {
     answer(RECENT_EVENTS);
     await renderPage();
 
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
-    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Overview",
-      "Decisions",
-      "Configuration",
-    ]);
     expect(
       nav.getByRole("link", { name: "Decisions" }).getAttribute("aria-current")
     ).toBe("page");

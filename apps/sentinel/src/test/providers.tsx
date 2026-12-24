@@ -14,6 +14,7 @@ import {
   MONITORS,
   RECENT_EVENTS,
   STATUS,
+  TASKS,
 } from "./fixtures";
 
 export const fakeApi = (
@@ -25,6 +26,7 @@ export const fakeApi = (
   getCalls: (window) => Promise.resolve(calls(window)),
   getDecisions: () => Promise.resolve(DECISIONS),
   getRecentEvents: () => Promise.resolve(RECENT_EVENTS),
+  getTasks: () => Promise.resolve(TASKS),
   getMonitors: () => Promise.resolve(MONITORS),
   getModelRoles: () => Promise.resolve(MODEL_ROLES),
   getEndpoints: () => Promise.resolve(ENDPOINTS),
