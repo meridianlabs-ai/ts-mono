@@ -3,41 +3,13 @@ import { FC, Fragment, ReactNode, useId, useState } from "react";
 
 import { useResizeObserver } from "@tsmono/react/hooks";
 
-import { utcDateTime } from "../configuration/details";
-import { formatElapsed } from "../shell/elapsed";
-import { useNow } from "../shell/useNow";
-
 import { formatCount, formatDuration } from "./calls";
-import { localTime } from "./monitors";
 import scrollStyles from "./SidewaysScroll.module.css";
 import styles from "./Tables.module.css";
 
-// In local time, as the chart above and the failure times below are.
-export const Since: FC<{ since: string }> = ({ since }) => {
-  const now = useNow(1000);
-  const age = formatElapsed(now - Date.parse(since));
-  return (
-    <p
-      className={styles.since}
-      title="Counted since the server started; these do not follow the Calls chart's window."
-    >
-      Since the server started at{" "}
-      <time
-        className={styles.sinceTime}
-        dateTime={since}
-        title={utcDateTime(since)}
-      >
-        {localTime(since, now)}
-      </time>
-      {age && (
-        <>
-          {" "}
-          <span className={styles.age}>· {age} ago</span>
-        </>
-      )}
-    </p>
-  );
-};
+/** A table card's hover tip: what its counts cover. */
+export const COUNTED_SINCE =
+  "Counted since the server started; these do not follow the Calls chart's window.";
 
 interface ScrollingTableProps {
   /** Names the table, and the scrolling box where it overflows. */

@@ -204,13 +204,18 @@ describe("the decisions table", () => {
       p95: "—",
     });
   });
+});
 
-  it("says, in local time, that the counts are since the server started", async () => {
+describe("what the tables count from", () => {
+  it("is a hover tip on each table card's title, not a line of text", async () => {
     answer(DECISIONS);
     await renderOverview();
-    expect(
-      within(card()).getByText(/Since the server started at/)
-    ).toBeTruthy();
+    for (const name of ["Decisions", "Monitors", "Model roles", "Endpoints"]) {
+      expect(screen.getByRole("heading", { name }).getAttribute("title")).toBe(
+        "Counted since the server started; these do not follow the Calls chart's window."
+      );
+    }
+    expect(screen.queryByText(/since the server started at/i)).toBeNull();
   });
 });
 

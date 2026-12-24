@@ -21,10 +21,10 @@ import styles from "./MonitorsCard.module.css";
 import {
   Breakable,
   Count,
+  COUNTED_SINCE,
   Missing,
   ScrollingTable,
   Seconds,
-  Since,
   StaleNote,
 } from "./OverviewTable";
 import table from "./Tables.module.css";
@@ -41,18 +41,11 @@ export const MonitorsCard: FC = () => {
 
   return (
     <div className={styles.card}>
-      <ConfigCard
-        title="Monitors"
-        busy={loading}
-        control={data && <Since since={data.since} />}
-      >
+      <ConfigCard title="Monitors" hint={COUNTED_SINCE} busy={loading}>
         {data === undefined && failing ? (
           <p className={table.message}>The monitors could not be read.</p>
         ) : data?.monitors.length === 0 ? (
-          <p className={table.message}>
-            This sentinel runs no monitors: its protocols decide by themselves.
-            Decisions, above, counts what they decided.
-          </p>
+          <p className={table.message}>This sentinel has no monitors.</p>
         ) : (
           <>
             {stale && <StaleNote />}

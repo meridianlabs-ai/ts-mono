@@ -253,23 +253,13 @@ describe("the monitors table", () => {
     ]);
   });
 
-  it("says a sentinel with no monitors decides by itself, and where to look", async () => {
+  it("says a sentinel has no monitors", async () => {
     answer(withRows());
     await renderOverview();
     expect(within(card()).queryByRole("table")).toBeNull();
-    expect(card().textContent).toMatch(/runs no monitors.*Decisions/);
-  });
-
-  it("says, in local time, that the counts are since the server started", async () => {
-    answer(MONITORS);
-    await renderOverview();
-    const since = within(card()).getByText(/Since the server started/);
-    expect(since.textContent).toBe(
-      "Since the server started at 14:30 · 3h 0m ago"
-    );
-    expect(since.querySelector("time")?.getAttribute("title")).toBe(
-      "Jun 1 2026 09:00:00 UTC"
-    );
+    expect(
+      within(card()).getByText("This sentinel has no monitors.")
+    ).toBeTruthy();
   });
 
   it("can be scrolled by keyboard, as a named region, where it overflows", async () => {

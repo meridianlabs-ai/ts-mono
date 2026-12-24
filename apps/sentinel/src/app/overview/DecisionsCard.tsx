@@ -10,9 +10,9 @@ import { Mark } from "./CallsChart";
 import styles from "./DecisionsCard.module.css";
 import {
   Count,
+  COUNTED_SINCE,
   ScrollingTable,
   Seconds,
-  Since,
   StaleNote,
 } from "./OverviewTable";
 import table from "./Tables.module.css";
@@ -43,11 +43,7 @@ export const DecisionsCard: FC = () => {
 
   return (
     <div className={styles.card}>
-      <ConfigCard
-        title="Decisions"
-        busy={loading}
-        control={data && <Since since={data.since} />}
-      >
+      <ConfigCard title="Decisions" hint={COUNTED_SINCE} busy={loading}>
         {data === undefined && failing ? (
           <p className={table.message}>The decisions could not be read.</p>
         ) : data?.stages.length === 0 ? (
