@@ -1,14 +1,14 @@
-import clsx from "clsx";
-import { FC, ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { FC } from "react";
+import { useNavigate, useParams } from "react-router";
 
 import type {
   SeenSample,
   SessionInfo,
   SessionResponse,
 } from "../../types/api-types";
-import { callColumns, callId } from "../calls/columns";
+import { callColumns, callId, useOpenCall } from "../calls/columns";
 import { STATES } from "../list/choices";
+import { Back, Code, Detail, Fact, Instead, NotHeld } from "../list/Detail";
 import {
   Figure,
   ListPage,
@@ -24,14 +24,14 @@ import { useSession } from "../server/polled";
 
 import { countColumns } from "./counts";
 import { EvalId, SessionName, UNNAMED } from "./RunName";
-import styles from "./SessionPage.module.css";
 import {
   judgingTotal,
   ofSessionNote,
+  pageNumber,
+  samplePath,
   sampleRuns,
-  sessionNumber,
 } from "./sessions";
-import state from "./State.module.css";
+import { State } from "./State";
 
 const first = (sample: SeenSample): number => Date.parse(sample.first_call);
 const last = (sample: SeenSample): number => Date.parse(sample.last_call);
@@ -104,113 +104,72 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
     value: (sample) => sample.state,
     choices: STATES,
     filled: true,
-    cell: (sample) => (
-      <span
-        className={clsx(
-          sample.state === "terminated" && state.terminated,
-          sample.state === "finished" && state.finished
-        )}
-      >
-        {sample.state}
-      </span>
-    ),
+    cell: (sample) => <State sample={sample} />,
     width: 100,
   },
 ];
 
-const CALL_COLUMNS = callColumns(false);
+const CALL_COLUMNS = callColumns("plain");
 
 const sampleId = (sample: SeenSample): string => String(sample.number);
 
-const Back: FC = () => (
-  <Link to="/sessions" className={styles.back}>
-    ← Sessions
-  </Link>
+const sampleHref = (sample: SeenSample): string =>
+  `#${samplePath(sample.number)}`;
+
+const BACK = <Back to="/sessions">Sessions</Back>;
+
+const Gone: FC = () => (
+  <NotHeld title="Session" back={BACK} what="session" whats="sessions" />
 );
 
-// Said in place of a session's page, under the way back.
-const Instead: FC<{ busy?: boolean; children: ReactNode }> = ({
-  busy,
-  children,
-}) => (
-  <section className={styles.page} aria-label="Session" aria-busy={busy}>
-    <div className={styles.header}>
-      <Back />
-    </div>
-    <div className={styles.instead}>{children}</div>
-  </section>
-);
-
-const NotHeld: FC = () => (
-  <Instead>
-    <h1 className={styles.gone}>This session is not held any more</h1>
-    <p>
-      The server keeps the latest sessions since it started. This one has made
-      way for newer ones, or the server has started again since, and numbers its
-      sessions afresh.
-    </p>
-  </Instead>
-);
-
-const Fact: FC<{ label: string; children: ReactNode }> = ({
-  label,
-  children,
-}) => (
-  <div className={styles.fact}>
-    <dt>{label}</dt>
-    <dd>{children}</dd>
-  </div>
-);
-
-// The session's name, what it is, and what its calls came to.
-const Header: FC<{ session: SessionInfo }> = ({ session }) => (
-  <div className={styles.header}>
-    <Back />
-    <h1 className={styles.name}>
-      <SessionName session={session} />
-    </h1>
-    <dl className={styles.facts}>
-      <Fact label="Type">{session.kind}</Fact>
-      {session.kind === "eval" && (
-        <Fact label="Eval">
-          <span className={styles.mono}>
-            <EvalId named={session} />
-          </span>
-        </Fact>
-      )}
-      {session.kind === "eval" && (
-        <Fact label="Sample runs">{sampleRuns(session)}</Fact>
-      )}
-      <Fact label="Calls">{formatCount(session.calls)}</Fact>
-      <Fact label="Rejects">{formatCount(session.rejected)}</Fact>
-      <Fact label="Terminates">{formatCount(session.terminated)}</Fact>
-      <Fact label="Errors">{formatCount(session.errors)}</Fact>
-      <Fact label="In progress">{formatCount(session.in_progress)}</Fact>
-      <Fact label="Started">
-        <Time at={Date.parse(session.started)} />
+// What the session is, and what its calls came to.
+const Facts: FC<{ session: SessionInfo }> = ({ session }) => (
+  <>
+    <Fact label="Type">{session.kind}</Fact>
+    {session.kind === "eval" && (
+      <Fact label="Eval">
+        <Code>
+          <EvalId named={session} />
+        </Code>
       </Fact>
-      <Fact label="Last active">
-        <Time
-          at={session.last_call === null ? null : Date.parse(session.last_call)}
-        />
-      </Fact>
-    </dl>
-  </div>
+    )}
+    {session.kind === "eval" && (
+      <Fact label="Sample runs">{sampleRuns(session)}</Fact>
+    )}
+    <Fact label="Calls">{formatCount(session.calls)}</Fact>
+    <Fact label="Rejects">{formatCount(session.rejected)}</Fact>
+    <Fact label="Terminates">{formatCount(session.terminated)}</Fact>
+    <Fact label="Errors">{formatCount(session.errors)}</Fact>
+    <Fact label="In progress">{formatCount(session.in_progress)}</Fact>
+    <Fact label="Started">
+      <Time at={Date.parse(session.started)} />
+    </Fact>
+    <Fact label="Last active">
+      <Time
+        at={session.last_call === null ? null : Date.parse(session.last_call)}
+      />
+    </Fact>
+  </>
 );
 
-const Rows: FC<{
+const Samples: FC<{
   session: SessionInfo;
   data: SessionResponse;
   failing: boolean;
-}> = ({ session, data, failing }) =>
-  session.kind === "eval" ? (
+}> = ({ session, data, failing }) => {
+  const navigate = useNavigate();
+  const open = (sample: SeenSample): void => {
+    navigate(samplePath(sample.number));
+  };
+  return (
     <ListPage
       title="Samples of the session"
-      hint="The samples of this eval that have had a call end, the one that started latest first."
+      hint="The samples of this eval that have had a call end, the one that started latest first. A row opens the sample's own page."
       caption="Samples of the session, the one that started latest first"
       rows={data.samples}
       columns={SAMPLE_COLUMNS}
       rowId={sampleId}
+      opens={{ href: sampleHref, open }}
       failing={failing}
       unread="The samples could not be read."
       none={
@@ -226,15 +185,25 @@ const Rows: FC<{
         !session.recounted
       )}
     />
-  ) : (
+  );
+};
+
+const Calls: FC<{
+  session: SessionInfo;
+  data: SessionResponse;
+  failing: boolean;
+}> = ({ session, data, failing }) => {
+  const opens = useOpenCall(true);
+  return (
     <ListPage
       title="Calls of the session"
-      hint="The calls of this agent that ended, newest first."
+      hint="The calls of this agent that ended, newest first. A row opens the call's own page."
       caption="Calls of the session, newest first"
       className={marks.marks}
       rows={data.calls}
       columns={CALL_COLUMNS}
       rowId={callId}
+      opens={opens}
       failing={failing}
       unread="The calls could not be read."
       none="The server no longer holds any of this session's calls. It keeps the latest calls of all sessions together."
@@ -242,28 +211,35 @@ const Rows: FC<{
       note={ofSessionNote(data.calls.length, session.calls, "call")}
     />
   );
+};
 
 const Held: FC<{ number: number }> = ({ number }) => {
   const { data, failing } = useSession(number);
   if (data === undefined) {
     return failing ? (
-      <Instead>
+      <Instead title="Session" back={BACK}>
         <p>The session could not be read.</p>
       </Instead>
     ) : (
-      <Instead busy>
+      <Instead title="Session" back={BACK} busy>
         <p>Loading…</p>
       </Instead>
     );
   }
-  if (data.session === null) return <NotHeld />;
+  const session = data.session;
+  if (session === null) return <Gone />;
   return (
-    <div className={styles.page}>
-      <Header session={data.session} />
-      <div className={styles.rows}>
-        <Rows session={data.session} data={data} failing={failing} />
-      </div>
-    </div>
+    <Detail
+      back={BACK}
+      name={<SessionName session={session} />}
+      facts={<Facts session={session} />}
+    >
+      {session.kind === "eval" ? (
+        <Samples session={session} data={data} failing={failing} />
+      ) : (
+        <Calls session={session} data={data} failing={failing} />
+      )}
+    </Detail>
   );
 };
 
@@ -274,7 +250,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
  * held any more.
  */
 export const SessionPage: FC = () => {
-  const number = sessionNumber(useParams().id);
+  const number = pageNumber(useParams().id);
   // Keyed, so one session's rows, sort and filters are never shown as another's.
-  return number === null ? <NotHeld /> : <Held key={number} number={number} />;
+  return number === null ? <Gone /> : <Held key={number} number={number} />;
 };

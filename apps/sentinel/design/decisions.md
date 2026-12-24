@@ -27,6 +27,14 @@ The page shows what happened and never what was said. The server sends no
 message, tool call, explanation or exception, so there is nothing to hide
 here; the explanation of a decision is in the record log, found by the call.
 
+**Opening a call.** An event's row opens its call's page (`call.md`), where
+the event meets the call's row on the Calls page: the server sends the
+call's number (`call_number`) once the call has ended and while it still
+holds the call. Such a row is a link, opened by a click or Enter. A row
+whose call is still going, or has made way, opens nothing; the page updates,
+so a call that has just ended gets its link at the next answer. The click
+that ends a drag across a row's text opens nothing.
+
 **One type at a time.** The page has no filter of its own above the grid.
 The Type column's filter does it: it offers `reject`, `terminate` and
 `error` to pick from, and shows the rows whose type is the one picked. Stage

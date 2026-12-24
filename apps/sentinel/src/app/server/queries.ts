@@ -69,8 +69,8 @@ export const recentEventsOptions = (api: SentinelUiApi, live: boolean) =>
 
 /**
  * Where the app keeps when the server whose lists it last read began keeping
- * them. A server that starts again numbers its sessions and calls from 1
- * again, so a number means one of them only together with this. The server
+ * them. A server that starts again numbers its sessions, samples and calls from
+ * 1 again, so a number means one of them only together with this. The server
  * sends the same instant with every list that gives numbers and with every
  * answer for one number.
  */
@@ -143,6 +143,45 @@ export const sessionOptions = (
         await api.getSession(number),
         (since) => ({ since, session: null, samples: [], calls: [] })
       ),
+    ...polled(live),
+    ...numbered,
+  });
+
+// Keyed by the sample's number, as a session's page is by its session's.
+export const sampleOptions = (
+  api: SentinelUiApi,
+  live: boolean,
+  number: number
+) =>
+  queryOptions({
+    queryKey: ["samples", number] as const,
+    queryFn: async ({ client, queryKey }) =>
+      ofTheSameServer(
+        client,
+        queryKey,
+        await api.getSample(number),
+        (since) => ({ since, sample: null, session: null, calls: [] })
+      ),
+    ...polled(live),
+    ...numbered,
+  });
+
+// Keyed by the call's number. A call that ended doesn't change, but it is
+// polled all the same, so that the page says when the server has let it go.
+export const callOptions = (
+  api: SentinelUiApi,
+  live: boolean,
+  number: number
+) =>
+  queryOptions({
+    queryKey: ["calls", "one", number] as const,
+    queryFn: async ({ client, queryKey }) =>
+      ofTheSameServer(client, queryKey, await api.getCall(number), (since) => ({
+        since,
+        call: null,
+        steps: [],
+        steps_begun: 0,
+      })),
     ...polled(live),
     ...numbered,
   });

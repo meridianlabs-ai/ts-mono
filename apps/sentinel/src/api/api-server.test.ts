@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import {
   AGENT_SESSION,
   agentSession,
+  CALL,
   calls,
+  callStep,
   CONFIGURATION,
   DECISIONS,
   ENDED_CALLS,
@@ -18,12 +20,15 @@ import {
   modelRole,
   monitor,
   MONITORS,
+  NO_CALL,
   NO_OTHER,
+  NO_SAMPLE,
   NO_SESSION,
   RECENT_EVENTS,
   recentError,
   recentEvent,
   refusedCall,
+  SAMPLE,
   sampleCall,
   seenSample,
   sentinelNode,
@@ -703,6 +708,160 @@ describe("apiServer", () => {
     await expect(apiServer().getSession(number)).rejects.toBeInstanceOf(
       UnexpectedResponseError
     );
+  });
+
+  it("asks for one sample by its number, and reads one with its session, one without and none", async () => {
+    for (const [number, body] of [
+      [5, SAMPLE],
+      [5, { ...SAMPLE, session: null, calls: [] }],
+      [77, NO_SAMPLE],
+    ] as const) {
+      server.use(
+        http.get("*/api/sample", ({ request }) =>
+          new URL(request.url).search === `?number=${number}`
+            ? HttpResponse.json(body)
+            : HttpResponse.error()
+        )
+      );
+      await expect(apiServer().getSample(number)).resolves.toEqual(body);
+    }
+  });
+
+  it.each([
+    ["another sample than was asked for", 4, SAMPLE],
+    [
+      "a call of another sample",
+      5,
+      { ...SAMPLE, calls: [sampleCall({ sample_number: 4 })] },
+    ],
+    ["an agent's call", 5, { ...SAMPLE, calls: [sessionCall()] }],
+    ["an agent's session", 5, { ...SAMPLE, session: agentSession() }],
+    ["a call twice", 5, { ...SAMPLE, calls: [sampleCall(), sampleCall()] }],
+    ["calls of no sample", 5, { ...SAMPLE, sample: null, session: null }],
+    ["a session of no sample", 5, { ...NO_SAMPLE, session: evalSession() }],
+    ["no time of beginning", 5, { ...SAMPLE, since: undefined }],
+  ])("rejects a sample's page with %s", async (_, number, body) => {
+    server.use(http.get("*/api/sample", () => HttpResponse.json(body)));
+    await expect(apiServer().getSample(number)).rejects.toBeInstanceOf(
+      UnexpectedResponseError
+    );
+  });
+
+  it("asks for one call by its number, and reads one with steps of each kind, one with none and none", async () => {
+    for (const [number, body] of [
+      [3, CALL],
+      [
+        3,
+        {
+          ...CALL,
+          steps: [
+            callStep({ action: null, judging_time: null }),
+            callStep({ action: "modify", decided_by: "gate" }),
+            callStep({ judged: false, action: null, judging_time: null }),
+          ],
+          steps_begun: 40,
+        },
+      ],
+      [1, { ...NO_CALL, call: refusedCall() }],
+      [77, NO_CALL],
+    ] as const) {
+      server.use(
+        http.get("*/api/call", ({ request }) =>
+          new URL(request.url).search === `?number=${number}`
+            ? HttpResponse.json(body)
+            : HttpResponse.error()
+        )
+      );
+      await expect(apiServer().getCall(number)).resolves.toEqual(body);
+    }
+  });
+
+  it.each([
+    ["another call than was asked for", 4, CALL],
+    ["steps of no call", 3, { ...CALL, call: null }],
+    ["more steps than the sentinel began", 3, { ...CALL, steps_begun: 2 }],
+    ["a count of steps that is none", 3, { ...CALL, steps_begun: -1 }],
+    [
+      "a stage it doesn't know",
+      3,
+      { ...CALL, steps: [{ ...callStep(), stage: "afterwards" }] },
+    ],
+    [
+      "an action it doesn't know",
+      3,
+      { ...CALL, steps: [{ ...callStep(), action: "escalate" }] },
+    ],
+    [
+      "a step not judged that has a decision",
+      3,
+      { ...CALL, steps: [callStep({ judged: false, judging_time: null })] },
+    ],
+    [
+      "a step not judged that took time to judge",
+      3,
+      { ...CALL, steps: [callStep({ judged: false, action: null })] },
+    ],
+    [
+      "a step with no decision that a protocol decided",
+      3,
+      { ...CALL, steps: [callStep({ action: null, decided_by: "gate" })] },
+    ],
+    [
+      "a monitor that is only a name",
+      3,
+      { ...CALL, steps: [{ ...callStep(), monitors: ["gate/suspicion"] }] },
+    ],
+    [
+      "a judging time that is no time",
+      3,
+      { ...CALL, steps: [callStep({ judging_time: -1 })] },
+    ],
+    ["no time of beginning", 3, { ...CALL, since: undefined }],
+  ])("rejects a call's page with %s", async (_, number, body) => {
+    server.use(http.get("*/api/call", () => HttpResponse.json(body)));
+    await expect(apiServer().getCall(number)).rejects.toBeInstanceOf(
+      UnexpectedResponseError
+    );
+  });
+
+  it.each([
+    ["a sample's number on an agent's call", sessionCall({ sample_number: 5 })],
+    ["a sample's number that is no number", sampleCall({ sample_number: 0 })],
+  ])("rejects a call that ended with %s", async (_, call) => {
+    server.use(
+      http.get("*/api/calls/recent", () =>
+        HttpResponse.json({ ...ENDED_CALLS, total: 1, calls: [call] })
+      )
+    );
+    await expect(apiServer().getEndedCalls()).rejects.toBeInstanceOf(
+      UnexpectedResponseError
+    );
+  });
+
+  it("reads an event with its call's number, and rejects a number that is none", async () => {
+    const held = {
+      ...RECENT_EVENTS,
+      total: 1,
+      events: [recentEvent({ call_number: 7 })],
+    };
+    server.use(
+      http.get("*/api/decisions/recent", () => HttpResponse.json(held))
+    );
+    await expect(apiServer().getRecentEvents()).resolves.toEqual(held);
+
+    for (const call_number of [0, 1.5, "7", undefined]) {
+      server.use(
+        http.get("*/api/decisions/recent", () =>
+          HttpResponse.json({
+            ...held,
+            events: [{ ...recentEvent(), call_number }],
+          })
+        )
+      );
+      await expect(apiServer().getRecentEvents()).rejects.toBeInstanceOf(
+        UnexpectedResponseError
+      );
+    }
   });
 
   it("reads the calls that ended, whoever's each was", async () => {

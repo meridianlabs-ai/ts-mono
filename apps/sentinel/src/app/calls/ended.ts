@@ -38,3 +38,6 @@ export const COUNTED: readonly string[] = Object.values(COUNTED_AS);
 /** What the Calls chart counts a call as; null where it marks nothing. */
 export const countedText = (call: EndedCall): string | null =>
   call.mark === null ? null : COUNTED_AS[call.mark];
+
+/** Where a call's page is, in the app. */
+export const callPath = (number: number): string => `/calls/${number}`;

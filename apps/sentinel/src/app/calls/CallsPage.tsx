@@ -4,17 +4,19 @@ import { ListPage } from "../list/ListPage";
 import marks from "../overview/Marks.module.css";
 import { useEndedCalls } from "../server/polled";
 
-import { callColumns, callId } from "./columns";
+import { callColumns, callId, useOpenCall } from "./columns";
 import { heldNote } from "./ended";
 
 const HINT =
-  "The agent model calls that ended latest, since the server started. A call in progress is not listed until it ends.";
+  "The agent model calls that ended latest, since the server started. A call in progress is not listed until it ends. A row opens the call's own page.";
 
-const COLUMNS = callColumns(true);
+const COLUMNS = callColumns("linked");
 
 /** The Calls page: the agent model calls that ended latest, newest first. */
 export const CallsPage: FC = () => {
   const { data, failing } = useEndedCalls();
+  // The session's name is a link of its own, so the row is none.
+  const opens = useOpenCall(false);
   return (
     <ListPage
       title="Recent calls"
@@ -24,6 +26,7 @@ export const CallsPage: FC = () => {
       rows={data?.calls}
       columns={COLUMNS}
       rowId={callId}
+      opens={opens}
       failing={failing}
       unread="The recent calls could not be read."
       none="No call has ended since the server started."

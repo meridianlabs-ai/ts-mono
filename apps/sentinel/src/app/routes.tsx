@@ -1,9 +1,11 @@
 import { Navigate, RouteObject } from "react-router";
 
+import { CallPage } from "./calls/CallPage";
 import { CallsPage } from "./calls/CallsPage";
 import { ConfigurationPage } from "./configuration/ConfigurationPage";
 import { DecisionsPage } from "./decisions/DecisionsPage";
 import { OverviewPage } from "./overview/OverviewPage";
+import { SamplePage } from "./sessions/SamplePage";
 import { SessionPage } from "./sessions/SessionPage";
 import { SessionsPage } from "./sessions/SessionsPage";
 import { PageHandle, Shell } from "./shell/Shell";
@@ -30,7 +32,13 @@ export const routes: RouteObject[] = [
         element: <SessionPage />,
         handle: list("Session"),
       },
+      {
+        path: "sessions/samples/:id",
+        element: <SamplePage />,
+        handle: list("Sample"),
+      },
       { path: "calls", element: <CallsPage />, handle: list("Calls") },
+      { path: "calls/:id", element: <CallPage />, handle: list("Call") },
       {
         path: "decisions",
         element: <DecisionsPage />,

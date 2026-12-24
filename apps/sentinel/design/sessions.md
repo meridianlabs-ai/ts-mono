@@ -1,7 +1,8 @@
 # Sessions
 
 The pages that say who the server has judged calls for: the evals and the
-agents no eval names, and under each its samples or its calls. They
+agents no eval names, under each its samples or its calls, and under a
+sample its calls. They
 implement "Sessions" in inspect_sentinel's `design/health-ui.md`.
 
 A **session** is an eval running one task, or an agent no eval names. Its
@@ -11,31 +12,31 @@ A **session** is an eval running one task, or an agent no eval names. Its
 |---|---|---|
 | The list of sessions | `#/sessions` | `GET /api/sessions` (`SessionsResponse`) |
 | One session | `#/sessions/3` | `GET /api/session?number=3` (`SessionResponse`) |
+| One sample | `#/sessions/samples/5` | `GET /api/sample?number=5` (`SampleResponse`) |
 
-Both are polled like the Overview's tables. The number in a session's
-address is the one the server gave it: a plain count, never used twice
-while the server runs. An address never holds a session's name, a digest,
-an id or a token.
+All are polled like the Overview's tables. The number in an address is the
+one the server gave the session or the sample: a plain count, never used
+twice while the server runs. An address never holds a name, a digest, an id
+or a token. One call's page, `#/calls/7`, is in `call.md`.
 
 A server that starts again counts from 1 again. Every answer that gives or
 reads a number sends `since`, when the server began keeping them, and it is
 the same instant in all of them: the sessions, the calls that ended, the
-recent decisions, and one session. The app keeps the `since` of the list it
+recent decisions, and one session, one sample or one call. The app keeps the `since` of the list it
 last read (`NUMBERS_SINCE` in `server/queries.ts`), which is where a number
 on screen came from; a list read from a server that began at another time
 replaces it, the first time that list is read included.
 
-- A page that has shown a session holds to the server that session came
-  from for as long as it is open. Where a later answer is from a server
-  that began at another time, the page says the session is not held: a page
-  left open across a restart never shows another session under its number.
+- A page that has shown a session, a sample or a call holds to the server
+  that came from for as long as it is open. Where a later answer is from a
+  server that began at another time, the page says it is not held: a page
+  left open across a restart never shows another's under its number.
 - A page opened from a list is checked against that list's server.
 - An answer for one number is dropped as its page is left, so a page
   arrived at never shows what an earlier visit read.
 - An address opened with no list read has nothing to compare with, and
-  shows the session the server gave that number. The same holds for a page
-  gone back to once a list of the new server has been read. Its "Started"
-  is then after the restart.
+  shows what the server gave that number. The same holds for a page gone
+  back to once a list of the new server has been read.
 
 ## The list
 
@@ -122,12 +123,14 @@ the server's order: the one that started latest first.
 | Last call | When a call of it last ended | `last_call` |
 | State | `open`, `terminated` (bold) or `finished` (grey) | `state` |
 
+A sample's row opens the sample's page, as a session's row opens the
+session's: the row is a link, a click or Enter opens it, and the click that
+ends a drag across its text opens nothing.
+
 **An agent's calls.** The agent's calls that ended, newest first, in the
 Calls page's columns (`calls.md`). The Session column is plain here, as it
-would link to the page it is on.
-
-A sample's row and a call's row open nothing: there is no page for either
-yet.
+would link to the page it is on. A call's row opens the call's page
+(`call.md`), and is a link to it.
 
 **How many.** The server keeps the latest 500 samples and the latest 500
 calls of all sessions together, so a busy server may hold only some of one
@@ -143,6 +146,31 @@ number at all, the page says
 an error. A page showing a session says the same once that session makes
 way.
 
+## One sample
+
+A header, over a list that fills the rest of the window, as a session's
+page is.
+
+**The header:** the way back, to the eval's session by its name ("←
+weather_report") where the server still holds it and to the list of
+sessions where it doesn't; "Sample" and the sample's id, or "id not shown";
+then Epoch, Attempt (the latest), State, Calls, Rejects, Terminates, Errors,
+Judging time, Started and Last call, each as the sample's row on the
+session's page has it.
+
+**The sample's calls.** The sample's calls that ended, every attempt
+together, newest first, in the Calls page's columns without Type and
+Session: every call listed is this sample's, and the header says whose that
+is. Attempt stays, as the attempts differ. A call's row opens the call's
+page, and is a link to it.
+
+**How many.** Where the server holds fewer of the sample's calls than the
+sample has had, the bar says how many it still holds.
+
+**A sample not held any more** is said as a session's is, under "←
+Sessions". A sample whose row made way and then had another call is a new
+row with a new number, so an older link to it leads here.
+
 ## States
 
 | State | Shows |
@@ -151,13 +179,16 @@ way.
 | No session yet | "No eval has registered a task and no call has ended since the server started, so there is no session to list yet.", with no grid |
 | None active | "No session has anything in progress now." in the grid |
 | An eval before its first call ends | "No call of this eval has ended yet, so there is no sample to list." |
-| The first answer failed, or was not the shape expected | "The sessions could not be read.", or "The session could not be read." |
+| A sample none of whose calls the server still holds | "The server no longer holds any of this sample's calls. It keeps the latest calls of all sessions together." |
+| The first answer failed, or was not the shape expected | "The sessions could not be read.", "The session could not be read." or "The sample could not be read." |
 | An update failed | The last rows, dimmed, and a note for screen readers that they are from before it |
 
 The notice band is not shown on these pages, as the design has it on
 Overview and Configuration only.
 
-**Shared with the other pages.** The list is `list/ListPage.tsx`. How a
+**Shared with the other pages.** The list is `list/ListPage.tsx`. The
+header, the way back and the not-held page of a session, a sample and a call
+are `list/Detail.tsx`. How a
 session and a call's owner are named is `sessions/RunName.tsx`, which the
 Calls page uses too; the columns of a list of calls are `calls/columns.tsx`,
 and the four count columns the list and a session's samples share are

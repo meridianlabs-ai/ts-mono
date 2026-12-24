@@ -41,10 +41,16 @@ interface ListPageProps<Row> {
   /** Sits at the end of the bar. */
   control?: ReactNode;
   /**
-   * Where a row's own page is, and how to go there, for a list whose rows
-   * open one. The address is built from the app's routes, never from a name.
+   * How to go to a row's own page, for a list whose rows open one, and where
+   * that page is, which makes the row a link: undefined for a row with no
+   * page. A list whose cells hold links of their own gives no `href`, as a
+   * link can't hold another. The address is built from the app's routes,
+   * never from a name.
    */
-  opens?: { href: (row: Row) => string; open: (row: Row) => void };
+  opens?: {
+    href?: (row: Row) => string | undefined;
+    open: (row: Row) => void;
+  };
   /** Whether the latest update failed. */
   failing: boolean;
   /** Said where the first answer failed: "The tasks could not be read." */
@@ -248,7 +254,7 @@ export const ListPage = <Row extends RowData>({
           <div
             className={clsx(
               styles.grid,
-              opens && styles.opens,
+              opens && (opens.href ? styles.links : styles.opens),
               listed && failing && styles.stale
             )}
             onClickCapture={() => {

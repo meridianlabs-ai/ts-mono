@@ -44,9 +44,28 @@ export const ofSessionNote = (
 /** Where a session's page is, in the app. */
 export const sessionPath = (number: number): string => `/sessions/${number}`;
 
-/** The number in a session page's address; null where it isn't one. */
-export const sessionNumber = (id: string | undefined): number | null =>
+/** Where a sample's page is, in the app. */
+export const samplePath = (number: number): string =>
+  `/sessions/samples/${number}`;
+
+/**
+ * The number in the address of a session's, a sample's or a call's page; null
+ * where it isn't one the server could have given.
+ */
+export const pageNumber = (id: string | undefined): number | null =>
   id !== undefined && /^[1-9][0-9]{0,11}$/.test(id) ? Number(id) : null;
+
+/**
+ * Said on a sample's page where it has had more calls than the server still
+ * holds.
+ */
+export const ofSampleNote = (
+  held: number,
+  total: number
+): string | undefined =>
+  total <= held
+    ? undefined
+    : `The server still holds ${formatCount(held)} of this sample's ${plural(total, "call")}. It keeps the latest calls of all sessions together.`;
 
 /** Whether something of the session is in progress now. */
 export const isActive = (session: SessionInfo): boolean =>

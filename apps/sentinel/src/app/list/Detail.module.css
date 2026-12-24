@@ -1,5 +1,5 @@
-/* A session's page fills the window under the tabs as a list does: its
-   header, then its rows, which are what scroll. */
+/* The page of one session, sample or call fills the window under the tabs as
+   a list does: its header, then its rows, which are what scroll. */
 .page {
   display: flex;
   flex-direction: column;

@@ -7,7 +7,7 @@ import {
   isActive,
   judgingTotal,
   ofSessionNote,
-  sessionNumber,
+  pageNumber,
   sessionPath,
 } from "./sessions";
 
@@ -54,7 +54,7 @@ describe("a session page's address", () => {
     ["42", 42],
     ["999999999999", 999_999_999_999],
   ])("reads %s as a session's number", (id, number) => {
-    expect(sessionNumber(id)).toBe(number);
+    expect(pageNumber(id)).toBe(number);
   });
 
   it.each([
@@ -68,7 +68,7 @@ describe("a session page's address", () => {
     "abc",
     "1234567890123",
   ])("reads %s as no session's number", (id) => {
-    expect(sessionNumber(id)).toBeNull();
+    expect(pageNumber(id)).toBeNull();
   });
 
   it("is under the Sessions tab", () => {

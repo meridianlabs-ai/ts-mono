@@ -51,10 +51,14 @@ A list is `list/ListPage.tsx`, top to bottom:
   wrapper its columns: for each, the header and its hover tip, the value it
   sorts and filters by, what the cell shows, and a width.
 - **Opening a row.** A row opens nothing unless the page says where a row's
-  own page is. Where it does (the Sessions list), each row is a link to that
-  page, a click or Enter opens it, and the pointer over a row says so. The
-  click that ends a drag across a row's text opens nothing, so that an id
-  can be selected and copied.
+  own page is. Where it does (the Sessions list, a session's samples, every
+  list of calls, and a Decisions row whose call is held), a click or Enter
+  opens it, and the pointer over a row says so. The row is a link to that
+  page too, except on the Calls page, whose rows hold a link of their own.
+  On a list where only some rows have a page (Decisions), only those rows
+  are links and only they show the pointer.
+  The click that ends a drag across a row's text opens nothing, so that an
+  id can be selected and copied.
 - **A link in a cell** (a call's session, on the Calls page) is reached with
   Tab and opened with Enter, as any link is; the shared grid leaves a link's
   Enter to the link, and Space on one opens nothing. Each such link on
@@ -104,8 +108,10 @@ The router uses the URL hash (`#/overview`, `#/sessions`, `#/calls`,
 `#/decisions`, `#/configuration`), as Scout does, so the server only ever has to serve
 `index.html` at `/`. `#/` and any unknown path go to Overview. The tabs
 stand in this order: Overview, Sessions, Calls, Decisions, Configuration.
-One session's page, `#/sessions/3`, is under the Sessions tab, which stays
-marked as current on it; it fills the content area as a list does.
+One session's page, `#/sessions/3`, and one sample's, `#/sessions/samples/5`,
+are under the Sessions tab, and one call's, `#/calls/7`, is under the Calls
+tab; the tab stays marked as current, and the page fills the content area as
+a list does.
 
 ## Live and Paused
 
