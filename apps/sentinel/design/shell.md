@@ -20,6 +20,14 @@ server change: everything it shows comes from `GET /api/status`
 
 The header and footer stay put; only the content area scrolls.
 
+**Arriving at a page.** Going from one page to another moves the keyboard
+focus to the content area, which is named for the page ("Sessions",
+"Session", "Calls"; a route gives the name in its handle). So a screen
+reader says which page it is, and Tab starts from the top of the page and
+not from the top of the window: the row or link that led there is gone.
+The first page shown takes no focus. The content area shows no focus ring,
+as it is not a control.
+
 ## List pages
 
 Sessions, Calls and Decisions are each one list, and a list
@@ -49,8 +57,9 @@ A list is `list/ListPage.tsx`, top to bottom:
   can be selected and copied.
 - **A link in a cell** (a call's session, on the Calls page) is reached with
   Tab and opened with Enter, as any link is; the shared grid leaves a link's
-  Enter to the link. Each such link on screen is its own Tab stop: the
-  grid's arrow keys move between rows, not into cells.
+  Enter to the link, and Space on one opens nothing. Each such link on
+  screen is its own Tab stop: the grid's arrow keys move between rows, not
+  into cells.
 - **Sorting.** Clicking a header sorts by that column, upward, then
   downward, then not at all. Until a column sorts them, the rows are in the
   server's order, so they don't move as the page updates. A column sorts by

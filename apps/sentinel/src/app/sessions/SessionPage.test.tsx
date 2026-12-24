@@ -16,6 +16,7 @@ import {
   AGENT_SESSION,
   agentSession,
   CONFIGURATION,
+  ENDED_CALLS,
   EVAL_SESSION,
   evalSession,
   NO_SESSION,
@@ -317,6 +318,34 @@ describe("a session's page", () => {
     expect(
       within(main()).getByText("This session is not held any more")
     ).toBeTruthy();
+  });
+
+  it("shows a session of the server that started again, once a list of that server's has been read, though it is the first time that list is read", async () => {
+    const restarted = "2026-06-01T11:00:00Z";
+    answer(AGENT_SESSION, {
+      ...EVAL_SESSION,
+      since: restarted,
+      session: evalSession({ number: 2 }),
+    });
+    // a session's page read from the server that began at 08:00
+    const router = await renderPage("2");
+    expect(rows()).toHaveLength(2);
+
+    // the server starts again, and the calls are listed for the first time
+    server.use(
+      http.get("*/api/calls/recent", () =>
+        HttpResponse.json({ ...ENDED_CALLS, since: restarted })
+      )
+    );
+    await router.navigate("/calls");
+    await settle();
+    await router.navigate("/sessions/2");
+    await settle();
+
+    expect(
+      within(main()).queryByText("This session is not held any more")
+    ).toBeNull();
+    expect(within(main()).getByRole("grid")).toBeTruthy();
   });
 
   it.each(["77", "0", "abc", "1e3", "9999999999999"])(

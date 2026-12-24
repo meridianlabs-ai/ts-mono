@@ -1,4 +1,9 @@
-import { keepPreviousData, Query, queryOptions } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  Query,
+  QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
 
 import { defaultRetry } from "@tsmono/react";
 
@@ -57,36 +62,73 @@ export const decisionsOptions = (api: SentinelUiApi, live: boolean) =>
 export const recentEventsOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
     queryKey: ["recent-events"] as const,
-    queryFn: () => api.getRecentEvents(),
+    queryFn: async ({ client }) =>
+      fromAList(client, await api.getRecentEvents()),
     ...polled(live),
   });
 
 /**
- * Where the app keeps when the server whose sessions it last listed began
- * keeping them. A server that starts again numbers its sessions from 1 again,
- * so a session's number means a session only together with this.
+ * Where the app keeps when the server whose lists it last read began keeping
+ * them. A server that starts again numbers its sessions and calls from 1
+ * again, so a number means one of them only together with this. The server
+ * sends the same instant with every list that gives numbers and with every
+ * answer for one number.
  */
-export const SESSIONS_SINCE = ["sessions-since"] as const;
+export const NUMBERS_SINCE = ["numbers-since"] as const;
 
-// The list is where a session's number is read from, so it says whose
-// numbers the app holds.
+const sameInstant = (one: string, other: string): boolean =>
+  Date.parse(one) === Date.parse(other);
+
+// A list is where a number on screen is read from, so the latest list read
+// says whose numbers the app holds: the first to answer, and any from a
+// server that began at another time, which is one that started again.
+const fromAList = <Answer extends { since: string }>(
+  client: QueryClient,
+  answer: Answer
+): Answer => {
+  const known = client.getQueryData<string>(NUMBERS_SINCE);
+  if (known === undefined || !sameInstant(known, answer.since)) {
+    client.setQueryData(NUMBERS_SINCE, answer.since);
+  }
+  return answer;
+};
+
+// What an answer for one number shares. It is dropped as its page is left,
+// so a page arrived at never shows what an earlier visit read, which after a
+// restart would be another's under the same number.
+const numbered = { gcTime: 0 } as const;
+
+// An answer for one number is of the server that gave the number only if it
+// began when that one did. A page that has shown an answer holds to the
+// server of that answer for as long as it is open; one that hasn't takes the
+// server of the lists last read. An answer from a server that began at
+// another time is another's under the same number, and `none` is given in
+// its place. An address opened with no list read has nothing to compare
+// with, and takes the server it finds.
+const ofTheSameServer = <Answer extends { since: string }>(
+  client: QueryClient,
+  key: readonly unknown[],
+  answer: Answer,
+  none: (since: string) => Answer
+): Answer => {
+  const issued =
+    client.getQueryData<{ since: string }>(key)?.since ??
+    client.getQueryData<string>(NUMBERS_SINCE);
+  if (issued === undefined) {
+    client.setQueryData(NUMBERS_SINCE, answer.since);
+    return answer;
+  }
+  return sameInstant(issued, answer.since) ? answer : none(issued);
+};
+
 export const sessionsOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
     queryKey: ["sessions"] as const,
-    queryFn: async ({ client }) => {
-      const answer = await api.getSessions();
-      client.setQueryData(SESSIONS_SINCE, answer.since);
-      return answer;
-    },
+    queryFn: async ({ client }) => fromAList(client, await api.getSessions()),
     ...polled(live),
   });
 
 // Keyed by the session's number, so each session's page has its own answer.
-// An answer from a server that began at another time than the one the number
-// was read from is of another session, and is given as no session held: a
-// page left open across a restart, or gone back to, never shows another
-// session under an old number. An address opened afresh has nothing to
-// compare with, and takes the server it finds.
 export const sessionOptions = (
   api: SentinelUiApi,
   live: boolean,
@@ -94,24 +136,21 @@ export const sessionOptions = (
 ) =>
   queryOptions({
     queryKey: ["sessions", number] as const,
-    queryFn: async ({ client }) => {
-      const answer = await api.getSession(number);
-      const known = client.getQueryData<string>(SESSIONS_SINCE);
-      if (known === undefined) {
-        client.setQueryData(SESSIONS_SINCE, answer.since);
-        return answer;
-      }
-      return Date.parse(known) === Date.parse(answer.since)
-        ? answer
-        : { since: answer.since, session: null, samples: [], calls: [] };
-    },
+    queryFn: async ({ client, queryKey }) =>
+      ofTheSameServer(
+        client,
+        queryKey,
+        await api.getSession(number),
+        (since) => ({ since, session: null, samples: [], calls: [] })
+      ),
     ...polled(live),
+    ...numbered,
   });
 
 export const endedCallsOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
     queryKey: ["calls", "recent"] as const,
-    queryFn: () => api.getEndedCalls(),
+    queryFn: async ({ client }) => fromAList(client, await api.getEndedCalls()),
     ...polled(live),
   });
 

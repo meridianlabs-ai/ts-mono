@@ -887,13 +887,17 @@ export function DataGrid<TRow extends RowData>({
       }
       // Enter and Space press a focused button (a column filter's funnel).
       if (isButtonActivation(e)) return;
-      // Enter follows a focused link in a cell, as a click on it does.
-      if (
-        e.key === "Enter" &&
-        e.target instanceof Element &&
-        e.target.closest("a[href]") !== null
-      ) {
-        return;
+      const link =
+        e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (link !== null) {
+        // Enter follows a focused link, as a click on it does.
+        if (e.key === "Enter") return;
+        // Space follows no link, and the selected row may be another row
+        // than the one whose cell holds the link, so it opens nothing.
+        if (e.key === " " && link.getAttribute("role") !== "row") {
+          e.preventDefault();
+          return;
+        }
       }
 
       const rowCount = rows.length;

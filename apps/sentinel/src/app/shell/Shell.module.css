@@ -12,6 +12,12 @@
   padding: 1rem;
 }
 
+/* The page takes the focus as it is arrived at, so that a keyboard and a
+   screen reader start from it; it is not a control, and shows no ring. */
+.content:focus {
+  outline: none;
+}
+
 /* A list page reaches every edge of the content area, and scrolls its own
    grid; the area itself scrolls only where the window is too short for the
    list's least height. */

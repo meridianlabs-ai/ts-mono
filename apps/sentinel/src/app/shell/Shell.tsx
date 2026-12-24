@@ -1,6 +1,8 @@
 import clsx from "clsx";
-import { FC, useState } from "react";
-import { Outlet, useMatches } from "react-router";
+import { FC, RefObject, useRef, useState } from "react";
+import { Outlet, useLocation, useMatches } from "react-router";
+
+import { useMountEffect } from "@tsmono/react/hooks";
 
 import { LiveContext } from "../server/live";
 import { usePollHealth, useRefetchPolled, useStatus } from "../server/polled";
@@ -17,6 +19,8 @@ export interface PageHandle {
   notice?: boolean;
   /** The page is a list that fills the content area, edge to edge. */
   fill?: boolean;
+  /** What the page is called, said to a screen reader on arriving at it. */
+  name?: string;
 }
 
 const showsNotice = (handle: unknown): boolean =>
@@ -31,6 +35,34 @@ const fillsContent = (handle: unknown): boolean =>
   "fill" in handle &&
   handle.fill === true;
 
+const nameOf = (handle: unknown): string | undefined =>
+  typeof handle === "object" &&
+  handle !== null &&
+  "name" in handle &&
+  typeof handle.name === "string"
+    ? handle.name
+    : undefined;
+
+// Mounted afresh for each address, so that arriving at a page from another
+// moves the focus to the page: the row or link that led there is gone, and
+// the focus would otherwise fall to the top of the document, with nothing
+// said. The first page shown is not arrived at, nor is the one the bare
+// address leads to, and the focus is left where the browser put it.
+const Arrival: FC<{
+  path: string;
+  fromRef: RefObject<string | null>;
+  pageRef: RefObject<HTMLElement | null>;
+}> = ({ path, fromRef, pageRef }) => {
+  useMountEffect(() => {
+    const before = fromRef.current;
+    fromRef.current = path;
+    if (before !== null && before !== "/" && before !== path) {
+      pageRef.current?.focus({ preventScroll: true });
+    }
+  });
+  return null;
+};
+
 export const Shell: FC = () => {
   const [live, setLive] = useState(true);
   const { data } = useStatus(live);
@@ -42,6 +74,12 @@ export const Shell: FC = () => {
   const matches = useMatches();
   const pageShowsNotice = matches.some((match) => showsNotice(match.handle));
   const pageFills = matches.some((match) => fillsContent(match.handle));
+  const pageName = matches
+    .map((match) => nameOf(match.handle))
+    .findLast((name) => name !== undefined);
+  const { pathname } = useLocation();
+  const pageRef = useRef<HTMLElement | null>(null);
+  const fromRef = useRef<string | null>(null);
   const notice = data?.notice ?? null;
 
   const handleLiveChange = (next: boolean): void => {
@@ -59,7 +97,18 @@ export const Shell: FC = () => {
           <NoticeBand notice={notice} onDismiss={() => setDismissed(notice)} />
         )}
       </div>
-      <main className={clsx(styles.content, pageFills && styles.fill)}>
+      <main
+        ref={pageRef}
+        tabIndex={-1}
+        aria-label={pageName}
+        className={clsx(styles.content, pageFills && styles.fill)}
+      >
+        <Arrival
+          key={pathname}
+          path={pathname}
+          fromRef={fromRef}
+          pageRef={pageRef}
+        />
         <LiveContext.Provider value={live}>
           <Outlet />
         </LiveContext.Provider>

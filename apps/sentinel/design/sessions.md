@@ -17,14 +17,25 @@ address is the one the server gave it: a plain count, never used twice
 while the server runs. An address never holds a session's name, a digest,
 an id or a token.
 
-A server that starts again counts from 1 again. Both routes send `since`,
-when the server began keeping sessions, and the app keeps the list's
-(`SESSIONS_SINCE` in `server/queries.ts`). A session's answer from a server
-that began at another time is shown as a session not held, so a page left
-open across a restart, or gone back to, never shows another session under
-an old number. An address opened afresh after a restart has nothing to
-compare with, and shows the session the new server gave that number; its
-"Started" is then after the restart.
+A server that starts again counts from 1 again. Every answer that gives or
+reads a number sends `since`, when the server began keeping them, and it is
+the same instant in all of them: the sessions, the calls that ended, the
+recent decisions, and one session. The app keeps the `since` of the list it
+last read (`NUMBERS_SINCE` in `server/queries.ts`), which is where a number
+on screen came from; a list read from a server that began at another time
+replaces it, the first time that list is read included.
+
+- A page that has shown a session holds to the server that session came
+  from for as long as it is open. Where a later answer is from a server
+  that began at another time, the page says the session is not held: a page
+  left open across a restart never shows another session under its number.
+- A page opened from a list is checked against that list's server.
+- An answer for one number is dropped as its page is left, so a page
+  arrived at never shows what an earlier visit read.
+- An address opened with no list read has nothing to compare with, and
+  shows the session the server gave that number. The same holds for a page
+  gone back to once a list of the new server has been read. Its "Started"
+  is then after the restart.
 
 ## The list
 
