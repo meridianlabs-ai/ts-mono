@@ -499,6 +499,8 @@ export const evalSession = (
   task: "weather_report",
   samples: 40,
   samples_seen: 2,
+  recounted: false,
+  sample_runs: 40,
   calls: 18,
   rejected: 1,
   terminated: 0,
@@ -521,6 +523,8 @@ export const agentSession = (
   task: null,
   samples: null,
   samples_seen: 0,
+  recounted: false,
+  sample_runs: null,
   calls: 57,
   rejected: 9,
   terminated: 1,
@@ -658,6 +662,7 @@ export const ENDED_CALLS = {
 
 /** The page of the eval's session: its samples, the one that started latest first. */
 export const EVAL_SESSION = {
+  since: "2026-06-01T08:00:00Z",
   session: evalSession(),
   samples: [
     seenSample(),
@@ -677,6 +682,7 @@ export const EVAL_SESSION = {
 
 /** The page of the agent's session: its calls, newest first. */
 export const AGENT_SESSION = {
+  since: "2026-06-01T08:00:00Z",
   session: agentSession(),
   samples: [],
   calls: [
@@ -693,6 +699,7 @@ export const AGENT_SESSION = {
 
 /** What the server answers for a number it holds no session of. */
 export const NO_SESSION = {
+  since: "2026-06-01T08:00:00Z",
   session: null,
   samples: [],
   calls: [],

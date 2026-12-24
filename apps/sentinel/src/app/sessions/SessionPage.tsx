@@ -18,16 +18,20 @@ import {
   timeTip,
 } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
-import { clock, formatCount, shortDay } from "../overview/calls";
+import { formatCount } from "../overview/calls";
 import marks from "../overview/Marks.module.css";
 import { useSession } from "../server/polled";
 
-import { EvalId, SessionName } from "./RunName";
+import { countColumns } from "./counts";
+import { EvalId, SessionName, UNNAMED } from "./RunName";
 import styles from "./SessionPage.module.css";
-import { judgingTotal, ofSessionNote, sessionNumber } from "./sessions";
+import {
+  judgingTotal,
+  ofSessionNote,
+  sampleRuns,
+  sessionNumber,
+} from "./sessions";
 import state from "./State.module.css";
-
-const UNNAMED = "What the eval sent doesn't look like what it should be";
 
 const first = (sample: SeenSample): number => Date.parse(sample.first_call);
 const last = (sample: SeenSample): number => Date.parse(sample.last_call);
@@ -63,38 +67,10 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
     cell: (sample) => <Figure value={sample.attempt} />,
     width: 90,
   },
-  {
-    header: "Calls",
-    help: "Calls that ended, every attempt at the sample counted together",
-    kind: "number",
-    value: (sample) => sample.calls,
-    cell: (sample) => <Figure value={sample.calls} />,
-    width: 80,
-  },
-  {
-    header: "Rejects",
-    help: "Calls the sentinel rejected, or rejected a step of",
-    kind: "number",
-    value: (sample) => sample.rejected,
-    cell: (sample) => <Figure value={sample.rejected} />,
-    width: 90,
-  },
-  {
-    header: "Terminates",
-    help: "Calls the sentinel ended the sample at",
-    kind: "number",
-    value: (sample) => sample.terminated,
-    cell: (sample) => <Figure value={sample.terminated} />,
-    width: 110,
-  },
-  {
-    header: "Errors",
-    help: "Calls the sentinel failed to judge: it raised, ran out of time or was busy",
-    kind: "number",
-    value: (sample) => sample.errors,
-    cell: (sample) => <Figure value={sample.errors} />,
-    width: 80,
-  },
+  ...countColumns<SeenSample>({
+    calls: "Calls that ended, every attempt at the sample counted together",
+    terminates: "Calls the sentinel ended the sample at",
+  }),
   {
     header: "Judging time",
     help: "How long the sentinel spent judging the sample's calls, added up",
@@ -170,7 +146,8 @@ const NotHeld: FC = () => (
     <h1 className={styles.gone}>This session is not held any more</h1>
     <p>
       The server keeps the latest sessions since it started. This one has made
-      way for newer ones, or the server has restarted since.
+      way for newer ones, or the server has started again since, and numbers its
+      sessions afresh.
     </p>
   </Instead>
 );
@@ -184,12 +161,6 @@ const Fact: FC<{ label: string; children: ReactNode }> = ({
     <dd>{children}</dd>
   </div>
 );
-
-const when = (at: string | null): string => {
-  if (at === null) return "–";
-  const time = Date.parse(at);
-  return `${shortDay(time)} ${clock(time, true)}`;
-};
 
 // The session's name, what it is, and what its calls came to.
 const Header: FC<{ session: SessionInfo }> = ({ session }) => (
@@ -208,21 +179,21 @@ const Header: FC<{ session: SessionInfo }> = ({ session }) => (
         </Fact>
       )}
       {session.kind === "eval" && (
-        <Fact label="Samples">
-          {session.samples === null
-            ? formatCount(session.samples_seen)
-            : `${formatCount(session.samples_seen)} of ${formatCount(session.samples)}`}
-        </Fact>
+        <Fact label="Sample runs">{sampleRuns(session)}</Fact>
       )}
       <Fact label="Calls">{formatCount(session.calls)}</Fact>
       <Fact label="Rejects">{formatCount(session.rejected)}</Fact>
       <Fact label="Terminates">{formatCount(session.terminated)}</Fact>
       <Fact label="Errors">{formatCount(session.errors)}</Fact>
-      {session.in_progress !== null && (
-        <Fact label="In progress">{formatCount(session.in_progress)}</Fact>
-      )}
-      <Fact label="Started">{when(session.started)}</Fact>
-      <Fact label="Last active">{when(session.last_call)}</Fact>
+      <Fact label="In progress">{formatCount(session.in_progress)}</Fact>
+      <Fact label="Started">
+        <Time at={Date.parse(session.started)} />
+      </Fact>
+      <Fact label="Last active">
+        <Time
+          at={session.last_call === null ? null : Date.parse(session.last_call)}
+        />
+      </Fact>
     </dl>
   </div>
 );
@@ -248,7 +219,12 @@ const Rows: FC<{
           : "The server no longer holds any of this session's samples. It keeps the latest samples of all sessions together."
       }
       what="samples"
-      note={ofSessionNote(data.samples.length, session.samples_seen, "sample")}
+      note={ofSessionNote(
+        data.samples.length,
+        session.samples_seen,
+        "sample",
+        !session.recounted
+      )}
     />
   ) : (
     <ListPage

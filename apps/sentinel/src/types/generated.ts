@@ -749,6 +749,10 @@ export interface components {
             samples: number | null;
             /** Samples Seen */
             samples_seen: number;
+            /** Recounted */
+            recounted: boolean;
+            /** Sample Runs */
+            sample_runs: number | null;
             /** Calls */
             calls: number;
             /** Rejected */
@@ -758,7 +762,7 @@ export interface components {
             /** Errors */
             errors: number;
             /** In Progress */
-            in_progress: number | null;
+            in_progress: number;
             /**
              * Started
              * Format: date-time
@@ -772,6 +776,11 @@ export interface components {
          * @description One session, with the rows its page lists: an eval's samples, or an agent's calls.
          */
         SessionResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
             session: components["schemas"]["SessionInfo"] | null;
             /** Samples */
             samples: components["schemas"]["SeenSample"][];

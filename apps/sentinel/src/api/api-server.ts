@@ -411,6 +411,7 @@ const isSessionInfo = (value: unknown): value is SessionInfo => {
     !isCounted(value) ||
     !isCount(value.calls) ||
     !isCount(value.samples_seen) ||
+    typeof value.recounted !== "boolean" ||
     !isTime(value.started) ||
     (value.last_call === null ? value.calls !== 0 : !isTime(value.last_call))
   ) {
@@ -423,7 +424,8 @@ const isSessionInfo = (value: unknown): value is SessionInfo => {
       isNullableString(value.eval_id) &&
       isNullableString(value.task) &&
       (value.samples === null || isCount(value.samples)) &&
-      (value.in_progress === null || isCount(value.in_progress))
+      (value.sample_runs === null || isCount(value.sample_runs)) &&
+      isCount(value.in_progress)
     );
   }
   return (
@@ -435,6 +437,8 @@ const isSessionInfo = (value: unknown): value is SessionInfo => {
     value.task === null &&
     value.samples === null &&
     value.samples_seen === 0 &&
+    !value.recounted &&
+    value.sample_runs === null &&
     isCount(value.in_progress) &&
     value.calls >= 1
   );
@@ -720,6 +724,7 @@ const isSessionResponse = (
 ): value is SessionResponse => {
   if (
     !isRecord(value) ||
+    !isTime(value.since) ||
     !Array.isArray(value.samples) ||
     !value.samples.every(isSeenSample) ||
     !numberedOnce(value.samples) ||

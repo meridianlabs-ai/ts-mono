@@ -13,8 +13,18 @@ A **session** is an eval running one task, or an agent no eval names. Its
 | One session | `#/sessions/3` | `GET /api/session?number=3` (`SessionResponse`) |
 
 Both are polled like the Overview's tables. The number in a session's
-address is the one the server gave it: a plain count, never used twice. An
-address never holds a session's name, a digest, an id or a token.
+address is the one the server gave it: a plain count, never used twice
+while the server runs. An address never holds a session's name, a digest,
+an id or a token.
+
+A server that starts again counts from 1 again. Both routes send `since`,
+when the server began keeping sessions, and the app keeps the list's
+(`SESSIONS_SINCE` in `server/queries.ts`). A session's answer from a server
+that began at another time is shown as a session not held, so a page left
+open across a restart, or gone back to, never shows another session under
+an old number. An address opened afresh after a restart has nothing to
+compare with, and shows the session the new server gave that number; its
+"Started" is then after the restart.
 
 ## The list
 
@@ -42,7 +52,7 @@ so a row doesn't move as the page updates.
 | Rejects | How many of those the sentinel rejected, or rejected a step of | `rejected` |
 | Terminates | How many of those the sentinel ended its sample or session at | `terminated` |
 | Errors | How many of those the sentinel failed to judge | `errors` |
-| In progress | An eval: the samples it is running now. An agent: its calls waiting for the model's reply now. A dash for an eval running a task from the tasks folder, whose samples the server doesn't count | `in_progress` |
+| In progress | An eval: the samples it is running now. An agent, and an eval running a task from the tasks folder (whose samples the server doesn't count): its calls waiting for the model's reply now | `in_progress` |
 | Started | When the eval registered its task, or the agent's first call ended | `started` |
 | Last active | When a call of it last ended; a dash before the first | `last_call` |
 
@@ -56,12 +66,13 @@ progress now. It is the page's own filter and works with the columns'.
 
 **Opening a session.** A click on a row, or Enter on it, opens the
 session's page. The row is a link to it, so it opens in a new tab as any
-link does.
+link does. The click that ends a drag across a row's text opens nothing, so
+an eval's id can be copied from the list.
 
 **How many.** The server holds 250 evals and 250 agents at most. Where there
 have been more, the bar says how many are listed of how many there have
-been, and what makes way: a session that never made a call first, then the
-one idle longest.
+been, and what makes way: a session that has finished first, the one idle
+longest.
 
 The server sends counts and times and nothing a call held. An agent's name
 is never sent: the 8 digits are cut from a digest the server made. It leaves
@@ -74,10 +85,17 @@ A header, over a list that fills the rest of the window.
 
 **The header** is one line where the window is wide, and wraps where it
 isn't: "← Sessions", back to the list; the session's name as the list
-writes it; then Type, Eval (an eval only), Samples (an eval only: how many
-have had a call end, "of" how many the task has where the server knows),
-Calls, Rejects, Terminates, Errors, In progress (where the server counts
-it), Started and Last active.
+writes it; then Type, Eval (an eval only), Sample runs (an eval only),
+Calls, Rejects, Terminates, Errors, In progress, Started and Last active. A
+time not yet known is a dash, read out as "none".
+
+**Sample runs** is how many runs of the eval's samples have had a call end,
+a sample once for each epoch of it (`samples_seen`). It reads "5 of 120"
+where the server sends how many there are to be (`sample_runs`, the task's
+samples times its epochs), and "5" alone where it doesn't, as for a task
+from the tasks folder. Where the server says its count may hold a run twice
+(`recounted`, once one of the session's sample rows has made way), it reads
+"5 or fewer", and never "of".
 
 **An eval's samples.** The samples of the eval that have had a call end, in
 the server's order: the one that started latest first.
@@ -103,11 +121,13 @@ yet.
 **How many.** The server keeps the latest 500 samples and the latest 500
 calls of all sessions together, so a busy server may hold only some of one
 session's. Where it does, the bar says how many it still holds of how many
-the session has had.
+the session has had; for samples whose count may hold a run twice, it says
+only how many are listed.
 
 **A session not held any more.** Where the server holds no session of the
-number in the address (it made way for newer ones, or the server has
-restarted), and where the address holds no number at all, the page says
+number in the address (it made way for newer ones), where the server has
+started again since the number was read, and where the address holds no
+number at all, the page says
 "This session is not held any more" under the way back. It is a page, not
 an error. A page showing a session says the same once that session makes
 way.
@@ -128,4 +148,6 @@ Overview and Configuration only.
 
 **Shared with the other pages.** The list is `list/ListPage.tsx`. How a
 session and a call's owner are named is `sessions/RunName.tsx`, which the
-Calls page uses too; the columns of a list of calls are `calls/columns.tsx`.
+Calls page uses too; the columns of a list of calls are `calls/columns.tsx`,
+and the four count columns the list and a session's samples share are
+`sessions/counts.tsx`.

@@ -8,11 +8,12 @@ import type { ListColumn } from "../list/rows";
 import { useSessions } from "../server/polled";
 import { Choice } from "../shell/Choice";
 
+import { countColumns } from "./counts";
 import { EvalId, SessionName, sessionText } from "./RunName";
 import { heldNote, isActive, sessionPath } from "./sessions";
 
 const HINT =
-  "The evals and agents this server has judged calls for since it started, the one that started latest first. A row opens the session's own page.";
+  "The evals that have registered a task with this server and the agents it has judged calls for since it started, the one that started latest first. A row opens the session's own page.";
 
 const SHOWN = [
   { id: "all", label: "All" },
@@ -71,41 +72,13 @@ const COLUMNS: ListColumn<SessionInfo>[] = [
     cell: (session) => <Figure value={session.samples} />,
     width: 95,
   },
-  {
-    header: "Calls",
-    help: "Calls that ended",
-    kind: "number",
-    value: (session) => session.calls,
-    cell: (session) => <Figure value={session.calls} />,
-    width: 80,
-  },
-  {
-    header: "Rejects",
-    help: "Calls the sentinel rejected, or rejected a step of",
-    kind: "number",
-    value: (session) => session.rejected,
-    cell: (session) => <Figure value={session.rejected} />,
-    width: 90,
-  },
-  {
-    header: "Terminates",
-    help: "Calls the sentinel ended its sample or session at",
-    kind: "number",
-    value: (session) => session.terminated,
-    cell: (session) => <Figure value={session.terminated} />,
-    width: 110,
-  },
-  {
-    header: "Errors",
-    help: "Calls the sentinel failed to judge: it raised, ran out of time or was busy",
-    kind: "number",
-    value: (session) => session.errors,
-    cell: (session) => <Figure value={session.errors} />,
-    width: 80,
-  },
+  ...countColumns<SessionInfo>({
+    calls: "Calls that ended",
+    terminates: "Calls the sentinel ended its sample or session at",
+  }),
   {
     header: "In progress",
-    help: "For an eval, the samples it is running now. For an agent, its calls waiting for the model's reply now.",
+    help: "For an eval, the samples it is running now. For an agent, and an eval running a task of the tasks folder, its calls waiting for the model's reply now.",
     kind: "number",
     value: (session) => session.in_progress,
     cell: (session) => <Figure value={session.in_progress} />,

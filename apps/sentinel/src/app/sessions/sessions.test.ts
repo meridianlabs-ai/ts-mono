@@ -29,7 +29,7 @@ describe("judging time added up", () => {
 describe("the note in the bar", () => {
   it("says how many sessions are listed of how many there have been", () => {
     expect(heldNote(500, 1234)).toBe(
-      "The latest 500 of 1,234 sessions. When the list is full, a session that never made a call is dropped first, then the one idle longest."
+      "The latest 500 of 1,234 sessions. When the list is full, a session that has finished is dropped first, the one idle longest."
     );
   });
 
@@ -80,7 +80,6 @@ describe("an active session", () => {
   it.each([
     [evalSession({ in_progress: 2 }), true],
     [evalSession({ in_progress: 0 }), false],
-    [evalSession({ in_progress: null }), false],
     [agentSession({ in_progress: 1 }), true],
     [agentSession({ in_progress: 0 }), false],
   ])("is one with something in progress", (session, active) => {

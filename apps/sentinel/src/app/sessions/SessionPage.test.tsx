@@ -123,7 +123,7 @@ describe("a session's page", () => {
     expect(facts()).toEqual([
       ["Type", "eval"],
       ["Eval", "7Hq2vN4mK"],
-      ["Samples", "2 of 40"],
+      ["Sample runs", "2 of 40"],
       ["Calls", "18"],
       ["Rejects", "1"],
       ["Terminates", "0"],
@@ -249,18 +249,74 @@ describe("a session's page", () => {
         "No call of this eval has ended yet, so there is no sample to list."
       )
     ).toBeTruthy();
-    expect(facts()).toContainEqual(["Last active", "–"]);
+    // a dash to look at, and a word to hear
+    expect(facts()).toContainEqual(["Last active", "—none"]);
   });
 
-  it("leaves out what the server doesn't count for an eval running a task from a file", async () => {
+  it.each([
+    ["alone where the server gives no total", { sample_runs: null }, "2"],
+    ["of every epoch's", { sample_runs: 120 }, "2 of 120"],
+    [
+      "as the most there can be where a run may be counted twice",
+      { recounted: true },
+      "2 or fewer",
+    ],
+    ["alone where it is past the total", { sample_runs: 1 }, "2"],
+  ])(
+    "says how many sample runs had a call end, %s",
+    async (_, fields, said) => {
+      answer({ ...EVAL_SESSION, session: evalSession(fields) });
+      await renderPage("3");
+
+      expect(facts()).toContainEqual(["Sample runs", said]);
+    }
+  );
+
+  it("gives no total of samples it can't count exactly, in the note under the list", async () => {
     answer({
       ...EVAL_SESSION,
-      session: evalSession({ samples: null, in_progress: null }),
+      session: evalSession({ samples_seen: 9, recounted: true }),
     });
     await renderPage("3");
 
-    expect(facts()).toContainEqual(["Samples", "2"]);
-    expect(facts().map(([label]) => label)).not.toContain("In progress");
+    expect(
+      within(main()).getByText(
+        "The server no longer holds all of this session's samples: 2 are listed. It keeps the latest samples of all sessions together."
+      )
+    ).toBeTruthy();
+  });
+
+  it("says a session is not held where the server has started again since its number was read", async () => {
+    const restarted = "2026-06-01T11:00:00Z";
+    answer(AGENT_SESSION, {
+      ...EVAL_SESSION,
+      since: restarted,
+      session: evalSession({ number: 2 }),
+    });
+    await renderPage("2");
+    expect(rows()).toHaveLength(2);
+
+    // the new server's session 2 is another session
+    await advance(POLL_MS);
+
+    expect(
+      within(main()).getByText("This session is not held any more")
+    ).toBeTruthy();
+    expect(within(main()).queryByRole("grid")).toBeNull();
+  });
+
+  it("says a session is not held where its number was read from a list the server has since started again after", async () => {
+    answer({ ...AGENT_SESSION, since: "2026-06-01T11:00:00Z" });
+    // the list is read from the server that began at 08:00
+    const router = await renderPage("");
+    expect(within(main()).getAllByRole("row").length).toBeGreaterThan(1);
+
+    await router.navigate("/sessions/2");
+    await settle();
+
+    expect(
+      within(main()).getByText("This session is not held any more")
+    ).toBeTruthy();
   });
 
   it.each(["77", "0", "abc", "1e3", "9999999999999"])(

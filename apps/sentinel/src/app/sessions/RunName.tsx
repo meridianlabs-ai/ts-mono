@@ -13,7 +13,8 @@ export type Named = Pick<
   "named_by" | "session" | "eval_id" | "task" | "sample_id" | "epoch"
 >;
 
-const UNNAMED = "What the eval sent doesn't look like what it should be";
+/** Why the server left out a name or an id an eval sent. */
+export const UNNAMED = "What the eval sent doesn't look like what it should be";
 
 const Unnamed: FC<{ what: string }> = ({ what }) => (
   <NotShown what={what} why={UNNAMED} />

@@ -21,18 +21,25 @@ export const judgingTotal = (seconds: number): string => {
 /** Said where older sessions have made way: "The latest 500 of 1,234 sessions." */
 export const heldNote = (held: number, total: number): string | undefined =>
   total > held
-    ? `The latest ${formatCount(held)} of ${plural(total, "session")}. When the list is full, a session that never made a call is dropped first, then the one idle longest.`
+    ? `The latest ${formatCount(held)} of ${plural(total, "session")}. When the list is full, a session that has finished is dropped first, the one idle longest.`
     : undefined;
 
-/** Said on a session's page where it has had more rows than the server still holds. */
+/**
+ * Said on a session's page where it has had more rows than the server still
+ * holds. The total is left out where it isn't `exact`.
+ */
 export const ofSessionNote = (
   held: number,
   total: number,
-  what: "sample" | "call"
-): string | undefined =>
-  total > held
-    ? `The server still holds ${formatCount(held)} of this session's ${plural(total, what)}. It keeps the latest ${what}s of all sessions together.`
-    : undefined;
+  what: "sample" | "call",
+  exact = true
+): string | undefined => {
+  if (total <= held) return undefined;
+  const all = `It keeps the latest ${what}s of all sessions together.`;
+  return exact
+    ? `The server still holds ${formatCount(held)} of this session's ${plural(total, what)}. ${all}`
+    : `The server no longer holds all of this session's ${what}s: ${formatCount(held)} are listed. ${all}`;
+};
 
 /** Where a session's page is, in the app. */
 export const sessionPath = (number: number): string => `/sessions/${number}`;
@@ -43,4 +50,18 @@ export const sessionNumber = (id: string | undefined): number | null =>
 
 /** Whether something of the session is in progress now. */
 export const isActive = (session: SessionInfo): boolean =>
-  (session.in_progress ?? 0) > 0;
+  session.in_progress > 0;
+
+/**
+ * How many runs of an eval's samples have had a call end: "5"; "5 of 40"
+ * where the server says how many there are to be; and "5 or fewer" where it
+ * says its count may hold a run twice.
+ */
+export const sampleRuns = (session: SessionInfo): string => {
+  const seen = formatCount(session.samples_seen);
+  if (session.recounted) return `${seen} or fewer`;
+  return session.sample_runs === null ||
+    session.samples_seen > session.sample_runs
+    ? seen
+    : `${seen} of ${formatCount(session.sample_runs)}`;
+};

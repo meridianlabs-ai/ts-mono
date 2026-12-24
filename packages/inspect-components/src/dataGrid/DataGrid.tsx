@@ -887,6 +887,14 @@ export function DataGrid<TRow extends RowData>({
       }
       // Enter and Space press a focused button (a column filter's funnel).
       if (isButtonActivation(e)) return;
+      // Enter follows a focused link in a cell, as a click on it does.
+      if (
+        e.key === "Enter" &&
+        e.target instanceof Element &&
+        e.target.closest("a[href]") !== null
+      ) {
+        return;
+      }
 
       const rowCount = rows.length;
       if (rowCount === 0) return;

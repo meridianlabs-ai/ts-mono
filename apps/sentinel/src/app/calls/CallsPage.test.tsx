@@ -216,6 +216,16 @@ describe("the Calls page", () => {
     expect(router.state.location.pathname).toBe("/sessions/2");
   });
 
+  it("leaves Enter on a call's session link to the link, so the keyboard opens it", async () => {
+    answer(holding([sessionCall()]));
+    await renderPage();
+    const link = within(rows()[0]!).getByRole("link");
+
+    // The link is reached by Tab, and the grid doesn't cancel its Enter.
+    expect(link.tabIndex).toBe(0);
+    expect(fireEvent.keyDown(link, { key: "Enter" })).toBe(true);
+  });
+
   it("says so where the server left out a part of a sample's name or the call's id", async () => {
     answer(
       holding([sampleCall({ task: null, sample_id: null, call_id: null })])

@@ -1,6 +1,6 @@
 import type { RowData, SortingState } from "@tanstack/react-table";
 import clsx from "clsx";
-import { ReactElement, ReactNode, useId, useState } from "react";
+import { ReactElement, ReactNode, useId, useRef, useState } from "react";
 
 import type {
   ColumnFilter,
@@ -127,6 +127,16 @@ const withFilter = (
 // A click on a row opens nothing, where there is no page for a row.
 const openNothing = (): void => undefined;
 
+// Whether text of a row is selected. The click that ends a drag across a
+// row's text is then not a click on the row, so that an id can be copied.
+// Asked as the click begins: the grid takes the focus as it handles one.
+const selectingInARow = (): boolean => {
+  const selection = window.getSelection();
+  if (selection === null || selection.isCollapsed) return false;
+  if (selection.toString().trim() === "") return false;
+  return selection.anchorNode?.parentElement?.closest('[role="row"]') != null;
+};
+
 /**
  * A page that is one list of rows the server holds, filling the window
  * under the tabs: the grid, under a bar where there is a count or a control
@@ -161,6 +171,8 @@ export const ListPage = <Row extends RowData>({
   const [filters, setFilters] = useState<Record<string, ColumnFilter>>({});
   const [open, setOpen] = useState<string | null>(null);
   const [said, setSaid] = useState({ when: "", text: "" });
+  // Whether the click being handled ends a selection of a row's text.
+  const selecting = useRef(false);
   const filtering = Object.keys(filters).length > 0;
 
   const held = rows ?? [];
@@ -239,6 +251,12 @@ export const ListPage = <Row extends RowData>({
               opens && styles.opens,
               listed && failing && styles.stale
             )}
+            onClickCapture={() => {
+              selecting.current = selectingInARow();
+            }}
+            onKeyDownCapture={() => {
+              selecting.current = false;
+            }}
           >
             <DataGrid<Row>
               data={shown}
@@ -248,7 +266,13 @@ export const ListPage = <Row extends RowData>({
               onSortingChange={setSorting}
               columnFilters={filters}
               onColumnFilterChange={changeFilter}
-              onRowActivate={opens?.open ?? openNothing}
+              onRowActivate={
+                opens
+                  ? (row) => {
+                      if (!selecting.current) opens.open(row);
+                    }
+                  : openNothing
+              }
               getRowHref={opens?.href}
               filterSuggestions={[
                 ...(columns.find((column) => column.header === open)?.choices ??

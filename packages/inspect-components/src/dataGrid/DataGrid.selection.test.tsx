@@ -156,4 +156,33 @@ describe("DataGrid open in new tab", () => {
     expect(open).not.toHaveBeenCalled();
     expect(onRowActivate).toHaveBeenCalledWith(rows[1]);
   });
+
+  test("Enter on a link inside the grid is left to the link", () => {
+    const onRowActivate = vi.fn();
+    render(
+      <DataGrid<Row>
+        data={rows}
+        columns={[
+          {
+            ...columns[0],
+            id: "linked",
+            enableSorting: false,
+            header: () => <a href="#elsewhere">Elsewhere</a>,
+          },
+        ]}
+        getRowId={(r) => r.id}
+        selectedRowId="r2"
+        onSelectedRowChange={() => {}}
+        onRowActivate={onRowActivate}
+      />
+    );
+    const link = screen.getByRole("link", { name: "Elsewhere" });
+
+    // Not cancelled, so the browser follows the link; and the row stays shut.
+    expect(fireEvent.keyDown(link, { key: "Enter" })).toBe(true);
+    expect(onRowActivate).not.toHaveBeenCalled();
+    // Space is no way to follow a link, and still opens the selected row.
+    expect(fireEvent.keyDown(link, { key: " " })).toBe(false);
+    expect(onRowActivate).toHaveBeenCalledWith(rows[1]);
+  });
 });

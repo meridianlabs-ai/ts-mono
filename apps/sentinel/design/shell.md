@@ -44,7 +44,13 @@ A list is `list/ListPage.tsx`, top to bottom:
   sorts and filters by, what the cell shows, and a width.
 - **Opening a row.** A row opens nothing unless the page says where a row's
   own page is. Where it does (the Sessions list), each row is a link to that
-  page, a click or Enter opens it, and the pointer over a row says so.
+  page, a click or Enter opens it, and the pointer over a row says so. The
+  click that ends a drag across a row's text opens nothing, so that an id
+  can be selected and copied.
+- **A link in a cell** (a call's session, on the Calls page) is reached with
+  Tab and opened with Enter, as any link is; the shared grid leaves a link's
+  Enter to the link. Each such link on screen is its own Tab stop: the
+  grid's arrow keys move between rows, not into cells.
 - **Sorting.** Clicking a header sorts by that column, upward, then
   downward, then not at all. Until a column sorts them, the rows are in the
   server's order, so they don't move as the page updates. A column sorts by
@@ -74,7 +80,6 @@ A list is `list/ListPage.tsx`, top to bottom:
 - A row is one line of fixed height. Text too long for its cell is cut with
   an ellipsis and shown whole in a hover tip. Numbers start at the left of
   their cell: the shared grid does not set them to the right.
-- A row opens nothing: there are no detail pages yet.
 - Before the first answer the grid reads "Loading…". Where there are no
   rows at all, or the first answer failed, a line says so, with no grid and
   no bar.

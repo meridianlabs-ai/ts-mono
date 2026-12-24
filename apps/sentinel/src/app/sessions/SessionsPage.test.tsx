@@ -172,7 +172,7 @@ describe("the Sessions page", () => {
           samples_seen: 0,
           last_call: null,
         }),
-        evalSession({ number: 9, samples: null, in_progress: null }),
+        evalSession({ number: 9, samples: null, in_progress: 0 }),
       ])
     );
     await renderPage();
@@ -187,7 +187,8 @@ describe("the Sessions page", () => {
       "—none",
     ]);
     expect(cells(rows()[1]!)[3]).toBe("—none");
-    expect(cells(rows()[1]!)[8]).toBe("—none");
+    // its calls waiting for a reply are counted, as an agent's are
+    expect(cells(rows()[1]!)[8]).toBe("0");
   });
 
   it("says so where the server left out an eval's task or its id", async () => {
@@ -244,6 +245,24 @@ describe("the Sessions page", () => {
     expect(router.state.location.pathname).toBe("/sessions/2");
   });
 
+  it("opens nothing on the click that ends a selection of a row's text", async () => {
+    answer(SESSIONS);
+    const router = await renderPage();
+    const row = rows()[1]!;
+    const id = within(row).getAllByRole("gridcell")[0]!;
+
+    // as a drag across the name leaves it
+    window.getSelection()?.selectAllChildren(id);
+    fireEvent.click(row);
+    await settle();
+    expect(router.state.location.pathname).toBe("/sessions");
+
+    window.getSelection()?.removeAllRanges();
+    fireEvent.click(row);
+    await settle();
+    expect(router.state.location.pathname).toBe("/sessions/2");
+  });
+
   it("keeps each session's row in place as the server answers again", async () => {
     answer(
       SESSIONS,
@@ -271,7 +290,7 @@ describe("the Sessions page", () => {
 
     expect(
       within(card()).getByText(
-        "The latest 2 of 1,234 sessions. When the list is full, a session that never made a call is dropped first, then the one idle longest."
+        "The latest 2 of 1,234 sessions. When the list is full, a session that has finished is dropped first, the one idle longest."
       )
     ).toBeTruthy();
   });

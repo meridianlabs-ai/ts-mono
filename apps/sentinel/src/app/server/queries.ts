@@ -61,14 +61,32 @@ export const recentEventsOptions = (api: SentinelUiApi, live: boolean) =>
     ...polled(live),
   });
 
+/**
+ * Where the app keeps when the server whose sessions it last listed began
+ * keeping them. A server that starts again numbers its sessions from 1 again,
+ * so a session's number means a session only together with this.
+ */
+export const SESSIONS_SINCE = ["sessions-since"] as const;
+
+// The list is where a session's number is read from, so it says whose
+// numbers the app holds.
 export const sessionsOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
     queryKey: ["sessions"] as const,
-    queryFn: () => api.getSessions(),
+    queryFn: async ({ client }) => {
+      const answer = await api.getSessions();
+      client.setQueryData(SESSIONS_SINCE, answer.since);
+      return answer;
+    },
     ...polled(live),
   });
 
 // Keyed by the session's number, so each session's page has its own answer.
+// An answer from a server that began at another time than the one the number
+// was read from is of another session, and is given as no session held: a
+// page left open across a restart, or gone back to, never shows another
+// session under an old number. An address opened afresh has nothing to
+// compare with, and takes the server it finds.
 export const sessionOptions = (
   api: SentinelUiApi,
   live: boolean,
@@ -76,7 +94,17 @@ export const sessionOptions = (
 ) =>
   queryOptions({
     queryKey: ["sessions", number] as const,
-    queryFn: () => api.getSession(number),
+    queryFn: async ({ client }) => {
+      const answer = await api.getSession(number);
+      const known = client.getQueryData<string>(SESSIONS_SINCE);
+      if (known === undefined) {
+        client.setQueryData(SESSIONS_SINCE, answer.since);
+        return answer;
+      }
+      return Date.parse(known) === Date.parse(answer.since)
+        ? answer
+        : { since: answer.since, session: null, samples: [], calls: [] };
+    },
     ...polled(live),
   });
 
