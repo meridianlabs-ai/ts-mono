@@ -3,34 +3,35 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 import {
+  AGENT_SESSION,
+  agentSession,
   calls,
   CONFIGURATION,
   DECISIONS,
   ENDED_CALLS,
   ENDPOINTS,
   endpointUse,
-  evalTask,
-  fileTask,
+  EVAL_SESSION,
+  evalSession,
   IN_FLIGHT,
   MODEL_ROLES,
   modelRole,
   monitor,
   MONITORS,
   NO_OTHER,
+  NO_SESSION,
   RECENT_EVENTS,
   recentError,
   recentEvent,
   refusedCall,
-  RUNS,
   sampleCall,
-  sampleRun,
+  seenSample,
   sentinelNode,
   sessionCall,
-  sessionRun,
+  SESSIONS,
   setting,
   stageDecisions,
   STATUS,
-  TASKS,
 } from "../test/fixtures";
 import { server } from "../test/setup-msw";
 
@@ -123,6 +124,15 @@ describe("apiServer", () => {
       },
     ],
     ["no endpoints", { ...CONFIGURATION, endpoints: undefined }],
+    ["no tasks", { ...CONFIGURATION, tasks: undefined }],
+    [
+      "a task with no name",
+      { ...CONFIGURATION, tasks: [{ task: null, samples: 1 }] },
+    ],
+    [
+      "a task whose samples are no count",
+      { ...CONFIGURATION, tasks: [{ task: "swe_fix", samples: -1 }] },
+    ],
     [
       "a nested node with an unknown stage",
       {
@@ -534,123 +544,155 @@ describe("apiServer", () => {
     await expect(apiServer().getRecentEvents()).resolves.toEqual(body);
   });
 
-  it("reads the tasks, an eval's and a file's alike", async () => {
-    server.use(http.get("*/api/tasks", () => HttpResponse.json(TASKS)));
-    await expect(apiServer().getTasks()).resolves.toEqual(TASKS);
+  it("reads the sessions, evals' and agents' alike", async () => {
+    server.use(http.get("*/api/sessions", () => HttpResponse.json(SESSIONS)));
+    await expect(apiServer().getSessions()).resolves.toEqual(SESSIONS);
   });
 
-  it("reads an eval's task the server sent without its name, eval or expiry", async () => {
-    const body = {
-      total: 1,
-      tasks: [evalTask({ task: null, eval_id: null, expires_in: null })],
-    };
-    server.use(http.get("*/api/tasks", () => HttpResponse.json(body)));
-    await expect(apiServer().getTasks()).resolves.toEqual(body);
-  });
-
-  it("reads the tasks of a server that holds none, and of one that holds more than it lists", async () => {
-    for (const body of [
-      { total: 0, tasks: [] },
-      { total: 900, tasks: [fileTask()] },
-    ]) {
-      server.use(http.get("*/api/tasks", () => HttpResponse.json(body)));
-      await expect(apiServer().getTasks()).resolves.toEqual(body);
-    }
-  });
-
-  it.each([
-    ["a source it doesn't know", [{ ...evalTask(), source: "api" }]],
-    ["a file's task with no name", [fileTask({ task: null })]],
-    ["a file's task with an eval", [fileTask({ eval_id: "eval_1" })]],
-    ["a file's task with epochs", [fileTask({ epochs: 1 })]],
-    ["a file's task with runs", [fileTask({ runs_in_progress: 0 })]],
-    [
-      "a file's task with a last use",
-      [fileTask({ last_used: "2026-06-01T10:15:07Z" })],
-    ],
-    ["a file's task with an expiry", [fileTask({ expires_in: 60 })]],
-    ["an eval's task with no epochs", [evalTask({ epochs: null })]],
-    ["an eval's task with no epoch to run", [evalTask({ epochs: 0 })]],
-    [
-      "an eval's task with no count of runs",
-      [evalTask({ runs_in_progress: null })],
-    ],
-    ["an eval's task with no last use", [evalTask({ last_used: null })]],
-    ["a last use that is no time", [evalTask({ last_used: "lately" })]],
-    ["an expiry below zero", [evalTask({ expires_in: -1 })]],
-    ["samples that are no count", [evalTask({ samples: 1.5 })]],
-    ["a name that is no text", [{ ...evalTask(), task: 7 }]],
-  ])("rejects tasks with %s", async (_, tasks) => {
-    const body = { total: tasks.length, tasks };
-    server.use(http.get("*/api/tasks", () => HttpResponse.json(body)));
-    await expect(apiServer().getTasks()).rejects.toBeInstanceOf(
-      UnexpectedResponseError
-    );
-  });
-
-  it("reads the samples and sessions, however each is named", async () => {
-    server.use(http.get("*/api/runs", () => HttpResponse.json(RUNS)));
-    await expect(apiServer().getRuns()).resolves.toEqual(RUNS);
-  });
-
-  it("reads a sample the server sent without its task, id or eval, and a server with none", async () => {
+  it("reads an eval the server sent without its task or id, one with no call yet, a file's task, and a server with none", async () => {
     for (const body of [
       {
-        ...RUNS,
+        ...SESSIONS,
         total: 9,
-        runs: [sampleRun({ task: null, sample_id: null, eval_id: null })],
+        sessions: [
+          evalSession({ task: null, eval_id: null }),
+          evalSession({
+            number: 4,
+            calls: 0,
+            rejected: 0,
+            samples_seen: 0,
+            last_call: null,
+          }),
+          evalSession({ number: 5, samples: null, in_progress: null }),
+        ],
       },
-      { ...RUNS, total: 0, runs: [] },
+      { ...SESSIONS, total: 0, sessions: [] },
     ]) {
-      server.use(http.get("*/api/runs", () => HttpResponse.json(body)));
-      await expect(apiServer().getRuns()).resolves.toEqual(body);
+      server.use(http.get("*/api/sessions", () => HttpResponse.json(body)));
+      await expect(apiServer().getSessions()).resolves.toEqual(body);
     }
   });
 
   it.each([
-    ["a name it doesn't know", [{ ...sampleRun(), named_by: "cookie" }]],
-    ["a state it doesn't know", [{ ...sampleRun(), state: "paused" }]],
-    ["a sample with a session", [sampleRun({ session: "997d1260" })]],
-    ["a sample with no epoch", [sampleRun({ epoch: null })]],
-    ["a sample with no attempt", [sampleRun({ attempt: null })]],
-    ["a session with no digits", [sessionRun({ session: null })]],
+    ["a kind it doesn't know", [{ ...evalSession(), kind: "cron" }]],
+    ["an eval named as an agent is", [evalSession({ named_by: "opening" })]],
+    ["an eval with an agent's digits", [evalSession({ session: "997d1260" })]],
+    ["an agent with no digits", [agentSession({ session: null })]],
     [
-      "a session whose digits are a name",
-      [sessionRun({ session: "my agent" })],
+      "an agent whose digits are a name",
+      [agentSession({ session: "my agent" })],
     ],
-    ["a session with a task", [sessionRun({ task: "weather_report" })]],
-    ["a session with an eval", [sessionRun({ eval_id: "eval_1" })]],
-    ["a session with an attempt", [sessionRun({ attempt: 1 })]],
-    ["a session an eval ended", [sessionRun({ state: "finished" })]],
-    ["a row with no call", [sampleRun({ calls: 0 })]],
-    ["more rejected than calls", [sampleRun({ calls: 2, rejected: 3 })]],
-    ["more errors than calls", [sampleRun({ calls: 2, errors: 3 })]],
+    ["an agent with a task", [agentSession({ task: "weather_report" })]],
+    ["an agent with an eval", [agentSession({ eval_id: "eval_1" })]],
+    ["an agent with samples", [agentSession({ samples: 3 })]],
+    ["an agent with samples seen", [agentSession({ samples_seen: 1 })]],
+    [
+      "an agent with no call",
+      [agentSession({ calls: 0, rejected: 0, terminated: 0, errors: 0 })],
+    ],
+    [
+      "an agent with no count in progress",
+      [agentSession({ in_progress: null })],
+    ],
+    ["calls with no last call", [evalSession({ last_call: null })]],
+    ["more rejected than calls", [evalSession({ calls: 2, rejected: 3 })]],
     [
       "a call counted as both rejected and an error",
-      [sampleRun({ calls: 2, rejected: 1, terminated: 1, errors: 1 })],
+      [evalSession({ calls: 2, rejected: 1, terminated: 1, errors: 1 })],
     ],
-    ["a judging time below zero", [sampleRun({ judging_time: -1 })]],
-    ["a last call that is no time", [sampleRun({ last_call: "lately" })]],
-    ["a number that is no count", [sampleRun({ number: 0 })]],
-    ["one number twice", [sampleRun({ number: 1 }), sessionRun({ number: 1 })]],
-  ])("rejects samples and sessions with %s", async (_, runs) => {
-    const body = { ...RUNS, total: 9, runs };
-    server.use(http.get("*/api/runs", () => HttpResponse.json(body)));
-    await expect(apiServer().getRuns()).rejects.toBeInstanceOf(
+    ["a start that is no time", [evalSession({ started: "lately" })]],
+    ["a last call that is no time", [evalSession({ last_call: "lately" })]],
+    ["samples that are no count", [evalSession({ samples: 1.5 })]],
+    ["a number that is no count", [evalSession({ number: 0 })]],
+    [
+      "one number twice",
+      [evalSession({ number: 1 }), agentSession({ number: 1 })],
+    ],
+  ])("rejects sessions with %s", async (_, sessions) => {
+    const body = { ...SESSIONS, total: 9, sessions };
+    server.use(http.get("*/api/sessions", () => HttpResponse.json(body)));
+    await expect(apiServer().getSessions()).rejects.toBeInstanceOf(
       UnexpectedResponseError
     );
   });
 
-  it("rejects more samples and sessions than the server says there have been, or than it holds", async () => {
+  it("rejects more sessions than the server says there have been, or than it holds of both kinds", async () => {
     for (const body of [
-      { ...RUNS, total: 2 },
-      { ...RUNS, capacity: 2 },
+      { ...SESSIONS, total: 2 },
+      { ...SESSIONS, capacity: 1 },
     ]) {
-      server.use(http.get("*/api/runs", () => HttpResponse.json(body)));
-      await expect(apiServer().getRuns()).rejects.toBeInstanceOf(
+      server.use(http.get("*/api/sessions", () => HttpResponse.json(body)));
+      await expect(apiServer().getSessions()).rejects.toBeInstanceOf(
         UnexpectedResponseError
       );
     }
+  });
+
+  it("asks for one session by its number, and reads an eval's, an agent's and none", async () => {
+    for (const [number, body] of [
+      [3, EVAL_SESSION],
+      [2, AGENT_SESSION],
+      [77, NO_SESSION],
+    ] as const) {
+      server.use(
+        http.get("*/api/session", ({ request }) =>
+          new URL(request.url).search === `?number=${number}`
+            ? HttpResponse.json(body)
+            : HttpResponse.error()
+        )
+      );
+      await expect(apiServer().getSession(number)).resolves.toEqual(body);
+    }
+  });
+
+  it.each([
+    ["another session than was asked for", 4, EVAL_SESSION],
+    [
+      "an eval's session with calls",
+      3,
+      { ...EVAL_SESSION, calls: [sampleCall()] },
+    ],
+    [
+      "an agent's session with samples",
+      2,
+      { ...AGENT_SESSION, samples: [seenSample()] },
+    ],
+    [
+      "an agent's session with another's call",
+      2,
+      { ...AGENT_SESSION, calls: [sessionCall({ session_number: 1 })] },
+    ],
+    ["rows of no session", 3, { ...EVAL_SESSION, session: null }],
+    [
+      "a sample with no call",
+      3,
+      { ...EVAL_SESSION, samples: [seenSample({ calls: 0, rejected: 0 })] },
+    ],
+    [
+      "a sample in a state it doesn't know",
+      3,
+      { ...EVAL_SESSION, samples: [{ ...seenSample(), state: "paused" }] },
+    ],
+    [
+      "a sample with a judging time below zero",
+      3,
+      { ...EVAL_SESSION, samples: [seenSample({ judging_time: -1 })] },
+    ],
+    [
+      "a sample whose first call is no time",
+      3,
+      { ...EVAL_SESSION, samples: [seenSample({ first_call: "lately" })] },
+    ],
+    [
+      "one sample number twice",
+      3,
+      { ...EVAL_SESSION, samples: [seenSample(), seenSample()] },
+    ],
+  ])("rejects %s", async (_, number, body) => {
+    server.use(http.get("*/api/session", () => HttpResponse.json(body)));
+    await expect(apiServer().getSession(number)).rejects.toBeInstanceOf(
+      UnexpectedResponseError
+    );
   });
 
   it("reads the calls that ended, whoever's each was", async () => {
@@ -666,7 +708,7 @@ describe("apiServer", () => {
         ...ENDED_CALLS,
         calls: [
           sampleCall({ task: null, sample_id: null, eval_id: null }),
-          sessionCall({ call_id: null, stage: null }),
+          sessionCall({ call_id: null, stage: null, session_number: null }),
           sampleCall({ number: 9, mark: "reject" }),
           refusedCall({ reason: "other", mark: null }),
         ],
@@ -690,6 +732,14 @@ describe("apiServer", () => {
     ["a session's call with a task", [sessionCall({ task: "weather_report" })]],
     ["no one's call with a session", [refusedCall({ session: "997d1260" })]],
     ["no one's call with an eval", [refusedCall({ eval_id: "eval_1" })]],
+    [
+      "no one's call with a session's number",
+      [refusedCall({ session_number: 2 })],
+    ],
+    [
+      "a session's number that is no count",
+      [sessionCall({ session_number: 0 })],
+    ],
     ["a stage it doesn't know", [{ ...sampleCall(), stage: "thinking" }]],
     ["an outcome it doesn't know", [{ ...sampleCall(), outcome: "maybe" }]],
     ["a reason it doesn't know", [{ ...refusedCall(), reason: "ask me" }]],
@@ -733,14 +783,6 @@ describe("apiServer", () => {
         UnexpectedResponseError
       );
     }
-  });
-
-  it("rejects more tasks than the server says it holds", async () => {
-    const body = { total: 1, tasks: [evalTask(), fileTask()] };
-    server.use(http.get("*/api/tasks", () => HttpResponse.json(body)));
-    await expect(apiServer().getTasks()).rejects.toBeInstanceOf(
-      UnexpectedResponseError
-    );
   });
 
   it.each([

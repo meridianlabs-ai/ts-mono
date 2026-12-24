@@ -99,14 +99,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tasks": {
+    "/api/sessions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["tasks"];
+        get: operations["sessions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -115,14 +115,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/runs": {
+    "/api/session": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["runs"];
+        get: operations["session"];
         put?: never;
         post?: never;
         delete?: never;
@@ -267,6 +267,8 @@ export interface components {
             groups: components["schemas"]["SettingGroup"][];
             /** Tasks Loaded */
             tasks_loaded: number | null;
+            /** Tasks */
+            tasks: components["schemas"]["FileTaskInfo"][];
             /** Certificate Expires */
             certificate_expires: string | null;
             process: components["schemas"]["ProcessInfo"];
@@ -308,6 +310,8 @@ export interface components {
             named_by: ("eval" | "header" | "opening") | null;
             /** Session */
             session: string | null;
+            /** Session Number */
+            session_number: number | null;
             /** Eval Id */
             eval_id: string | null;
             /** Task */
@@ -406,6 +410,16 @@ export interface components {
             error: string;
         };
         /**
+         * FileTaskInfo
+         * @description A task registered beforehand, in a file of the server's tasks folder: its name and how many samples it lists. It holds nothing else of the task: no description, sample input, sample id or metadata, and not the file's path.
+         */
+        FileTaskInfo: {
+            /** Task */
+            task: string;
+            /** Samples */
+            samples: number;
+        };
+        /**
          * GenerateSettingInfo
          * @description One of the settings for every judge model, `generate_config`.
          */
@@ -418,31 +432,6 @@ export interface components {
             } | null;
             /** Withheld */
             withheld: boolean;
-        };
-        /**
-         * HeldTask
-         * @description One row of the Tasks page: a task the server holds, by its name and counts. It holds nothing a sentinel is told of the task: no description, sample input, sample id or metadata, and no token, run or file path.
-         */
-        HeldTask: {
-            /** Task */
-            task: string | null;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "file" | "eval";
-            /** Eval Id */
-            eval_id: string | null;
-            /** Samples */
-            samples: number;
-            /** Epochs */
-            epochs: number | null;
-            /** Runs In Progress */
-            runs_in_progress: number | null;
-            /** Last Used */
-            last_used: string | null;
-            /** Expires In */
-            expires_in: number | null;
         };
         /**
          * InFlightResponse
@@ -663,46 +652,18 @@ export interface components {
             events: components["schemas"]["RecentEvent"][];
         };
         /**
-         * RunsResponse
-         * @description The samples and sessions whose calls ended latest, as the Samples and sessions page lists them.
+         * SeenSample
+         * @description One row of an eval's session page: a sample, by the calls of it that ended. It holds counts and times, and nothing a call held: no message, tool call, input, description, metadata or store, no token, and not the sample's uuid.
          */
-        RunsResponse: {
-            /**
-             * Since
-             * Format: date-time
-             */
-            since: string;
-            /** Capacity */
-            capacity: number;
-            /** Total */
-            total: number;
-            /** Runs */
-            runs: components["schemas"]["SeenRun"][];
-        };
-        /**
-         * SeenRun
-         * @description One row of the Samples and sessions page: a sample of an eval, or a session of an agent no eval names, by the calls of it that ended. It holds counts and times, and nothing a call held: no message, tool call, input, description, metadata or store, no token, and neither a sample's uuid nor the name a caller gave a session.
-         */
-        SeenRun: {
+        SeenSample: {
             /** Number */
             number: number;
-            /**
-             * Named By
-             * @enum {string}
-             */
-            named_by: "eval" | "header" | "opening";
-            /** Session */
-            session: string | null;
-            /** Eval Id */
-            eval_id: string | null;
-            /** Task */
-            task: string | null;
             /** Sample Id */
             sample_id: string | null;
             /** Epoch */
-            epoch: number | null;
+            epoch: number;
             /** Attempt */
-            attempt: number | null;
+            attempt: number;
             /** Calls */
             calls: number;
             /** Rejected */
@@ -713,6 +674,11 @@ export interface components {
             errors: number;
             /** Judging Time */
             judging_time: number;
+            /**
+             * First Call
+             * Format: date-time
+             */
+            first_call: string;
             /**
              * Last Call
              * Format: date-time
@@ -755,6 +721,79 @@ export interface components {
             };
             /** Children */
             children: components["schemas"]["SentinelChildrenInfo"][];
+        };
+        /**
+         * SessionInfo
+         * @description One row of the Sessions page: an eval running a task, or an agent no eval names, by the calls of it that ended. It holds counts and times, and nothing a call held: no message, tool call, input, description, metadata or store, no token, and neither a sample's uuid nor the name a caller gave a session.
+         */
+        SessionInfo: {
+            /** Number */
+            number: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "eval" | "agent";
+            /**
+             * Named By
+             * @enum {string}
+             */
+            named_by: "eval" | "header" | "opening";
+            /** Session */
+            session: string | null;
+            /** Eval Id */
+            eval_id: string | null;
+            /** Task */
+            task: string | null;
+            /** Samples */
+            samples: number | null;
+            /** Samples Seen */
+            samples_seen: number;
+            /** Calls */
+            calls: number;
+            /** Rejected */
+            rejected: number;
+            /** Terminated */
+            terminated: number;
+            /** Errors */
+            errors: number;
+            /** In Progress */
+            in_progress: number | null;
+            /**
+             * Started
+             * Format: date-time
+             */
+            started: string;
+            /** Last Call */
+            last_call: string | null;
+        };
+        /**
+         * SessionResponse
+         * @description One session, with the rows its page lists: an eval's samples, or an agent's calls.
+         */
+        SessionResponse: {
+            session: components["schemas"]["SessionInfo"] | null;
+            /** Samples */
+            samples: components["schemas"]["SeenSample"][];
+            /** Calls */
+            calls: components["schemas"]["EndedCall"][];
+        };
+        /**
+         * SessionsResponse
+         * @description The sessions the running sentinel has judged calls for, as the Sessions page lists them.
+         */
+        SessionsResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Capacity */
+            capacity: number;
+            /** Total */
+            total: number;
+            /** Sessions */
+            sessions: components["schemas"]["SessionInfo"][];
         };
         /**
          * SettingGroup
@@ -832,16 +871,6 @@ export interface components {
              * @default null
              */
             notice: string | null;
-        };
-        /**
-         * TasksResponse
-         * @description The tasks the server holds now, as the Tasks page lists them.
-         */
-        TasksResponse: {
-            /** Total */
-            total: number;
-            /** Tasks */
-            tasks: components["schemas"]["HeldTask"][];
         };
         /**
          * VersionsInfo
@@ -996,7 +1025,7 @@ export interface operations {
             };
         };
     };
-    tasks: {
+    sessions: {
         parameters: {
             query?: never;
             header?: never;
@@ -1011,14 +1040,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TasksResponse"];
+                    "application/json": components["schemas"]["SessionsResponse"];
                 };
             };
         };
     };
-    runs: {
+    session: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The session's number, as `/sessions` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                number: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1031,7 +1063,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunsResponse"];
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

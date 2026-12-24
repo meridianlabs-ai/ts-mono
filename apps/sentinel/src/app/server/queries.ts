@@ -61,17 +61,22 @@ export const recentEventsOptions = (api: SentinelUiApi, live: boolean) =>
     ...polled(live),
   });
 
-export const tasksOptions = (api: SentinelUiApi, live: boolean) =>
+export const sessionsOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
-    queryKey: ["tasks"] as const,
-    queryFn: () => api.getTasks(),
+    queryKey: ["sessions"] as const,
+    queryFn: () => api.getSessions(),
     ...polled(live),
   });
 
-export const runsOptions = (api: SentinelUiApi, live: boolean) =>
+// Keyed by the session's number, so each session's page has its own answer.
+export const sessionOptions = (
+  api: SentinelUiApi,
+  live: boolean,
+  number: number
+) =>
   queryOptions({
-    queryKey: ["runs"] as const,
-    queryFn: () => api.getRuns(),
+    queryKey: ["sessions", number] as const,
+    queryFn: () => api.getSession(number),
     ...polled(live),
   });
 

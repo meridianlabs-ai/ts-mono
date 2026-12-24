@@ -9,9 +9,9 @@ import type {
   ModelRolesResponse,
   MonitorsResponse,
   RecentEventsResponse,
-  RunsResponse,
+  SessionResponse,
+  SessionsResponse,
   StatusResponse,
-  TasksResponse,
 } from "../types/api-types";
 
 export interface SentinelUiApi {
@@ -21,8 +21,9 @@ export interface SentinelUiApi {
   getCalls(window: CallsWindow): Promise<CallsResponse>;
   getDecisions(): Promise<DecisionsResponse>;
   getRecentEvents(): Promise<RecentEventsResponse>;
-  getTasks(): Promise<TasksResponse>;
-  getRuns(): Promise<RunsResponse>;
+  getSessions(): Promise<SessionsResponse>;
+  /** One session and the rows its page lists, by the number the server gave it. */
+  getSession(number: number): Promise<SessionResponse>;
   getEndedCalls(): Promise<EndedCallsResponse>;
   getMonitors(): Promise<MonitorsResponse>;
   getModelRoles(): Promise<ModelRolesResponse>;

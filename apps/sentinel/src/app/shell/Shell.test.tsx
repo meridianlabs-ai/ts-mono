@@ -129,10 +129,9 @@ describe("header", () => {
     expect(overview()).toBeTruthy();
     expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Overview",
+      "Sessions",
       "Calls",
-      "Samples & sessions",
       "Decisions",
-      "Tasks",
       "Configuration",
     ]);
     expect(
@@ -148,9 +147,19 @@ describe("header", () => {
     ).toBeNull();
   });
 
-  it("sends an unknown path to Overview", async () => {
+  it.each(["/nope/at/all", "/samples", "/tasks"])(
+    "sends %s, which is no page, to Overview",
+    async (path) => {
+      answer(STATUS);
+      const router = await renderApp(path);
+      expect(overview()).toBeTruthy();
+      expect(router.state.location.pathname).toBe("/overview");
+    }
+  );
+
+  it("sends an unknown path under a tab to Overview", async () => {
     answer(STATUS);
-    const router = await renderApp("/nope/at/all");
+    const router = await renderApp("/sessions/3/more");
     expect(overview()).toBeTruthy();
     expect(router.state.location.pathname).toBe("/overview");
   });
@@ -160,12 +169,12 @@ describe("page layout", () => {
   const stubLists = () =>
     server.use(
       http.get("*/api/calls/recent", () => HttpResponse.error()),
-      http.get("*/api/runs", () => HttpResponse.error()),
-      http.get("*/api/decisions/recent", () => HttpResponse.error()),
-      http.get("*/api/tasks", () => HttpResponse.error())
+      http.get("*/api/sessions", () => HttpResponse.error()),
+      http.get("*/api/session", () => HttpResponse.error()),
+      http.get("*/api/decisions/recent", () => HttpResponse.error())
     );
 
-  it.each(["/calls", "/samples", "/decisions", "/tasks"])(
+  it.each(["/sessions", "/sessions/3", "/calls", "/decisions"])(
     "lets the list on %s reach the edges of the window",
     async (path) => {
       answer(STATUS);

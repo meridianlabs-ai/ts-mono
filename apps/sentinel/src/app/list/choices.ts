@@ -1,4 +1,4 @@
-import type { EndedCall, SeenRun, StageName } from "../../types/api-types";
+import type { EndedCall, SeenSample, StageName } from "../../types/api-types";
 
 // Each list is the keys of a record over the server's own type, so that a
 // value the server gains fails to compile here until it is offered too.
@@ -13,11 +13,11 @@ export const STAGES: readonly string[] = keys<StageName>({
   tool_result: true,
 });
 
-/** Who a call or a row can be from. */
+/** What a session, or a call's session, can be. */
 export const CLIENTS: readonly string[] = ["eval", "agent"];
 
-/** The states a sample or a session can be in. */
-export const STATES: readonly string[] = keys<SeenRun["state"]>({
+/** The states a sample can be in. */
+export const STATES: readonly string[] = keys<SeenSample["state"]>({
   open: true,
   terminated: true,
   finished: true,

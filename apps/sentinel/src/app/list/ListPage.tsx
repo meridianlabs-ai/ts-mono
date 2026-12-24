@@ -40,6 +40,11 @@ interface ListPageProps<Row> {
   nonePicked?: string;
   /** Sits at the end of the bar. */
   control?: ReactNode;
+  /**
+   * Where a row's own page is, and how to go there, for a list whose rows
+   * open one. The address is built from the app's routes, never from a name.
+   */
+  opens?: { href: (row: Row) => string; open: (row: Row) => void };
   /** Whether the latest update failed. */
   failing: boolean;
   /** Said where the first answer failed: "The tasks could not be read." */
@@ -119,13 +124,14 @@ const withFilter = (
   );
 };
 
-// A click on a row opens nothing, as there is no page for a row yet.
+// A click on a row opens nothing, where there is no page for a row.
 const openNothing = (): void => undefined;
 
 /**
  * A page that is one list of rows the server holds, filling the window
  * under the tabs: the grid, under a bar where there is a count or a control
- * to show. It has no heading, as its tab says which page it is. A column's
+ * to show. It has no heading, as its tab says which page it is. A row opens
+ * its own page where the list says where that is. A column's
  * header sorts by it and filters it; with neither, the rows are in the
  * server's order. Busy until the first answer, and saying so where that
  * answer failed, where there are no rows, and where the rows are from before
@@ -142,6 +148,7 @@ export const ListPage = <Row extends RowData>({
   picking,
   nonePicked,
   control,
+  opens,
   failing,
   unread,
   none,
@@ -226,7 +233,13 @@ export const ListPage = <Row extends RowData>({
       ) : (
         <>
           {listed && failing && <StaleNote what={what} />}
-          <div className={clsx(styles.grid, listed && failing && styles.stale)}>
+          <div
+            className={clsx(
+              styles.grid,
+              opens && styles.opens,
+              listed && failing && styles.stale
+            )}
+          >
             <DataGrid<Row>
               data={shown}
               columns={columns.map(gridColumn)}
@@ -235,7 +248,8 @@ export const ListPage = <Row extends RowData>({
               onSortingChange={setSorting}
               columnFilters={filters}
               onColumnFilterChange={changeFilter}
-              onRowActivate={openNothing}
+              onRowActivate={opens?.open ?? openNothing}
+              getRowHref={opens?.href}
               filterSuggestions={[
                 ...(columns.find((column) => column.header === open)?.choices ??
                   []),

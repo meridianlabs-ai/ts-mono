@@ -1,0 +1,82 @@
+/* A session's page fills the window under the tabs as a list does: its
+   header, then its rows, which are what scroll. */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.header {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.back {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.name {
+  margin: 0;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.95rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.25rem;
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.fact {
+  display: flex;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.fact > dt {
+  color: var(--bs-secondary-color);
+  font-weight: 400;
+}
+
+.fact > dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--bs-font-monospace);
+}
+
+.rows {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* Said in place of the page. */
+.instead {
+  padding: 1rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}
+
+.instead > p {
+  max-width: 40rem;
+  margin: 0;
+}
+
+.gone {
+  margin: 0 0 0.35rem;
+  color: var(--bs-body-color);
+  font-size: 1rem;
+  font-weight: 600;
+}

@@ -319,6 +319,44 @@ describe("model roles card", () => {
   });
 });
 
+describe("tasks card", () => {
+  it("lists each task of the server's tasks folder by its name and its samples", async () => {
+    await show({
+      ...CONFIGURATION,
+      tasks_loaded: 2,
+      tasks: [
+        { task: "swe_fix", samples: 1_200 },
+        { task: "weather_report", samples: 12 },
+      ],
+    });
+    const tasks = card("Tasks");
+    expect(tasks.getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "TaskSamples",
+      "swe_fix1,200",
+      "weather_report12",
+    ]);
+    expect(tasks.queryByText(/^The first/)).toBeNull();
+  });
+
+  it("says so where the folder has more tasks than are listed", async () => {
+    await show({
+      ...CONFIGURATION,
+      tasks_loaded: 900,
+      tasks: [{ task: "swe_fix", samples: 40 }],
+    });
+    expect(
+      card("Tasks").getByText("The first 1 of 900 tasks, by name.")
+    ).toBeTruthy();
+  });
+
+  it("says none where no task is registered beforehand", async () => {
+    await show({ ...CONFIGURATION, tasks_loaded: null, tasks: [] });
+    const tasks = card("Tasks");
+    expect(tasks.getByText("none")).toBeTruthy();
+    expect(tasks.queryByRole("table")).toBeNull();
+  });
+});
+
 describe("endpoints card", () => {
   it("shows each endpoint's URL as written, limits and header names", async () => {
     await show({

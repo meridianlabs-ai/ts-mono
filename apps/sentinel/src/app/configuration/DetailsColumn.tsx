@@ -10,6 +10,7 @@ import { EndpointsCard } from "./EndpointsCard";
 import { ModelRolesCard } from "./ModelRolesCard";
 import { ProcessCard } from "./ProcessCard";
 import { SentinelCard } from "./SentinelCard";
+import { TasksCard } from "./TasksCard";
 
 /**
  * The right column. It reads the Settings card's query and draws nothing until
@@ -26,6 +27,7 @@ export const DetailsColumn: FC<{ className?: string }> = ({ className }) => {
         roles={data.model_roles}
         generateConfig={data.generate_config}
       />
+      <TasksCard tasks={data.tasks} loaded={data.tasks_loaded} />
       {data.endpoints.length > 0 && (
         <EndpointsCard endpoints={data.endpoints} />
       )}

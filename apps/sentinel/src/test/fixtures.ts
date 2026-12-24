@@ -9,7 +9,6 @@ import type {
   EndpointInfo,
   EndpointsResponse,
   EndpointUse,
-  HeldTask,
   InFlightResponse,
   ModelRolesResponse,
   ModelRoleUse,
@@ -17,13 +16,14 @@ import type {
   MonitorsResponse,
   RecentEvent,
   RecentEventsResponse,
-  RunsResponse,
-  SeenRun,
+  SeenSample,
   SentinelNodeInfo,
+  SessionInfo,
+  SessionResponse,
+  SessionsResponse,
   SettingInfo,
   StageDecisions,
   StatusResponse,
-  TasksResponse,
 } from "../types/api-types";
 
 export const STATUS = {
@@ -392,7 +392,11 @@ export const CONFIGURATION = {
       settings: [atDefault("record_log_fallback", "fail_open")],
     },
   ],
-  tasks_loaded: 4,
+  tasks_loaded: 2,
+  tasks: [
+    { task: "swe_fix", samples: 40 },
+    { task: "weather_report", samples: 12 },
+  ],
   certificate_expires: "2027-06-01T00:00:00Z",
   process: {
     started: STATUS.started,
@@ -483,80 +487,58 @@ export const RECENT_EVENTS = {
   ],
 } satisfies RecentEventsResponse;
 
-/** A task an eval registered, unless given otherwise. */
-export const evalTask = (fields: Partial<HeldTask> = {}): HeldTask => ({
-  task: "swe_fix",
-  source: "eval",
-  eval_id: "7Hq2vN4mK",
-  samples: 40,
-  epochs: 1,
-  runs_in_progress: 6,
-  last_used: "2026-06-01T10:15:07Z",
-  expires_in: 86_400,
-  ...fields,
-});
-
-/** A task of the server's tasks folder. */
-export const fileTask = (fields: Partial<HeldTask> = {}): HeldTask => ({
-  task: "weather_report",
-  source: "file",
-  eval_id: null,
-  samples: 12,
-  epochs: null,
-  runs_in_progress: null,
-  last_used: null,
-  expires_in: null,
-  ...fields,
-});
-
-/** A sample of an eval, unless given otherwise. */
-export const sampleRun = (fields: Partial<SeenRun> = {}): SeenRun => ({
+/** An eval running a task, unless given otherwise. */
+export const evalSession = (
+  fields: Partial<SessionInfo> = {}
+): SessionInfo => ({
   number: 3,
+  kind: "eval",
   named_by: "eval",
   session: null,
   eval_id: "7Hq2vN4mK",
   task: "weather_report",
-  sample_id: "4",
-  epoch: 1,
-  attempt: 1,
+  samples: 40,
+  samples_seen: 2,
   calls: 18,
-  rejected: 0,
+  rejected: 1,
   terminated: 0,
   errors: 0,
-  judging_time: 91.4,
+  in_progress: 6,
+  started: "2026-06-01T10:00:00Z",
   last_call: "2026-06-01T10:15:07Z",
-  state: "open",
   ...fields,
 });
 
-/** A session of an agent no eval names, known by how it opens. */
-export const sessionRun = (fields: Partial<SeenRun> = {}): SeenRun => ({
+/** An agent no eval names, known by how its conversation opens. */
+export const agentSession = (
+  fields: Partial<SessionInfo> = {}
+): SessionInfo => ({
   number: 2,
+  kind: "agent",
   named_by: "opening",
   session: "997d1260",
   eval_id: null,
   task: null,
-  sample_id: null,
-  epoch: null,
-  attempt: null,
+  samples: null,
+  samples_seen: 0,
   calls: 57,
   rejected: 9,
   terminated: 1,
   errors: 2,
-  judging_time: 288,
+  in_progress: 0,
+  started: "2026-06-01T09:30:00Z",
   last_call: "2026-06-01T10:14:30Z",
-  state: "terminated",
   ...fields,
 });
 
-export const RUNS = {
+export const SESSIONS = {
   since: "2026-06-01T08:00:00Z",
-  capacity: 500,
+  capacity: 250,
   total: 3,
-  runs: [
-    sampleRun(),
-    sessionRun(),
-    sessionRun({
+  sessions: [
+    evalSession(),
+    agentSession(),
+    agentSession({
       number: 1,
       named_by: "header",
       session: "4be19c02",
@@ -564,12 +546,29 @@ export const RUNS = {
       rejected: 3,
       terminated: 0,
       errors: 0,
-      judging_time: 0.45,
+      in_progress: 1,
+      started: "2026-05-30T07:00:00Z",
       last_call: "2026-05-30T08:00:00Z",
-      state: "open",
     }),
   ],
-} satisfies RunsResponse;
+} satisfies SessionsResponse;
+
+/** A sample of an eval, unless given otherwise. */
+export const seenSample = (fields: Partial<SeenSample> = {}): SeenSample => ({
+  number: 5,
+  sample_id: "4",
+  epoch: 1,
+  attempt: 1,
+  calls: 12,
+  rejected: 1,
+  terminated: 0,
+  errors: 0,
+  judging_time: 91.4,
+  first_call: "2026-06-01T10:05:00Z",
+  last_call: "2026-06-01T10:15:07Z",
+  state: "open",
+  ...fields,
+});
 
 /** A call of an eval's sample that went on. */
 export const sampleCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
@@ -582,6 +581,7 @@ export const sampleCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
   sample_id: "4",
   epoch: 1,
   attempt: 2,
+  session_number: 3,
   stage: "tool_call",
   outcome: "proceed",
   reason: null,
@@ -602,6 +602,7 @@ export const sessionCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
   sample_id: null,
   epoch: null,
   attempt: null,
+  session_number: 2,
   stage: "tool_call",
   outcome: "reject",
   reason: null,
@@ -622,6 +623,7 @@ export const refusedCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
   sample_id: null,
   epoch: null,
   attempt: null,
+  session_number: null,
   stage: null,
   outcome: null,
   reason: "busy",
@@ -643,6 +645,7 @@ export const ENDED_CALLS = {
       ended: "2026-06-01T10:14:02Z",
       named_by: "header",
       session: "4be19c02",
+      session_number: 1,
       stage: "model_input",
       outcome: "terminate",
       mark: "terminate",
@@ -653,18 +656,44 @@ export const ENDED_CALLS = {
   ],
 } satisfies EndedCallsResponse;
 
-export const TASKS = {
-  total: 3,
-  tasks: [
-    evalTask(),
-    evalTask({
-      task: "web_research",
-      samples: 25,
-      epochs: 2,
-      runs_in_progress: 0,
-      last_used: "2026-05-30T08:00:00Z",
-      expires_in: 2_577_600,
+/** The page of the eval's session: its samples, the one that started latest first. */
+export const EVAL_SESSION = {
+  session: evalSession(),
+  samples: [
+    seenSample(),
+    seenSample({
+      number: 4,
+      sample_id: "3",
+      calls: 6,
+      rejected: 0,
+      judging_time: 12.6,
+      first_call: "2026-06-01T10:01:00Z",
+      last_call: "2026-06-01T10:04:00Z",
+      state: "finished",
     }),
-    fileTask(),
   ],
-} satisfies TasksResponse;
+  calls: [],
+} satisfies SessionResponse;
+
+/** The page of the agent's session: its calls, newest first. */
+export const AGENT_SESSION = {
+  session: agentSession(),
+  samples: [],
+  calls: [
+    sessionCall(),
+    sessionCall({
+      number: 1,
+      ended: "2026-06-01T10:10:00Z",
+      outcome: "proceed",
+      mark: null,
+      call_id: "exch-79",
+    }),
+  ],
+} satisfies SessionResponse;
+
+/** What the server answers for a number it holds no session of. */
+export const NO_SESSION = {
+  session: null,
+  samples: [],
+  calls: [],
+} satisfies SessionResponse;

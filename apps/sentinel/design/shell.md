@@ -22,7 +22,7 @@ The header and footer stay put; only the content area scrolls.
 
 ## List pages
 
-Calls, Samples & sessions, Decisions and Tasks are each one list, and a list
+Sessions, Calls and Decisions are each one list, and a list
 fills the content area from edge to edge, with no card and no margin around
 it. Overview and Configuration are dashboards and keep their cards and
 margins. A route says which it is with `fill` in its handle, as it says
@@ -32,7 +32,7 @@ A list is `list/ListPage.tsx`, top to bottom:
 
 | Part | Shows |
 |---|---|
-| Bar | How many rows are showing of how many there are, where a filter hides some or the server holds fewer than there are; "Clear column filters", while a column is filtered; at the end, the page's own filter, where it has one (no list has one today). It wraps where the window is narrow. A page with none of these to show has no bar |
+| Bar | How many rows are showing of how many there are, where a filter hides some or the server holds fewer than there are; "Clear column filters", while a column is filtered; at the end, the page's own filter, where it has one (Sessions has All / Active). It wraps where the window is narrow. A page with none of these to show has no bar |
 | Grid | The rows. It scrolls inside its own area, down through the rows and, where the window is narrower than the columns, sideways. Its header row stays at the top while the rows scroll under it, and the bar stays above it |
 
 - A list has no heading: its tab says which page it is. The page's region is
@@ -42,6 +42,9 @@ A list is `list/ListPage.tsx`, top to bottom:
   Inspect's and Scout's lists are, behind this one wrapper. A page gives the
   wrapper its columns: for each, the header and its hover tip, the value it
   sorts and filters by, what the cell shows, and a width.
+- **Opening a row.** A row opens nothing unless the page says where a row's
+  own page is. Where it does (the Sessions list), each row is a link to that
+  page, a click or Enter opens it, and the pointer over a row says so.
 - **Sorting.** Clicking a header sorts by that column, upward, then
   downward, then not at all. Until a column sorts them, the rows are in the
   server's order, so they don't move as the page updates. A column sorts by
@@ -83,12 +86,12 @@ A list is `list/ListPage.tsx`, top to bottom:
 
 ## Routes and tabs
 
-The router uses the URL hash (`#/overview`, `#/calls`, `#/samples`,
-`#/decisions`, `#/tasks`, `#/configuration`), as Scout does, so the server only ever has to serve
-`index.html` at `/`. `#/` and any unknown path go to Overview. Only the tabs
-that are built are shown (the plan's answer to open question 2); all six of
-the reference's are now built, and stand in its order: Overview, Calls,
-Samples & sessions, Decisions, Tasks, Configuration.
+The router uses the URL hash (`#/overview`, `#/sessions`, `#/calls`,
+`#/decisions`, `#/configuration`), as Scout does, so the server only ever has to serve
+`index.html` at `/`. `#/` and any unknown path go to Overview. The tabs
+stand in this order: Overview, Sessions, Calls, Decisions, Configuration.
+One session's page, `#/sessions/3`, is under the Sessions tab, which stays
+marked as current on it; it fills the content area as a list does.
 
 ## Live and Paused
 

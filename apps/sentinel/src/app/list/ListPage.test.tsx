@@ -51,6 +51,7 @@ interface Options {
   control?: ReactNode;
   pick?: (thing: Thing) => boolean;
   picking?: string;
+  opens?: { href: (thing: Thing) => string; open: (thing: Thing) => void };
 }
 
 const list = (rows: Thing[] | undefined, options: Options = {}) => (
@@ -70,6 +71,7 @@ const list = (rows: Thing[] | undefined, options: Options = {}) => (
     control={options.control}
     pick={options.pick}
     picking={options.picking}
+    opens={options.opens}
   />
 );
 
@@ -180,6 +182,43 @@ describe("a page that is one list of rows", () => {
     expect(
       within(header("Name")).getByTitle("What the thing is called")
     ).toBeTruthy();
+  });
+});
+
+describe("a list's rows", () => {
+  const dataRows = () => within(grid()).getAllByRole("row").slice(1);
+
+  it("open nothing, and are no links, unless the list says where a row's page is", () => {
+    render(list(THINGS));
+
+    fireEvent.click(dataRows()[0]!);
+
+    expect(dataRows().map((row) => row.getAttribute("href"))).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    expect(grid().parentElement?.classList.contains(styles.opens)).toBe(false);
+  });
+
+  it("each open their own page where the list says where it is", () => {
+    const open = vi.fn();
+    render(
+      list(THINGS, {
+        opens: { href: (thing) => `#/things/${thing.number}`, open },
+      })
+    );
+
+    expect(dataRows().map((row) => row.getAttribute("href"))).toEqual([
+      "#/things/3",
+      "#/things/2",
+      "#/things/1",
+    ]);
+    expect(grid().parentElement?.classList.contains(styles.opens)).toBe(true);
+
+    fireEvent.click(dataRows()[1]!);
+
+    expect(open).toHaveBeenCalledExactlyOnceWith(THINGS[1]);
   });
 });
 

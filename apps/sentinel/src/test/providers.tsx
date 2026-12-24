@@ -13,10 +13,10 @@ import {
   IN_FLIGHT,
   MODEL_ROLES,
   MONITORS,
+  NO_SESSION,
   RECENT_EVENTS,
-  RUNS,
+  SESSIONS,
   STATUS,
-  TASKS,
 } from "./fixtures";
 
 export const fakeApi = (
@@ -28,8 +28,8 @@ export const fakeApi = (
   getCalls: (window) => Promise.resolve(calls(window)),
   getDecisions: () => Promise.resolve(DECISIONS),
   getRecentEvents: () => Promise.resolve(RECENT_EVENTS),
-  getTasks: () => Promise.resolve(TASKS),
-  getRuns: () => Promise.resolve(RUNS),
+  getSessions: () => Promise.resolve(SESSIONS),
+  getSession: () => Promise.resolve(NO_SESSION),
   getEndedCalls: () => Promise.resolve(ENDED_CALLS),
   getMonitors: () => Promise.resolve(MONITORS),
   getModelRoles: () => Promise.resolve(MODEL_ROLES),
