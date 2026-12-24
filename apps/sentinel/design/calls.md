@@ -20,7 +20,7 @@ Overview's in-flight strip counts those.
 | Client | `eval` for a sample's call, `agent` for a session's; a dash where neither is known | `named_by` |
 | Attempt | The number of the attempt at the sample the call was made in; a dash otherwise | `attempt` |
 | Stage | The last step of the call the sentinel began; a dash where it began none | `stage` |
-| Outcome | `proceed`, `reject` or `terminate`; or "not judged" and why, in the server's word for it. Before it, the Calls chart's mark where the chart marks the call, and the words are then bold | `outcome`, `reason`, `mark` |
+| Outcome | `proceed`, `reject` or `terminate`; or "not judged" and why, in the server's word for it, with no why where the server's word is `other`. Before it, the Calls chart's mark where the chart marks the call, and the words are then bold. Where the mark says something the words don't, as for a call that went on with one tool call rejected, hidden text says it for a screen reader: "(counted as a reject)" | `outcome`, `reason`, `mark` |
 | Judging | How long the sentinel spent judging the call, as the Decisions page writes it; a dash where the chart counts none | `judging_time` |
 | Call | The id the record log names the call by; a dash where the server sent none | `call_id` |
 

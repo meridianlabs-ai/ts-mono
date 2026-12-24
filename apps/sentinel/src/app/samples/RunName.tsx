@@ -21,8 +21,8 @@ const Unnamed: FC<{ what: string }> = ({ what }) => (
 
 const Dot: FC = () => <span className={styles.dot}> · </span>;
 
-/** A session as the pages name it: "opening:997d1260", "session:4be19c02". */
-export const sessionName = (named: Named): string =>
+// A session as the pages name it: "opening:997d1260", "session:4be19c02".
+const sessionName = (named: Named): string =>
   `${named.named_by === "opening" ? "opening" : "session"}:${named.session ?? ""}`;
 
 /** `eval` for a sample, `agent` for a session, nothing where neither is known. */

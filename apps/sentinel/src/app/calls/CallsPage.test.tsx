@@ -141,7 +141,7 @@ describe("the Calls page", () => {
         "—none",
         "—none",
         "—none",
-        "not judged busy",
+        "not judged busy (counted as an error)",
         "—none",
         "exch-12",
       ],
@@ -200,7 +200,11 @@ describe("the Calls page", () => {
     ).toEqual(["All 3", "reject 2", "terminate 0", "errors 1"]);
 
     fireEvent.click(within(choice).getByRole("button", { name: "reject 2" }));
-    expect(rows().map((row) => cells(row)[5])).toEqual(["proceed", "reject"]);
+    // said in words too, for someone who can't see the mark
+    expect(rows().map((row) => cells(row)[5])).toEqual([
+      "proceed (counted as a reject)",
+      "reject",
+    ]);
 
     fireEvent.click(
       within(choice).getByRole("button", { name: "terminate 0" })
@@ -208,6 +212,13 @@ describe("the Calls page", () => {
     expect(rows().map((row) => row.textContent)).toEqual([
       "No terminates among these calls.",
     ]);
+  });
+
+  it("gives no reason where the server has no word of its own for it", async () => {
+    answer(holding([refusedCall({ reason: "other", mark: null })]));
+    await renderPage();
+
+    expect(rows().map((row) => cells(row)[5])).toEqual(["not judged"]);
   });
 
   it("says how many it lists of how many have ended", async () => {

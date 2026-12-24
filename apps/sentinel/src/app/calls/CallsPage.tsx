@@ -4,6 +4,7 @@ import { FC, useState } from "react";
 import type { EndedCall, EndedCallsResponse } from "../../types/api-types";
 import { formatDuration } from "../overview/calls";
 import { Mark } from "../overview/CallsChart";
+import marked from "../overview/Marked.module.css";
 import marks from "../overview/Marks.module.css";
 import { Breakable, Missing, ScrollingTable } from "../overview/OverviewTable";
 import {
@@ -41,7 +42,7 @@ const HELP = {
   outcome:
     "What the call came to, with the Calls chart's mark where the chart marks it. A call marked reject that went on had one of its tool calls rejected.",
   judging: "How long the sentinel spent judging the call",
-  call: "The call's request_id or exchange in the record log",
+  call: "The id the record log names the call by",
 };
 
 const COLUMNS = 8;
@@ -98,16 +99,16 @@ const CallsTable: FC<CallsTableProps> = ({ data, filter, stale }) => {
   const rows = data ? shown(data.calls, filter) : undefined;
   return (
     <ScrollingTable
-      caption="Recent calls, the one that ended latest first"
+      caption="Recent calls, newest first"
       stale={stale}
       className={styles.table}
     >
       <colgroup>
-        <col className={styles.timeColumn} />
+        <col className={marked.timeColumn} />
         <col className={styles.nameColumn} />
         <col className={styles.clientColumn} />
         <col />
-        <col className={styles.stageColumn} />
+        <col className={marked.stageColumn} />
         <col className={styles.outcomeColumn} />
         <col />
         <col />
@@ -143,7 +144,7 @@ const CallsTable: FC<CallsTableProps> = ({ data, filter, stale }) => {
           <PlaceholderRows columns={COLUMNS} />
         ) : rows.length === 0 ? (
           <tr>
-            <td colSpan={COLUMNS} className={styles.none}>
+            <td colSpan={COLUMNS} className={marked.none}>
               {noneOf(filter)}
             </td>
           </tr>
@@ -155,27 +156,45 @@ const CallsTable: FC<CallsTableProps> = ({ data, filter, stale }) => {
   );
 };
 
+// A mark as it is said to someone who can't see it.
+const COUNTED: Record<NonNullable<EndedCall["mark"]>, string> = {
+  reject: "a reject",
+  terminate: "a terminate",
+  errors: "an error",
+};
+
 // What the call came to, after the chart's mark where the chart marks it.
 const Outcome: FC<{ call: EndedCall }> = ({ call }) => (
   <>
     {call.mark === null ? (
       <span className={styles.noKey} />
     ) : (
-      <svg aria-hidden="true" width={10} height={10} className={styles.key}>
+      <svg aria-hidden="true" width={10} height={10} className={marked.key}>
         <Mark series={call.mark} cx={5} cy={5} />
       </svg>
     )}
     {call.outcome !== null ? (
-      <span className={clsx(call.mark !== null && styles.marked)}>
+      <span className={clsx(call.mark !== null && marked.marked)}>
         {call.outcome}
       </span>
     ) : (
       <>
-        <span className={clsx(call.mark !== null && styles.marked)}>
+        <span className={clsx(call.mark !== null && marked.marked)}>
           not judged
-        </span>{" "}
-        <span className={styles.reason}>{call.reason}</span>
+        </span>
+        {call.reason !== null && call.reason !== "other" && (
+          <>
+            {" "}
+            <span className={marked.reason}>{call.reason}</span>
+          </>
+        )}
       </>
+    )}
+    {call.mark !== null && call.mark !== call.outcome && (
+      <span className="visually-hidden">
+        {" "}
+        (counted as {COUNTED[call.mark]})
+      </span>
     )}
   </>
 );

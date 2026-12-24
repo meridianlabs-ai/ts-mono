@@ -3,11 +3,6 @@
   min-width: 960px;
 }
 
-/* A day and a time to the second, on one line. */
-.timeColumn {
-  width: 9.5rem;
-}
-
 .nameColumn {
   width: 26%;
 }
@@ -16,40 +11,12 @@
   width: 4.5rem;
 }
 
-/* The longest stage's name, model_output, unbroken. */
-.stageColumn {
-  width: 7.5rem;
-}
-
 .outcomeColumn {
   width: 17%;
-}
-
-/* The chart's mark for the call, before what it came to. */
-.key {
-  margin-right: 6px;
-  overflow: visible;
-  vertical-align: -1px;
 }
 
 /* Where a call has no mark, so that the outcomes line up. */
 .noKey {
   display: inline-block;
   width: 16px;
-}
-
-.marked {
-  font-weight: 600;
-}
-
-/* Why a call was not judged, in the server's own word. */
-.reason {
-  color: var(--bs-secondary-color);
-  font-family: var(--bs-font-monospace);
-  font-size: 0.75rem;
-}
-
-/* A filter that matches none of the calls held. */
-.none {
-  color: var(--bs-secondary-color);
 }
