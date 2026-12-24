@@ -77,6 +77,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// Sets the Counted as column's filter to one of the values it offers.
+const filterCounted = (value: string): void => {
+  fireEvent.click(screen.getByRole("button", { name: "Filter Counted as" }));
+  fireEvent.change(screen.getByLabelText("Filter value"), {
+    target: { value },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+};
+
 describe("the Calls page", () => {
   it("is the page its tab marks as current", async () => {
     answer(ENDED_CALLS);
@@ -98,46 +107,50 @@ describe("the Calls page", () => {
         .map((th) => th.textContent)
     ).toEqual([
       "Ended",
-      "Sample / session",
-      "Client",
+      "Type",
+      "Session",
       "Attempt",
       "Stage",
       "Outcome",
       "Reason",
+      "Counted as",
       "Judging time",
       "Call",
     ]);
     expect(rows().map(cells)).toEqual([
       [
         "Jun 1 15:45:07",
-        "weather_report · 4 · epoch 1",
         "eval",
+        "weather_report · 4 · epoch 1",
         "2",
         "tool_call",
         "proceed",
+        "—none",
         "—none",
         "2.4s",
         "Jx3mT9",
       ],
       [
         "Jun 1 15:44:30",
-        "opening:997d1260",
         "agent",
+        "opening:997d1260",
         "—none",
         "tool_call",
         "reject",
         "—none",
+        "reject",
         "450ms",
         "exch-81",
       ],
       [
         "Jun 1 15:44:02",
-        "session:4be19c02",
         "agent",
+        "session:4be19c02",
         "—none",
         "model_input",
         "terminate",
         "—none",
+        "terminate",
         "—none",
         "exch-80",
       ],
@@ -147,8 +160,9 @@ describe("the Calls page", () => {
         "—none",
         "—none",
         "—none",
-        "not judged (counted as an error)",
+        "not judged",
         "busy",
+        "error",
         "—none",
         "exch-12",
       ],
@@ -179,18 +193,19 @@ describe("the Calls page", () => {
     const [row] = rows();
     expect(row && cells(row)).toEqual([
       "Jun 1 15:45:07",
-      "task not shown · id not shown · epoch 1",
       "eval",
+      "task not shown · id not shown · epoch 1",
       "2",
       "tool_call",
       "proceed",
+      "—none",
       "—none",
       "2.4s",
       "—none",
     ]);
   });
 
-  it("shows only the calls the chart marks one way, with how many each choice shows", async () => {
+  it("says in its own column what the chart counts a call as, which its filter picks by", async () => {
     answer(
       holding([
         sampleCall({ number: 5, mark: "reject" }),
@@ -200,35 +215,25 @@ describe("the Calls page", () => {
     );
     await renderPage();
 
-    const choice = within(card()).getByRole("group", { name: "Show" });
-    expect(
-      within(choice)
-        .getAllByRole("button")
-        .map((button) => button.textContent)
-    ).toEqual(["All 3", "reject 2", "terminate 0", "errors 1"]);
-
-    fireEvent.click(within(choice).getByRole("button", { name: "reject 2" }));
-    // said in words too, for someone who can't see the mark
-    expect(rows().map((row) => cells(row)[5])).toEqual([
-      "proceed (counted as a reject)",
-      "reject",
+    // a call that went on with a tool call rejected is counted as a reject
+    expect(rows().map((row) => [cells(row)[5], cells(row)[7]])).toEqual([
+      ["proceed", "reject"],
+      ["reject", "reject"],
+      ["not judged", "error"],
     ]);
 
-    fireEvent.click(
-      within(choice).getByRole("button", { name: "terminate 0" })
-    );
-    expect(rows()).toEqual([]);
-    expect(
-      within(table()).getAllByText("No terminates among these calls.")
-    ).not.toHaveLength(0);
+    filterCounted("reject");
+    expect(rows().map((row) => cells(row)[5])).toEqual(["proceed", "reject"]);
+    expect(within(card()).getByText("Showing 2 of 3 calls.")).toBeTruthy();
+    expect(within(card()).queryByRole("group", { name: "Show" })).toBeNull();
   });
 
   it("gives no reason where the server has no word of its own for it", async () => {
     answer(holding([refusedCall({ reason: "other", mark: null })]));
     await renderPage();
 
-    expect(rows().map((row) => cells(row).slice(5, 7))).toEqual([
-      ["not judged", "—none"],
+    expect(rows().map((row) => cells(row).slice(5, 8))).toEqual([
+      ["not judged", "—none", "—none"],
     ]);
   });
 
@@ -243,7 +248,7 @@ describe("the Calls page", () => {
     ).toBeTruthy();
   });
 
-  it("says no call has ended where there is none to list, with no table or choice", async () => {
+  it("says no call has ended where there is none to list, with no table", async () => {
     answer(holding([]));
     await renderPage();
 
@@ -251,7 +256,6 @@ describe("the Calls page", () => {
       within(card()).getByText("No call has ended since the server started.")
     ).toBeTruthy();
     expect(within(card()).queryByRole("table")).toBeNull();
-    expect(within(card()).queryByRole("group", { name: "Show" })).toBeNull();
   });
 
   it("refuses an answer that is not the shape it expects", async () => {
@@ -267,14 +271,14 @@ describe("the Calls page", () => {
   it("puts a call that has ended since at the top when the server next answers", async () => {
     answer(holding([sessionCall()]), holding([sampleCall(), sessionCall()], 2));
     await renderPage();
-    expect(rows().map((row) => cells(row)[8])).toEqual(["exch-81"]);
+    expect(rows().map((row) => cells(row)[9])).toEqual(["exch-81"]);
 
     await advance(POLL_MS);
 
-    expect(rows().map((row) => cells(row)[8])).toEqual(["Jx3mT9", "exch-81"]);
+    expect(rows().map((row) => cells(row)[9])).toEqual(["Jx3mT9", "exch-81"]);
   });
 
-  it("keeps a sort and a column's filter, with the choice of mark, as calls end", async () => {
+  it("keeps a sort and a column's filter, and another's with it, as calls end", async () => {
     const slow = sampleCall({ number: 7, judging_time: 9, call_id: "slow" });
     const quick = sessionCall({
       number: 8,
@@ -300,7 +304,7 @@ describe("the Calls page", () => {
       holding([latest, later, unjudged, quick, slow], 5)
     );
     await renderPage();
-    const ids = () => rows().map((row) => cells(row)[8]);
+    const ids = () => rows().map((row) => cells(row)[9]);
     const judging = within(table())
       .getAllByRole("columnheader")
       .find((cell) => cell.textContent.trim() === "Judging time");
@@ -329,11 +333,7 @@ describe("the Calls page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(ids()).toEqual(["later", "quick"]);
 
-    fireEvent.click(
-      within(screen.getByRole("group", { name: "Show" })).getByRole("button", {
-        name: /^reject/,
-      })
-    );
+    filterCounted("reject");
     expect(ids()).toEqual(["later"]);
     expect(within(card()).getByText("Showing 1 of 4 calls.")).toBeTruthy();
 

@@ -19,28 +19,25 @@ Overview's in-flight strip counts those.
 | Column | Shows | From |
 |---|---|---|
 | Ended | The day and the time to the second, in the viewer's zone, with the year in a hover tip | `ended` |
-| Sample / session | Whose call it was, as the Samples & sessions page names it; a dash where the server could not tell | `named_by`, `task`, `sample_id`, `epoch`, `session` |
-| Client | `eval` for a sample's call, `agent` for a session's; a dash where neither is known | `named_by` |
+| Type | `eval` for a sample's call, `agent` for a session's; a dash where neither is known | `named_by` |
+| Session | Whose call it was, as the Samples & sessions page names it; a dash where the server could not tell | `named_by`, `task`, `sample_id`, `epoch`, `session` |
 | Attempt | The number of the attempt at the sample the call was made in; a dash otherwise | `attempt` |
 | Stage | The last step of the call the sentinel began; a dash where it began none | `stage` |
-| Outcome | `proceed`, `reject`, `terminate` or "not judged". Before it, the Calls chart's mark where the chart marks the call, and the words are then bold. Where the mark says something the words don't, as for a call that went on with one tool call rejected, hidden text says it for a screen reader: "(counted as a reject)" | `outcome`, `mark` |
+| Outcome | `proceed`, `reject`, `terminate` or "not judged", in plain words | `outcome` |
 | Reason | Why a call wasn't judged, in the server's word for it; a dash for a judged call, and where the server's word is `other` | `outcome`, `reason` |
+| Counted as | What the Calls chart counts the call as: its mark and `reject`, `terminate` or `error`, in bold; a dash where the chart marks nothing | `mark` |
 | Judging time | How long the sentinel spent judging the call, as the Decisions page writes it; a dash where the chart counts none | `judging_time` |
 | Call | The id the record log names the call by; a dash where the server sent none | `call_id` |
 
 A reply that went on with one of its tool calls rejected reads `proceed`
-with the reject mark: the chart counts it as a reject, and so does the
-filter.
+under Outcome and `reject` under Counted as: the chart counts it as a
+reject.
 
-**The filter.** A control at the end of the bar shows all the calls held, or
-only those the chart marks as rejects, as terminates or as errors. Each
-choice says how many it shows. It filters by `mark`, so its counts are the
-chart's marks among the calls held. A choice that shows none says so in the
-grid. It works with the columns' own filters: a row shows where it
-passes both. The control is not shown while there are no calls. Outcome
-does not always say what the chart counts a call as, so this control stays
-beside the Outcome column's own filter. Client, Stage, Outcome and Reason
-offer their values to pick from in their filters.
+**Filtering.** The page has no filter of its own. Counted as takes the place
+of the row of choices it once had: its filter picks rejects, terminates or
+errors as the chart counts them, or the calls the chart marks nothing of
+("Is blank"). Type, Stage, Outcome, Reason and Counted as offer their
+values to pick from in their filters.
 
 **How many.** The server holds 500 at most. Where more have ended, the bar
 says how many are listed of how many have ended.

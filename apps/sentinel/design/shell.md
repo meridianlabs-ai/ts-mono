@@ -32,7 +32,7 @@ A list is `list/ListPage.tsx`, top to bottom:
 
 | Part | Shows |
 |---|---|
-| Bar | How many rows are showing of how many there are, where a filter hides some or the server holds fewer than there are; "Clear column filters", while a column is filtered; at the end, the page's own filter, where it has one. It wraps where the window is narrow. A page with none of these to show has no bar |
+| Bar | How many rows are showing of how many there are, where a filter hides some or the server holds fewer than there are; "Clear column filters", while a column is filtered; at the end, the page's own filter, where it has one (no list has one today). It wraps where the window is narrow. A page with none of these to show has no bar |
 | Grid | The rows. It scrolls inside its own area, down through the rows and, where the window is narrower than the columns, sideways. Its header row stays at the top while the rows scroll under it, and the bar stays above it |
 
 - A list has no heading: its tab says which page it is. The page's region is

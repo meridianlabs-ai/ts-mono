@@ -1,5 +1,4 @@
-import clsx from "clsx";
-import { FC, useState } from "react";
+import { FC } from "react";
 
 import type { EndedCall } from "../../types/api-types";
 import { CALL_REASONS, CLIENTS, STAGES } from "../list/choices";
@@ -12,16 +11,11 @@ import marks from "../overview/Marks.module.css";
 import { Missing } from "../overview/OverviewTable";
 import { client, RunName, runText } from "../samples/RunName";
 import { useEndedCalls } from "../server/polled";
-import { Choice } from "../shell/Choice";
 
-import styles from "./CallsPage.module.css";
 import {
-  Filter,
-  filterLabel,
-  FILTERS,
+  COUNTED,
+  countedText,
   heldNote,
-  isFilter,
-  noneOf,
   OUTCOMES,
   outcomeText,
   reasonText,
@@ -30,34 +24,18 @@ import {
 const HINT =
   "The agent model calls that ended latest, since the server started. A call in progress is not listed until it ends.";
 
-// A mark as it is said to someone who can't see it.
-const COUNTED: Record<NonNullable<EndedCall["mark"]>, string> = {
-  reject: "a reject",
-  terminate: "a terminate",
-  errors: "an error",
-};
-
-// What the call came to, after the chart's mark where the chart marks it.
-const Outcome: FC<{ call: EndedCall }> = ({ call }) => (
-  <span data-mark={call.mark ?? undefined}>
-    {call.mark === null ? (
-      <span className={styles.noKey} />
-    ) : (
+// What the Calls chart counts the call as, after the chart's mark for it.
+const Counted: FC<{ call: EndedCall }> = ({ call }) =>
+  call.mark === null ? (
+    <Missing />
+  ) : (
+    <span data-mark={call.mark}>
       <svg aria-hidden="true" width={10} height={10} className={marked.key}>
         <Mark series={call.mark} cx={5} cy={5} />
       </svg>
-    )}
-    <span className={clsx(call.mark !== null && marked.marked)}>
-      {call.outcome ?? "not judged"}
+      <span className={marked.marked}>{countedText(call)}</span>
     </span>
-    {call.mark !== null && call.mark !== call.outcome && (
-      <span className="visually-hidden">
-        {" "}
-        (counted as {COUNTED[call.mark]})
-      </span>
-    )}
-  </span>
-);
+  );
 
 const Reason: FC<{ call: EndedCall }> = ({ call }) => {
   const reason = reasonText(call);
@@ -80,7 +58,16 @@ const COLUMNS: ListColumn<EndedCall>[] = [
     width: 130,
   },
   {
-    header: "Sample / session",
+    header: "Type",
+    help: "eval: a sample an eval named. agent: a session no eval names.",
+    kind: "text",
+    value: client,
+    cell: (call) => client(call) ?? <Missing />,
+    choices: CLIENTS,
+    width: 80,
+  },
+  {
+    header: "Session",
     help: "Whose call it was. A sample by its task, its id and its epoch. A session by 8 digits that tell it apart.",
     kind: "text",
     value: runText,
@@ -92,15 +79,6 @@ const COLUMNS: ListColumn<EndedCall>[] = [
     tip: (call) => runText(call) ?? undefined,
     width: 200,
     grow: 3,
-  },
-  {
-    header: "Client",
-    help: "eval: a sample an eval named. agent: a session no eval names.",
-    kind: "text",
-    value: client,
-    cell: (call) => client(call) ?? <Missing />,
-    choices: CLIENTS,
-    width: 80,
   },
   {
     header: "Attempt",
@@ -124,13 +102,13 @@ const COLUMNS: ListColumn<EndedCall>[] = [
   },
   {
     header: "Outcome",
-    help: "What the call came to, with the Calls chart's mark where the chart marks it. A call marked reject that went on had one of its tool calls rejected.",
+    help: "What the call came to",
     kind: "text",
     value: outcomeText,
-    cell: (call) => <Outcome call={call} />,
+    cell: (call) => <span>{outcomeText(call)}</span>,
     choices: OUTCOMES,
     filled: true,
-    width: 140,
+    width: 120,
   },
   {
     header: "Reason",
@@ -142,6 +120,15 @@ const COLUMNS: ListColumn<EndedCall>[] = [
     choices: CALL_REASONS,
     width: 140,
     grow: 1,
+  },
+  {
+    header: "Counted as",
+    help: "What the Calls chart counts the call as, where it marks it. A call that went on with one of its tool calls rejected is counted as a reject.",
+    kind: "text",
+    value: countedText,
+    cell: (call) => <Counted call={call} />,
+    choices: COUNTED,
+    width: 130,
   },
   {
     header: "Judging time",
@@ -174,7 +161,6 @@ const rowId = (call: EndedCall): string => String(call.number);
 /** The Calls page: the agent model calls that ended latest, newest first. */
 export const CallsPage: FC = () => {
   const { data, failing } = useEndedCalls();
-  const [filter, setFilter] = useState<Filter>("all");
   return (
     <ListPage
       title="Recent calls"
@@ -184,31 +170,11 @@ export const CallsPage: FC = () => {
       rows={data?.calls}
       columns={COLUMNS}
       rowId={rowId}
-      pick={(call) => filter === "all" || call.mark === filter}
-      picking={filter}
-      nonePicked={noneOf(filter)}
       failing={failing}
       unread="The recent calls could not be read."
       none="No call has ended since the server started."
       what="calls"
       note={data && heldNote(data.calls.length, data.total)}
-      control={
-        data &&
-        data.calls.length > 0 && (
-          <Choice
-            label="Show"
-            size="medium"
-            options={FILTERS.map((id) => ({
-              id,
-              label: filterLabel(id, data.calls),
-            }))}
-            selected={filter}
-            onChange={(id) => {
-              if (isFilter(id)) setFilter(id);
-            }}
-          />
-        )
-      }
     />
   );
 };

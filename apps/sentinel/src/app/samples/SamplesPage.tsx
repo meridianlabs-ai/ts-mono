@@ -32,7 +32,7 @@ const COLUMNS: ListColumn<SeenRun>[] = [
     grow: 3,
   },
   {
-    header: "Client",
+    header: "Type",
     help: "eval: a sample an eval named. agent: a session no eval names.",
     kind: "text",
     value: client,

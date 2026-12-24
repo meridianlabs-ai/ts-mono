@@ -17,7 +17,7 @@ ended latest first. A row links nowhere, as there is no sample detail page.
 | Column | Shows | From |
 |---|---|---|
 | Sample / session | A sample: "weather_report · 4 · epoch 1", with "task not shown" or "id not shown" for a part the server sent none of. A session: "opening:997d1260" where it is known by how its conversation opens, "session:4be19c02" where its caller named it | `named_by`, `task`, `sample_id`, `epoch`, `session` |
-| Client | `eval` for a sample, `agent` for a session | `named_by` |
+| Type | `eval` for a sample, `agent` for a session | `named_by` |
 | Eval | The id of the sample's eval; "id not shown" where the server sent none; a dash for a session | `eval_id` |
 | Attempt | The number of the latest attempt at the sample; a dash for a session | `attempt` |
 | Calls | How many of its calls ended | `calls` |

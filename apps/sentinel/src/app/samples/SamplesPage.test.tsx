@@ -96,7 +96,7 @@ describe("the Samples & sessions page", () => {
         .map((th) => th.textContent)
     ).toEqual([
       "Sample / session",
-      "Client",
+      "Type",
       "Eval",
       "Attempt",
       "Calls",
