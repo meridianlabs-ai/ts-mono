@@ -12,15 +12,15 @@ One list, that fills the window under the tabs with a grid and has no
 heading, as its tab says which page it is. It is laid out, sorted and
 filtered as every list is: see "List pages" in `shell.md`. Until a
 column sorts them, the rows are in the server's order, the call that ended
-latest first; a row links nowhere, as there
-is no call detail page. A call in progress is not listed until it ends; the
+latest first; a row opens nothing, as there
+is no call detail page yet. A call in progress is not listed until it ends; the
 Overview's in-flight strip counts those.
 
 | Column | Shows | From |
 |---|---|---|
 | Ended | The day and the time to the second, in the viewer's zone, with the year in a hover tip | `ended` |
 | Type | `eval` for a sample's call, `agent` for a session's; a dash where neither is known | `named_by` |
-| Session | Whose call it was, as the Samples & sessions page names it; a dash where the server could not tell | `named_by`, `task`, `sample_id`, `epoch`, `session` |
+| Session | Whose call it was: an eval's as "weather_report · 4 · epoch 1" (task, sample id, epoch), an agent's as the Sessions page names it. It links to the session's page where the server still held the session as the call ended. A dash where the call was nobody's | `named_by`, `task`, `sample_id`, `epoch`, `session`, `session_number` |
 | Attempt | The number of the attempt at the sample the call was made in; a dash otherwise | `attempt` |
 | Stage | The last step of the call the sentinel began; a dash where it began none | `stage` |
 | Outcome | `proceed`, `reject`, `terminate` or "not judged", in plain words | `outcome` |
@@ -49,7 +49,8 @@ or the call's id, where that doesn't look like what it should be.
 ## States
 
 The list and its states are `list/ListPage.tsx`, shared with the
-Decisions, Samples & sessions and Tasks pages.
+Decisions and Sessions pages. Its columns are `calls/columns.tsx`, which
+an agent's session page lists its calls with too.
 
 | State | Shows |
 |---|---|

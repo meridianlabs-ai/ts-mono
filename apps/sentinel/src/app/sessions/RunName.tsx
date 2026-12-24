@@ -1,19 +1,20 @@
 import { FC } from "react";
 
-import type { SeenRun } from "../../types/api-types";
+import type { EndedCall, SessionInfo } from "../../types/api-types";
 import { NotShown } from "../list/ListPage";
 import { formatCount } from "../overview/calls";
 import { Breakable, Missing } from "../overview/OverviewTable";
 
 import styles from "./RunName.module.css";
 
-/** What the server sends to say whose a row is: a sample's or a session's. */
+/** What the server sends to say whose a call is: a sample's or an agent's session's. */
 export type Named = Pick<
-  SeenRun,
-  "session" | "eval_id" | "task" | "sample_id" | "epoch"
-> & { named_by: SeenRun["named_by"] | null };
+  EndedCall,
+  "named_by" | "session" | "eval_id" | "task" | "sample_id" | "epoch"
+>;
 
-const UNNAMED = "What the eval sent doesn't look like what it should be";
+/** Why the server left out a name or an id an eval sent. */
+export const UNNAMED = "What the eval sent doesn't look like what it should be";
 
 const Unnamed: FC<{ what: string }> = ({ what }) => (
   <NotShown what={what} why={UNNAMED} />
@@ -21,8 +22,8 @@ const Unnamed: FC<{ what: string }> = ({ what }) => (
 
 const Dot: FC = () => <span className={styles.dot}> · </span>;
 
-// A session as the pages name it: "opening:997d1260", "session:4be19c02".
-const sessionName = (named: Named): string =>
+// An agent's session as the pages name it: "opening:997d1260", "session:4be19c02".
+const sessionName = (named: Pick<Named, "named_by" | "session">): string =>
   `${named.named_by === "opening" ? "opening" : "session"}:${named.session ?? ""}`;
 
 /**
@@ -75,11 +76,30 @@ export const RunName: FC<{ named: Named }> = ({ named }) => {
 };
 
 /** The id of a sample's eval: a dash for a session, and said to be not shown where the server left it out. */
-export const EvalId: FC<{ named: Named }> = ({ named }) =>
+export const EvalId: FC<{ named: Pick<Named, "named_by" | "eval_id"> }> = ({
+  named,
+}) =>
   named.eval_id !== null ? (
     named.eval_id
   ) : named.named_by === "eval" ? (
     <Unnamed what="id" />
   ) : (
     <Missing />
+  );
+
+/**
+ * A session's name, as text: its task for an eval's, "opening:997d1260" for
+ * an agent's. Null where the eval's task is not shown.
+ */
+export const sessionText = (session: SessionInfo): string | null =>
+  session.kind === "eval" ? session.task : sessionName(session);
+
+/** A session's name: its task, said to be not shown where the server left it out. */
+export const SessionName: FC<{ session: SessionInfo }> = ({ session }) =>
+  session.kind !== "eval" ? (
+    sessionName(session)
+  ) : session.task === null ? (
+    <Unnamed what="task" />
+  ) : (
+    <Breakable text={session.task} />
   );

@@ -57,6 +57,11 @@
   cursor: default;
 }
 
+/* Unless the list's rows open a page each. The header is row 1. */
+.opens [role="row"]:not([aria-rowindex="1"]) {
+  cursor: pointer;
+}
+
 /* A row is one line, and a <wbr> breaks even where text doesn't wrap. */
 .grid [role="gridcell"] wbr {
   display: none;

@@ -20,9 +20,17 @@ server change: everything it shows comes from `GET /api/status`
 
 The header and footer stay put; only the content area scrolls.
 
+**Arriving at a page.** Going from one page to another moves the keyboard
+focus to the content area, which is named for the page ("Sessions",
+"Session", "Calls"; a route gives the name in its handle). So a screen
+reader says which page it is, and Tab starts from the top of the page and
+not from the top of the window: the row or link that led there is gone.
+The first page shown takes no focus. The content area shows no focus ring,
+as it is not a control.
+
 ## List pages
 
-Calls, Samples & sessions, Decisions and Tasks are each one list, and a list
+Sessions, Calls and Decisions are each one list, and a list
 fills the content area from edge to edge, with no card and no margin around
 it. Overview and Configuration are dashboards and keep their cards and
 margins. A route says which it is with `fill` in its handle, as it says
@@ -32,7 +40,7 @@ A list is `list/ListPage.tsx`, top to bottom:
 
 | Part | Shows |
 |---|---|
-| Bar | How many rows are showing of how many there are, where a filter hides some or the server holds fewer than there are; "Clear column filters", while a column is filtered; at the end, the page's own filter, where it has one (no list has one today). It wraps where the window is narrow. A page with none of these to show has no bar |
+| Bar | How many rows are showing of how many there are, where a filter hides some or the server holds fewer than there are; "Clear column filters", while a column is filtered; at the end, the page's own filter, where it has one (Sessions has All / Active). It wraps where the window is narrow. A page with none of these to show has no bar |
 | Grid | The rows. It scrolls inside its own area, down through the rows and, where the window is narrower than the columns, sideways. Its header row stays at the top while the rows scroll under it, and the bar stays above it |
 
 - A list has no heading: its tab says which page it is. The page's region is
@@ -42,6 +50,16 @@ A list is `list/ListPage.tsx`, top to bottom:
   Inspect's and Scout's lists are, behind this one wrapper. A page gives the
   wrapper its columns: for each, the header and its hover tip, the value it
   sorts and filters by, what the cell shows, and a width.
+- **Opening a row.** A row opens nothing unless the page says where a row's
+  own page is. Where it does (the Sessions list), each row is a link to that
+  page, a click or Enter opens it, and the pointer over a row says so. The
+  click that ends a drag across a row's text opens nothing, so that an id
+  can be selected and copied.
+- **A link in a cell** (a call's session, on the Calls page) is reached with
+  Tab and opened with Enter, as any link is; the shared grid leaves a link's
+  Enter to the link, and Space on one opens nothing. Each such link on
+  screen is its own Tab stop: the grid's arrow keys move between rows, not
+  into cells.
 - **Sorting.** Clicking a header sorts by that column, upward, then
   downward, then not at all. Until a column sorts them, the rows are in the
   server's order, so they don't move as the page updates. A column sorts by
@@ -71,7 +89,6 @@ A list is `list/ListPage.tsx`, top to bottom:
 - A row is one line of fixed height. Text too long for its cell is cut with
   an ellipsis and shown whole in a hover tip. Numbers start at the left of
   their cell: the shared grid does not set them to the right.
-- A row opens nothing: there are no detail pages yet.
 - Before the first answer the grid reads "Loading…". Where there are no
   rows at all, or the first answer failed, a line says so, with no grid and
   no bar.
@@ -83,12 +100,12 @@ A list is `list/ListPage.tsx`, top to bottom:
 
 ## Routes and tabs
 
-The router uses the URL hash (`#/overview`, `#/calls`, `#/samples`,
-`#/decisions`, `#/tasks`, `#/configuration`), as Scout does, so the server only ever has to serve
-`index.html` at `/`. `#/` and any unknown path go to Overview. Only the tabs
-that are built are shown (the plan's answer to open question 2); all six of
-the reference's are now built, and stand in its order: Overview, Calls,
-Samples & sessions, Decisions, Tasks, Configuration.
+The router uses the URL hash (`#/overview`, `#/sessions`, `#/calls`,
+`#/decisions`, `#/configuration`), as Scout does, so the server only ever has to serve
+`index.html` at `/`. `#/` and any unknown path go to Overview. The tabs
+stand in this order: Overview, Sessions, Calls, Decisions, Configuration.
+One session's page, `#/sessions/3`, is under the Sessions tab, which stays
+marked as current on it; it fills the content area as a list does.
 
 ## Live and Paused
 

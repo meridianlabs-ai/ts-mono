@@ -15,6 +15,7 @@ import { App } from "../../App";
 import {
   CONFIGURATION,
   ENDED_CALLS,
+  NO_SESSION,
   NOW,
   refusedCall,
   sampleCall,
@@ -37,6 +38,7 @@ const answer = (...answers: Answer[]) => {
   server.use(
     http.get("*/api/status", () => HttpResponse.json(STATUS)),
     http.get("*/api/configuration", () => HttpResponse.json(CONFIGURATION)),
+    http.get("*/api/session", () => HttpResponse.json(NO_SESSION)),
     http.get("*/api/calls/recent", () => {
       const next = answers[Math.min(asked++, answers.length - 1)];
       if (next === undefined) return HttpResponse.error();
@@ -55,6 +57,7 @@ const renderPage = async () => {
   const router = createMemoryRouter(routes, { initialEntries: ["/calls"] });
   render(<App router={router} />, { wrapper: withProviders(apiServer()) });
   await settle();
+  return router;
 };
 
 const card = () => screen.getByRole("region", { name: "Recent calls" });
@@ -182,6 +185,45 @@ describe("the Calls page", () => {
     expect(rows().map((row) => row.querySelectorAll("svg").length)).toEqual([
       0, 1, 1, 1,
     ]);
+  });
+
+  it("links a call's session to the session's page by its number, and a call with none to nothing", async () => {
+    answer(
+      holding([
+        sampleCall(),
+        sessionCall(),
+        sessionCall({ number: 2, session_number: null }),
+        refusedCall(),
+      ])
+    );
+    const router = await renderPage();
+
+    expect(
+      rows().map(
+        (row) => within(row).queryByRole("link")?.getAttribute("href") ?? null
+      )
+    ).toEqual(["/sessions/3", "/sessions/2", null, null]);
+    expect(rows().map((row) => row.getAttribute("href"))).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+
+    fireEvent.click(within(rows()[1]!).getByRole("link"));
+    await settle();
+
+    expect(router.state.location.pathname).toBe("/sessions/2");
+  });
+
+  it("leaves Enter on a call's session link to the link, so the keyboard opens it", async () => {
+    answer(holding([sessionCall()]));
+    await renderPage();
+    const link = within(rows()[0]!).getByRole("link");
+
+    // The link is reached by Tab, and the grid doesn't cancel its Enter.
+    expect(link.tabIndex).toBe(0);
+    expect(fireEvent.keyDown(link, { key: "Enter" })).toBe(true);
   });
 
   it("says so where the server left out a part of a sample's name or the call's id", async () => {

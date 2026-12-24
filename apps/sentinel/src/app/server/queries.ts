@@ -1,4 +1,9 @@
-import { keepPreviousData, Query, queryOptions } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  Query,
+  QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
 
 import { defaultRetry } from "@tsmono/react";
 
@@ -57,28 +62,95 @@ export const decisionsOptions = (api: SentinelUiApi, live: boolean) =>
 export const recentEventsOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
     queryKey: ["recent-events"] as const,
-    queryFn: () => api.getRecentEvents(),
+    queryFn: async ({ client }) =>
+      fromAList(client, await api.getRecentEvents()),
     ...polled(live),
   });
 
-export const tasksOptions = (api: SentinelUiApi, live: boolean) =>
+/**
+ * Where the app keeps when the server whose lists it last read began keeping
+ * them. A server that starts again numbers its sessions and calls from 1
+ * again, so a number means one of them only together with this. The server
+ * sends the same instant with every list that gives numbers and with every
+ * answer for one number.
+ */
+export const NUMBERS_SINCE = ["numbers-since"] as const;
+
+const sameInstant = (one: string, other: string): boolean =>
+  Date.parse(one) === Date.parse(other);
+
+// A list is where a number on screen is read from, so the latest list read
+// says whose numbers the app holds: the first to answer, and any from a
+// server that began at another time, which is one that started again.
+const fromAList = <Answer extends { since: string }>(
+  client: QueryClient,
+  answer: Answer
+): Answer => {
+  const known = client.getQueryData<string>(NUMBERS_SINCE);
+  if (known === undefined || !sameInstant(known, answer.since)) {
+    client.setQueryData(NUMBERS_SINCE, answer.since);
+  }
+  return answer;
+};
+
+// What an answer for one number shares. It is dropped as its page is left,
+// so a page arrived at never shows what an earlier visit read, which after a
+// restart would be another's under the same number.
+const numbered = { gcTime: 0 } as const;
+
+// An answer for one number is of the server that gave the number only if it
+// began when that one did. A page that has shown an answer holds to the
+// server of that answer for as long as it is open; one that hasn't takes the
+// server of the lists last read. An answer from a server that began at
+// another time is another's under the same number, and `none` is given in
+// its place. An address opened with no list read has nothing to compare
+// with, and takes the server it finds.
+const ofTheSameServer = <Answer extends { since: string }>(
+  client: QueryClient,
+  key: readonly unknown[],
+  answer: Answer,
+  none: (since: string) => Answer
+): Answer => {
+  const issued =
+    client.getQueryData<{ since: string }>(key)?.since ??
+    client.getQueryData<string>(NUMBERS_SINCE);
+  if (issued === undefined) {
+    client.setQueryData(NUMBERS_SINCE, answer.since);
+    return answer;
+  }
+  return sameInstant(issued, answer.since) ? answer : none(issued);
+};
+
+export const sessionsOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
-    queryKey: ["tasks"] as const,
-    queryFn: () => api.getTasks(),
+    queryKey: ["sessions"] as const,
+    queryFn: async ({ client }) => fromAList(client, await api.getSessions()),
     ...polled(live),
   });
 
-export const runsOptions = (api: SentinelUiApi, live: boolean) =>
+// Keyed by the session's number, so each session's page has its own answer.
+export const sessionOptions = (
+  api: SentinelUiApi,
+  live: boolean,
+  number: number
+) =>
   queryOptions({
-    queryKey: ["runs"] as const,
-    queryFn: () => api.getRuns(),
+    queryKey: ["sessions", number] as const,
+    queryFn: async ({ client, queryKey }) =>
+      ofTheSameServer(
+        client,
+        queryKey,
+        await api.getSession(number),
+        (since) => ({ since, session: null, samples: [], calls: [] })
+      ),
     ...polled(live),
+    ...numbered,
   });
 
 export const endedCallsOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
     queryKey: ["calls", "recent"] as const,
-    queryFn: () => api.getEndedCalls(),
+    queryFn: async ({ client }) => fromAList(client, await api.getEndedCalls()),
     ...polled(live),
   });
 

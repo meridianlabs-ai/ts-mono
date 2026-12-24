@@ -1,7 +1,7 @@
 import type {
   EndedCall,
   RecentEvent,
-  SeenRun,
+  SeenSample,
   StageName,
 } from "../../types/api-types";
 
@@ -18,11 +18,11 @@ export const STAGES: readonly string[] = keys<StageName>({
   tool_result: true,
 });
 
-/** Who a call or a row can be from. */
+/** What a session, or a call's session, can be. */
 export const CLIENTS: readonly string[] = ["eval", "agent"];
 
-/** The states a sample or a session can be in. */
-export const STATES: readonly string[] = keys<SeenRun["state"]>({
+/** The states a sample can be in. */
+export const STATES: readonly string[] = keys<SeenSample["state"]>({
   open: true,
   terminated: true,
   finished: true,

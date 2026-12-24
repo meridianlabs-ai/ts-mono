@@ -11,9 +11,9 @@ import type {
   EndpointInfo,
   EndpointsResponse,
   EndpointUse,
+  FileTaskInfo,
   GenerateSettingInfo,
   GenerateValue,
-  HeldTask,
   InFlightResponse,
   ModelRoleInfo,
   ModelRolesResponse,
@@ -26,17 +26,18 @@ import type {
   ProcessInfo,
   RecentEvent,
   RecentEventsResponse,
-  RunsResponse,
-  SeenRun,
+  SeenSample,
   SentinelChildrenInfo,
   SentinelNodeInfo,
+  SessionInfo,
+  SessionResponse,
+  SessionsResponse,
   SettingGroup,
   SettingInfo,
   SettingValue,
   StageDecisions,
   StageName,
   StatusResponse,
-  TasksResponse,
   VersionsInfo,
 } from "../types/api-types";
 
@@ -170,6 +171,13 @@ const isNullableList = <T>(
 ): value is T[] | null =>
   value === null || (Array.isArray(value) && value.every(isItem));
 
+const isFileTaskInfo = (value: unknown): value is FileTaskInfo =>
+  isRecord(value) &&
+  typeof value.task === "string" &&
+  typeof value.samples === "number" &&
+  Number.isInteger(value.samples) &&
+  value.samples >= 0;
+
 // Every field is required: the app ships with the server it talks to, so an
 // answer that lacks one is the wrong shape, not an older server to humour.
 const isConfigurationResponse = (
@@ -179,6 +187,8 @@ const isConfigurationResponse = (
   Array.isArray(value.groups) &&
   value.groups.every(isSettingGroup) &&
   (value.tasks_loaded === null || typeof value.tasks_loaded === "number") &&
+  Array.isArray(value.tasks) &&
+  value.tasks.every(isFileTaskInfo) &&
   isNullableString(value.certificate_expires) &&
   isProcessInfo(value.process) &&
   Array.isArray(value.sentinel) &&
@@ -377,102 +387,95 @@ const isRecentEventsResponse = (
   new Set(value.events.map((event) => event.number)).size ===
     value.events.length;
 
-// A file's task has only a name and its samples: the server counts no runs
-// of it and never drops it. An eval's task has all the rest; its name is null
-// where the server did not send it, and its expiry while a call waiting for a
-// person keeps it.
-const isHeldTask = (value: unknown): value is HeldTask => {
-  if (!isRecord(value) || !isCount(value.samples)) return false;
-  if (value.source === "file") {
-    return (
-      typeof value.task === "string" &&
-      value.eval_id === null &&
-      value.epochs === null &&
-      value.runs_in_progress === null &&
-      value.last_used === null &&
-      value.expires_in === null
-    );
-  }
-  return (
-    value.source === "eval" &&
-    isNullableString(value.task) &&
-    isNullableString(value.eval_id) &&
-    isCount(value.epochs) &&
-    value.epochs >= 1 &&
-    isCount(value.runs_in_progress) &&
-    isTime(value.last_used) &&
-    (value.expires_in === null || isSeconds(value.expires_in))
-  );
-};
-
-// The server lists no more tasks than it holds.
-const isTasksResponse = (value: unknown): value is TasksResponse =>
-  isRecord(value) &&
-  isCount(value.total) &&
-  Array.isArray(value.tasks) &&
-  value.tasks.every(isHeldTask) &&
-  value.tasks.length <= value.total;
-
 const SESSION = /^[0-9a-f]{8}$/;
 const RUN_STATES: readonly unknown[] = ["open", "terminated", "finished"];
 
-// A sample is named by its eval, and each part of its name is null where the
-// server did not send it. A session has only the digits that tell it apart,
-// and is never finished, as only an eval ends a sample. A call is counted as
-// rejected, terminated or an error at most once, so the three together are no
-// more than the row's calls.
-const isSeenRun = (value: unknown): value is SeenRun => {
+// What a row's calls came to. A call is counted as rejected, terminated or an
+// error at most once, so the three together are no more than the calls.
+const isCounted = (value: Record<string, unknown>): boolean =>
+  isCount(value.calls) &&
+  isCount(value.rejected) &&
+  isCount(value.terminated) &&
+  isCount(value.errors) &&
+  value.rejected + value.terminated + value.errors <= value.calls;
+
+// An eval's session is named by its eval and task, each null where the server
+// did not send it; it may have had no call yet. An agent's has only the
+// digits that tell it apart, has no samples, and is known from its first
+// call to end.
+const isSessionInfo = (value: unknown): value is SessionInfo => {
   if (
     !isRecord(value) ||
     !isCount(value.number) ||
     value.number < 1 ||
+    !isCounted(value) ||
     !isCount(value.calls) ||
-    value.calls < 1 ||
-    !isCount(value.rejected) ||
-    !isCount(value.terminated) ||
-    !isCount(value.errors) ||
-    value.rejected + value.terminated + value.errors > value.calls ||
-    !isSeconds(value.judging_time) ||
-    !isTime(value.last_call) ||
-    !RUN_STATES.includes(value.state)
+    !isCount(value.samples_seen) ||
+    typeof value.recounted !== "boolean" ||
+    !isTime(value.started) ||
+    (value.last_call === null ? value.calls !== 0 : !isTime(value.last_call))
   ) {
     return false;
   }
-  if (value.named_by === "eval") {
+  if (value.kind === "eval") {
     return (
+      value.named_by === "eval" &&
       value.session === null &&
       isNullableString(value.eval_id) &&
       isNullableString(value.task) &&
-      isNullableString(value.sample_id) &&
-      isCount(value.epoch) &&
-      isCount(value.attempt)
+      (value.samples === null || isCount(value.samples)) &&
+      (value.sample_runs === null || isCount(value.sample_runs)) &&
+      isCount(value.in_progress)
     );
   }
   return (
+    value.kind === "agent" &&
     (value.named_by === "header" || value.named_by === "opening") &&
     typeof value.session === "string" &&
     SESSION.test(value.session) &&
     value.eval_id === null &&
     value.task === null &&
-    value.sample_id === null &&
-    value.epoch === null &&
-    value.attempt === null &&
-    value.state !== "finished"
+    value.samples === null &&
+    value.samples_seen === 0 &&
+    !value.recounted &&
+    value.sample_runs === null &&
+    isCount(value.in_progress) &&
+    value.calls >= 1
   );
 };
 
-// The server holds no more than its capacity, of all there have been, and
-// numbers each row once, which the rows are keyed by.
-const isRunsResponse = (value: unknown): value is RunsResponse =>
+const numberedOnce = (rows: { number: number }[]): boolean =>
+  new Set(rows.map((row) => row.number)).size === rows.length;
+
+// The server holds no more than its capacity of each kind, of all there have
+// been, and numbers each session once, which the rows are keyed by and
+// opened by.
+const isSessionsResponse = (value: unknown): value is SessionsResponse =>
   isRecord(value) &&
   isTime(value.since) &&
   isCount(value.capacity) &&
   isCount(value.total) &&
-  Array.isArray(value.runs) &&
-  value.runs.every(isSeenRun) &&
-  value.runs.length <= value.capacity &&
-  value.runs.length <= value.total &&
-  new Set(value.runs.map((run) => run.number)).size === value.runs.length;
+  Array.isArray(value.sessions) &&
+  value.sessions.every(isSessionInfo) &&
+  value.sessions.length <= 2 * value.capacity &&
+  value.sessions.length <= value.total &&
+  numberedOnce(value.sessions);
+
+// A sample is listed from the first of its calls to end.
+const isSeenSample = (value: unknown): value is SeenSample =>
+  isRecord(value) &&
+  isCount(value.number) &&
+  value.number >= 1 &&
+  isNullableString(value.sample_id) &&
+  isCount(value.epoch) &&
+  isCount(value.attempt) &&
+  isCounted(value) &&
+  isCount(value.calls) &&
+  value.calls >= 1 &&
+  isSeconds(value.judging_time) &&
+  isTime(value.first_call) &&
+  isTime(value.last_call) &&
+  RUN_STATES.includes(value.state);
 
 const CALL_STAGES: readonly unknown[] = [
   "model_input",
@@ -500,9 +503,18 @@ const REASONS: readonly unknown[] = [
 ];
 const CALL_MARKS: readonly unknown[] = ["terminate", "errors", "reject"];
 
-// Whose a call was, as a row of the runs is named: a sample's, a session's,
-// or no one's, where every part is null.
+// Whose a call was: a sample's, an agent's session's, or no one's, where
+// every part is null. The session's number is null too where the server no
+// longer held the session as the call ended.
 const isNamed = (value: Record<string, unknown>): boolean => {
+  if (
+    value.session_number !== null &&
+    (!isCount(value.session_number) ||
+      value.session_number < 1 ||
+      value.named_by === null)
+  ) {
+    return false;
+  }
   if (value.named_by === "eval") {
     return (
       value.session === null &&
@@ -704,6 +716,37 @@ const isEndpointsResponse = (value: unknown): value is EndpointsResponse =>
     new Set(value.endpoints.map((endpoint) => endpoint.name)).size ===
       value.endpoints.length);
 
+// The page of one session: an eval's samples or an agent's calls, and neither
+// where the server holds no session of that number.
+const isSessionResponse = (
+  value: unknown,
+  number: number
+): value is SessionResponse => {
+  if (
+    !isRecord(value) ||
+    !isTime(value.since) ||
+    !Array.isArray(value.samples) ||
+    !value.samples.every(isSeenSample) ||
+    !numberedOnce(value.samples) ||
+    !Array.isArray(value.calls) ||
+    !value.calls.every(isEndedCall) ||
+    !numberedOnce(value.calls)
+  ) {
+    return false;
+  }
+  if (value.session === null) {
+    return value.samples.length === 0 && value.calls.length === 0;
+  }
+  return (
+    isSessionInfo(value.session) &&
+    value.session.number === number &&
+    (value.session.kind === "eval"
+      ? value.calls.length === 0
+      : value.samples.length === 0 &&
+        value.calls.every((call) => call.session_number === number))
+  );
+};
+
 export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   const fetchFn = customFetch ?? fetch;
 
@@ -741,8 +784,11 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
     getDecisions: () => getJson("api/decisions", isDecisionsResponse),
     getRecentEvents: () =>
       getJson("api/decisions/recent", isRecentEventsResponse),
-    getTasks: () => getJson("api/tasks", isTasksResponse),
-    getRuns: () => getJson("api/runs", isRunsResponse),
+    getSessions: () => getJson("api/sessions", isSessionsResponse),
+    getSession: (number) =>
+      getJson(`api/session?number=${number}`, (body) =>
+        isSessionResponse(body, number)
+      ),
     getEndedCalls: () => getJson("api/calls/recent", isEndedCallsResponse),
     getMonitors: () => getJson("api/monitors", isMonitorsResponse),
     getModelRoles: () => getJson("api/model-roles", isModelRolesResponse),

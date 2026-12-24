@@ -15,9 +15,9 @@ import type {
   ModelRolesResponse,
   MonitorsResponse,
   RecentEventsResponse,
-  RunsResponse,
+  SessionResponse,
+  SessionsResponse,
   StatusResponse,
-  TasksResponse,
 } from "../../types/api-types";
 
 import { useLive } from "./live";
@@ -31,9 +31,9 @@ import {
   modelRolesOptions,
   monitorsOptions,
   recentEventsOptions,
-  runsOptions,
+  sessionOptions,
+  sessionsOptions,
   statusOptions,
-  tasksOptions,
 } from "./queries";
 
 export interface Polled<T> {
@@ -72,13 +72,13 @@ export const useRecentEvents = (): Polled<RecentEventsResponse> => {
   return { data: query.data, failing: isFailing(query) };
 };
 
-export const useTasks = (): Polled<TasksResponse> => {
-  const query = useQuery(tasksOptions(useApi(), useLive()));
+export const useSessions = (): Polled<SessionsResponse> => {
+  const query = useQuery(sessionsOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 
-export const useRuns = (): Polled<RunsResponse> => {
-  const query = useQuery(runsOptions(useApi(), useLive()));
+export const useSession = (number: number): Polled<SessionResponse> => {
+  const query = useQuery(sessionOptions(useApi(), useLive(), number));
   return { data: query.data, failing: isFailing(query) };
 };
 

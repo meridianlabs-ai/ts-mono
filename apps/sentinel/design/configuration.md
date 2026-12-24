@@ -1,8 +1,8 @@
 # Configuration page
 
 Implements "Configuration" in inspect_sentinel's `design/health-ui.md`: the
-Settings card on the left, and on the right four cards stacked (Process,
-Sentinel, Model roles, Endpoints). The two columns are 60% / 40% and stack,
+Settings card on the left, and on the right five cards stacked (Process,
+Sentinel, Model roles, Tasks, Endpoints). The two columns are 60% / 40% and stack,
 Settings first, when the page is too narrow for both.
 
 ## What it shows and where from
@@ -52,8 +52,8 @@ no settings at all, the card says "The server sent no settings."
   signal. The date is UTC, as the notice band writes it. "In N days" rounds up
   (anything under a day is "in 1 day") and is the card's own wording, not the
   notice band's.
-- **The tasks count** is plain text, and does not link to the Tasks tab. It
-  reads "1 task" for one.
+- **The tasks count** is plain text. It reads "1 task" for one. The tasks
+  themselves are in the Tasks card.
 - **Units are the app's.** The server sends plain numbers; the app knows by
   key which are seconds (`judging_timeout`, `review_timeout`, `keepalive`,
   `task_expiry`, `sample_expiry`, `timestamp_window`) and which are bytes
@@ -120,6 +120,14 @@ server sends becomes a link or HTML.
   scale_up_percent 0.2"). No
   roles or no settings each say "none". For a host other than the server's
   own the card says "Not available for this host" and nothing else.
+- **Tasks.** The tasks registered beforehand, in the files of the server's
+  tasks folder: a table of each task's name and how many samples it lists,
+  by name. Nothing else of a task is shown or sent: no description, no
+  sample's input or id, no metadata, and not the file's path. The server
+  sends the first 500; where the folder has more, a line under the table
+  says how many are listed of how many. With no task the card says "none".
+  A task an eval registers as it starts is not here: it is a session, on the
+  Sessions page.
 - **Endpoints.** Each endpoint by name, then its URL as written (`${NAME}`
   unreplaced), methods, timeout in units, retries, idempotent (yes / no) and
   header names ("none" without any). With no endpoints the card is left out:
