@@ -2,24 +2,21 @@ import clsx from "clsx";
 import { FC } from "react";
 
 import type { RunsResponse, SeenRun } from "../../types/api-types";
-import { ConfigCard } from "../configuration/ConfigCard";
-import { clock, dayOf, formatCount, shortDay } from "../overview/calls";
+import { formatCount } from "../overview/calls";
+import { Breakable, Missing, ScrollingTable } from "../overview/OverviewTable";
 import {
-  Breakable,
-  Missing,
-  ScrollingTable,
-  StaleNote,
-} from "../overview/OverviewTable";
+  Figure,
+  NAME_CELL,
+  NotShown,
+  PlaceholderRows,
+  ROW_NAME,
+  TableCard,
+  TimeCell,
+} from "../overview/TableCard";
 import table from "../overview/Tables.module.css";
 import { useRuns } from "../server/polled";
 
-import {
-  client,
-  heldNote,
-  judgingTotal,
-  NOT_SHOWN,
-  sessionName,
-} from "./samples";
+import { client, heldNote, judgingTotal, sessionName } from "./samples";
 import styles from "./SamplesPage.module.css";
 
 const HINT =
@@ -41,40 +38,24 @@ const HELP = {
   unnamed: "What the eval sent doesn't look like what it should be",
 };
 
-// Rows drawn while the first answer loads, so the card doesn't jump far.
-const LOADING_ROWS = 3;
 const COLUMNS = 10;
 
 /** The Samples & sessions page: whose calls the server judged, and how each is going. */
 export const SamplesPage: FC = () => {
   const { data, failing } = useRuns();
-  const loading = data === undefined && !failing;
-  const stale = data !== undefined && failing;
-  const note = data && heldNote(data.runs.length, data.total);
-
   return (
-    <div className={styles.page}>
-      <div className={styles.card}>
-        <ConfigCard title="Samples & sessions" hint={HINT} busy={loading}>
-          {data === undefined && failing ? (
-            <p className={table.message}>
-              The samples and sessions could not be read.
-            </p>
-          ) : data?.runs.length === 0 ? (
-            <p className={table.message}>
-              No call has ended since the server started, so there is no sample
-              or session to list yet.
-            </p>
-          ) : (
-            <>
-              {stale && <StaleNote what="samples and sessions" />}
-              <RunsTable data={data} stale={stale} />
-              {note && <p className={styles.held}>{note}</p>}
-            </>
-          )}
-        </ConfigCard>
-      </div>
-    </div>
+    <TableCard
+      title="Samples & sessions"
+      hint={HINT}
+      rows={data?.runs.length}
+      failing={failing}
+      unread="The samples and sessions could not be read."
+      none="No call has ended since the server started, so there is no sample or session to list yet."
+      what="samples and sessions"
+      note={data && heldNote(data.runs.length, data.total)}
+    >
+      <RunsTable data={data} stale={data !== undefined && failing} />
+    </TableCard>
   );
 };
 
@@ -136,31 +117,17 @@ const RunsTable: FC<RunsTableProps> = ({ data, stale }) => (
       </tr>
     </thead>
     <tbody>
-      {data === undefined
-        ? Array.from({ length: LOADING_ROWS }, (_, i) => (
-            <tr key={i} aria-hidden="true">
-              {Array.from({ length: COLUMNS }, (_, j) => (
-                <td key={j}>
-                  <span className={table.placeholder} />
-                </td>
-              ))}
-            </tr>
-          ))
-        : data.runs.map((run) => <RunRow key={run.number} run={run} />)}
+      {data === undefined ? (
+        <PlaceholderRows columns={COLUMNS} />
+      ) : (
+        data.runs.map((run) => <RunRow key={run.number} run={run} />)
+      )}
     </tbody>
   </ScrollingTable>
 );
 
-const Figure: FC<{ value: number | null }> = ({ value }) => (
-  <td className={table.num}>
-    {value === null ? <Missing /> : formatCount(value)}
-  </td>
-);
-
 const Unnamed: FC<{ what: string }> = ({ what }) => (
-  <span className={styles.unnamed} title={HELP.unnamed}>
-    {what} {NOT_SHOWN}
-  </span>
+  <NotShown what={what} why={HELP.unnamed} />
 );
 
 const Dot: FC = () => <span className={styles.dot}> · </span>;
@@ -180,8 +147,12 @@ const SampleName: FC<{ run: SeenRun }> = ({ run }) => (
     ) : (
       <Breakable text={run.sample_id} />
     )}
-    <Dot />
-    epoch {run.epoch === null ? "?" : formatCount(run.epoch)}
+    {run.epoch !== null && (
+      <>
+        <Dot />
+        epoch {formatCount(run.epoch)}
+      </>
+    )}
   </>
 );
 
@@ -190,11 +161,11 @@ const RunRow: FC<{ run: SeenRun }> = ({ run }) => {
   const sample = run.named_by === "eval";
   return (
     <tr>
-      <th scope="row" className={clsx(styles.name, styles.run)}>
+      <th scope="row" className={ROW_NAME}>
         {sample ? <SampleName run={run} /> : sessionName(run)}
       </th>
       <td>{client(run)}</td>
-      <td className={styles.name}>
+      <td className={NAME_CELL}>
         {run.eval_id !== null ? (
           run.eval_id
         ) : sample ? (
@@ -208,9 +179,7 @@ const RunRow: FC<{ run: SeenRun }> = ({ run }) => {
       <Figure value={run.rejected} />
       <Figure value={run.errors} />
       <td className={table.num}>{judgingTotal(run.judging_time)}</td>
-      <td className={styles.time} title={`${dayOf(last)} ${clock(last, true)}`}>
-        <span className={styles.day}>{shortDay(last)}</span> {clock(last, true)}
-      </td>
+      <TimeCell at={last} end />
       <td
         className={clsx(
           run.state === "terminated" && styles.terminated,

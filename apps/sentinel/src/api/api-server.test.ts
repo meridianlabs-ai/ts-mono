@@ -621,6 +621,10 @@ describe("apiServer", () => {
     ["a row with no call", [sampleRun({ calls: 0 })]],
     ["more rejected than calls", [sampleRun({ calls: 2, rejected: 3 })]],
     ["more errors than calls", [sampleRun({ calls: 2, errors: 3 })]],
+    [
+      "a call counted as both rejected and an error",
+      [sampleRun({ calls: 2, rejected: 1, terminated: 1, errors: 1 })],
+    ],
     ["a judging time below zero", [sampleRun({ judging_time: -1 })]],
     ["a last call that is no time", [sampleRun({ last_call: "lately" })]],
     ["a number that is no count", [sampleRun({ number: 0 })]],

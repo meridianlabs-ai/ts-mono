@@ -416,8 +416,9 @@ const RUN_STATES: readonly unknown[] = ["open", "terminated", "finished"];
 
 // A sample is named by its eval, and each part of its name is null where the
 // server did not send it. A session has only the digits that tell it apart,
-// and is never finished, as only an eval ends a sample. No more calls are
-// counted against a row than it has.
+// and is never finished, as only an eval ends a sample. A call is counted as
+// rejected, terminated or an error at most once, so the three together are no
+// more than the row's calls.
 const isSeenRun = (value: unknown): value is SeenRun => {
   if (
     !isRecord(value) ||
@@ -428,9 +429,7 @@ const isSeenRun = (value: unknown): value is SeenRun => {
     !isCount(value.rejected) ||
     !isCount(value.terminated) ||
     !isCount(value.errors) ||
-    value.rejected > value.calls ||
-    value.terminated > value.calls ||
-    value.errors > value.calls ||
+    value.rejected + value.terminated + value.errors > value.calls ||
     !isSeconds(value.judging_time) ||
     !isTime(value.last_call) ||
     !RUN_STATES.includes(value.state)

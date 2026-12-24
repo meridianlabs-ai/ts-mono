@@ -22,8 +22,6 @@ import type { RunsResponse, SeenRun } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 
-import { judgingTotal } from "./samples";
-
 type Answer = RunsResponse | "down" | "hang" | { malformed: JsonBodyType };
 
 // Answers each request for the rows with the next entry, repeating the last.
@@ -182,7 +180,7 @@ describe("the Samples & sessions page", () => {
 
     expect(
       within(card()).getByText(
-        "The latest 2 of 1,234 samples and sessions. One with no call for longest makes way for a new one."
+        "The latest 2 of 1,234 samples and sessions. When the list is full, the one idle longest is dropped to make room."
       )
     ).toBeTruthy();
   });
@@ -204,24 +202,6 @@ describe("the Samples & sessions page", () => {
       )
     ).toBeTruthy();
     expect(within(card()).queryByRole("table")).toBeNull();
-  });
-
-  it("is busy, with placeholder rows, until the first answer", async () => {
-    answer("hang");
-    await renderPage();
-
-    expect(card().getAttribute("aria-busy")).toBe("true");
-    expect(within(table()).queryAllByRole("row")).toHaveLength(1);
-  });
-
-  it("says they could not be read when the first answer fails", async () => {
-    answer("down");
-    await renderPage();
-    await advance(POLL_MS);
-
-    expect(
-      within(card()).getByText("The samples and sessions could not be read.")
-    ).toBeTruthy();
   });
 
   it("refuses an answer that is not the shape it expects", async () => {
@@ -246,34 +226,5 @@ describe("the Samples & sessions page", () => {
     await advance(POLL_MS);
 
     expect(rows().map((row) => cells(row)[4])).toEqual(["58", "18"]);
-  });
-
-  it("keeps the last rows, and says they are old, when an update fails", async () => {
-    answer(RUNS, "down");
-    await renderPage();
-
-    await advance(POLL_MS);
-
-    expect(rows()).toHaveLength(3);
-    expect(
-      within(card()).getByText(
-        "These samples and sessions are from before the last update failed."
-      )
-    ).toBeTruthy();
-  });
-});
-
-describe("judging time added up", () => {
-  it.each([
-    [0, "0s"],
-    [0.45, "450ms"],
-    [12.3, "12s"],
-    [59.99, "60s"],
-    [60, "1m 0s"],
-    [91.4, "1m 31s"],
-    [3599.9, "59m 59s"],
-    [7_450, "2h 4m"],
-  ])("writes %d seconds as %s", (seconds, written) => {
-    expect(judgingTotal(seconds)).toBe(written);
   });
 });

@@ -21,7 +21,7 @@ filter them, and a row links nowhere, as there is no sample detail page.
 | Calls | How many of its calls ended | `calls` |
 | Rejected | How many of those the sentinel rejected, or rejected a step of | `rejected` |
 | Errors | How many of those the sentinel failed to judge | `errors` |
-| Judging | The sentinel's judging time added up: "450ms" and "12s" as one call's is written, then "1m 31s" and "2h 4m", rounded down | `judging_time` |
+| Judging | The sentinel's judging time added up: under a second as one call's is written, "450ms"; from there in whole seconds, rounded down, "12s", "1m 31s" and "2h 4m" | `judging_time` |
 | Last call | The day and the time to the second, in the viewer's zone, with the year in a hover tip | `last_call` |
 | State | `open`, `terminated` (bold) or `finished` (grey) | `state` |
 
@@ -35,8 +35,13 @@ whether the latest was one.
 **How many.** The server holds 500 at most. Where there have been more, a
 line under the table says how many are listed of how many there have been.
 
-**Rows** are keyed by `number`, which the server gives each row once, so a
-row that moves to the top as its next call ends is the same row.
+A call is counted under Rejected or Errors at most once, as the Overview's
+Calls chart counts it, so the columns add up to the chart's marks.
+
+**Shared with the other pages.** The card, with its busy, unread, empty and
+stale states and the line under the table, the placeholder rows, the time
+cell, the count cell and the "not shown" words are `overview/TableCard.tsx`,
+which the Decisions and Tasks pages use too.
 
 ## States
 
