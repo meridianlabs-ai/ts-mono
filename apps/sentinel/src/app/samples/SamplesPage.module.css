@@ -1,0 +1,87 @@
+.page {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.card {
+  min-width: 0;
+}
+
+/* Room for a row's ten cells without squeezing the names. */
+.table {
+  min-width: 1000px;
+}
+
+.nameColumn {
+  width: 26%;
+}
+
+.clientColumn {
+  width: 4.5rem;
+}
+
+.evalColumn {
+  width: 12%;
+}
+
+/* A day and a time to the second, on one line. */
+.timeColumn {
+  width: 9.5rem;
+}
+
+/* The longest state's name, terminated, unbroken. */
+.stateColumn {
+  width: 6.5rem;
+}
+
+.name {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+/* The row's header is its name, set as the other cells are. */
+.run {
+  font-weight: 400;
+}
+
+/* Between the parts of a sample's name. */
+.dot {
+  color: var(--bs-secondary-color);
+}
+
+/* Said in place of a part the server did not send. */
+.unnamed {
+  color: var(--bs-secondary-color);
+  font-style: italic;
+}
+
+.time {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.day {
+  color: var(--bs-secondary-color);
+}
+
+/* A run the sentinel ended stands out from the open ones. */
+.terminated {
+  font-weight: 600;
+}
+
+.finished {
+  color: var(--bs-secondary-color);
+}
+
+/* How many are held of how many there have been. */
+.held {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--bs-border-color);
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+}

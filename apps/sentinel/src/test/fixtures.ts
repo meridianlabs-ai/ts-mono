@@ -15,6 +15,8 @@ import type {
   MonitorsResponse,
   RecentEvent,
   RecentEventsResponse,
+  RunsResponse,
+  SeenRun,
   SentinelNodeInfo,
   SettingInfo,
   StageDecisions,
@@ -504,6 +506,68 @@ export const fileTask = (fields: Partial<HeldTask> = {}): HeldTask => ({
   expires_in: null,
   ...fields,
 });
+
+/** A sample of an eval, unless given otherwise. */
+export const sampleRun = (fields: Partial<SeenRun> = {}): SeenRun => ({
+  number: 3,
+  named_by: "eval",
+  session: null,
+  eval_id: "7Hq2vN4mK",
+  task: "weather_report",
+  sample_id: "4",
+  epoch: 1,
+  attempt: 1,
+  calls: 18,
+  rejected: 0,
+  terminated: 0,
+  errors: 0,
+  judging_time: 91.4,
+  last_call: "2026-06-01T10:15:07Z",
+  state: "open",
+  ...fields,
+});
+
+/** A session of an agent no eval names, known by how it opens. */
+export const sessionRun = (fields: Partial<SeenRun> = {}): SeenRun => ({
+  number: 2,
+  named_by: "opening",
+  session: "997d1260",
+  eval_id: null,
+  task: null,
+  sample_id: null,
+  epoch: null,
+  attempt: null,
+  calls: 57,
+  rejected: 9,
+  terminated: 1,
+  errors: 2,
+  judging_time: 288,
+  last_call: "2026-06-01T10:14:30Z",
+  state: "terminated",
+  ...fields,
+});
+
+export const RUNS = {
+  since: "2026-06-01T08:00:00Z",
+  capacity: 500,
+  total: 3,
+  runs: [
+    sampleRun(),
+    sessionRun(),
+    sessionRun({
+      number: 1,
+      named_by: "header",
+      session: "4be19c02",
+      calls: 142,
+      rejected: 3,
+      terminated: 0,
+      errors: 0,
+      judging_time: 0.45,
+      last_call: "2026-05-30T08:00:00Z",
+      state: "open",
+    }),
+  ],
+} satisfies RunsResponse;
 
 export const TASKS = {
   total: 3,
