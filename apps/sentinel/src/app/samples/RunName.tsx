@@ -1,0 +1,71 @@
+import { FC } from "react";
+
+import type { SeenRun } from "../../types/api-types";
+import { formatCount } from "../overview/calls";
+import { Breakable, Missing } from "../overview/OverviewTable";
+import { NotShown } from "../overview/TableCard";
+
+import styles from "./RunName.module.css";
+
+/** What the server sends to say whose a row is: a sample's or a session's. */
+export type Named = Pick<
+  SeenRun,
+  "session" | "eval_id" | "task" | "sample_id" | "epoch"
+> & { named_by: SeenRun["named_by"] | null };
+
+const UNNAMED = "What the eval sent doesn't look like what it should be";
+
+const Unnamed: FC<{ what: string }> = ({ what }) => (
+  <NotShown what={what} why={UNNAMED} />
+);
+
+const Dot: FC = () => <span className={styles.dot}> · </span>;
+
+// A session as the pages name it: "opening:997d1260", "session:4be19c02".
+const sessionName = (named: Named): string =>
+  `${named.named_by === "opening" ? "opening" : "session"}:${named.session ?? ""}`;
+
+/** `eval` for a sample, `agent` for a session, nothing where neither is known. */
+export const client = (named: Named): string | null =>
+  named.named_by === null ? null : named.named_by === "eval" ? "eval" : "agent";
+
+/**
+ * Whose a row is. A sample: "weather_report · 4 · epoch 1", each part said to
+ * be not shown where the server left it out. A session: "opening:997d1260".
+ * A dash where the server could not tell.
+ */
+export const RunName: FC<{ named: Named }> = ({ named }) => {
+  if (named.named_by === null) return <Missing />;
+  if (named.named_by !== "eval") return sessionName(named);
+  return (
+    <>
+      {named.task === null ? (
+        <Unnamed what="task" />
+      ) : (
+        <Breakable text={named.task} />
+      )}
+      <Dot />
+      {named.sample_id === null ? (
+        <Unnamed what="id" />
+      ) : (
+        <Breakable text={named.sample_id} />
+      )}
+      {named.epoch !== null && (
+        <>
+          <Dot />
+          epoch {formatCount(named.epoch)}
+        </>
+      )}
+    </>
+  );
+};
+
+/** The id of a sample's eval: a dash for a session, and said to be not shown where the server left it out. */
+export const EvalId: FC<{ named: Named }> = ({ named }) =>
+  named.eval_id !== null ? (
+    named.eval_id
+  ) : named.named_by === "eval" ? (
+    <Unnamed what="id" />
+  ) : (
+    <Missing />
+  );

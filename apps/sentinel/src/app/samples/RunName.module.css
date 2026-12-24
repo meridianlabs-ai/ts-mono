@@ -1,0 +1,4 @@
+/* Between the parts of a sample's name. */
+.dot {
+  color: var(--bs-secondary-color);
+}

@@ -9,6 +9,7 @@ import type {
   CallsResponse,
   CallsWindow,
   DecisionsResponse,
+  EndedCallsResponse,
   EndpointsResponse,
   InFlightResponse,
   ModelRolesResponse,
@@ -23,6 +24,7 @@ import { useLive } from "./live";
 import {
   callsOptions,
   decisionsOptions,
+  endedCallsOptions,
   endpointsOptions,
   inFlightOptions,
   isPolled,
@@ -77,6 +79,11 @@ export const useTasks = (): Polled<TasksResponse> => {
 
 export const useRuns = (): Polled<RunsResponse> => {
   const query = useQuery(runsOptions(useApi(), useLive()));
+  return { data: query.data, failing: isFailing(query) };
+};
+
+export const useEndedCalls = (): Polled<EndedCallsResponse> => {
+  const query = useQuery(endedCallsOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 

@@ -131,6 +131,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calls/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["calls/recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitors": {
         parameters: {
             query?: never;
@@ -275,6 +291,62 @@ export interface components {
             since: string;
             /** Stages */
             stages: components["schemas"]["StageDecisions"][];
+        };
+        /**
+         * EndedCall
+         * @description One row of the Calls page: an agent model call that ended. It says whose call it was, how far it got and what it came to, and holds nothing the call held: no message, model name, tool call or its id, explanation, header, token or exception, and neither a sample's uuid nor the name a caller gave a session.
+         */
+        EndedCall: {
+            /** Number */
+            number: number;
+            /**
+             * Ended
+             * Format: date-time
+             */
+            ended: string;
+            /** Named By */
+            named_by: ("eval" | "header" | "opening") | null;
+            /** Session */
+            session: string | null;
+            /** Eval Id */
+            eval_id: string | null;
+            /** Task */
+            task: string | null;
+            /** Sample Id */
+            sample_id: string | null;
+            /** Epoch */
+            epoch: number | null;
+            /** Attempt */
+            attempt: number | null;
+            /** Stage */
+            stage: ("model_input" | "model_output" | "tool_call" | "tool_result") | null;
+            /** Outcome */
+            outcome: ("proceed" | "reject" | "terminate") | null;
+            /** Reason */
+            reason: ("unreadable" | "unregistered" | "judging_timeout" | "client_timeout" | "error" | "provider_error" | "cut_off" | "replaced_attempt" | "cancelled" | "result_under_review" | "expired" | "busy" | "completed" | "terminated" | "other") | null;
+            /** Mark */
+            mark: ("terminate" | "errors" | "reject") | null;
+            /** Judging Time */
+            judging_time: number | null;
+            /** Call Id */
+            call_id: string | null;
+        };
+        /**
+         * EndedCallsResponse
+         * @description The agent model calls that ended latest, as the Calls page lists them.
+         */
+        EndedCallsResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Capacity */
+            capacity: number;
+            /** Total */
+            total: number;
+            /** Calls */
+            calls: components["schemas"]["EndedCall"][];
         };
         /**
          * EndpointInfo
@@ -960,6 +1032,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunsResponse"];
+                };
+            };
+        };
+    };
+    "calls/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndedCallsResponse"];
                 };
             };
         };

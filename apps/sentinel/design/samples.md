@@ -41,7 +41,9 @@ Calls chart counts it, so the columns add up to the chart's marks.
 **Shared with the other pages.** The card, with its busy, unread, empty and
 stale states and the line under the table, the placeholder rows, the time
 cell, the count cell and the "not shown" words are `overview/TableCard.tsx`,
-which the Decisions and Tasks pages use too.
+which the Decisions, Tasks and Calls pages use too. How a sample or session
+is named is `samples/RunName.tsx`, which the Calls page uses for whose each
+call was.
 
 ## States
 

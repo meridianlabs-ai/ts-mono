@@ -1,13 +1,4 @@
-import type { SeenRun } from "../../types/api-types";
 import { formatCount, formatDuration, plural } from "../overview/calls";
-
-/** A session as the page names it: "opening:997d1260", "session:4be19c02". */
-export const sessionName = (run: SeenRun): string =>
-  `${run.named_by === "opening" ? "opening" : "session"}:${run.session ?? ""}`;
-
-/** `eval` for a sample, `agent` for a session. */
-export const client = (run: SeenRun): string =>
-  run.named_by === "eval" ? "eval" : "agent";
 
 const MINUTE = 60;
 const HOUR = 3600;

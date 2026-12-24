@@ -190,7 +190,7 @@ describe("the Decisions page", () => {
 
     expect(
       within(card()).getByText(
-        "The latest 2 of 1,234 events. Older ones are in the record log."
+        "The latest 2 of 1,234 events. Older ones are in the record log, where the server writes one."
       )
     ).toBeTruthy();
   });

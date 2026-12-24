@@ -25,11 +25,6 @@
   width: 6.5rem;
 }
 
-/* Between the parts of a sample's name. */
-.dot {
-  color: var(--bs-secondary-color);
-}
-
 /* A run the sentinel ended stands out from the open ones. */
 .terminated {
   font-weight: 600;

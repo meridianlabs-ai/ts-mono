@@ -3,6 +3,7 @@ import { FC, useState } from "react";
 import type { RecentEvent, RecentEventsResponse } from "../../types/api-types";
 import { formatDuration } from "../overview/calls";
 import { Mark } from "../overview/CallsChart";
+import marked from "../overview/Marked.module.css";
 import marks from "../overview/Marks.module.css";
 import { Breakable, Missing, ScrollingTable } from "../overview/OverviewTable";
 import {
@@ -35,7 +36,7 @@ const HELP = {
   decidedBy: "The protocol that first returned the decision",
   monitors: "Each monitor that reported on the step, with its score",
   judging: "How long the sentinel took to judge the step",
-  call: "The call's request_id or exchange in the record log, where the explanation is",
+  call: "The id the record log names the call by. The explanation is there.",
 };
 
 const COLUMNS = 7;
@@ -100,9 +101,9 @@ const EventsTable: FC<EventsTableProps> = ({ data, filter, stale }) => {
       className={styles.table}
     >
       <colgroup>
-        <col className={styles.timeColumn} />
+        <col className={marked.timeColumn} />
         <col className={styles.whatColumn} />
-        <col className={styles.stageColumn} />
+        <col className={marked.stageColumn} />
         <col className={styles.decidedColumn} />
         <col className={styles.monitorsColumn} />
         <col className={styles.judgingColumn} />
@@ -132,7 +133,7 @@ const EventsTable: FC<EventsTableProps> = ({ data, filter, stale }) => {
           <PlaceholderRows columns={COLUMNS} />
         ) : rows.length === 0 ? (
           <tr>
-            <td colSpan={COLUMNS} className={styles.none}>
+            <td colSpan={COLUMNS} className={marked.none}>
               {noneOf(filter)}
             </td>
           </tr>
@@ -150,14 +151,14 @@ const EventRow: FC<{ event: RecentEvent }> = ({ event }) => {
     <tr data-kind={event.kind}>
       <TimeCell at={at} />
       <td>
-        <svg aria-hidden="true" width={10} height={10} className={styles.key}>
+        <svg aria-hidden="true" width={10} height={10} className={marked.key}>
           <Mark series={SERIES[event.kind]} cx={5} cy={5} />
         </svg>
-        <span className={styles.kind}>{event.kind}</span>
+        <span className={marked.marked}>{event.kind}</span>
         {event.reason !== null && event.reason !== "error" && (
           <>
             {" "}
-            <span className={styles.reason}>{event.reason}</span>
+            <span className={marked.reason}>{event.reason}</span>
           </>
         )}
       </td>

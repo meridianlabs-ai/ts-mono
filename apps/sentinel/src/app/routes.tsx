@@ -1,5 +1,6 @@
 import { Navigate, RouteObject } from "react-router";
 
+import { CallsPage } from "./calls/CallsPage";
 import { ConfigurationPage } from "./configuration/ConfigurationPage";
 import { DecisionsPage } from "./decisions/DecisionsPage";
 import { OverviewPage } from "./overview/OverviewPage";
@@ -16,8 +17,9 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/overview" replace /> },
       { path: "overview", element: <OverviewPage />, handle: withNotice },
-      { path: "decisions", element: <DecisionsPage /> },
+      { path: "calls", element: <CallsPage /> },
       { path: "samples", element: <SamplesPage /> },
+      { path: "decisions", element: <DecisionsPage /> },
       { path: "tasks", element: <TasksPage /> },
       {
         path: "configuration",

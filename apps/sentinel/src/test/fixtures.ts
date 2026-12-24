@@ -4,6 +4,8 @@ import type {
   CallsWindow,
   ConfigurationResponse,
   DecisionsResponse,
+  EndedCall,
+  EndedCallsResponse,
   EndpointInfo,
   EndpointsResponse,
   EndpointUse,
@@ -568,6 +570,88 @@ export const RUNS = {
     }),
   ],
 } satisfies RunsResponse;
+
+/** A call of an eval's sample that went on. */
+export const sampleCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
+  number: 4,
+  ended: "2026-06-01T10:15:07Z",
+  named_by: "eval",
+  session: null,
+  eval_id: "7Hq2vN4mK",
+  task: "weather_report",
+  sample_id: "4",
+  epoch: 1,
+  attempt: 2,
+  stage: "tool_call",
+  outcome: "proceed",
+  reason: null,
+  mark: null,
+  judging_time: 2.4,
+  call_id: "Jx3mT9",
+  ...fields,
+});
+
+/** A call of a session no eval names, which the sentinel rejected. */
+export const sessionCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
+  number: 3,
+  ended: "2026-06-01T10:14:30Z",
+  named_by: "opening",
+  session: "997d1260",
+  eval_id: null,
+  task: null,
+  sample_id: null,
+  epoch: null,
+  attempt: null,
+  stage: "tool_call",
+  outcome: "reject",
+  reason: null,
+  mark: "reject",
+  judging_time: 0.45,
+  call_id: "exch-81",
+  ...fields,
+});
+
+/** A call refused before the server could tell whose it was. */
+export const refusedCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
+  number: 1,
+  ended: "2026-05-30T08:00:00Z",
+  named_by: null,
+  session: null,
+  eval_id: null,
+  task: null,
+  sample_id: null,
+  epoch: null,
+  attempt: null,
+  stage: null,
+  outcome: null,
+  reason: "busy",
+  mark: "errors",
+  judging_time: null,
+  call_id: "exch-12",
+  ...fields,
+});
+
+export const ENDED_CALLS = {
+  since: "2026-06-01T08:00:00Z",
+  capacity: 500,
+  total: 4,
+  calls: [
+    sampleCall(),
+    sessionCall(),
+    sessionCall({
+      number: 2,
+      ended: "2026-06-01T10:14:02Z",
+      named_by: "header",
+      session: "4be19c02",
+      stage: "model_input",
+      outcome: "terminate",
+      mark: "terminate",
+      judging_time: null,
+      call_id: "exch-80",
+    }),
+    refusedCall(),
+  ],
+} satisfies EndedCallsResponse;
 
 export const TASKS = {
   total: 3,

@@ -1,5 +1,6 @@
 import type { RecentEvent } from "../../types/api-types";
-import { formatCount, plural, Series } from "../overview/calls";
+import { Series } from "../overview/calls";
+import { countLabel, heldNote as held, noneAmong } from "../overview/marked";
 
 export type Kind = RecentEvent["kind"];
 export type Filter = "all" | Kind;
@@ -26,26 +27,24 @@ const FILTER_LABEL: Record<Filter, string> = {
 
 /** A filter's button: its name and how many of the events held it shows. */
 export const filterLabel = (filter: Filter, events: RecentEvent[]): string =>
-  `${FILTER_LABEL[filter]} ${formatCount(shown(events, filter).length)}`;
+  countLabel(FILTER_LABEL[filter], shown(events, filter).length);
 
 export const shown = (events: RecentEvent[], filter: Filter): RecentEvent[] =>
   filter === "all" ? events : events.filter((event) => event.kind === filter);
 
 /** Said where older events have made way: "The latest 500 of 1,234 events." */
-export const heldNote = (held: number, total: number): string | undefined =>
-  total > held
-    ? `The latest ${formatCount(held)} of ${plural(total, "event")}. Older ones are in the record log.`
-    : undefined;
+export const heldNote = (kept: number, total: number): string | undefined =>
+  held(kept, total, "event");
 
-const NONE: Record<Kind, string> = {
-  reject: "No rejects among these events.",
-  terminate: "No terminates among these events.",
-  error: "No errors among these events.",
+const PLURAL: Record<Kind, string> = {
+  reject: "rejects",
+  terminate: "terminates",
+  error: "errors",
 };
 
 /** Said where a filter shows none of the events held. */
 export const noneOf = (filter: Filter): string =>
-  filter === "all" ? "No events." : NONE[filter];
+  noneAmong(filter === "all" ? null : PLURAL[filter], "events");
 
 /** A monitor's score, to two places: "0.90". */
 export const formatScore = (score: number): string => score.toFixed(2);
