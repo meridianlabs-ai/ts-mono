@@ -72,6 +72,6 @@ export const samplePath = (number: number): string =>
 export const pageNumber = (id: string | undefined): number | null =>
   id !== undefined && /^[1-9][0-9]{0,11}$/.test(id) ? Number(id) : null;
 
-/** Whether something of the session is in progress now. */
-export const isActive = (session: SessionInfo): boolean =>
-  session.in_progress > 0;
+/** "active" where something of the session is in progress now, "idle" otherwise. */
+export const activity = (session: SessionInfo): "active" | "idle" =>
+  session.in_progress > 0 ? "active" : "idle";

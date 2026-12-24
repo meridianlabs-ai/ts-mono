@@ -162,15 +162,15 @@ in view has. Overview and Configuration have no grid and say nothing there.
   are in the record log where the server writes one.
 - The count is never a row of figures: totals of rejects, terminates and
   errors are in the page's title block, and what is in progress is a column.
-- Sessions' All / Active choice sits just before the count, as it decides
-  what the count is of.
+- The count's side holds no control but the "Clear filters" link: what a
+  list shows is chosen in its columns' filters.
 - The page renders the count through a portal into the footer (`PageCount`
   in `shell/pageCount.tsx`); the shell hands the footer's element to the
   pages through a context. A page with no rows puts nothing there.
 - Under 992px the host and address give way, and under 576px the uptime.
   Under 576px the count's side also wraps: the count keeps its whole width,
-  and the All / Active choice or the "Clear filters" link goes to a line of
-  its own before the count is cut.
+  and the "Clear filters" link goes to a line of its own before the count is
+  cut.
 
 ## The title block
 
@@ -273,11 +273,11 @@ is.
 - **The chip in dark.** Its background and border are green or red, and its
   text is the emphasis colour: the theme's green and red text fall just
   under 4.5:1 on VS Code's translucent diff backgrounds.
-- **The segmented controls' size.** The window choice, All / Changed and
-  All / Active use the shared `SegmentedControl` through the app's
+- **The segmented controls' size.** The window choice and All / Changed
+  use the shared `SegmentedControl` through the app's
   `Choice`, which gives them the design's size without changing the shared
   component: labels at the text size around them, and 28px tall beside the
-  Calls legend, 26px in a card header, 24px in the footer.
+  Calls legend, 26px in a card header.
 - **Dark mode needs `@tsmono/theme/vscode`.** In dark, the theme routes
   `--bs-*` through `--vscode-*` values that only that stylesheet defines, as
   Scout and Inspect import it. Without it the top bar, band and footer had

@@ -21,6 +21,9 @@ export const STAGES: readonly string[] = keys<StageName>({
 /** What a session, or a call's session, can be. */
 export const CLIENTS: readonly string[] = ["eval", "agent"];
 
+/** Whether a session has something in progress now. */
+export const ACTIVITY: readonly string[] = ["active", "idle"];
+
 /** The states a sample can be in. */
 export const STATES: readonly string[] = keys<SeenSample["state"]>({
   open: true,

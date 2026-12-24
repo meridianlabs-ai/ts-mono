@@ -57,6 +57,7 @@ so a row doesn't move as the page updates.
 | Column | Shows | From |
 |---|---|---|
 | Name | An eval: its task, or "task not shown" where the server sent none. An agent: "opening:997d1260" where it is known by how its conversation opens, "session:4be19c02" where its caller named it | `kind`, `task`, `named_by`, `session` |
+| State | `active`, after a green dot, where something of it is in progress now; `idle`, muted, otherwise | `in_progress` above zero |
 | Type | `eval` or `agent` | `kind` |
 | Eval | The eval's id; "id not shown" where the server sent none; a dash for an agent | `eval_id` |
 | Samples | How many samples the eval's task has; a dash for an agent, and where the server no longer knows | `samples` |
@@ -72,10 +73,10 @@ A call is counted under Rejects, Terminates or Errors at most once, as the
 Overview's Calls chart counts it, so the columns add up to the chart's
 marks.
 
-**All or Active.** A control at the left of the footer, before the count,
-shows all the sessions,
-which is where it starts, or only the active ones: those with something in
-progress now. It is the page's own filter and works with the columns'.
+**Only the active ones.** The list has no control of its own for which
+sessions it shows. The State column's filter offers `active` and `idle` to
+pick from, and its header sorts the active ones together, as any column's
+does.
 
 **Opening a session.** A click on a row, or Enter on it, opens the
 session's page. The row is a link to it, so it opens in a new tab as any
@@ -190,7 +191,7 @@ it leads here.
 |---|---|
 | Before the first answer | The list busy, and "Loading…" in the grid; on a session's page, "Loading…" alone |
 | No session yet | "No eval has registered a task and no call has ended since the server started, so there is no session to list yet.", with no grid |
-| None active | "No session has anything in progress now." in the grid |
+| The State filter at `active` with nothing in progress | "No sessions pass the column filters." in the grid |
 | An eval before its first call ends | "No call of this eval has ended yet, so there is no sample to list." |
 | A sample none of whose calls the server still holds | "The server no longer holds any of this sample's calls. It keeps only the most recent calls, of all sessions together." |
 | The first answer failed, or was not the shape expected | "The sessions could not be read.", "The session could not be read." or "The sample could not be read." |

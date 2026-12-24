@@ -1,8 +1,9 @@
 import clsx from "clsx";
 import { FC } from "react";
 
-import type { SeenSample } from "../../types/api-types";
+import type { SeenSample, SessionInfo } from "../../types/api-types";
 
+import { activity } from "./sessions";
 import styles from "./State.module.css";
 
 /**
@@ -20,3 +21,16 @@ export const State: FC<{ sample: SeenSample }> = ({ sample }) => (
     {sample.state}
   </span>
 );
+
+/**
+ * Whether a session has something in progress now: an active one after the
+ * dot that marks a running sample, an idle one muted.
+ */
+export const Activity: FC<{ session: SessionInfo }> = ({ session }) => {
+  const state = activity(session);
+  return (
+    <span className={state === "active" ? styles.open : styles.finished}>
+      {state}
+    </span>
+  );
+};

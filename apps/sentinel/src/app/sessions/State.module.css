@@ -1,4 +1,5 @@
-/* A sample the eval is still running, after a dot that marks it. */
+/* A sample the eval is still running, and a session with something in
+   progress, after a dot that marks it. */
 .open::before {
   display: inline-block;
   width: 7px;

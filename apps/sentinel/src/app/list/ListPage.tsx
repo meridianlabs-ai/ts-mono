@@ -33,14 +33,6 @@ interface ListPageProps<Row> {
   columns: readonly ListColumn<Row>[];
   /** What tells one row from another, and stays the row's as others arrive. */
   rowId: (row: Row) => string;
-  /** The page's own filter: the rows of those held that it shows. */
-  pick?: (row: Row) => boolean;
-  /** Names the choice the page's own filter is at, so a change of it is told. */
-  picking?: string;
-  /** Said in the grid where the page's own filter shows none. */
-  nonePicked?: string;
-  /** The page's own filter's control, shown in the footer before the count. */
-  control?: ReactNode;
   /**
    * How to go to a row's own page, for a list whose rows open one, and where
    * that page is, which makes the row a link: undefined for a row with no
@@ -173,10 +165,6 @@ export const ListPage = <Row extends RowData>({
   rows,
   columns,
   rowId,
-  pick,
-  picking,
-  nonePicked,
-  control,
   opens,
   failing,
   unread,
@@ -196,8 +184,7 @@ export const ListPage = <Row extends RowData>({
   const filtering = Object.keys(filters).length > 0;
 
   const held = rows ?? [];
-  const picked = pick ? held.filter(pick) : held;
-  const shown = arrange(picked, columns, sorting, filters);
+  const shown = arrange(held, columns, sorting, filters);
   const listed = held.length > 0;
   const hidden = shown.length < held.length;
   const count: Tally | undefined = !listed
@@ -208,15 +195,9 @@ export const ListPage = <Row extends RowData>({
         }
       : (tally ?? { text: plural(held.length, one, what) });
 
-  const empty = !filtering
-    ? (nonePicked ?? none)
-    : picked.length === 0 && nonePicked !== undefined
-      ? nonePicked
-      : picked.length < held.length
-        ? `No ${what} pass both the choice below and the column filters.`
-        : `No ${what} pass the column filters.`;
+  const empty = filtering ? `No ${what} pass the column filters.` : none;
 
-  const when = JSON.stringify([rows === undefined, sorting, filters, picking]);
+  const when = JSON.stringify([rows === undefined, sorting, filters]);
   if (said.when !== when) {
     setSaid({
       when,
@@ -243,7 +224,6 @@ export const ListPage = <Row extends RowData>({
         {hint}
       </p>
       <PageCount>
-        {listed && control}
         {count && (
           <span className={styles.count} title={count.tip}>
             {count.text}

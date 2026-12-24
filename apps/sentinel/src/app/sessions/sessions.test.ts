@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { agentSession, evalSession } from "../../test/fixtures";
 
 import {
+  activity,
   heldTally,
-  isActive,
   judgingTotal,
   pageNumber,
   samplesTally,
@@ -104,11 +104,11 @@ describe("a session page's address", () => {
 
 describe("an active session", () => {
   it.each([
-    [evalSession({ in_progress: 2 }), true],
-    [evalSession({ in_progress: 0 }), false],
-    [agentSession({ in_progress: 1 }), true],
-    [agentSession({ in_progress: 0 }), false],
-  ])("is one with something in progress", (session, active) => {
-    expect(isActive(session)).toBe(active);
+    [evalSession({ in_progress: 2 }), "active"],
+    [evalSession({ in_progress: 0 }), "idle"],
+    [agentSession({ in_progress: 1 }), "active"],
+    [agentSession({ in_progress: 0 }), "idle"],
+  ])("is one with something in progress", (session, state) => {
+    expect(activity(session)).toBe(state);
   });
 });
