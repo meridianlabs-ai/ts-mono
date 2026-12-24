@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse, JsonBodyType } from "msw";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -119,8 +113,8 @@ const bars = (row: HTMLElement) =>
     drawn: bar.querySelectorAll("rect").length === 2,
   }));
 const footer = () => screen.getByRole("contentinfo");
-const refresh = () =>
-  within(within(footer()).getByRole("group", { name: "Refresh" }));
+const chip = () =>
+  within(footer()).getByRole("status", { name: "Server" }).textContent;
 const nextPoll = () => advance(POLL_MS);
 
 beforeEach(() => {
@@ -419,21 +413,6 @@ describe("polling", () => {
     await nextPoll();
     expect(cells(rowOf("refusal_check")).Runs).toBe("2");
   });
-
-  it("stops while Paused and fetches at once on returning to Live", async () => {
-    const asked = answer(MONITORS, later);
-    await renderOverview();
-    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
-    await nextPoll();
-    await nextPoll();
-    expect(asked()).toBe(1);
-    expect(cells(rowOf("refusal_check")).Runs).toBe("1,230");
-
-    fireEvent.click(refresh().getByRole("button", { name: "Live" }));
-    await settle();
-    expect(asked()).toBe(2);
-    expect(cells(rowOf("refusal_check")).Runs).toBe("2");
-  });
 });
 
 describe("when the monitors can't be read", () => {
@@ -445,10 +424,7 @@ describe("when the monitors can't be read", () => {
     expect(
       within(card()).getByText(/before the last update failed/)
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
-    expect(within(footer()).getByRole("status").textContent).toBe(
-      "Update failed"
-    );
+    expect(chip()).toBe("Unreachable");
 
     await nextPoll();
     expect(cells(rowOf("refusal_check")).Runs).toBe("2");
@@ -465,7 +441,7 @@ describe("when the monitors can't be read", () => {
     expect(
       within(card()).getByText("The monitors could not be read.")
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    expect(chip()).toBe("Unreachable");
   });
 
   const row = MONITORS.monitors[0]!;
@@ -478,6 +454,6 @@ describe("when the monitors can't be read", () => {
     expect(
       within(card()).getByText("The monitors could not be read.")
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    expect(chip()).toBe("Unreachable");
   });
 });

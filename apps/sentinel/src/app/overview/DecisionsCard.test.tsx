@@ -95,6 +95,8 @@ const cells = (row: HTMLElement): Record<string, string> => {
 const cellOf = (row: HTMLElement, column: string): Element | undefined =>
   row.children[headers().indexOf(column)];
 const footer = () => screen.getByRole("contentinfo");
+const chip = () =>
+  within(footer()).getByRole("status", { name: "Server" }).textContent;
 const nextPoll = () => advance(POLL_MS);
 
 beforeEach(() => {
@@ -257,7 +259,7 @@ describe("when the decisions can't be read", () => {
     expect(
       within(card()).getByText(/from before the last update failed/)
     ).toBeTruthy();
-    expect(footer().textContent).toMatch(/could not be read|failed/i);
+    expect(chip()).toBe("Unreachable");
   });
 
   it("says so in the card when it has never had rows", async () => {

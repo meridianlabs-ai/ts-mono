@@ -40,8 +40,8 @@ replaces it, the first time that list is read included.
 
 ## The list
 
-One list, that fills the window under the tabs with a grid and has no
-heading, as its tab says which page it is. It is laid out, sorted and
+One list, that fills the window under the top bar with a grid and has no
+heading, as the trail and its tab say which page it is. It is laid out, sorted and
 filtered as every list is: see "List pages" in `shell.md`.
 
 It lists every session the server has seen since it started, of those it
@@ -72,7 +72,8 @@ A call is counted under Rejects, Terminates or Errors at most once, as the
 Overview's Calls chart counts it, so the columns add up to the chart's
 marks.
 
-**All or Active.** A control at the end of the bar shows all the sessions,
+**All or Active.** A control at the left of the footer, before the count,
+shows all the sessions,
 which is where it starts, or only the active ones: those with something in
 progress now. It is the page's own filter and works with the columns'.
 
@@ -82,9 +83,9 @@ link does. The click that ends a drag across a row's text opens nothing, so
 an eval's id can be copied from the list.
 
 **How many.** The server holds 250 evals and 250 agents at most. Where there
-have been more, the bar says how many are listed of how many there have
-been, and what makes way: a session that has finished first, the one idle
-longest.
+have been more, the footer reads "Latest 500 of 1,234 sessions", and a hover
+tip says what makes way: a session that has finished first, the one idle
+longest. Otherwise it reads "212 sessions".
 
 The server sends counts and times and nothing a call held. An agent's name
 is never sent: the 8 digits are cut from a digest the server made. It leaves
@@ -93,21 +94,25 @@ the page says so in the cell.
 
 ## One session
 
-A header, over a list that fills the rest of the window.
+A title block, over a list that fills the rest of the window. The trail in
+the top bar reads "Sentinel › Sessions › weather_report" and leads back to
+the list; the page has no way-back link of its own.
 
-**The header** is one line where the window is wide, and wraps where it
-isn't: "← Sessions", back to the list; the session's name as the list
-writes it; then Type, Eval (an eval only), Sample runs (an eval only),
-Calls, Rejects, Terminates, Errors, In progress, Started and Last active. A
-time not yet known is a dash, read out as "none".
+**The title block** is one row (see "The title block" in `shell.md`): the
+session's name as the list writes it, large; beneath it "Eval session" and
+the eval's id, or "Agent session", then "· started … · last active …" (the
+last left out before the first call ends). At the right: Calls, Rejects,
+Terminates and Errors.
 
-**Sample runs** is how many runs of the eval's samples have had a call end,
-a sample once for each epoch of it (`samples_seen`). It reads "5 of 120"
-where the server sends how many there are to be (`sample_runs`, the task's
-samples times its epochs), and "5" alone where it doesn't, as for a task
-from the tasks folder. Where the server says its count may hold a run twice
-(`recounted`, once one of the session's sample rows has made way), it reads
-"5 or fewer", and never "of".
+What is in progress is not in the title block or the footer. The Sessions
+list keeps its In progress column, and on an eval's page each sample that is
+still running shows "open", with a green dot, in the State column.
+
+**How many samples.** The footer counts the samples listed. It reads "5 of
+120 sample runs" where the server sends how many runs the eval is to make
+(`sample_runs`, the task's samples times its epochs; a sample counts once
+for each epoch of it), and "5 samples" where it doesn't, as for a task from
+the tasks folder.
 
 **An eval's samples.** The samples of the eval that have had a call end, in
 the server's order: the one that started latest first.
@@ -115,13 +120,13 @@ the server's order: the one that started latest first.
 | Column | Shows | From |
 |---|---|---|
 | Sample | The sample's id, or "id not shown" | `sample_id` |
+| State | `open` (with a green dot, so a running sample is easy to spot), `terminated` (bold) or `finished` (grey). It stands second, so it is seen without scrolling | `state` |
 | Epoch | Its epoch | `epoch` |
 | Attempt | The number of the latest attempt at it | `attempt` |
 | Calls, Rejects, Terminates, Errors | As the list counts them, for the sample, every attempt together | `calls`, `rejected`, `terminated`, `errors` |
 | Judging time | The sentinel's judging time added up: under a second as one call's is written, "450ms"; from there in whole seconds, rounded down, "12s", "1m 31s" and "2h 4m" | `judging_time` |
 | Started | When the first of its calls ended | `first_call` |
 | Last call | When a call of it last ended | `last_call` |
-| State | `open`, `terminated` (bold) or `finished` (grey) | `state` |
 
 A sample's row opens the sample's page, as a session's row opens the
 session's: the row is a link, a click or Enter opens it, and the click that
@@ -132,54 +137,58 @@ Calls page's columns (`calls.md`). The Session column is plain here, as it
 would link to the page it is on. A call's row opens the call's page
 (`call.md`), and is a link to it.
 
-**How many.** The server keeps the latest 500 samples and the latest 500
-calls of all sessions together, so a busy server may hold only some of one
-session's. Where it does, the bar says how many it still holds of how many
-the session has had; for samples whose count may hold a run twice, it says
-only how many are listed.
+**Where the server keeps fewer.** The server keeps the latest 500 samples
+and the latest 500 calls of all sessions together, so a busy server may
+hold only some of one session's. Where it does, the footer reads "Latest 50
+of this session's 58 calls", and a hover tip says why. For samples whose
+count may hold a run twice (`recounted`), it leaves the total out: "Latest 4
+of this session's samples".
 
 **A session not held any more.** Where the server holds no session of the
 number in the address (it made way for newer ones), where the server has
 started again since the number was read, and where the address holds no
 number at all, the page says
-"This session is not held any more" under the way back. It is a page, not
+"This session is not held any more", with the trail reading "Sentinel ›
+Sessions › Session". It is a page, not
 an error. A page showing a session says the same once that session makes
 way.
 
 ## One sample
 
-A header, over a list that fills the rest of the window, as a session's
-page is.
+A title block, over a list that fills the rest of the window, as a
+session's page is. The trail reads "Sentinel › Sessions › weather_report ›
+Sample 4"; the session's name leads to its page, and is left out where the
+server no longer holds the session.
 
-**The header:** the way back, to the eval's session by its name ("←
-weather_report") where the server still holds it and to the list of
-sessions where it doesn't; "Sample" and the sample's id, or "id not shown";
-then Epoch, Attempt (the latest), State, Calls, Rejects, Terminates, Errors,
-Judging time, Started and Last call, each as the sample's row on the
-session's page has it.
+**The title block:** "Sample" and the sample's id, or "id not shown";
+beneath it "Epoch 1 · attempt 1 · started … · last call …". At the right:
+State, then Calls, Rejects, Terminates and Errors, each as the sample's row
+on the session's page has it. The sample's judging time added up is on that
+row, and not repeated here.
 
 **The sample's calls.** The sample's calls that ended, every attempt
 together, newest first, in the Calls page's columns without Type and
-Session: every call listed is this sample's, and the header says whose that
+Session: every call listed is this sample's, and the trail says whose that
 is. Attempt stays, as the attempts differ. A call's row opens the call's
 page, and is a link to it.
 
-**How many.** Where the server holds fewer of the sample's calls than the
-sample has had, the bar says how many it still holds.
+**How many.** The footer reads "12 calls", or "Latest 2 of this sample's 12
+calls" where the server holds fewer of them than the sample has had.
 
-**A sample not held any more** is said as a session's is, under "←
-Sessions". A sample whose row made way and then had another call is a new
-row with a new number, so an older link to it leads here.
+**A sample not held any more** is said as a session's is, with the trail
+reading "Sentinel › Sessions › Sample". A sample whose row made way and
+then had another call is a new row with a new number, so an older link to
+it leads here.
 
 ## States
 
 | State | Shows |
 |---|---|
-| Before the first answer | The list busy, and "Loading…" in the grid; on a session's page, "Loading…" under the way back |
+| Before the first answer | The list busy, and "Loading…" in the grid; on a session's page, "Loading…" alone |
 | No session yet | "No eval has registered a task and no call has ended since the server started, so there is no session to list yet.", with no grid |
 | None active | "No session has anything in progress now." in the grid |
 | An eval before its first call ends | "No call of this eval has ended yet, so there is no sample to list." |
-| A sample none of whose calls the server still holds | "The server no longer holds any of this sample's calls. It keeps the latest calls of all sessions together." |
+| A sample none of whose calls the server still holds | "The server no longer holds any of this sample's calls. It keeps only the most recent calls, of all sessions together." |
 | The first answer failed, or was not the shape expected | "The sessions could not be read.", "The session could not be read." or "The sample could not be read." |
 | An update failed | The last rows, dimmed, and a note for screen readers that they are from before it |
 
@@ -187,7 +196,7 @@ The notice band is not shown on these pages, as the design has it on
 Overview and Configuration only.
 
 **Shared with the other pages.** The list is `list/ListPage.tsx`. The
-header, the way back and the not-held page of a session, a sample and a call
+title block and the not-held page of a session, a sample and a call
 are `list/Detail.tsx`. How a
 session and a call's owner are named is `sessions/RunName.tsx`, which the
 Calls page uses too; the columns of a list of calls are `calls/columns.tsx`,

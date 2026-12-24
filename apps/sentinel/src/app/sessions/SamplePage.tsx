@@ -1,74 +1,24 @@
 import { FC } from "react";
 import { useParams } from "react-router";
 
-import type {
-  SampleResponse,
-  SeenSample,
-  SessionInfo,
-} from "../../types/api-types";
+import type { SampleResponse, SeenSample } from "../../types/api-types";
 import { callColumns, callId, useOpenCall } from "../calls/columns";
-import { Back, Code, Detail, Fact, Instead, NotHeld } from "../list/Detail";
-import { ListPage, NotShown, Time } from "../list/ListPage";
+import { Detail, Figure, Instead, NotHeld, When } from "../list/Detail";
+import { ListPage, NotShown } from "../list/ListPage";
+import { latestOfOwn } from "../list/tally";
 import { formatCount } from "../overview/calls";
 import marks from "../overview/Marks.module.css";
 import { useSample } from "../server/polled";
 
-import { SessionName, UNNAMED } from "./RunName";
-import {
-  judgingTotal,
-  ofSampleNote,
-  pageNumber,
-  sessionPath,
-} from "./sessions";
+import { sampleLabel, UNNAMED } from "./RunName";
+import { CallFigures } from "./SessionPage";
+import { pageNumber } from "./sessions";
 import { State } from "./State";
 
 // Every call listed is the sample's, so the list doesn't say whose each is.
 const COLUMNS = callColumns("left out");
 
-const SESSIONS = <Back to="/sessions">Sessions</Back>;
-
-// Back to the eval's session, where the server still holds it.
-const back = (session: SessionInfo | null) =>
-  session === null ? (
-    SESSIONS
-  ) : (
-    <Back to={sessionPath(session.number)}>
-      <SessionName session={session} />
-    </Back>
-  );
-
-const Gone: FC = () => (
-  <NotHeld title="Sample" back={SESSIONS} what="sample" whats="samples" />
-);
-
-const SampleId: FC<{ sample: SeenSample }> = ({ sample }) =>
-  sample.sample_id === null ? (
-    <NotShown what="id" why={UNNAMED} />
-  ) : (
-    sample.sample_id
-  );
-
-// What the sample is, and what its calls came to.
-const Facts: FC<{ sample: SeenSample }> = ({ sample }) => (
-  <>
-    <Fact label="Epoch">{formatCount(sample.epoch)}</Fact>
-    <Fact label="Attempt">{formatCount(sample.attempt)}</Fact>
-    <Fact label="State">
-      <State sample={sample} />
-    </Fact>
-    <Fact label="Calls">{formatCount(sample.calls)}</Fact>
-    <Fact label="Rejects">{formatCount(sample.rejected)}</Fact>
-    <Fact label="Terminates">{formatCount(sample.terminated)}</Fact>
-    <Fact label="Errors">{formatCount(sample.errors)}</Fact>
-    <Fact label="Judging time">{judgingTotal(sample.judging_time)}</Fact>
-    <Fact label="Started">
-      <Time at={Date.parse(sample.first_call)} />
-    </Fact>
-    <Fact label="Last call">
-      <Time at={Date.parse(sample.last_call)} />
-    </Fact>
-  </>
-);
+const Gone: FC = () => <NotHeld title="Sample" what="sample" whats="samples" />;
 
 const Calls: FC<{
   sample: SeenSample;
@@ -88,9 +38,10 @@ const Calls: FC<{
       opens={opens}
       failing={failing}
       unread="The calls could not be read."
-      none="The server no longer holds any of this sample's calls. It keeps the latest calls of all sessions together."
+      none="The server no longer holds any of this sample's calls. It keeps only the most recent calls, of all sessions together."
       what="calls"
-      note={ofSampleNote(data.calls.length, sample.calls)}
+      one="call"
+      tally={latestOfOwn(data.calls.length, sample.calls, "sample", "call")}
     />
   );
 };
@@ -99,11 +50,11 @@ const Held: FC<{ number: number }> = ({ number }) => {
   const { data, failing } = useSample(number);
   if (data === undefined) {
     return failing ? (
-      <Instead title="Sample" back={SESSIONS}>
+      <Instead title="Sample">
         <p>The sample could not be read.</p>
       </Instead>
     ) : (
-      <Instead title="Sample" back={SESSIONS} busy>
+      <Instead title="Sample" busy>
         <p>Loading…</p>
       </Instead>
     );
@@ -112,16 +63,30 @@ const Held: FC<{ number: number }> = ({ number }) => {
   if (sample === null) return <Gone />;
   return (
     <Detail
-      back={back(data.session)}
       name={
+        sample.sample_id === null ? (
+          <>
+            Sample <NotShown what="id" why={UNNAMED} />
+          </>
+        ) : (
+          sampleLabel(sample)
+        )
+      }
+      tip={sample.sample_id === null ? undefined : sampleLabel(sample)}
+      kind={`Epoch ${formatCount(sample.epoch)}`}
+      about={[
+        `attempt ${formatCount(sample.attempt)}`,
+        <When key="started" label="started" at={sample.first_call} />,
+        <When key="last" label="last call" at={sample.last_call} />,
+      ]}
+      figures={
         <>
-          Sample{" "}
-          <Code>
-            <SampleId sample={sample} />
-          </Code>
+          <Figure label="State">
+            <State sample={sample} />
+          </Figure>
+          <CallFigures of={sample} />
         </>
       }
-      facts={<Facts sample={sample} />}
     >
       <Calls sample={sample} data={data} failing={failing} />
     </Detail>
@@ -129,9 +94,9 @@ const Held: FC<{ number: number }> = ({ number }) => {
 };
 
 /**
- * One sample's page: what it is and what its calls came to, over its calls
- * that ended. A number the server holds no sample for, or an address that is
- * no number, says the sample is not held any more.
+ * One sample's page: its name, what it is and what its calls came to, over
+ * its calls that ended. A number the server holds no sample for, or an
+ * address that is no number, says the sample is not held any more.
  */
 export const SamplePage: FC = () => {
   const number = pageNumber(useParams().id);

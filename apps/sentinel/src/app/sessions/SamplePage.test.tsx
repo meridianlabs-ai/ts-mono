@@ -77,10 +77,15 @@ const cells = (row: HTMLElement) =>
   within(row)
     .getAllByRole("gridcell")
     .map((cell) => cell.textContent);
-const facts = () =>
+const figures = () =>
   within(main())
     .getAllByRole("term")
     .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+const name = () => within(main()).getByRole("heading", { level: 2 });
+const about = () => name().nextElementSibling?.textContent;
+const count = () => screen.getByRole("contentinfo").firstElementChild;
+const trail = () => screen.getByRole("navigation", { name: "Where you are" });
+
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
   vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
@@ -95,7 +100,7 @@ afterEach(() => {
 });
 
 describe("a sample's page", () => {
-  it("keeps the Sessions tab current, and has a way back to its session", async () => {
+  it("keeps the Sessions tab current, and leads back to its session from the trail", async () => {
     answer(SAMPLE);
     const router = await renderPage("5");
 
@@ -103,24 +108,29 @@ describe("a sample's page", () => {
     expect(
       nav.getByRole("link", { name: "Sessions" }).getAttribute("aria-current")
     ).toBe("page");
+    expect(trail().textContent).toBe(
+      "Sentinel›Sessions›weather_report›Sample 4"
+    );
+    expect(
+      within(trail())
+        .getAllByRole("link")
+        .map((link) => link.textContent)
+    ).toEqual(["Sentinel", "Sessions", "weather_report"]);
+    expect(within(main()).queryByRole("link", { name: /←/ })).toBeNull();
 
     fireEvent.click(
-      within(main()).getByRole("link", { name: "← weather_report" })
+      within(trail()).getByRole("link", { name: "weather_report" })
     );
     await settle();
 
     expect(router.state.location.pathname).toBe("/sessions/3");
   });
 
-  it("leads back to the list of sessions where the server no longer holds the sample's session", async () => {
+  it("is under the list of sessions alone where the server no longer holds the sample's session", async () => {
     answer({ ...SAMPLE, session: null });
     await renderPage("5");
 
-    expect(
-      within(main())
-        .getByRole("link", { name: "← Sessions" })
-        .getAttribute("href")
-    ).toBe("/sessions");
+    expect(trail().textContent).toBe("Sentinel›Sessions›Sample 4");
   });
 
   it("asks the server for the sample by its number alone", async () => {
@@ -134,20 +144,16 @@ describe("a sample's page", () => {
     answer(SAMPLE);
     await renderPage("5");
 
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe(
-      "Sample 4"
+    expect(name().textContent).toBe("Sample 4");
+    expect(about()).toBe(
+      "Epoch 1 · attempt 1 · started Jun 1 15:35:00 · last call Jun 1 15:45:07"
     );
-    expect(facts()).toEqual([
-      ["Epoch", "1"],
-      ["Attempt", "1"],
+    expect(figures()).toEqual([
       ["State", "open"],
       ["Calls", "12"],
       ["Rejects", "1"],
       ["Terminates", "0"],
       ["Errors", "0"],
-      ["Judging time", "1m 31s"],
-      ["Started", "Jun 1 15:35:00"],
-      ["Last call", "Jun 1 15:45:07"],
     ]);
     expect(headers()).toEqual([
       "Ended",
@@ -187,9 +193,8 @@ describe("a sample's page", () => {
     answer({ ...SAMPLE, sample: seenSample({ sample_id: null }) });
     await renderPage("5");
 
-    expect(
-      within(main()).getByRole("heading", { level: 1 }).textContent
-    ).toContain("not shown");
+    expect(name().textContent).toBe("Sample id not shown");
+    expect(trail().textContent).toBe("Sentinel›Sessions›weather_report›Sample");
   });
 
   it("opens a call's own page from its row, which is a link", async () => {
@@ -205,8 +210,10 @@ describe("a sample's page", () => {
     await settle();
 
     expect(router.state.location.pathname).toBe("/calls/4");
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe(
-      "Call Jx3mT9"
+    expect(name().textContent).toBe("Call Jx3mT9");
+    // opened from its sample's page, the call is under that sample
+    expect(trail().textContent).toBe(
+      "Sentinel›Sessions›weather_report›Sample 4›Call"
     );
   });
 
@@ -225,15 +232,18 @@ describe("a sample's page", () => {
     expect(router.state.location.pathname).toBe("/sessions/samples/5");
   });
 
-  it("says how many of the sample's calls the server still holds", async () => {
+  it("says in the footer that its calls are the latest of the sample's", async () => {
     answer(SAMPLE);
     await renderPage("5");
 
-    expect(
-      within(main()).getByText(
-        "The server still holds 2 of this sample's 12 calls. It keeps the latest calls of all sessions together."
-      )
-    ).toBeTruthy();
+    expect(count()?.textContent).toBe("Latest 2 of this sample's 12 calls");
+  });
+
+  it("counts its calls plainly where the server holds them all", async () => {
+    answer({ ...SAMPLE, sample: seenSample({ calls: 2 }) });
+    await renderPage("5");
+
+    expect(count()?.textContent).toBe("2 calls");
   });
 
   it("says so where the server holds none of the sample's calls any more", async () => {
@@ -242,7 +252,7 @@ describe("a sample's page", () => {
 
     expect(
       within(main()).getByText(
-        "The server no longer holds any of this sample's calls. It keeps the latest calls of all sessions together."
+        "The server no longer holds any of this sample's calls. It keeps only the most recent calls, of all sessions together."
       )
     ).toBeTruthy();
     expect(within(main()).queryByRole("grid")).toBeNull();
@@ -256,12 +266,11 @@ describe("a sample's page", () => {
 
       expect(
         within(main()).getByRole("heading", {
+          level: 2,
           name: "This sample is not held any more",
         })
       ).toBeTruthy();
-      expect(
-        within(main()).getByRole("link", { name: "← Sessions" })
-      ).toBeTruthy();
+      expect(trail().textContent).toBe("Sentinel›Sessions›Sample");
       expect(within(main()).queryByRole("grid")).toBeNull();
       expect(asked).toEqual(id === "77" ? ["?number=77"] : []);
     }

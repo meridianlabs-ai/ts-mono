@@ -8,8 +8,8 @@ inspect_sentinel's `design/health-ui.md`, and reads `GET /api/calls/recent`
 
 ## What it shows
 
-One list, that fills the window under the tabs with a grid and has no
-heading, as its tab says which page it is. It is laid out, sorted and
+One list, that fills the window under the top bar with a grid and has no
+heading, as the trail and its tab say which page it is. It is laid out, sorted and
 filtered as every list is: see "List pages" in `shell.md`. Until a
 column sorts them, the rows are in the server's order, the call that ended
 latest first. A row opens the call's own page (`call.md`) by a click or by
@@ -41,8 +41,9 @@ errors as the chart counts them, or the calls the chart marks nothing of
 ("Is blank"). Type, Stage, Outcome, Reason and Counted as offer their
 values to pick from in their filters.
 
-**How many.** The server holds 500 at most. Where more have ended, the bar
-says how many are listed of how many have ended.
+**How many.** The server holds 500 at most. Where more have ended, the
+footer reads "Latest 500 of 1,912 calls"; otherwise "212 calls", and
+"Showing 40 of 500 calls" while a filter hides some.
 
 The server sends nothing a call held: no message, model name, tool call or
 its id, explanation or exception. It leaves out a sample's task, id or eval,
@@ -57,7 +58,7 @@ an agent's session page and a sample's page list their calls with too.
 | State | Shows |
 |---|---|
 | Before the first answer | The list busy, and "Loading…" in the grid |
-| Nothing to list | "No call has ended since the server started.", with no grid and no bar |
+| Nothing to list | "No call has ended since the server started.", with no grid and no count |
 | The first answer failed, or was not the shape expected | "The recent calls could not be read." |
 | An update failed | The last rows, dimmed, and a note for screen readers that they are from before it |
 

@@ -19,6 +19,8 @@ import {
   ENDED_CALLS,
   NO_CALL,
   NOW,
+  RECENT_EVENTS,
+  recentEvent,
   refusedCall,
   sampleCall,
   sessionCall,
@@ -75,18 +77,27 @@ const cells = (row: HTMLElement) =>
   within(row)
     .getAllByRole("gridcell")
     .map((cell) => cell.textContent);
-const facts = () =>
+const figures = () =>
   within(main())
     .getAllByRole("term")
     .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
-const fact = (label: string) => {
-  const term = within(main())
-    .getAllByRole("term")
-    .find((each) => each.textContent === label);
-  const value = term?.nextElementSibling;
-  if (!(value instanceof HTMLElement)) throw new Error(`no ${label}`);
-  return value;
+const name = () => within(main()).getByRole("heading", { level: 2 });
+const about = () => {
+  const line = name().nextElementSibling;
+  if (!(line instanceof HTMLElement)) throw new Error("no line under the name");
+  return line;
 };
+const count = () => screen.getByRole("contentinfo").firstElementChild;
+const trail = () => screen.getByRole("navigation", { name: "Where you are" });
+const currentTab = () =>
+  within(screen.getByRole("navigation", { name: "Sections" }))
+    .getAllByRole("link")
+    .filter((link) => link.getAttribute("aria-current") === "page")
+    .map((link) => link.textContent);
+const trailLinks = () =>
+  within(trail())
+    .getAllByRole("link")
+    .map((link) => [link.textContent, link.getAttribute("href")]);
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
@@ -102,19 +113,99 @@ afterEach(() => {
 });
 
 describe("a call's page", () => {
-  it("keeps the Calls tab current, and has a way back to the list", async () => {
+  it("is under its session, at an address opened afresh, each part of the trail but the last a link", async () => {
     answer(CALL);
     const router = await renderPage("3");
 
-    const nav = within(screen.getByRole("navigation", { name: "Sections" }));
-    expect(
-      nav.getByRole("link", { name: "Calls" }).getAttribute("aria-current")
-    ).toBe("page");
+    expect(trail().textContent).toBe("Sentinel›Sessions›opening:997d1260›Call");
+    expect(currentTab()).toEqual(["Sessions"]);
+    expect(trailLinks()).toEqual([
+      ["Sentinel", "/overview"],
+      ["Sessions", "/sessions"],
+      ["opening:997d1260", "/sessions/2"],
+    ]);
+    expect(within(main()).queryByRole("link", { name: /←/ })).toBeNull();
 
-    fireEvent.click(within(main()).getByRole("link", { name: "← Calls" }));
+    fireEvent.click(
+      within(trail()).getByRole("link", { name: "opening:997d1260" })
+    );
     await settle();
 
+    expect(router.state.location.pathname).toBe("/sessions/2");
+  });
+
+  it("is under its session and its sample, for a sample's call", async () => {
+    answer({ ...CALL, call: sampleCall() });
+    await renderPage("4");
+
+    expect(trail().textContent).toBe(
+      "Sentinel›Sessions›weather_report›Sample 4›Call"
+    );
+    expect(trailLinks().slice(2)).toEqual([
+      ["weather_report", "/sessions/3"],
+      ["Sample 4", "/sessions/samples/5"],
+    ]);
+  });
+
+  it.each([
+    [
+      "the server no longer holds its session",
+      sampleCall({ session_number: null, sample_number: null }),
+    ],
+    ["it is nobody's the server could tell", refusedCall()],
+  ])("is under Calls where %s", async (_, call) => {
+    answer({ ...NO_CALL, call });
+    await renderPage("4");
+
+    expect(trail().textContent).toBe("Sentinel›Calls›Call");
+    expect(currentTab()).toEqual(["Calls"]);
+  });
+
+  it("is under Calls where it was opened from the Calls list, and nothing of that is in the address", async () => {
+    answer(CALL);
+    const router = createMemoryRouter(routes, { initialEntries: ["/calls"] });
+    render(<App router={router} />, { wrapper: withProviders(apiServer()) });
+    await settle();
+
+    fireEvent.click(within(main()).getAllByRole("row")[1]!);
+    await settle();
+
+    expect(router.state.location.pathname).toMatch(/^\/calls\/\d+$/);
+    expect(router.state.location.search).toBe("");
+    expect(trail().textContent).toBe("Sentinel›Calls›Call");
+    expect(currentTab()).toEqual(["Calls"]);
+
+    fireEvent.click(within(trail()).getByRole("link", { name: "Calls" }));
+    await settle();
     expect(router.state.location.pathname).toBe("/calls");
+  });
+
+  it("is under Decisions where it was opened from the Decisions list", async () => {
+    answer(CALL);
+    server.use(
+      http.get("*/api/decisions/recent", () =>
+        HttpResponse.json({
+          ...RECENT_EVENTS,
+          events: [recentEvent({ call_number: 3 })],
+        })
+      )
+    );
+    const router = createMemoryRouter(routes, {
+      initialEntries: ["/decisions"],
+    });
+    render(<App router={router} />, { wrapper: withProviders(apiServer()) });
+    await settle();
+
+    const link = within(main())
+      .getAllByRole("row")
+      .find((row) => row.getAttribute("href")?.startsWith("#/calls/"));
+    if (!link) throw new Error("no event opens a call");
+    fireEvent.click(link);
+    await settle();
+
+    expect(router.state.location.pathname).toMatch(/^\/calls\/\d+$/);
+    expect(trail().textContent).toBe("Sentinel›Decisions›Call");
+    expect(currentTab()).toEqual(["Decisions"]);
   });
 
   it("asks the server for the call by its number alone", async () => {
@@ -128,18 +219,16 @@ describe("a call's page", () => {
     answer(CALL);
     await renderPage("3");
 
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe(
-      "Call exch-81"
+    expect(name().textContent).toBe("Call exch-81");
+    expect(about().textContent).toBe(
+      "Agent call of opening:997d1260 · ended Jun 1 15:44:30"
     );
-    expect(facts()).toEqual([
-      ["Type", "agent"],
-      ["Session", "opening:997d1260"],
-      ["Ended", "Jun 1 15:44:30"],
-      ["Last stage", "tool_call"],
+    // what it is counted as says no more than its outcome, so isn't said
+    expect(figures()).toEqual([
       ["Outcome", "reject"],
-      ["Counted as", "reject"],
       ["Judging time", "450ms"],
     ]);
+    expect(count()?.textContent).toBe("3 steps");
     expect(headers()).toEqual([
       "Step",
       "Stage",
@@ -157,28 +246,28 @@ describe("a call's page", () => {
 
   it("links an agent's call to its session, and a sample's call to its session and its sample", async () => {
     answer(CALL);
-    const router = await renderPage("3");
-    expect(within(fact("Session")).getByRole("link").getAttribute("href")).toBe(
-      "/sessions/2"
-    );
+    await renderPage("3");
+    expect(
+      within(about())
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")])
+    ).toEqual([["opening:997d1260", "/sessions/2"]]);
     cleanup();
 
     answer({ ...CALL, call: sampleCall() });
     await renderPage("4");
 
-    expect(facts().slice(0, 4)).toEqual([
-      ["Type", "eval"],
-      ["Session", "weather_report"],
-      ["Sample", "4 · epoch 1"],
-      ["Attempt", "2"],
+    expect(about().textContent).toBe(
+      "Eval call of weather_report · 4 · epoch 1 · attempt 2 · ended Jun 1 15:45:07"
+    );
+    expect(
+      within(about())
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")])
+    ).toEqual([
+      ["weather_report", "/sessions/3"],
+      ["4 · epoch 1", "/sessions/samples/5"],
     ]);
-    expect(within(fact("Session")).getByRole("link").getAttribute("href")).toBe(
-      "/sessions/3"
-    );
-    expect(within(fact("Sample")).getByRole("link").getAttribute("href")).toBe(
-      "/sessions/samples/5"
-    );
-    expect(router.state.location.pathname).toBe("/calls/3");
   });
 
   it("links nothing the server no longer holds, and says what it left out", async () => {
@@ -193,17 +282,14 @@ describe("a call's page", () => {
     });
     await renderPage("4");
 
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe(
-      "Call "
+    expect(name().textContent).toBe("Call");
+    expect(within(about()).queryByRole("link")).toBeNull();
+    expect(about().textContent).toContain(
+      "Eval call of weather_report · id not shown · epoch 1"
     );
-    expect(within(fact("Session")).queryByRole("link")).toBeNull();
-    expect(within(fact("Sample")).queryByRole("link")).toBeNull();
-    // the session by its task alone: the sample has its own line
-    expect(fact("Session").textContent).toBe("weather_report");
-    expect(fact("Sample").textContent).toBe("id not shown · epoch 1");
     // and why, for whoever hovers
     expect(
-      within(fact("Sample")).getByText("id not shown").getAttribute("title")
+      within(about()).getByText("id not shown").getAttribute("title")
     ).toBeTruthy();
   });
 
@@ -211,24 +297,38 @@ describe("a call's page", () => {
     answer({ ...CALL, call: sampleCall({ task: null }) });
     await renderPage("4");
 
-    const link = within(fact("Session")).getByRole("link");
-    expect(link.textContent).toBe("task not shown");
+    const [link] = within(about()).getAllByRole("link");
+    expect(link?.textContent).toBe("task not shown");
+    expect(trail().textContent).toBe(
+      "Sentinel›Sessions›task not shown›Sample 4›Call"
+    );
+  });
+
+  it("says what a call is counted as only where that differs from its outcome", async () => {
+    answer({
+      ...CALL,
+      call: sampleCall({ outcome: "proceed", mark: "reject" }),
+    });
+    await renderPage("4");
+
+    expect(figures().map(([label]) => label)).toEqual([
+      "Outcome",
+      "Counted as",
+      "Judging time",
+    ]);
+    expect(figures()[1]).toEqual(["Counted as", "reject"]);
   });
 
   it("says why a call the sentinel refused ended, with no step to list", async () => {
     answer({ ...NO_CALL, call: refusedCall() });
     await renderPage("1");
 
-    expect(facts()).toEqual([
-      ["Type", "—none"],
-      ["Session", "—none"],
-      ["Ended", "May 30 13:30:00"],
-      ["Last stage", "—none"],
-      ["Outcome", "not judged"],
-      ["Reason", "busy"],
-      ["Counted as", "error"],
+    expect(about().textContent).toBe("Call · ended May 30 13:30:00");
+    expect(figures()).toEqual([
+      ["Outcome", "not judged · busy"],
       ["Judging time", "—none"],
     ]);
+    expect(count()?.textContent).toBe("");
     expect(
       within(main()).getByText("The sentinel began no step of this call.")
     ).toBeTruthy();
@@ -262,11 +362,7 @@ describe("a call's page", () => {
     answer({ ...CALL, steps_begun: 40 });
     await renderPage("3");
 
-    expect(
-      within(main()).getByText(
-        "The first 3 of the 40 steps the sentinel began are listed."
-      )
-    ).toBeTruthy();
+    expect(count()?.textContent).toBe("First 3 of 40 steps");
   });
 
   it("opens nothing from a step's row", async () => {
@@ -292,12 +388,11 @@ describe("a call's page", () => {
 
       expect(
         within(main()).getByRole("heading", {
+          level: 2,
           name: "This call is not held any more",
         })
       ).toBeTruthy();
-      expect(
-        within(main()).getByRole("link", { name: "← Calls" })
-      ).toBeTruthy();
+      expect(trail().textContent).toBe("Sentinel›Calls›Call");
       expect(within(main()).queryByRole("grid")).toBeNull();
       expect(asked).toEqual(id === "77" ? ["?number=77"] : []);
     }
@@ -375,9 +470,7 @@ describe("a call's page", () => {
     await router.navigate("/calls/3");
     await settle();
 
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe(
-      "Call exch-81"
-    );
+    expect(name().textContent).toBe("Call exch-81");
   });
 
   it("shows a call of the server that started again where the calls are listed for the first time after it did", async () => {
@@ -402,9 +495,7 @@ describe("a call's page", () => {
     await router.navigate("/calls/3");
     await settle();
 
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe(
-      "Call exch-81"
-    );
+    expect(name().textContent).toBe("Call exch-81");
   });
 
   it("never shows what an earlier visit to a call's page read, on coming back to it", async () => {

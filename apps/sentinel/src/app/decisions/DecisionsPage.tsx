@@ -12,9 +12,10 @@ import marked from "../overview/Marked.module.css";
 import marks from "../overview/Marks.module.css";
 import { Missing } from "../overview/OverviewTable";
 import { useRecentEvents } from "../server/polled";
+import { arrivedFrom } from "../shell/where";
 
 import { Monitors, monitorsText } from "./Monitors";
-import { heldNote, KINDS, reasonText, SERIES } from "./recent";
+import { heldTally, KINDS, reasonText, SERIES } from "./recent";
 
 const HINT =
   "The latest steps the sentinel rejected or ended a run at, and calls it failed to judge, since the server started. A row opens its call's page, once the call has ended and while the server holds it.";
@@ -142,7 +143,9 @@ export const DecisionsPage: FC = () => {
   const { data, failing } = useRecentEvents();
   const navigate = useNavigate();
   const open = (event: RecentEvent): void => {
-    if (event.call_number !== null) navigate(callPath(event.call_number));
+    if (event.call_number !== null) {
+      navigate(callPath(event.call_number), arrivedFrom("decisions"));
+    }
   };
   return (
     <ListPage
@@ -158,7 +161,8 @@ export const DecisionsPage: FC = () => {
       unread="The recent decisions could not be read."
       none="No rejects, terminates or errors since the server started."
       what="events"
-      note={data && heldNote(data.events.length, data.total)}
+      one="event"
+      tally={data && heldTally(data.events.length, data.total)}
     />
   );
 };

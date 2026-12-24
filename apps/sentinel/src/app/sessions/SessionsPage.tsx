@@ -10,7 +10,7 @@ import { Choice } from "../shell/Choice";
 
 import { countColumns } from "./counts";
 import { EvalId, SessionName, sessionText } from "./RunName";
-import { heldNote, isActive, sessionPath } from "./sessions";
+import { heldTally, isActive, sessionPath } from "./sessions";
 
 const HINT =
   "The evals that have registered a task with this server and the agents it has judged calls for since it started, the one that started latest first. A row opens the session's own page.";
@@ -28,7 +28,7 @@ const active = (session: SessionInfo): number | null =>
 const COLUMNS: ListColumn<SessionInfo>[] = [
   {
     header: "Name",
-    help: "An eval by the task it runs. An agent by 8 digits that tell it apart: of the name its caller sent, or of how its conversation opens.",
+    help: "An eval by the task it runs. An agent by the 8 digits the server knows it by.",
     kind: "text",
     value: sessionText,
     cell: (session) => (
@@ -148,7 +148,8 @@ export const SessionsPage: FC = () => {
       unread="The sessions could not be read."
       none="No eval has registered a task and no call has ended since the server started, so there is no session to list yet."
       what="sessions"
-      note={data && heldNote(data.sessions.length, data.total)}
+      one="session"
+      tally={data && heldTally(data.sessions.length, data.total)}
     />
   );
 };

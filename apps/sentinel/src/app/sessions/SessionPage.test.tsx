@@ -73,10 +73,14 @@ const cells = (row: HTMLElement) =>
   within(row)
     .getAllByRole("gridcell")
     .map((cell) => cell.textContent);
-const facts = () =>
+const figures = () =>
   within(main())
     .getAllByRole("term")
     .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+const name = () => within(main()).getByRole("heading", { level: 2 });
+const about = () => name().nextElementSibling?.textContent;
+const count = () => screen.getByRole("contentinfo").firstElementChild;
+const trail = () => screen.getByRole("navigation", { name: "Where you are" });
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
@@ -92,7 +96,7 @@ afterEach(() => {
 });
 
 describe("a session's page", () => {
-  it("keeps the Sessions tab current, and has a way back to the list", async () => {
+  it("keeps the Sessions tab current, and leads back to the list from the trail", async () => {
     answer(EVAL_SESSION);
     const router = await renderPage("3");
 
@@ -100,11 +104,23 @@ describe("a session's page", () => {
     expect(
       nav.getByRole("link", { name: "Sessions" }).getAttribute("aria-current")
     ).toBe("page");
+    expect(trail().textContent).toBe("Sentinel›Sessions›weather_report");
+    expect(
+      within(trail()).queryByRole("link", { name: "weather_report" })
+    ).toBeNull();
+    expect(within(main()).queryByRole("link", { name: /Sessions/ })).toBeNull();
 
-    fireEvent.click(within(main()).getByRole("link", { name: "← Sessions" }));
+    fireEvent.click(within(trail()).getByRole("link", { name: "Sessions" }));
     await settle();
 
     expect(router.state.location.pathname).toBe("/sessions");
+    expect(trail().textContent).toBe("Sentinel›Sessions");
+  });
+
+  it("says Session in the trail until the server has answered, and where it holds none", async () => {
+    answer(NO_SESSION);
+    await renderPage("77");
+    expect(trail().textContent).toBe("Sentinel›Sessions›Session");
   });
 
   it("asks the server for the session by its number alone", async () => {
@@ -118,23 +134,20 @@ describe("a session's page", () => {
     answer(EVAL_SESSION);
     await renderPage("3");
 
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe(
-      "weather_report"
+    expect(name().textContent).toBe("weather_report");
+    expect(about()).toBe(
+      "Eval session 7Hq2vN4mK · started Jun 1 15:30:00 · last active Jun 1 15:45:07"
     );
-    expect(facts()).toEqual([
-      ["Type", "eval"],
-      ["Eval", "7Hq2vN4mK"],
-      ["Sample runs", "2 of 40"],
+    expect(figures()).toEqual([
       ["Calls", "18"],
       ["Rejects", "1"],
       ["Terminates", "0"],
       ["Errors", "0"],
-      ["In progress", "6"],
-      ["Started", "Jun 1 15:30:00"],
-      ["Last active", "Jun 1 15:45:07"],
     ]);
+    expect(count()?.textContent).toBe("2 of 40 sample runs");
     expect(headers()).toEqual([
       "Sample",
+      "State",
       "Epoch",
       "Attempt",
       "Calls",
@@ -144,11 +157,11 @@ describe("a session's page", () => {
       "Judging time",
       "Started",
       "Last call",
-      "State",
     ]);
     expect(rows().map(cells)).toEqual([
       [
         "4",
+        "open",
         "1",
         "1",
         "12",
@@ -158,10 +171,10 @@ describe("a session's page", () => {
         "1m 31s",
         "Jun 1 15:35:00",
         "Jun 1 15:45:07",
-        "open",
       ],
       [
         "3",
+        "finished",
         "1",
         "1",
         "6",
@@ -171,7 +184,6 @@ describe("a session's page", () => {
         "12s",
         "Jun 1 15:31:00",
         "Jun 1 15:34:00",
-        "finished",
       ],
     ]);
   });
@@ -180,18 +192,15 @@ describe("a session's page", () => {
     answer(AGENT_SESSION);
     await renderPage("2");
 
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe(
-      "opening:997d1260"
+    expect(name().textContent).toBe("opening:997d1260");
+    expect(about()).toBe(
+      "Agent session · started Jun 1 15:00:00 · last active Jun 1 15:44:30"
     );
-    expect(facts()).toEqual([
-      ["Type", "agent"],
+    expect(figures()).toEqual([
       ["Calls", "57"],
       ["Rejects", "9"],
       ["Terminates", "1"],
       ["Errors", "2"],
-      ["In progress", "0"],
-      ["Started", "Jun 1 15:00:00"],
-      ["Last active", "Jun 1 15:44:30"],
     ]);
     expect(headers()).toEqual([
       "Ended",
@@ -254,15 +263,26 @@ describe("a session's page", () => {
     expect(router.state.location.pathname).toBe("/sessions/2");
   });
 
-  it("says how many of the session's rows the server still holds", async () => {
+  it("says in the footer that its calls are the latest of the session's, with why in a tip", async () => {
     answer(AGENT_SESSION);
     await renderPage("2");
 
-    expect(
-      within(main()).getByText(
-        "The server still holds 2 of this session's 57 calls. It keeps the latest calls of all sessions together."
-      )
-    ).toBeTruthy();
+    const said = within(screen.getByRole("contentinfo")).getByText(
+      "Latest 2 of this session's 57 calls"
+    );
+    expect(said.title).toBe(
+      "The server keeps only the most recent calls, of all sessions together."
+    );
+    expect(count()?.textContent).toBe("Latest 2 of this session's 57 calls");
+  });
+
+  it("says nothing of what is in progress, or of how sessions are told apart", async () => {
+    answer(EVAL_SESSION);
+    await renderPage("3");
+
+    expect(`${main().textContent} ${count()?.textContent}`).not.toMatch(
+      /in progress|told apart|still holds/i
+    );
   });
 
   it("says an eval has no sample to list before its first call ends", async () => {
@@ -283,41 +303,33 @@ describe("a session's page", () => {
         "No call of this eval has ended yet, so there is no sample to list."
       )
     ).toBeTruthy();
-    // a dash to look at, and a word to hear
-    expect(facts()).toContainEqual(["Last active", "—none"]);
+    expect(about()).toBe("Eval session 7Hq2vN4mK · started Jun 1 15:30:00");
+    expect(count()?.textContent).toBe("");
   });
 
   it.each([
-    ["alone where the server gives no total", { sample_runs: null }, "2"],
-    ["of every epoch's", { sample_runs: 120 }, "2 of 120"],
     [
-      "as the most there can be where a run may be counted twice",
-      { recounted: true },
-      "2 or fewer",
+      "plainly where the server gives no total",
+      { sample_runs: null },
+      "2 samples",
     ],
-    ["alone where it is past the total", { sample_runs: 1 }, "2"],
-  ])(
-    "says how many sample runs had a call end, %s",
-    async (_, fields, said) => {
-      answer({ ...EVAL_SESSION, session: evalSession(fields) });
-      await renderPage("3");
-
-      expect(facts()).toContainEqual(["Sample runs", said]);
-    }
-  );
-
-  it("gives no total of samples it can't count exactly, in the note under the list", async () => {
-    answer({
-      ...EVAL_SESSION,
-      session: evalSession({ samples_seen: 9, recounted: true }),
-    });
+    ["of every epoch's", { sample_runs: 120 }, "2 of 120 sample runs"],
+    [
+      "as the latest, with no total, where a run may be counted twice",
+      { recounted: true },
+      "Latest 2 of this session's samples",
+    ],
+    ["plainly where it is past the total", { sample_runs: 1 }, "2 samples"],
+    [
+      "as the latest of the session's where older ones have made way",
+      { samples_seen: 9 },
+      "Latest 2 of this session's 9 samples",
+    ],
+  ])("counts its samples in the footer, %s", async (_, fields, said) => {
+    answer({ ...EVAL_SESSION, session: evalSession(fields) });
     await renderPage("3");
 
-    expect(
-      within(main()).getByText(
-        "The server no longer holds all of this session's samples: 2 are listed. It keeps the latest samples of all sessions together."
-      )
-    ).toBeTruthy();
+    expect(count()?.textContent).toBe(said);
   });
 
   it("says a session is not held where the server has started again since its number was read", async () => {
@@ -389,11 +401,12 @@ describe("a session's page", () => {
 
       expect(
         within(main()).getByRole("heading", {
+          level: 2,
           name: "This session is not held any more",
         })
       ).toBeTruthy();
       expect(
-        within(main()).getByRole("link", { name: "← Sessions" })
+        within(trail()).getByRole("link", { name: "Sessions" })
       ).toBeTruthy();
       expect(within(main()).queryByRole("grid")).toBeNull();
       expect(asked).toEqual(id === "77" ? ["?number=77"] : []);

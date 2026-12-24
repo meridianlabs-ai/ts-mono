@@ -13,9 +13,10 @@ import {
   type ExtendedColumnDef,
 } from "@tsmono/inspect-components/dataGrid";
 
-import { clock, dayOf, formatCount, shortDay } from "../overview/calls";
+import { clock, dayOf, formatCount, plural, shortDay } from "../overview/calls";
 import { Missing, StaleNote } from "../overview/OverviewTable";
 import table from "../overview/Tables.module.css";
+import { PageCount } from "../shell/pageCount";
 
 import styles from "./ListPage.module.css";
 import { arrange, CellKind, ListColumn } from "./rows";
@@ -38,7 +39,7 @@ interface ListPageProps<Row> {
   picking?: string;
   /** Said in the grid where the page's own filter shows none. */
   nonePicked?: string;
-  /** Sits at the end of the bar. */
+  /** The page's own filter's control, shown in the footer before the count. */
   control?: ReactNode;
   /**
    * How to go to a row's own page, for a list whose rows open one, and where
@@ -59,10 +60,22 @@ interface ListPageProps<Row> {
   none: string;
   /** What the rows are, in the plural: "calls". */
   what: string;
-  /** Said in the bar where the server has more rows than it holds. */
-  note?: string;
+  /** What one row is: "call". */
+  one: string;
+  /**
+   * Said in the footer in place of the plain count, "58 calls", while no
+   * filter hides a row: where the rows are the latest of more, or of a known
+   * number to come. `tip` says why, in a hover tip.
+   */
+  tally?: Tally;
   /** Set on the page, as for the colours of the chart's marks. */
   className?: string;
+}
+
+/** How many rows a list has, in words, and a hover tip saying why. */
+export interface Tally {
+  text: string;
+  tip?: string;
 }
 
 const FILTER_TYPE: Record<CellKind, FilterType> = {
@@ -145,8 +158,8 @@ const selectingInARow = (): boolean => {
 
 /**
  * A page that is one list of rows the server holds, filling the window
- * under the tabs: the grid, under a bar where there is a count or a control
- * to show. It has no heading, as its tab says which page it is. A row opens
+ * under the top bar: the grid alone, with how many rows it has said in the
+ * footer. It has no heading, as the trail says which page it is. A row opens
  * its own page where the list says where that is. A column's
  * header sorts by it and filters it; with neither, the rows are in the
  * server's order. Busy until the first answer, and saying so where that
@@ -169,7 +182,8 @@ export const ListPage = <Row extends RowData>({
   unread,
   none,
   what,
-  note,
+  one,
+  tally,
   className,
 }: ListPageProps<Row>): ReactElement => {
   const hintId = useId();
@@ -186,21 +200,20 @@ export const ListPage = <Row extends RowData>({
   const shown = arrange(picked, columns, sorting, filters);
   const listed = held.length > 0;
   const hidden = shown.length < held.length;
-  const count = [
-    listed && hidden
-      ? `Showing ${formatCount(shown.length)} of ${formatCount(held.length)} ${what}.`
-      : undefined,
-    listed ? note : undefined,
-  ]
-    .filter((part) => part !== undefined)
-    .join(" ");
+  const count: Tally | undefined = !listed
+    ? undefined
+    : hidden
+      ? {
+          text: `Showing ${formatCount(shown.length)} of ${plural(held.length, one, what)}`,
+        }
+      : (tally ?? { text: plural(held.length, one, what) });
 
   const empty = !filtering
     ? (nonePicked ?? none)
     : picked.length === 0 && nonePicked !== undefined
       ? nonePicked
       : picked.length < held.length
-        ? `No ${what} pass both the choice above and the column filters.`
+        ? `No ${what} pass both the choice below and the column filters.`
         : `No ${what} pass the column filters.`;
 
   const when = JSON.stringify([rows === undefined, sorting, filters, picking]);
@@ -229,21 +242,23 @@ export const ListPage = <Row extends RowData>({
       <p id={hintId} className="visually-hidden">
         {hint}
       </p>
-      {(count !== "" || filtering || Boolean(control)) && (
-        <div className={styles.bar}>
-          {count !== "" && <p className={styles.note}>{count}</p>}
-          {filtering && (
-            <button
-              type="button"
-              className={styles.clear}
-              onClick={() => setFilters({})}
-            >
-              Clear column filters
-            </button>
-          )}
-          {control && <div className={styles.control}>{control}</div>}
-        </div>
-      )}
+      <PageCount>
+        {listed && control}
+        {count && (
+          <span className={styles.count} title={count.tip}>
+            {count.text}
+          </span>
+        )}
+        {filtering && (
+          <button
+            type="button"
+            className={styles.clear}
+            onClick={() => setFilters({})}
+          >
+            Clear column filters
+          </button>
+        )}
+      </PageCount>
       {rows === undefined && failing ? (
         <p className={clsx(table.message, styles.message)}>{unread}</p>
       ) : rows?.length === 0 ? (

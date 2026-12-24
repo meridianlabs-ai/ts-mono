@@ -8,8 +8,8 @@ Overview's tables.
 
 ## What it shows
 
-One list, that fills the window under the tabs with a grid and has no
-heading, as its tab says which page it is. It is laid out, sorted and
+One list, that fills the window under the top bar with a grid and has no
+heading, as the trail and its tab say which page it is. It is laid out, sorted and
 filtered as every list is: see "List pages" in `shell.md`.
 
 | Column | Shows | From |
@@ -39,10 +39,10 @@ that ends a drag across a row's text opens nothing.
 The Type column's filter does it: it offers `reject`, `terminate` and
 `error` to pick from, and shows the rows whose type is the one picked. Stage
 and Reason offer their values the same way. New events arriving keep what
-was picked, and the bar says how many rows are showing of those held.
+was picked, and the footer says how many rows are showing of those held.
 
 **How many.** The server holds 500 at most. Where older ones have made way, the
-bar says how many are shown of how many there have been.
+footer reads "Latest 500 of 1,234 events".
 
 **Rows** are keyed by the server's `number` for the event, which it never
 gives twice, so a row stays the same row as newer ones arrive above it.
@@ -52,7 +52,7 @@ gives twice, so a row stays the same row as newer ones arrive above it.
 | State | Shows |
 |---|---|
 | Before the first answer | The list busy, and "Loading…" in the grid |
-| No events | "No rejects, terminates or errors since the server started.", with no grid and no bar |
+| No events | "No rejects, terminates or errors since the server started.", with no grid and no count |
 | The first answer failed, or was not the shape expected | "The recent decisions could not be read." |
 | An update failed | The last rows, dimmed, and a note for screen readers that they are from before it |
 

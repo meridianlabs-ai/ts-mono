@@ -4,12 +4,12 @@ import { Outlet, useLocation, useMatches } from "react-router";
 
 import { useMountEffect } from "@tsmono/react/hooks";
 
-import { LiveContext } from "../server/live";
-import { usePollHealth, useRefetchPolled, useStatus } from "../server/polled";
+import { useOutOfTouch, useStatus } from "../server/polled";
 
 import { Footer } from "./Footer";
-import { Header } from "./Header";
+import { Header, Place } from "./Header";
 import { NoticeBand } from "./NoticeBand";
+import { PageCountSlot } from "./pageCount";
 import styles from "./Shell.module.css";
 import { useNow } from "./useNow";
 
@@ -21,6 +21,8 @@ export interface PageHandle {
   fill?: boolean;
   /** What the page is called, said to a screen reader on arriving at it. */
   name?: string;
+  /** Where the page is, for the header's trail and the tab it marks. */
+  place?: Place;
 }
 
 const showsNotice = (handle: unknown): boolean =>
@@ -64,10 +66,11 @@ const Arrival: FC<{
 };
 
 export const Shell: FC = () => {
-  const [live, setLive] = useState(true);
-  const { data } = useStatus(live);
-  const { updatedAt, failure } = usePollHealth();
-  const refetchPolled = useRefetchPolled();
+  const { data } = useStatus();
+  const outOfTouch = useOutOfTouch();
+  // The footer's place for the count of the grid in view, which the page puts
+  // there.
+  const [countSlot, setCountSlot] = useState<HTMLElement | null>(null);
   const now = useNow(1000);
   // Held here, not in the band, so a page without the band keeps it dismissed.
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -82,14 +85,9 @@ export const Shell: FC = () => {
   const fromRef = useRef<string | null>(null);
   const notice = data?.notice ?? null;
 
-  const handleLiveChange = (next: boolean): void => {
-    setLive(next);
-    if (next) refetchPolled();
-  };
-
   return (
     <div className={styles.shell}>
-      <Header status={data} now={now} />
+      <Header />
       {/* Always there, so a notice that arrives with a later poll is
           announced, politely; empty, it takes no space. */}
       <div role="status" aria-label="Notice">
@@ -109,16 +107,15 @@ export const Shell: FC = () => {
           fromRef={fromRef}
           pageRef={pageRef}
         />
-        <LiveContext.Provider value={live}>
+        <PageCountSlot value={countSlot}>
           <Outlet />
-        </LiveContext.Provider>
+        </PageCountSlot>
       </main>
       <Footer
-        updatedAt={updatedAt}
-        failure={failure}
+        status={data}
+        outOfTouch={outOfTouch}
         now={now}
-        live={live}
-        onLiveChange={handleLiveChange}
+        countRef={setCountSlot}
       />
     </div>
   );

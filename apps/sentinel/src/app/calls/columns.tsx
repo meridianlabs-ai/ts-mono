@@ -11,6 +11,7 @@ import marked from "../overview/Marked.module.css";
 import { Missing } from "../overview/OverviewTable";
 import { client, RunName, runText } from "../sessions/RunName";
 import { sessionPath } from "../sessions/sessions";
+import { arrivedFrom, From } from "../shell/where";
 
 import {
   callPath,
@@ -81,8 +82,8 @@ const whose = (linked: boolean): ListColumn<EndedCall>[] => [
   {
     header: "Session",
     help: linked
-      ? "Whose call it was. An eval's by its task, the sample's id and its epoch. An agent's by 8 digits that tell it apart. The name opens the session's page."
-      : "Whose call it was: the agent's session, by 8 digits that tell it apart.",
+      ? "Whose call it was. An eval's by its task, the sample's id and its epoch. An agent's by the 8 digits the server knows it by. The name opens the session's page."
+      : "Whose call it was: the agent's session, by the 8 digits the server knows it by.",
     kind: "text",
     value: runText,
     cell: (call) => <Whose call={call} linked={linked} />,
@@ -188,13 +189,15 @@ const callHref = (call: EndedCall): string => `#${callPath(call.number)}`;
 /**
  * How a list of calls opens a call's page from its row. The row is a link
  * where `linked`, which a list whose cells hold links of their own can't be.
+ * `from` says which list it is, for the call's page to say it is under it.
  */
 export const useOpenCall = (
-  linked: boolean
+  linked: boolean,
+  from?: From
 ): { href?: (call: EndedCall) => string; open: (call: EndedCall) => void } => {
   const navigate = useNavigate();
   const open = (call: EndedCall): void => {
-    navigate(callPath(call.number));
+    navigate(callPath(call.number), from && arrivedFrom(from));
   };
   return linked ? { href: callHref, open } : { open };
 };

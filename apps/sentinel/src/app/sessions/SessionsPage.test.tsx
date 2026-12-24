@@ -60,6 +60,7 @@ const renderPage = async () => {
 };
 
 const card = () => screen.getByRole("region", { name: "Sessions" });
+const footer = () => screen.getByRole("contentinfo");
 const table = () => within(card()).getByRole("grid");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 const cells = (row: HTMLElement) =>
@@ -205,13 +206,15 @@ describe("the Sessions page", () => {
   it("shows every session until asked for the active ones, which are those with something in progress", async () => {
     answer(SESSIONS);
     await renderPage();
-    const shown = within(card()).getByRole("group", { name: "Sessions shown" });
+    const shown = within(footer()).getByRole("group", {
+      name: "Sessions shown",
+    });
     expect(names()).toHaveLength(3);
 
     fireEvent.click(within(shown).getByRole("button", { name: "Active" }));
 
     expect(names()).toEqual(["weather_report", "session:4be19c02"]);
-    expect(within(card()).getByText("Showing 2 of 3 sessions.")).toBeTruthy();
+    expect(within(footer()).getByText("Showing 2 of 3 sessions")).toBeTruthy();
 
     fireEvent.click(within(shown).getByRole("button", { name: "All" }));
 
@@ -289,9 +292,7 @@ describe("the Sessions page", () => {
     await renderPage();
 
     expect(
-      within(card()).getByText(
-        "The latest 2 of 1,234 sessions. When the list is full, a session that has finished is dropped first, the one idle longest."
-      )
+      within(footer()).getByText("Latest 2 of 1,234 sessions")
     ).toBeTruthy();
   });
 

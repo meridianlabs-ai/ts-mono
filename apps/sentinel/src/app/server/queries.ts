@@ -13,58 +13,44 @@ import type { CallsWindow } from "../../types/api-types";
 
 export const POLL_MS = 5000;
 
-// What every query the Live / Paused control governs shares. The footer and
-// the Live switch find these queries by their meta.
-interface PolledOptions {
-  meta: { polled: true };
-  retry: false;
-  refetchInterval: number | false;
-  refetchOnWindowFocus: boolean;
-  refetchOnReconnect: boolean;
-  refetchOnMount: boolean;
-}
-
-const polled = (live: boolean): PolledOptions => ({
+// What every query read again every few seconds shares. The footer's chip
+// finds these queries by their meta.
+const POLLED = {
   meta: { polled: true },
   // The interval is the retry: a failed poll is simply followed by the next.
   retry: false,
-  refetchInterval: live ? POLL_MS : false,
-  // Paused freezes the screen, so a focus, reconnect or return to the page
-  // must not refetch. A page with nothing to show yet still fetches once.
-  refetchOnWindowFocus: live,
-  refetchOnReconnect: live,
-  refetchOnMount: live,
-});
+  refetchInterval: POLL_MS,
+} as const;
 
 export const isPolled = (query: Query): boolean => query.meta?.polled === true;
 
-export const statusOptions = (api: SentinelUiApi, live: boolean) =>
+export const statusOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["status"] as const,
     queryFn: () => api.getStatus(),
-    ...polled(live),
+    ...POLLED,
   });
 
-export const inFlightOptions = (api: SentinelUiApi, live: boolean) =>
+export const inFlightOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["in-flight"] as const,
     queryFn: () => api.getInFlight(),
-    ...polled(live),
+    ...POLLED,
   });
 
-export const decisionsOptions = (api: SentinelUiApi, live: boolean) =>
+export const decisionsOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["decisions"] as const,
     queryFn: () => api.getDecisions(),
-    ...polled(live),
+    ...POLLED,
   });
 
-export const recentEventsOptions = (api: SentinelUiApi, live: boolean) =>
+export const recentEventsOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["recent-events"] as const,
     queryFn: async ({ client }) =>
       fromAList(client, await api.getRecentEvents()),
-    ...polled(live),
+    ...POLLED,
   });
 
 /**
@@ -121,19 +107,15 @@ const ofTheSameServer = <Answer extends { since: string }>(
   return sameInstant(issued, answer.since) ? answer : none(issued);
 };
 
-export const sessionsOptions = (api: SentinelUiApi, live: boolean) =>
+export const sessionsOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["sessions"] as const,
     queryFn: async ({ client }) => fromAList(client, await api.getSessions()),
-    ...polled(live),
+    ...POLLED,
   });
 
 // Keyed by the session's number, so each session's page has its own answer.
-export const sessionOptions = (
-  api: SentinelUiApi,
-  live: boolean,
-  number: number
-) =>
+export const sessionOptions = (api: SentinelUiApi, number: number) =>
   queryOptions({
     queryKey: ["sessions", number] as const,
     queryFn: async ({ client, queryKey }) =>
@@ -143,16 +125,12 @@ export const sessionOptions = (
         await api.getSession(number),
         (since) => ({ since, session: null, samples: [], calls: [] })
       ),
-    ...polled(live),
+    ...POLLED,
     ...numbered,
   });
 
 // Keyed by the sample's number, as a session's page is by its session's.
-export const sampleOptions = (
-  api: SentinelUiApi,
-  live: boolean,
-  number: number
-) =>
+export const sampleOptions = (api: SentinelUiApi, number: number) =>
   queryOptions({
     queryKey: ["samples", number] as const,
     queryFn: async ({ client, queryKey }) =>
@@ -162,17 +140,13 @@ export const sampleOptions = (
         await api.getSample(number),
         (since) => ({ since, sample: null, session: null, calls: [] })
       ),
-    ...polled(live),
+    ...POLLED,
     ...numbered,
   });
 
 // Keyed by the call's number. A call that ended doesn't change, but it is
 // polled all the same, so that the page says when the server has let it go.
-export const callOptions = (
-  api: SentinelUiApi,
-  live: boolean,
-  number: number
-) =>
+export const callOptions = (api: SentinelUiApi, number: number) =>
   queryOptions({
     queryKey: ["calls", "one", number] as const,
     queryFn: async ({ client, queryKey }) =>
@@ -182,57 +156,48 @@ export const callOptions = (
         steps: [],
         steps_begun: 0,
       })),
-    ...polled(live),
+    ...POLLED,
     ...numbered,
   });
 
-export const endedCallsOptions = (api: SentinelUiApi, live: boolean) =>
+export const endedCallsOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["calls", "recent"] as const,
     queryFn: async ({ client }) => fromAList(client, await api.getEndedCalls()),
-    ...polled(live),
+    ...POLLED,
   });
 
-export const monitorsOptions = (api: SentinelUiApi, live: boolean) =>
+export const monitorsOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["monitors"] as const,
     queryFn: () => api.getMonitors(),
-    ...polled(live),
+    ...POLLED,
   });
 
-export const modelRolesOptions = (api: SentinelUiApi, live: boolean) =>
+export const modelRolesOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["model-roles"] as const,
     queryFn: () => api.getModelRoles(),
-    ...polled(live),
+    ...POLLED,
   });
 
-export const endpointsOptions = (api: SentinelUiApi, live: boolean) =>
+export const endpointsOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["endpoints"] as const,
     queryFn: () => api.getEndpoints(),
-    ...polled(live),
+    ...POLLED,
   });
 
 // Keyed by window, so a change of window fetches only the calls. Until the new
 // window answers, the last window's chart stays (as placeholder data). Each
-// window's last answer is kept for the whole visit (there are only four), so
-// while Paused, choosing a window shows what it last had, however old, and
-// fetches only a window never fetched.
-export const callsOptions = (
-  api: SentinelUiApi,
-  live: boolean,
-  window: CallsWindow
-) =>
+// window's last answer is kept for the whole visit (there are only four).
+export const callsOptions = (api: SentinelUiApi, window: CallsWindow) =>
   queryOptions({
     queryKey: ["calls", window] as const,
     queryFn: () => api.getCalls(window),
     placeholderData: keepPreviousData,
     gcTime: Infinity,
-    ...polled(live),
-    // A change of key refetches a stale query whatever refetchOnMount says,
-    // so while Paused nothing counts as stale.
-    staleTime: live ? 0 : Infinity,
+    ...POLLED,
   });
 
 // One retry, after a second, so a failure shows quickly; the card offers Try

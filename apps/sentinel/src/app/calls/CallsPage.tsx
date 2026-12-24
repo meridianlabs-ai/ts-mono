@@ -5,7 +5,7 @@ import marks from "../overview/Marks.module.css";
 import { useEndedCalls } from "../server/polled";
 
 import { callColumns, callId, useOpenCall } from "./columns";
-import { heldNote } from "./ended";
+import { heldTally } from "./ended";
 
 const HINT =
   "The agent model calls that ended latest, since the server started. A call in progress is not listed until it ends. A row opens the call's own page.";
@@ -16,7 +16,7 @@ const COLUMNS = callColumns("linked");
 export const CallsPage: FC = () => {
   const { data, failing } = useEndedCalls();
   // The session's name is a link of its own, so the row is none.
-  const opens = useOpenCall(false);
+  const opens = useOpenCall(false, "calls");
   return (
     <ListPage
       title="Recent calls"
@@ -31,7 +31,8 @@ export const CallsPage: FC = () => {
       unread="The recent calls could not be read."
       none="No call has ended since the server started."
       what="calls"
-      note={data && heldNote(data.calls.length, data.total)}
+      one="call"
+      tally={data && heldTally(data.calls.length, data.total)}
     />
   );
 };

@@ -4,8 +4,15 @@ import { Link, useParams } from "react-router";
 import type { CallResponse, EndedCall } from "../../types/api-types";
 import { Monitors, monitorsText } from "../decisions/Monitors";
 import { STAGES } from "../list/choices";
-import { Back, Code, Detail, Fact, Instead, NotHeld } from "../list/Detail";
-import { Figure, ListPage, Name, Time } from "../list/ListPage";
+import {
+  Code,
+  Detail,
+  Figure as Headline,
+  Instead,
+  NotHeld,
+  When,
+} from "../list/Detail";
+import { Figure, ListPage, Name } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
 import { formatDuration } from "../overview/calls";
 import { Mark } from "../overview/CallsChart";
@@ -13,14 +20,14 @@ import marked from "../overview/Marked.module.css";
 import marks from "../overview/Marks.module.css";
 import { Missing } from "../overview/OverviewTable";
 import { useCall } from "../server/polled";
-import { client, SampleOf, SessionOf } from "../sessions/RunName";
+import { SampleOf, SessionOf } from "../sessions/RunName";
 import { pageNumber, samplePath, sessionPath } from "../sessions/sessions";
 
 import { countedText, outcomeText, reasonText } from "./ended";
 import {
   DECISIONS,
   decisionText,
-  keptNote,
+  keptTally,
   numbered,
   NumberedStep,
 } from "./steps";
@@ -108,15 +115,10 @@ const COLUMNS: ListColumn<NumberedStep>[] = [
 
 const stepId = (step: NumberedStep): string => String(step.order);
 
-const BACK = <Back to="/calls">Calls</Back>;
-
-const Gone: FC = () => (
-  <NotHeld title="Call" back={BACK} what="call" whats="calls" />
-);
+const Gone: FC = () => <NotHeld title="Call" what="call" whats="calls" />;
 
 // The call's session by its name alone, opening the session's page where
-// the server held the session as the call ended. An eval's sample has a line
-// of its own.
+// the server held the session as the call ended.
 const Session: FC<{ call: EndedCall }> = ({ call }) =>
   call.session_number === null ? (
     <SessionOf named={call} />
@@ -136,46 +138,69 @@ const Sample: FC<{ call: EndedCall }> = ({ call }) =>
     </Link>
   );
 
-// Whose the call was, how far it got and what it came to.
-const Facts: FC<{ call: EndedCall }> = ({ call }) => {
-  const reason = reasonText(call);
+// Whose the call was, after what it is in the line under its name: "of
+// weather_report · 4 · epoch 1", the session and the sample each opening its
+// page.
+const Whose: FC<{ call: EndedCall }> = ({ call }) => (
+  <>
+    of{" "}
+    <Code>
+      <Session call={call} />
+      {call.named_by === "eval" && (
+        <>
+          {" · "}
+          <Sample call={call} />
+        </>
+      )}
+    </Code>
+  </>
+);
+
+// What the call is: an eval's, an agent's, or nobody's the server could tell.
+const kindOf = (call: EndedCall): string =>
+  call.named_by === null
+    ? "Call"
+    : call.named_by === "eval"
+      ? "Eval call"
+      : "Agent call";
+
+/**
+ * Whether the figures say what the Calls chart counts the call as: only
+ * where that says more than its outcome does. A call the sentinel rejected
+ * is counted as a reject, and one it failed to judge as an error, which the
+ * outcome already says.
+ */
+export const countedApart = (call: EndedCall): string | null => {
   const counted = countedText(call);
+  if (counted === null || counted === call.outcome) return null;
+  return call.outcome === null && counted === "error" ? null : counted;
+};
+
+// What the call came to, at the right of its name.
+const Figures: FC<{ call: EndedCall }> = ({ call }) => {
+  const reason = reasonText(call);
+  const counted = countedApart(call);
   return (
     <>
-      <Fact label="Type">{client(call) ?? <Missing />}</Fact>
-      <Fact label="Session">
-        <Code>
-          <Session call={call} />
-        </Code>
-      </Fact>
-      {call.named_by === "eval" && (
-        <Fact label="Sample">
-          <Code>
-            <Sample call={call} />
-          </Code>
-        </Fact>
+      <Headline label="Outcome">
+        {outcomeText(call)}
+        {reason !== null && <span className={marked.why}> · {reason}</span>}
+      </Headline>
+      {counted !== null && call.mark !== null && (
+        <Headline label="Counted as">
+          <svg aria-hidden="true" width={10} height={10} className={marked.key}>
+            <Mark series={call.mark} cx={5} cy={5} />
+          </svg>
+          {counted}
+        </Headline>
       )}
-      {call.attempt !== null && <Fact label="Attempt">{call.attempt}</Fact>}
-      <Fact label="Ended">
-        <Time at={Date.parse(call.ended)} />
-      </Fact>
-      <Fact label="Last stage">
-        {call.stage === null ? <Missing /> : <Code>{call.stage}</Code>}
-      </Fact>
-      <Fact label="Outcome">{outcomeText(call)}</Fact>
-      {reason !== null && (
-        <Fact label="Reason">
-          <Code>{reason}</Code>
-        </Fact>
-      )}
-      {counted !== null && <Fact label="Counted as">{counted}</Fact>}
-      <Fact label="Judging time">
+      <Headline label="Judging time" quiet={call.judging_time === null}>
         {call.judging_time === null ? (
           <Missing />
         ) : (
           formatDuration(call.judging_time)
         )}
-      </Fact>
+      </Headline>
     </>
   );
 };
@@ -196,7 +221,8 @@ const Steps: FC<{ data: CallResponse; failing: boolean }> = ({
     unread="The steps could not be read."
     none="The sentinel began no step of this call."
     what="steps"
-    note={keptNote(data.steps.length, data.steps_begun)}
+    one="step"
+    tally={keptTally(data.steps.length, data.steps_begun)}
   />
 );
 
@@ -204,11 +230,11 @@ const Held: FC<{ number: number }> = ({ number }) => {
   const { data, failing } = useCall(number);
   if (data === undefined) {
     return failing ? (
-      <Instead title="Call" back={BACK}>
+      <Instead title="Call">
         <p>The call could not be read.</p>
       </Instead>
     ) : (
-      <Instead title="Call" back={BACK} busy>
+      <Instead title="Call" busy>
         <p>Loading…</p>
       </Instead>
     );
@@ -217,9 +243,15 @@ const Held: FC<{ number: number }> = ({ number }) => {
   if (call === null) return <Gone />;
   return (
     <Detail
-      back={BACK}
-      name={<>Call {call.call_id !== null && <Code>{call.call_id}</Code>}</>}
-      facts={<Facts call={call} />}
+      name={call.call_id === null ? "Call" : `Call ${call.call_id}`}
+      tip={call.call_id === null ? undefined : `Call ${call.call_id}`}
+      kind={kindOf(call)}
+      id={call.named_by === null ? undefined : <Whose call={call} />}
+      about={[
+        ...(call.attempt === null ? [] : [`attempt ${call.attempt}`]),
+        <When key="ended" label="ended" at={call.ended} />,
+      ]}
+      figures={<Figures call={call} />}
     >
       <Steps data={data} failing={failing} />
     </Detail>
@@ -227,9 +259,9 @@ const Held: FC<{ number: number }> = ({ number }) => {
 };
 
 /**
- * One call's page: whose it was, how far it got and what it came to, over
- * each step the sentinel judged of it. A number the server holds no call
- * for, or an address that is no number, says the call is not held any more.
+ * One call's page: its name, whose it was and what it came to, over each
+ * step the sentinel judged of it. A number the server holds no call for, or
+ * an address that is no number, says the call is not held any more.
  */
 export const CallPage: FC = () => {
   const number = pageNumber(useParams().id);

@@ -1,14 +1,18 @@
-import { formatCount, plural } from "./calls";
+import type { Tally } from "../list/ListPage";
+import { latestOf } from "../list/tally";
 
 /**
- * Said where older rows have made way: "The latest 500 of 1,234 calls. Older
- * ones are in the record log, where the server writes one."
+ * Said where older rows have made way: "Latest 500 of 1,234 calls", with
+ * where the older ones are in a hover tip.
  */
-export const heldNote = (
+export const heldTally = (
   held: number,
   total: number,
   one: string
-): string | undefined =>
-  total > held
-    ? `The latest ${formatCount(held)} of ${plural(total, one)}. Older ones are in the record log, where the server writes one.`
-    : undefined;
+): Tally | undefined =>
+  latestOf(
+    held,
+    total,
+    one,
+    `The server keeps only the most recent ${one}s. Older ones are in the record log, where the server writes one.`
+  );
