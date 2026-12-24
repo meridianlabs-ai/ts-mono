@@ -253,11 +253,13 @@ describe("the monitors table", () => {
     ]);
   });
 
-  it("says a sentinel has no monitors, and where to look", async () => {
+  it("says a sentinel has no monitors", async () => {
     answer(withRows());
     await renderOverview();
     expect(within(card()).queryByRole("table")).toBeNull();
-    expect(card().textContent).toMatch(/has no monitors.*Decisions/);
+    expect(
+      within(card()).getByText("This sentinel has no monitors.")
+    ).toBeTruthy();
   });
 
   it("can be scrolled by keyboard, as a named region, where it overflows", async () => {

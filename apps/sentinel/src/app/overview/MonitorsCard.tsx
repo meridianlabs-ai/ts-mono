@@ -45,10 +45,7 @@ export const MonitorsCard: FC = () => {
         {data === undefined && failing ? (
           <p className={table.message}>The monitors could not be read.</p>
         ) : data?.monitors.length === 0 ? (
-          <p className={table.message}>
-            This sentinel has no monitors. See Decisions, above, for what it
-            decided.
-          </p>
+          <p className={table.message}>This sentinel has no monitors.</p>
         ) : (
           <>
             {stale && <StaleNote />}
