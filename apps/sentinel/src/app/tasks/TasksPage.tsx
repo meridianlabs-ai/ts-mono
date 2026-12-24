@@ -31,6 +31,7 @@ const HELP = {
     "How long the server keeps the registration if nothing names the task again",
   held: "Kept while a call waits for a person's answer",
   unnamed: "The name the eval registered doesn't look like a task's name",
+  unnamedEval: "The eval's id doesn't look like an id",
 };
 
 // Rows drawn while the first answer loads, so the card doesn't jump far.
@@ -52,8 +53,8 @@ export const TasksPage: FC = () => {
             <p className={table.message}>The tasks could not be read.</p>
           ) : data?.tasks.length === 0 ? (
             <p className={table.message}>
-              This server holds no tasks: its tasks folder has none, and no eval
-              has registered one.
+              This server holds no tasks: none were registered beforehand, and
+              no eval has registered one.
             </p>
           ) : (
             <>
@@ -75,7 +76,7 @@ interface TasksTableProps {
 
 const TasksTable: FC<TasksTableProps> = ({ data, stale }) => (
   <ScrollingTable
-    caption="Tasks, those evals registered first"
+    caption="Tasks, those of the tasks folder first"
     stale={stale}
     className={styles.table}
   >
@@ -111,7 +112,7 @@ const TasksTable: FC<TasksTableProps> = ({ data, stale }) => (
           <abbr title={HELP.lastUsed}>Last used</abbr>
         </th>
         <th scope="col" className={table.num}>
-          <abbr title={HELP.expires}>Expires</abbr>
+          <abbr title={HELP.expires}>Expires in</abbr>
         </th>
       </tr>
     </thead>
@@ -142,7 +143,7 @@ const Figure: FC<{ value: number | null }> = ({ value }) => (
 const TaskRow: FC<{ task: HeldTask }> = ({ task }) => {
   const used = task.last_used === null ? null : Date.parse(task.last_used);
   return (
-    <tr data-source={task.source}>
+    <tr>
       <th scope="row" className={clsx(styles.name, styles.task)}>
         {task.task === null ? (
           <span className={styles.unnamed} title={HELP.unnamed}>
@@ -153,7 +154,17 @@ const TaskRow: FC<{ task: HeldTask }> = ({ task }) => {
         )}
       </th>
       <td>{task.source}</td>
-      <td className={styles.name}>{task.eval_id ?? <Missing />}</td>
+      <td className={styles.name}>
+        {task.eval_id !== null ? (
+          task.eval_id
+        ) : task.source === "eval" ? (
+          <span className={styles.unnamed} title={HELP.unnamedEval}>
+            id not shown
+          </span>
+        ) : (
+          <Missing />
+        )}
+      </td>
       <Figure value={task.samples} />
       <Figure value={task.epochs} />
       <Figure value={task.runs_in_progress} />

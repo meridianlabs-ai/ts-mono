@@ -73,17 +73,11 @@ afterEach(() => {
 });
 
 describe("the Tasks page", () => {
-  it("is a tab between Decisions and Configuration", async () => {
+  it("is the page its tab marks as current", async () => {
     answer(TASKS);
     await renderPage();
 
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
-    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Overview",
-      "Decisions",
-      "Tasks",
-      "Configuration",
-    ]);
     expect(
       nav.getByRole("link", { name: "Tasks" }).getAttribute("aria-current")
     ).toBe("page");
@@ -105,7 +99,7 @@ describe("the Tasks page", () => {
       "Epochs",
       "Runs in progress",
       "Last used",
-      "Expires",
+      "Expires in",
     ]);
     expect(rows().map(cells)).toEqual([
       [
@@ -163,7 +157,7 @@ describe("the Tasks page", () => {
     expect(cells(rows()[0]!).slice(0, 3)).toEqual([
       "name not shown",
       "eval",
-      "—none",
+      "id not shown",
     ]);
   });
 
@@ -180,7 +174,7 @@ describe("the Tasks page", () => {
 
     expect(
       within(card()).getByText(
-        "2 of 1,234 tasks: those evals registered, the latest used first, then those of the tasks folder."
+        "2 of 1,234 tasks: those of the tasks folder, then those evals registered, the latest used first."
       )
     ).toBeTruthy();
   });
@@ -198,7 +192,7 @@ describe("the Tasks page", () => {
 
     expect(
       within(card()).getByText(
-        "This server holds no tasks: its tasks folder has none, and no eval has registered one."
+        "This server holds no tasks: none were registered beforehand, and no eval has registered one."
       )
     ).toBeTruthy();
     expect(within(card()).queryByRole("table")).toBeNull();

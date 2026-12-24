@@ -5,7 +5,7 @@ import { formatElapsed } from "../shell/elapsed";
 /** Said where the server holds more tasks than it lists. */
 export const shownNote = (shown: number, total: number): string | undefined =>
   total > shown
-    ? `${formatCount(shown)} of ${plural(total, "task")}: those evals registered, the latest used first, then those of the tasks folder.`
+    ? `${formatCount(shown)} of ${plural(total, "task")}: those of the tasks folder, then those evals registered, the latest used first.`
     : undefined;
 
 /** How long a registration is still kept, "29d 23h", floored. */

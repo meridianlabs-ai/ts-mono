@@ -52,8 +52,8 @@ no settings at all, the card says "The server sent no settings."
   signal. The date is UTC, as the notice band writes it. "In N days" rounds up
   (anything under a day is "in 1 day") and is the card's own wording, not the
   notice band's.
-- **The tasks count** is plain text for now; it becomes a link when the Tasks
-  tab exists. It reads "1 task" for one.
+- **The tasks count** is plain text, and does not link to the Tasks tab. It
+  reads "1 task" for one.
 - **Units are the app's.** The server sends plain numbers; the app knows by
   key which are seconds (`judging_timeout`, `review_timeout`, `keepalive`,
   `task_expiry`, `sample_expiry`, `timestamp_window`) and which are bytes
