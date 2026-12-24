@@ -54,6 +54,13 @@ export const decisionsOptions = (api: SentinelUiApi, live: boolean) =>
     ...polled(live),
   });
 
+export const recentEventsOptions = (api: SentinelUiApi, live: boolean) =>
+  queryOptions({
+    queryKey: ["recent-events"] as const,
+    queryFn: () => api.getRecentEvents(),
+    ...polled(live),
+  });
+
 export const monitorsOptions = (api: SentinelUiApi, live: boolean) =>
   queryOptions({
     queryKey: ["monitors"] as const,

@@ -13,6 +13,7 @@ import type {
   InFlightResponse,
   ModelRolesResponse,
   MonitorsResponse,
+  RecentEventsResponse,
   StatusResponse,
 } from "../../types/api-types";
 
@@ -25,6 +26,7 @@ import {
   isPolled,
   modelRolesOptions,
   monitorsOptions,
+  recentEventsOptions,
   statusOptions,
 } from "./queries";
 
@@ -56,6 +58,11 @@ export const useInFlight = (): Polled<InFlightResponse> => {
 
 export const useDecisions = (): Polled<DecisionsResponse> => {
   const query = useQuery(decisionsOptions(useApi(), useLive()));
+  return { data: query.data, failing: isFailing(query) };
+};
+
+export const useRecentEvents = (): Polled<RecentEventsResponse> => {
+  const query = useQuery(recentEventsOptions(useApi(), useLive()));
   return { data: query.data, failing: isFailing(query) };
 };
 
