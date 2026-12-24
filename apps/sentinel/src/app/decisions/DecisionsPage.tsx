@@ -1,7 +1,7 @@
 import { FC } from "react";
 
 import type { RecentEvent } from "../../types/api-types";
-import { STAGES } from "../list/choices";
+import { EVENT_REASONS, STAGES } from "../list/choices";
 import { ListPage, Name, Time, timeTip } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
 import { formatDuration } from "../overview/calls";
@@ -86,7 +86,7 @@ const COLUMNS: ListColumn<RecentEvent>[] = [
     value: reasonText,
     cell: (event) => <Reason event={event} />,
     tip: (event) => reasonText(event) ?? undefined,
-    choices: ["judging_timeout", "busy"],
+    choices: EVENT_REASONS,
     width: 140,
     grow: 1,
   },

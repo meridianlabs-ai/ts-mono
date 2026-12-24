@@ -1,4 +1,9 @@
-import type { EndedCall, SeenSample, StageName } from "../../types/api-types";
+import type {
+  EndedCall,
+  RecentEvent,
+  SeenSample,
+  StageName,
+} from "../../types/api-types";
 
 // Each list is the keys of a record over the server's own type, so that a
 // value the server gains fails to compile here until it is offered too.
@@ -21,6 +26,14 @@ export const STATES: readonly string[] = keys<SeenSample["state"]>({
   open: true,
   terminated: true,
   finished: true,
+});
+
+/** The server's words for why an event's call wasn't judged, but for `error`, which says no more than the row's type. */
+export const EVENT_REASONS: readonly string[] = keys<
+  Exclude<NonNullable<RecentEvent["reason"]>, "error">
+>({
+  judging_timeout: true,
+  busy: true,
 });
 
 /** The server's words for why a call wasn't judged, but for `other`. */
