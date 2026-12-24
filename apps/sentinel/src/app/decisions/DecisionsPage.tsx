@@ -1,6 +1,7 @@
-import { FC, useState } from "react";
+import { FC } from "react";
 
 import type { RecentEvent } from "../../types/api-types";
+import { STAGES } from "../list/choices";
 import { ListPage, Name, Time, timeTip } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
 import { formatDuration } from "../overview/calls";
@@ -9,20 +10,15 @@ import marked from "../overview/Marked.module.css";
 import marks from "../overview/Marks.module.css";
 import { Missing } from "../overview/OverviewTable";
 import { useRecentEvents } from "../server/polled";
-import { Choice } from "../shell/Choice";
 
 import styles from "./DecisionsPage.module.css";
 import {
-  Filter,
-  filterLabel,
-  FILTERS,
   formatScore,
   heldNote,
-  isFilter,
+  KINDS,
   monitorsText,
-  noneOf,
+  reasonText,
   SERIES,
-  whatText,
 } from "./recent";
 
 const HINT =
@@ -30,20 +26,23 @@ const HINT =
 
 const at = (event: RecentEvent): number => Date.parse(event.at);
 
-const What: FC<{ event: RecentEvent }> = ({ event }) => (
+const Type: FC<{ event: RecentEvent }> = ({ event }) => (
   <span>
     <svg aria-hidden="true" width={10} height={10} className={marked.key}>
       <Mark series={SERIES[event.kind]} cx={5} cy={5} />
     </svg>
     <span className={marked.marked}>{event.kind}</span>
-    {event.reason !== null && event.reason !== "error" && (
-      <>
-        {" "}
-        <span className={marked.reason}>{event.reason}</span>
-      </>
-    )}
   </span>
 );
+
+const Reason: FC<{ event: RecentEvent }> = ({ event }) => {
+  const reason = reasonText(event);
+  return reason === null ? (
+    <Missing />
+  ) : (
+    <span className={marked.reason}>{reason}</span>
+  );
+};
 
 const Monitors: FC<{ event: RecentEvent }> = ({ event }) =>
   event.monitors.length === 0 ? (
@@ -71,12 +70,24 @@ const COLUMNS: ListColumn<RecentEvent>[] = [
     width: 130,
   },
   {
-    header: "What",
+    header: "Type",
+    help: "reject and terminate are what the sentinel decided of a step. error is a call it failed to judge.",
     kind: "text",
-    value: whatText,
-    cell: (event) => <What event={event} />,
-    tip: whatText,
-    width: 200,
+    value: (event) => event.kind,
+    cell: (event) => <Type event={event} />,
+    choices: KINDS,
+    filled: true,
+    width: 120,
+  },
+  {
+    header: "Reason",
+    help: "Why a call wasn't judged, where the server says more than that it failed",
+    kind: "text",
+    value: reasonText,
+    cell: (event) => <Reason event={event} />,
+    tip: (event) => reasonText(event) ?? undefined,
+    choices: ["judging_timeout", "busy"],
+    width: 140,
     grow: 1,
   },
   {
@@ -86,6 +97,7 @@ const COLUMNS: ListColumn<RecentEvent>[] = [
     cell: (event) =>
       event.stage === null ? <Missing /> : <Name>{event.stage}</Name>,
     tip: (event) => event.stage ?? undefined,
+    choices: STAGES,
     width: 110,
     grow: 1,
   },
@@ -111,7 +123,7 @@ const COLUMNS: ListColumn<RecentEvent>[] = [
     grow: 3,
   },
   {
-    header: "Judging",
+    header: "Judging time",
     help: "How long the sentinel took to judge the step",
     kind: "duration",
     value: (event) => event.judging_time,
@@ -121,7 +133,7 @@ const COLUMNS: ListColumn<RecentEvent>[] = [
       ) : (
         <span>{formatDuration(event.judging_time)}</span>
       ),
-    width: 110,
+    width: 130,
   },
   {
     header: "Call",
@@ -144,7 +156,6 @@ const rowId = (event: RecentEvent): string => String(event.number);
  */
 export const DecisionsPage: FC = () => {
   const { data, failing } = useRecentEvents();
-  const [filter, setFilter] = useState<Filter>("all");
   return (
     <ListPage
       title="Recent decisions"
@@ -154,30 +165,11 @@ export const DecisionsPage: FC = () => {
       rows={data?.events}
       columns={COLUMNS}
       rowId={rowId}
-      pick={(event) => filter === "all" || event.kind === filter}
-      nonePicked={noneOf(filter)}
       failing={failing}
       unread="The recent decisions could not be read."
       none="No rejects, terminates or errors since the server started."
       what="events"
       note={data && heldNote(data.events.length, data.total)}
-      control={
-        data &&
-        data.events.length > 0 && (
-          <Choice
-            label="Show"
-            size="medium"
-            options={FILTERS.map((id) => ({
-              id,
-              label: filterLabel(id, data.events),
-            }))}
-            selected={filter}
-            onChange={(id) => {
-              if (isFilter(id)) setFilter(id);
-            }}
-          />
-        )
-      }
     />
   );
 };

@@ -23,7 +23,7 @@ ended latest first. A row links nowhere, as there is no sample detail page.
 | Calls | How many of its calls ended | `calls` |
 | Rejected | How many of those the sentinel rejected, or rejected a step of | `rejected` |
 | Errors | How many of those the sentinel failed to judge | `errors` |
-| Judging | The sentinel's judging time added up: under a second as one call's is written, "450ms"; from there in whole seconds, rounded down, "12s", "1m 31s" and "2h 4m" | `judging_time` |
+| Judging time | The sentinel's judging time added up: under a second as one call's is written, "450ms"; from there in whole seconds, rounded down, "12s", "1m 31s" and "2h 4m" | `judging_time` |
 | Last call | The day and the time to the second, in the viewer's zone, with the year in a hover tip | `last_call` |
 | State | `open`, `terminated` (bold) or `finished` (grey) | `state` |
 

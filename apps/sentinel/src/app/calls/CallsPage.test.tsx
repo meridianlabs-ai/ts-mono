@@ -103,7 +103,8 @@ describe("the Calls page", () => {
       "Attempt",
       "Stage",
       "Outcome",
-      "Judging",
+      "Reason",
+      "Judging time",
       "Call",
     ]);
     expect(rows().map(cells)).toEqual([
@@ -114,6 +115,7 @@ describe("the Calls page", () => {
         "2",
         "tool_call",
         "proceed",
+        "—none",
         "2.4s",
         "Jx3mT9",
       ],
@@ -124,6 +126,7 @@ describe("the Calls page", () => {
         "—none",
         "tool_call",
         "reject",
+        "—none",
         "450ms",
         "exch-81",
       ],
@@ -135,6 +138,7 @@ describe("the Calls page", () => {
         "model_input",
         "terminate",
         "—none",
+        "—none",
         "exch-80",
       ],
       [
@@ -143,7 +147,8 @@ describe("the Calls page", () => {
         "—none",
         "—none",
         "—none",
-        "not judged busy (counted as an error)",
+        "not judged (counted as an error)",
+        "busy",
         "—none",
         "exch-12",
       ],
@@ -179,6 +184,7 @@ describe("the Calls page", () => {
       "2",
       "tool_call",
       "proceed",
+      "—none",
       "2.4s",
       "—none",
     ]);
@@ -221,7 +227,9 @@ describe("the Calls page", () => {
     answer(holding([refusedCall({ reason: "other", mark: null })]));
     await renderPage();
 
-    expect(rows().map((row) => cells(row)[5])).toEqual(["not judged"]);
+    expect(rows().map((row) => cells(row).slice(5, 7))).toEqual([
+      ["not judged", "—none"],
+    ]);
   });
 
   it("says how many it lists of how many have ended", async () => {
@@ -259,11 +267,11 @@ describe("the Calls page", () => {
   it("puts a call that has ended since at the top when the server next answers", async () => {
     answer(holding([sessionCall()]), holding([sampleCall(), sessionCall()], 2));
     await renderPage();
-    expect(rows().map((row) => cells(row)[7])).toEqual(["exch-81"]);
+    expect(rows().map((row) => cells(row)[8])).toEqual(["exch-81"]);
 
     await advance(POLL_MS);
 
-    expect(rows().map((row) => cells(row)[7])).toEqual(["Jx3mT9", "exch-81"]);
+    expect(rows().map((row) => cells(row)[8])).toEqual(["Jx3mT9", "exch-81"]);
   });
 
   it("keeps a sort and a column's filter, with the choice of mark, as calls end", async () => {
@@ -281,26 +289,36 @@ describe("the Calls page", () => {
       judging_time: 3,
       call_id: "later",
     });
+    const latest = sessionCall({
+      number: 11,
+      judging_time: 1,
+      call_id: "latest",
+    });
     answer(
       holding([unjudged, quick, slow]),
-      holding([later, unjudged, quick, slow], 4)
+      holding([later, unjudged, quick, slow], 4),
+      holding([latest, later, unjudged, quick, slow], 5)
     );
     await renderPage();
-    const ids = () => rows().map((row) => cells(row)[7]);
+    const ids = () => rows().map((row) => cells(row)[8]);
     const judging = within(table())
       .getAllByRole("columnheader")
-      .find((cell) => cell.textContent.trim() === "Judging");
+      .find((cell) => cell.textContent.trim() === "Judging time");
 
     // by seconds, not by "100ms" and "9.0s" as text; a call not judged is last
-    fireEvent.click(within(judging!).getByRole("button", { name: "Judging" }));
-    fireEvent.click(within(judging!).getByRole("button", { name: "Judging" }));
+    fireEvent.click(
+      within(judging!).getByRole("button", { name: "Judging time" })
+    );
+    fireEvent.click(
+      within(judging!).getByRole("button", { name: "Judging time" })
+    );
     expect(ids()).toEqual(["slow", "quick", "unjudged"]);
 
     await advance(POLL_MS);
     expect(ids()).toEqual(["slow", "later", "quick", "unjudged"]);
 
     fireEvent.click(
-      within(judging!).getByRole("button", { name: "Filter Judging" })
+      within(judging!).getByRole("button", { name: "Filter Judging time" })
     );
     fireEvent.change(screen.getByLabelText("Filter operator"), {
       target: { value: "<" },
@@ -318,5 +336,9 @@ describe("the Calls page", () => {
     );
     expect(ids()).toEqual(["later"]);
     expect(within(card()).getByText("Showing 1 of 4 calls.")).toBeTruthy();
+
+    await advance(POLL_MS);
+    expect(ids()).toEqual(["later", "latest"]);
+    expect(within(card()).getByText("Showing 2 of 5 calls.")).toBeTruthy();
   });
 });

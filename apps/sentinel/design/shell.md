@@ -50,13 +50,24 @@ A list is `list/ListPage.tsx`, top to bottom:
   value in the column ("not shown", or a dash) comes last either way.
 - **Filtering.** Each header has a filter, with the conditions that suit the
   column's kind (text, number, time, duration). A row with no value passes
-  only "is blank". The columns' filters and the page's own filter work
-  together: a row shows where it passes all of them. Where none does, the
-  grid says so.
+  only "is blank". A column that holds one of a few fixed values (a type, a
+  stage, an outcome) is asked differently: whether a row's value is, is not,
+  is among or is not among the ones named, with "is" offered first, and the
+  value box lists the values to pick from. It is the shared filter's text
+  box with its suggestions, as the shared grid has no list of its own to
+  pick from. The columns' filters and the page's own filter work together: a
+  row shows where it passes all of them. Where none does, the grid says so,
+  and names the filters that hide the rows: the page's own, the columns', or
+  both.
 - A sort and the filters stay as they are while the page updates. They are
   not remembered once the page is left.
-- Columns can be made wider or narrower, and dragged into another order,
-  as in the shared grid. Neither is remembered.
+- Columns can be made wider or narrower, down to 64 pixels, and dragged
+  into another order, as in the shared grid. Neither is remembered.
+- **What a screen reader hears.** The grid says how many rows are showing,
+  and the sort, when the rows first load and whenever the reader sorts,
+  filters or changes the page's own filter. It does not say it again as rows
+  arrive with the page's updates, which would be every few seconds. The
+  wrapper gives the shared grid these words through its `statusText`.
 - A row is one line of fixed height. Text too long for its cell is cut with
   an ellipsis and shown whole in a hover tip. Numbers start at the left of
   their cell: the shared grid does not set them to the right.

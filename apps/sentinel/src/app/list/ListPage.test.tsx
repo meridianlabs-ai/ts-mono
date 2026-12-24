@@ -50,6 +50,7 @@ interface Options {
   note?: string;
   control?: ReactNode;
   pick?: (thing: Thing) => boolean;
+  picking?: string;
 }
 
 const list = (rows: Thing[] | undefined, options: Options = {}) => (
@@ -68,6 +69,7 @@ const list = (rows: Thing[] | undefined, options: Options = {}) => (
     note={options.note}
     control={options.control}
     pick={options.pick}
+    picking={options.picking}
   />
 );
 
@@ -225,6 +227,112 @@ describe("a list's order", () => {
   });
 });
 
+describe("what a list tells a screen reader of its rows", () => {
+  const said = () => within(grid()).getByRole("status").textContent;
+
+  it("is said again when the reader sorts or filters, and not as rows arrive", () => {
+    const fig = { number: 4, name: "fig", size: 9 };
+    const { rerender } = render(list(THINGS));
+    expect(said()).toBe("3 rows");
+
+    rerender(list([fig, ...THINGS]));
+    expect(said()).toBe("3 rows");
+
+    sortBy("Name");
+    expect(said()).toBe("4 rows, sorted by Name ascending");
+
+    rerender(list([{ number: 5, name: "kiwi", size: 9 }, fig, ...THINGS]));
+    expect(said()).toBe("4 rows, sorted by Name ascending");
+
+    filterSize("9");
+    expect(said()).toBe("3 rows, sorted by Name ascending");
+  });
+
+  it("is said again when the page's own filter changes", () => {
+    const { rerender } = render(list(THINGS, { picking: "all" }));
+    expect(said()).toBe("3 rows");
+
+    rerender(
+      list(THINGS, { pick: (thing) => thing.size === 9, picking: "nine" })
+    );
+    expect(said()).toBe("1 row");
+  });
+
+  it("says the first rows once they have loaded", () => {
+    const { rerender } = render(list(undefined));
+    expect(said()).toBe("Loading…");
+
+    rerender(list(THINGS));
+    expect(said()).toBe("3 rows");
+  });
+});
+
+describe("a column of a few fixed values", () => {
+  it("is asked whether a row's is one of them, which its filter offers to pick from", () => {
+    render(
+      <ListPage
+        title="Things"
+        hint="What the things are"
+        caption="Things"
+        rows={THINGS}
+        columns={[
+          {
+            header: "Kind",
+            kind: "text",
+            value: (thing) => (thing.size === null ? null : "sized"),
+            cell: () => null,
+            choices: ["sized", "odd"],
+            width: 100,
+          },
+          {
+            header: "Fruit",
+            kind: "text",
+            value: () => "yes",
+            cell: () => null,
+            choices: ["yes"],
+            filled: true,
+            width: 100,
+          },
+        ]}
+        rowId={(thing) => String(thing.number)}
+        failing={false}
+        unread=""
+        none=""
+        what="things"
+      />
+    );
+    const operators = () =>
+      [
+        ...screen.getByLabelText<HTMLSelectElement>("Filter operator").options,
+      ].map((option) => option.value);
+
+    fireEvent.click(
+      within(header("Kind")).getByRole("button", { name: "Filter Kind" })
+    );
+    expect(operators()).toEqual([
+      "=",
+      "!=",
+      "in",
+      "not in",
+      "is blank",
+      "is not blank",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Show all options" }));
+    expect(
+      within(screen.getByRole("listbox"))
+        .getAllByRole("option")
+        .map((option) => option.textContent)
+    ).toEqual(["sized", "odd"]);
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    // a column where every row has a value isn't asked for blank ones
+    fireEvent.click(
+      within(header("Fruit")).getByRole("button", { name: "Filter Fruit" })
+    );
+    expect(operators()).toEqual(["=", "!=", "in", "not in"]);
+  });
+});
+
 describe("a list's filters", () => {
   const big = (thing: Thing) => thing.size !== null && thing.size > 5;
 
@@ -243,8 +351,11 @@ describe("a list's filters", () => {
     filterSize("50");
     // the editor opens on "equals" for a number; none equals 50
     expect(names()).toEqual([]);
+    // both hide rows here, so the grid doesn't blame the column's alone
     expect(
-      within(grid()).getAllByText("No things pass the column filters.")
+      within(grid()).getAllByText(
+        "No things pass both the choice above and the column filters."
+      )
     ).not.toHaveLength(0);
     expect(bar()?.textContent).toContain("Showing 0 of 3 things.");
 
@@ -266,6 +377,26 @@ describe("a list's filters", () => {
 
     expect(names()).toEqual(["fig", "pear"]);
     expect(bar()?.textContent).toContain("Showing 2 of 4 things.");
+  });
+
+  it("blames the column filters alone where the page's own filter hides nothing", () => {
+    render(list(THINGS));
+
+    filterSize("50");
+
+    expect(
+      within(grid()).getAllByText("No things pass the column filters.")
+    ).not.toHaveLength(0);
+  });
+
+  it("blames the page's own filter where it shows none whatever the columns'", () => {
+    render(list(THINGS, { pick: () => false }));
+
+    filterSize("9");
+
+    expect(
+      within(grid()).getAllByText("No big things among these things.")
+    ).not.toHaveLength(0);
   });
 
   it("says what the page's own filter found none of", () => {

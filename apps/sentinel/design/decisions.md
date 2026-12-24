@@ -15,22 +15,23 @@ filtered as every list is: see "List pages" in `shell.md`.
 | Column | Shows | From |
 |---|---|---|
 | Time | The day and the time to the second, in the viewer's zone; the year in a hover tip | `at` |
-| What | The Calls chart's mark and `reject`, `terminate` or `error`; an error says why where that adds anything (`judging_timeout`, `busy`) | `kind`, `reason` |
+| Type | The Calls chart's mark and `reject`, `terminate` or `error` | `kind` |
+| Reason | Why a call wasn't judged, where the server says more than that it failed (`judging_timeout`, `busy`); a dash otherwise | `reason` |
 | Stage | The step's stage; a dash for an error | `stage` |
 | Decided by | The protocol that first returned the decision; a dash where none did | `decided_by` |
 | Monitors | Each monitor that reported on the step, with its score to two places, side by side on the row's one line; all of them in a hover tip where they don't fit | `monitors` |
-| Judging | How long the sentinel took to judge the step | `judging_time` |
+| Judging time | How long the sentinel took to judge the step | `judging_time` |
 | Call | The id the record log names the call by; a dash where the server kept none | `call_id` |
 
 The page shows what happened and never what was said. The server sends no
 message, tool call, explanation or exception, so there is nothing to hide
 here; the explanation of a decision is in the record log, found by the call.
 
-**The filter.** A control at the end of the bar shows all rows or one kind,
-each with its count among the events held. It is the page's own state, not
-the address's, and goes back to All on leaving the tab. A kind with none says
-so in the grid. New events arriving keep the kind chosen. It works with the
-columns' own filters: a row shows where it passes both.
+**One type at a time.** The page has no filter of its own above the grid.
+The Type column's filter does it: it offers `reject`, `terminate` and
+`error` to pick from, and shows the rows whose type is the one picked. Stage
+and Reason offer their values the same way. New events arriving keep what
+was picked, and the bar says how many rows are showing of those held.
 
 **How many.** The server holds 500 at most. Where older ones have made way, the
 bar says how many are shown of how many there have been.

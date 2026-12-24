@@ -340,6 +340,10 @@ export interface DataGridProps<TRow extends RowData> {
    *  `role="grid"` container). ag-grid left the grid unnamed; supplying one
    *  lets screen readers announce which grid has focus. */
   ariaLabel?: string;
+  /** Said by the grid's live region in place of its own count of rows and
+   *  sort. For an owner whose rows change without the user asking (a polled
+   *  list), so that it can say the count only when the user changed something. */
+  statusText?: string;
 }
 
 /**
@@ -384,6 +388,7 @@ export function DataGrid<TRow extends RowData>({
   className,
   autoFocus = false,
   ariaLabel,
+  statusText,
 }: DataGridProps<TRow>): ReactElement {
   // Opted out of the compiler; the react-hooks/incompatible-library disable in this file says why.
   "use no memo";
@@ -965,7 +970,7 @@ export function DataGrid<TRow extends RowData>({
       onKeyDown={handleKeyDown}
     >
       <div className={styles.srStatus} role="status" aria-live="polite">
-        {statusMessage}
+        {statusText ?? statusMessage}
       </div>
       <div
         className={clsx(styles.table, multiline && styles.multiline)}

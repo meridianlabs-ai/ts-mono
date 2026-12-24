@@ -6,6 +6,7 @@ import type {
   ColumnFilter,
   FilterSpec,
   FilterType,
+  UiOperator,
 } from "@tsmono/inspect-components/columnFilter";
 import {
   DataGrid,
@@ -17,7 +18,7 @@ import { Missing, StaleNote } from "../overview/OverviewTable";
 import table from "../overview/Tables.module.css";
 
 import styles from "./ListPage.module.css";
-import { arrange, CellKind, compareValues, ListColumn } from "./rows";
+import { arrange, CellKind, ListColumn } from "./rows";
 
 interface ListPageProps<Row> {
   /** Names the page for a screen reader; the tab says it for everyone else. */
@@ -33,6 +34,8 @@ interface ListPageProps<Row> {
   rowId: (row: Row) => string;
   /** The page's own filter: the rows of those held that it shows. */
   pick?: (row: Row) => boolean;
+  /** Names the choice the page's own filter is at, so a change of it is told. */
+  picking?: string;
   /** Said in the grid where the page's own filter shows none. */
   nonePicked?: string;
   /** Sits at the end of the bar. */
@@ -58,6 +61,14 @@ const FILTER_TYPE: Record<CellKind, FilterType> = {
   duration: "duration",
 };
 
+// What a column of a few fixed values is asked: the first is the one offered.
+const ONE_OF: UiOperator[] = ["=", "!=", "in", "not in"];
+const BLANK: UiOperator[] = ["is blank", "is not blank"];
+
+// The least a column can be dragged to: room for a few letters and the
+// header's sort and filter marks.
+const MIN_WIDTH = 64;
+
 const gridColumn = <Row extends RowData>(
   column: ListColumn<Row>
 ): ExtendedColumnDef<Row> => ({
@@ -69,18 +80,32 @@ const gridColumn = <Row extends RowData>(
   cell: ({ row }) => column.cell(row.original),
   titleValue: column.tip,
   size: column.width,
-  minSize: column.width,
+  minSize: MIN_WIDTH,
   flex: column.grow,
   meta: {
     filterable: true,
     filterType: FILTER_TYPE[column.kind],
-    sortComparator: (a, b, descending) =>
-      compareValues(valueOf(a), valueOf(b), descending),
+    operators: column.choices
+      ? [...ONE_OF, ...(column.filled ? [] : BLANK)]
+      : undefined,
   },
 });
 
-const valueOf = (value: unknown): string | number | null =>
-  typeof value === "string" || typeof value === "number" ? value : null;
+// What a screen reader hears of the rows shown. It is said again only when
+// the reader sorts or filters, as rows arrive by themselves every few seconds.
+const statusOf = (
+  loading: boolean,
+  count: number,
+  empty: string,
+  sorting: SortingState
+): string => {
+  if (loading) return "Loading…";
+  if (count === 0) return empty;
+  const sorted = sorting
+    .map((sort) => `${sort.id} ${sort.desc ? "descending" : "ascending"}`)
+    .join(", ");
+  return `${formatCount(count)} ${count === 1 ? "row" : "rows"}${sorted === "" ? "" : `, sorted by ${sorted}`}`;
+};
 
 const withFilter = (
   filters: Record<string, ColumnFilter>,
@@ -114,6 +139,7 @@ export const ListPage = <Row extends RowData>({
   columns,
   rowId,
   pick,
+  picking,
   nonePicked,
   control,
   failing,
@@ -126,6 +152,8 @@ export const ListPage = <Row extends RowData>({
   const hintId = useId();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [filters, setFilters] = useState<Record<string, ColumnFilter>>({});
+  const [open, setOpen] = useState<string | null>(null);
+  const [said, setSaid] = useState({ when: "", text: "" });
   const filtering = Object.keys(filters).length > 0;
 
   const held = rows ?? [];
@@ -141,6 +169,22 @@ export const ListPage = <Row extends RowData>({
   ]
     .filter((part) => part !== undefined)
     .join(" ");
+
+  const empty = !filtering
+    ? (nonePicked ?? none)
+    : picked.length === 0 && nonePicked !== undefined
+      ? nonePicked
+      : picked.length < held.length
+        ? `No ${what} pass both the choice above and the column filters.`
+        : `No ${what} pass the column filters.`;
+
+  const when = JSON.stringify([rows === undefined, sorting, filters, picking]);
+  if (said.when !== when) {
+    setSaid({
+      when,
+      text: statusOf(rows === undefined, shown.length, empty, sorting),
+    });
+  }
 
   const changeFilter = (
     columnId: string,
@@ -192,13 +236,15 @@ export const ListPage = <Row extends RowData>({
               columnFilters={filters}
               onColumnFilterChange={changeFilter}
               onRowActivate={openNothing}
+              filterSuggestions={[
+                ...(columns.find((column) => column.header === open)?.choices ??
+                  []),
+              ]}
+              onFilterOpenChange={setOpen}
               loading={rows === undefined}
-              emptyMessage={
-                filtering
-                  ? `No ${what} pass the column filters.`
-                  : (nonePicked ?? none)
-              }
+              emptyMessage={empty}
               ariaLabel={caption}
+              statusText={said.text}
             />
           </div>
         </>

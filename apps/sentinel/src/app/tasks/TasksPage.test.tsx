@@ -174,7 +174,7 @@ describe("the Tasks page", () => {
 
     expect(
       within(card()).getByText(
-        "2 of 1,234 tasks: those of the tasks folder, then those evals registered, the latest used first."
+        "The server sent 2 of 1,234 tasks: all of its tasks folder's, then the ones evals registered that were used latest."
       )
     ).toBeTruthy();
   });

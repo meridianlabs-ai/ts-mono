@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { FC } from "react";
 
 import type { SeenRun } from "../../types/api-types";
+import { CLIENTS, STATES } from "../list/choices";
 import { Figure, ListPage, Name, Time, timeTip } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
 import { useRuns } from "../server/polled";
@@ -36,6 +37,8 @@ const COLUMNS: ListColumn<SeenRun>[] = [
     kind: "text",
     value: client,
     cell: client,
+    choices: CLIENTS,
+    filled: true,
     width: 80,
   },
   {
@@ -85,7 +88,7 @@ const COLUMNS: ListColumn<SeenRun>[] = [
     width: 80,
   },
   {
-    header: "Judging",
+    header: "Judging time",
     help: "How long the sentinel spent judging its calls, added up",
     kind: "duration",
     value: (run) => run.judging_time,
@@ -106,6 +109,8 @@ const COLUMNS: ListColumn<SeenRun>[] = [
     help: "open; terminated while the latest call to end was ended by the sentinel; finished once the eval ended the sample",
     kind: "text",
     value: (run) => run.state,
+    choices: STATES,
+    filled: true,
     cell: (run) => (
       <span
         className={clsx(

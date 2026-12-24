@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { FC, useState } from "react";
 
 import type { EndedCall } from "../../types/api-types";
+import { CALL_REASONS, CLIENTS, STAGES } from "../list/choices";
 import { Figure, ListPage, Name, Time, timeTip } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
 import { formatDuration } from "../overview/calls";
@@ -21,7 +22,9 @@ import {
   heldNote,
   isFilter,
   noneOf,
+  OUTCOMES,
   outcomeText,
+  reasonText,
 } from "./ended";
 
 const HINT =
@@ -47,14 +50,6 @@ const Outcome: FC<{ call: EndedCall }> = ({ call }) => (
     <span className={clsx(call.mark !== null && marked.marked)}>
       {call.outcome ?? "not judged"}
     </span>
-    {call.outcome === null &&
-      call.reason !== null &&
-      call.reason !== "other" && (
-        <>
-          {" "}
-          <span className={marked.reason}>{call.reason}</span>
-        </>
-      )}
     {call.mark !== null && call.mark !== call.outcome && (
       <span className="visually-hidden">
         {" "}
@@ -63,6 +58,15 @@ const Outcome: FC<{ call: EndedCall }> = ({ call }) => (
     )}
   </span>
 );
+
+const Reason: FC<{ call: EndedCall }> = ({ call }) => {
+  const reason = reasonText(call);
+  return reason === null ? (
+    <Missing />
+  ) : (
+    <span className={marked.reason}>{reason}</span>
+  );
+};
 
 const ended = (call: EndedCall): number => Date.parse(call.ended);
 
@@ -95,6 +99,7 @@ const COLUMNS: ListColumn<EndedCall>[] = [
     kind: "text",
     value: client,
     cell: (call) => client(call) ?? <Missing />,
+    choices: CLIENTS,
     width: 80,
   },
   {
@@ -113,6 +118,7 @@ const COLUMNS: ListColumn<EndedCall>[] = [
     cell: (call) =>
       call.stage === null ? <Missing /> : <Name>{call.stage}</Name>,
     tip: (call) => call.stage ?? undefined,
+    choices: STAGES,
     width: 110,
     grow: 1,
   },
@@ -122,12 +128,23 @@ const COLUMNS: ListColumn<EndedCall>[] = [
     kind: "text",
     value: outcomeText,
     cell: (call) => <Outcome call={call} />,
-    tip: outcomeText,
-    width: 230,
+    choices: OUTCOMES,
+    filled: true,
+    width: 140,
+  },
+  {
+    header: "Reason",
+    help: "Why a call wasn't judged, where the server has a word for it",
+    kind: "text",
+    value: reasonText,
+    cell: (call) => <Reason call={call} />,
+    tip: (call) => reasonText(call) ?? undefined,
+    choices: CALL_REASONS,
+    width: 140,
     grow: 1,
   },
   {
-    header: "Judging",
+    header: "Judging time",
     help: "How long the sentinel spent judging the call",
     kind: "duration",
     value: (call) => call.judging_time,
@@ -137,7 +154,7 @@ const COLUMNS: ListColumn<EndedCall>[] = [
       ) : (
         <span>{formatDuration(call.judging_time)}</span>
       ),
-    width: 110,
+    width: 130,
   },
   {
     header: "Call",
@@ -168,6 +185,7 @@ export const CallsPage: FC = () => {
       columns={COLUMNS}
       rowId={rowId}
       pick={(call) => filter === "all" || call.mark === filter}
+      picking={filter}
       nonePicked={noneOf(filter)}
       failing={failing}
       unread="The recent calls could not be read."

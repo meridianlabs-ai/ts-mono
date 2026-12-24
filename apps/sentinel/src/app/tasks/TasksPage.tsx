@@ -46,6 +46,8 @@ const COLUMNS: ListColumn<KeyedTask>[] = [
     kind: "text",
     value: ({ task }) => task.source,
     cell: ({ task }) => task.source,
+    choices: ["file", "eval"],
+    filled: true,
     width: 80,
   },
   {
@@ -126,7 +128,7 @@ export const TasksPage: FC = () => {
     <ListPage
       title="Tasks"
       hint={HINT}
-      caption="Tasks, those of the tasks folder first"
+      caption="Tasks"
       rows={data && keyed(data.tasks)}
       columns={COLUMNS}
       rowId={rowId}

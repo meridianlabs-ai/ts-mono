@@ -33,10 +33,17 @@ export interface ListColumn<Row> {
   cell: (row: Row) => ReactNode;
   /** A hover tip on the cell, for text that may be cut short. */
   tip?: (row: Row) => string | undefined;
-  /** The width in pixels it starts at, and its least. */
+  /** The width in pixels it starts at. */
   width: number;
   /** Its share of the width the columns leave over; it keeps its own without. */
   grow?: number;
+  /**
+   * Every value the column can hold. Its filter then offers them to pick
+   * from, and asks whether a row's is one of them or not, not what it contains.
+   */
+  choices?: readonly string[];
+  /** Whether every row has a value, so the filter needn't ask for blank ones. */
+  filled?: boolean;
 }
 
 /** A sort's comparison, ascending; a missing value is last in either direction. */
@@ -66,6 +73,8 @@ const compare = (cell: string | number, target: ScalarValue): number | null => {
     return Number.isNaN(number) || target === null ? null : cell - number;
   }
   if (target === null) return null;
+  // Only a time is asked whether it is before or after, and its text is of
+  // one width, so plain order is its order; text is asked only if it is equal.
   const text = String(target);
   return cell < text ? -1 : cell > text ? 1 : 0;
 };

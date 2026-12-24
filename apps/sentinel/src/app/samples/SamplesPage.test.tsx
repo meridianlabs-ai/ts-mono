@@ -102,7 +102,7 @@ describe("the Samples & sessions page", () => {
       "Calls",
       "Rejected",
       "Errors",
-      "Judging",
+      "Judging time",
       "Last call",
       "State",
     ]);

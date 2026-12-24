@@ -31,8 +31,10 @@ it: no description, sample, metadata or token. It leaves out the name of an
 eval's task, or the eval's id, where that doesn't look like a name or an id,
 and the page says so in the cell.
 
-**How many.** The server lists 500 at most. Where it holds more, the bar says,
-how many are listed of how many are held, and in what order.
+**How many.** The server lists 500 at most. Where it holds more, the bar says
+how many the server sent of how many it holds, and which ones it chose: all
+of its tasks folder's, then the ones evals registered that were used latest.
+That is what was sent, not the order on screen, which a sort can change.
 
 **Rows** are keyed by source, eval and name, and by their turn among rows
 that share all three, so a row keeps its key as the list updates. The server
