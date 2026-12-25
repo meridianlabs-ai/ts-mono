@@ -61,6 +61,7 @@ const renderPage = async () => {
 };
 
 const card = () => screen.getByRole("region", { name: "Recent calls" });
+const footer = () => screen.getByRole("contentinfo");
 const table = () => within(card()).getByRole("grid");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 // A row's cells in the order they are drawn: the time, then its header.
@@ -302,8 +303,8 @@ describe("the Calls page", () => {
 
     filterCounted("reject");
     expect(rows().map((row) => cells(row)[5])).toEqual(["proceed", "reject"]);
-    expect(within(card()).getByText("Showing 2 of 3 calls.")).toBeTruthy();
-    expect(within(card()).queryByRole("group", { name: "Show" })).toBeNull();
+    expect(within(footer()).getByText("Showing 2 of 3 calls")).toBeTruthy();
+    expect(within(footer()).queryByRole("group", { name: "Show" })).toBeNull();
   });
 
   it("gives no reason where the server has no word of its own for it", async () => {
@@ -319,11 +320,7 @@ describe("the Calls page", () => {
     answer(holding([sampleCall(), sessionCall()], 1_234));
     await renderPage();
 
-    expect(
-      within(card()).getByText(
-        "The latest 2 of 1,234 calls. Older ones are in the record log, where the server writes one."
-      )
-    ).toBeTruthy();
+    expect(within(footer()).getByText("Latest 2 of 1,234 calls")).toBeTruthy();
   });
 
   it("says no call has ended where there is none to list, with no table", async () => {
@@ -413,10 +410,10 @@ describe("the Calls page", () => {
 
     filterCounted("reject");
     expect(ids()).toEqual(["later"]);
-    expect(within(card()).getByText("Showing 1 of 4 calls.")).toBeTruthy();
+    expect(within(footer()).getByText("Showing 1 of 4 calls")).toBeTruthy();
 
     await advance(POLL_MS);
     expect(ids()).toEqual(["later", "latest"]);
-    expect(within(card()).getByText("Showing 2 of 5 calls.")).toBeTruthy();
+    expect(within(footer()).getByText("Showing 2 of 5 calls")).toBeTruthy();
   });
 });

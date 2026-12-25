@@ -1,8 +1,9 @@
 import type { EndedCall } from "../../types/api-types";
-import { heldNote as held } from "../overview/marked";
+import type { Tally } from "../list/ListPage";
+import { heldTally as held } from "../overview/marked";
 
-/** Said where older calls have made way: "The latest 500 of 1,234 calls." */
-export const heldNote = (kept: number, total: number): string | undefined =>
+/** Said where older calls have made way: "Latest 500 of 1,234 calls". */
+export const heldTally = (kept: number, total: number): Tally | undefined =>
   held(kept, total, "call");
 
 /** What a call came to, as text: "proceed", or "not judged". */

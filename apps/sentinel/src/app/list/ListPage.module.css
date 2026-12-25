@@ -1,6 +1,6 @@
-/* A list fills the window under the tabs, edge to edge: the grid, which is
-   what scrolls, under a bar where there is one. The least height keeps a few
-   rows in view in a short window, where the page then scrolls instead. */
+/* A list fills the window under the top bar, edge to edge: the grid, which
+   is what scrolls. The least height keeps a few rows in view in a short
+   window, where the page then scrolls instead. */
 .page {
   display: flex;
   flex-direction: column;
@@ -8,44 +8,38 @@
   min-height: 15rem;
 }
 
-.bar {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 1rem;
-  min-height: 38px;
-  padding: 0.25rem 1rem;
-  border-bottom: 1px solid var(--bs-border-color);
+/* How many rows the grid has, said in the footer: one line, cut with an
+   ellipsis where the footer is short of room. */
+.count {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* How many rows are showing, and how many there are. */
-.note {
-  margin: 0;
-  color: var(--bs-secondary-color);
-  font-size: 0.75rem;
+/* On a phone the count is what must stay whole: it keeps its width, and
+   what is beside it goes to a line of its own (the footer wraps there). */
+@media (max-width: 575.98px) {
+  .count {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
 }
 
 .clear {
+  flex: 0 0 auto;
   padding: 0;
   border: 0;
   background: none;
   color: var(--bs-link-color);
-  font-size: 0.75rem;
+  font-size: inherit;
   text-decoration: underline;
 }
 
-.control {
-  margin-left: auto;
-  font-size: 0.8rem;
-}
-
-/* Said in place of the grid, in line with the bar. */
+/* Said in place of the grid. */
 .message {
   padding-inline: 1rem;
 }
 
-/* The grid scrolls inside this area, so the bar above it stays put. */
+/* The grid scrolls inside this area. */
 .grid {
   position: relative;
   flex: 1 1 0;
@@ -86,6 +80,15 @@
 .notShown {
   color: var(--bs-secondary-color);
   font-style: italic;
+}
+
+/* Says that the row opens a page. */
+.view {
+  color: var(--bs-link-color);
+}
+
+a[role="row"]:hover .view {
+  text-decoration: underline;
 }
 
 /* A day and a time to the second. */

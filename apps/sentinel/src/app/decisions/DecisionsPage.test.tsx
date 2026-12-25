@@ -66,6 +66,7 @@ const renderPage = async () => {
 };
 
 const card = () => screen.getByRole("region", { name: "Recent decisions" });
+const footer = () => screen.getByRole("contentinfo");
 const table = () => within(card()).getByRole("grid");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 const cells = (row: HTMLElement) =>
@@ -125,6 +126,7 @@ describe("the Decisions page", () => {
       "Monitors",
       "Judging time",
       "Call",
+      "Details",
     ]);
     expect(rows().map((row) => cells(row).slice(1))).toEqual([
       [
@@ -135,6 +137,7 @@ describe("the Decisions page", () => {
         "—none",
         "—none",
         "call_9",
+        "not available",
       ],
       [
         "terminate",
@@ -144,6 +147,7 @@ describe("the Decisions page", () => {
         "—none",
         "2.0ms",
         "call_7",
+        "not available",
       ],
       [
         "reject",
@@ -153,6 +157,7 @@ describe("the Decisions page", () => {
         "gate/suspicion 0.90",
         "400ms",
         "call_1",
+        "not available",
       ],
     ]);
   });
@@ -219,7 +224,7 @@ describe("the Decisions page", () => {
     filterType("terminate");
 
     expect(rows().map((row) => cells(row)[1])).toEqual(["terminate"]);
-    expect(within(card()).getByText("Showing 1 of 3 events.")).toBeTruthy();
+    expect(within(footer()).getByText("Showing 1 of 3 events")).toBeTruthy();
   });
 
   it("says so where a type has none among the events held", async () => {
@@ -243,11 +248,7 @@ describe("the Decisions page", () => {
     );
     await renderPage();
 
-    expect(
-      within(card()).getByText(
-        "The latest 2 of 1,234 events. Older ones are in the record log, where the server writes one."
-      )
-    ).toBeTruthy();
+    expect(within(footer()).getByText("Latest 2 of 1,234 events")).toBeTruthy();
   });
 
   it("says nothing of how many it holds while it holds them all", async () => {
@@ -329,7 +330,7 @@ describe("the Decisions page", () => {
     await advance(POLL_MS);
 
     expect(rows().map((row) => cells(row)[7])).toEqual(["call_3", "call_1"]);
-    expect(within(card()).getByText("Showing 2 of 3 events.")).toBeTruthy();
+    expect(within(footer()).getByText("Showing 2 of 3 events")).toBeTruthy();
   });
 
   it("opens its call's page from an event's row, which is a link, once the call has ended and while the server holds it", async () => {
@@ -345,8 +346,13 @@ describe("the Decisions page", () => {
       "#/calls/7",
       null,
     ]);
+    // the Details column says which rows open a page
+    expect(rows().map((row) => cells(row)[8])).toEqual([
+      "view",
+      "not available",
+    ]);
 
-    // a call still going, or one that made way, has no page to open: its
+    // a call still going, or one no longer kept, has no page to open: its
     // row is no link, and neither a click nor Enter on it goes anywhere
     expect(rows()[1]!.tagName).not.toBe("A");
     fireEvent.click(rows()[1]!);

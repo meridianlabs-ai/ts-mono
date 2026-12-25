@@ -1,6 +1,6 @@
 # Shell
 
-The frame every page of the health UI sits in: header, notice band, page
+The frame every page of the health UI sits in: top bar, notice band, page
 content, footer. It implements "Shell" in inspect_sentinel's
 `design/health-ui.md` (step 3.1 of `design/health-ui-plan.md`). It needs no
 server change: everything it shows comes from `GET /api/status`
@@ -10,15 +10,55 @@ server change: everything it shows comes from `GET /api/status`
 
 | Part | Shows | From |
 |---|---|---|
-| Header, left | Shield icon, "Sentinel › Health" | fixed |
-| Header, middle | Tabs: Overview, Configuration | the router |
-| Header, right | "Serving" (green) or "Out of service" (red) chip | `serving` |
-| | "Up 3d 4h" (omitted if `started` does not parse) | now minus `started` |
-| | `host · listen` in monospace | `host`, `listen` |
+| Top bar, left | The trail: shield icon, "Sentinel", then where the page in view is, such as "Sentinel › Sessions › weather_report › Sample 4" | the router, and the page's own answer |
+| Top bar, right | Tabs: Overview, Sessions, Calls, Decisions, Configuration | the router |
 | Notice band | Warning icon, the notice text, a dismiss button | `notice` |
-| Footer, right | "Updated 2s ago", Live / Paused | the status query's last success |
+| Footer, left | How many rows the grid in view has; nothing on Overview and Configuration | the page |
+| Footer, right | `host · listen` in monospace | `host`, `listen` |
+| | "Up 3d 4h" (omitted if `started` does not parse) | now minus `started` |
+| | The chip: "Serving" (green), "Out of service" (red) or "Unreachable" (red) | `serving`, and whether the page could read the server |
 
-The header and footer stay put; only the content area scrolls.
+The top bar and the footer stay put; only the content area scrolls.
+
+## The trail
+
+The trail says where the page in view is, starting from "Sentinel", which
+leads to Overview. Every part but the last is a link; the last is the page
+in view, in bold, and is marked as the current page for screen readers,
+except on a tab's own page, where the lit tab is what is marked, so that
+"current page" is heard once. The word "Health" is not in it.
+
+| Page | Trail |
+|---|---|
+| A tab's own page | Sentinel › Sessions |
+| A session | Sentinel › Sessions › weather_report |
+| A sample | Sentinel › Sessions › weather_report › Sample 4 |
+| A call, opened from its session's or its sample's page, or at an address opened afresh | Sentinel › Sessions › weather_report › Sample 4 › Call (an agent's: Sentinel › Sessions › opening:997d1260 › Call) |
+| A call opened from the Calls list | Sentinel › Calls › Call |
+| A call opened from the Decisions list | Sentinel › Decisions › Call |
+| A call whose session the server no longer holds, or that is nobody's | Sentinel › Calls › Call |
+
+- The tab that is lit is the one the trail starts at, so a call opened from
+  Decisions keeps Decisions lit, and one under its session keeps Sessions.
+- **How a call's page knows where it was opened from.** The row that opens
+  it passes "calls" or "decisions" along with the navigation, in the
+  router's own state for that history entry. It is never in the address and
+  never in storage. An address opened afresh carries nothing, so the call is
+  shown under its session. Going back and forward, and reloading the same
+  history entry, keep it.
+- The names in a trail are the ones the pages already show: a session's task
+  or "opening:997d1260", "Sample" and the sample's id. They come from the
+  same answer the page itself reads, so the trail asks the server nothing
+  more. Until that answer arrives, and where the server holds nothing of the
+  number, the last part reads "Session", "Sample" or "Call". A task the
+  server left out reads "task not shown".
+- A name too long for the window is cut with an ellipsis and shown whole in
+  a hover tip. The parts in the middle give way first, down to "…", so
+  "Sentinel" and the page in view stay readable longest.
+- Under 768px the tabs drop to a second line and scroll sideways, and the
+  trail has the first line to itself.
+- "Sentinel" is the document's one top-level heading. A page of one session,
+  sample or call has its name as a second-level heading; lists have none.
 
 **Arriving at a page.** Going from one page to another moves the keyboard
 focus to the content area, which is named for the page ("Sessions",
@@ -40,10 +80,11 @@ A list is `list/ListPage.tsx`, top to bottom:
 
 | Part | Shows |
 |---|---|
-| Bar | How many rows are showing of how many there are, where a filter hides some or the server holds fewer than there are; "Clear column filters", while a column is filtered; at the end, the page's own filter, where it has one (Sessions has All / Active). It wraps where the window is narrow. A page with none of these to show has no bar |
-| Grid | The rows. It scrolls inside its own area, down through the rows and, where the window is narrower than the columns, sideways. Its header row stays at the top while the rows scroll under it, and the bar stays above it |
+| Grid | The rows. It scrolls inside its own area, down through the rows and, where the window is narrower than the columns, sideways. Its header row stays at the top while the rows scroll under it |
+| Footer, left | The count of the grid's rows, which the page puts in the shell's footer (see "The count in the footer") |
 
-- A list has no heading: its tab says which page it is. The page's region is
+- A list has no heading and no bar above the grid: the trail and the lit tab
+  say which page it is. The page's region is
   named for screen readers, and described by a hidden sentence saying what
   the list is; the grid has its own name.
 - The grid is the shared `DataGrid` of `@tsmono/inspect-components`, as
@@ -95,12 +136,65 @@ A list is `list/ListPage.tsx`, top to bottom:
   their cell: the shared grid does not set them to the right.
 - Before the first answer the grid reads "Loading…". Where there are no
   rows at all, or the first answer failed, a line says so, with no grid and
-  no bar.
+  no count in the footer.
 - When an update fails after rows were shown, the rows stay, dimmed, and a
   note for screen readers says they may be out of date.
-- In a window too short to show the bar and a few rows (under 15rem of
-  content area), the content area scrolls as well, so the grid never
+- In a window too short to show a few rows (under 15rem of content area), the content area scrolls as well, so the grid never
   shrinks to nothing.
+
+## The count in the footer
+
+The left side of the footer holds exactly one thing: how many rows the grid
+in view has. Overview and Configuration have no grid and say nothing there.
+
+| Case | Reads |
+|---|---|
+| Every row the server has is listed | "212 sessions", "1 call", "5 steps" |
+| A filter hides some | "Showing 40 of 500 calls", and a "Clear filters" link while a column is filtered. The link is never shown without the count beside it |
+| The server has had more than it keeps | "Latest 500 of 1,912 calls" |
+| A session's or a sample's page, where the server has had more of its rows than it keeps | "Latest 50 of this session's 58 calls" |
+| An eval's session, where the server says how many runs it is to make | "6 of 40 sample runs" |
+| An eval's session, where the server's count of its samples may hold a run twice | "4 samples listed" |
+| A call's page, where the sentinel began more steps than the server kept | "First 32 of 40 steps" |
+
+- Where the count is not the plain one, a hover tip says why: the server
+  keeps only the most recent rows, of all sessions together, and older ones
+  are in the record log where the server writes one.
+- The count is never a row of figures: totals of rejects, terminates and
+  errors are in the page's title block, and what is in progress is a column.
+- The count's side holds no control but the "Clear filters" link: what a
+  list shows is chosen in its columns' filters.
+- The page renders the count through a portal into the footer (`PageCount`
+  in `shell/pageCount.tsx`); the shell hands the footer's element to the
+  pages through a context. A page with no rows puts nothing there.
+- Under 992px the host and address give way, and under 576px the uptime.
+  Under 576px the count's side also wraps: the count keeps its whole width,
+  and the "Clear filters" link goes to a line of its own before the count is
+  cut.
+
+## The title block
+
+The page of one session, sample or call starts with one row
+(`list/Detail.tsx`), about 65px tall, over its grid:
+
+- **Left:** the name, large and flush left ("weather_report", "Sample 4",
+  "Call exch-81"), cut with an ellipsis and whole in a hover tip where it is
+  too long. Directly beneath it, one tight line: what it is and its id
+  ("Eval session 7Hq2vN4mK", "Agent session", "Epoch 1", "Eval call of
+  weather_report · 4 · epoch 1" with the session and sample as links), then
+  in a muted colour "· started … · last active …" (a sample: "· attempt 1 ·
+  started … · last call …"; a call: "· attempt 2 · ended …"). The line is
+  cut with an ellipsis where it is too long; it never wraps to a second row.
+- **Right:** the headline figures, each a small label over a larger value.
+  A session: Calls, Rejects, Terminates, Errors. A sample: State first, then
+  the same four. A call: Outcome (with the reason beside it where the call
+  was not judged, "not judged · busy"), Counted as (only where it says
+  something the outcome doesn't: a call that went on with a tool call
+  rejected is "proceed" counted as "reject"), and Judging time. A count of
+  rejects, terminates or errors has the Calls chart's mark and colour only
+  where it is not zero; a zero is muted.
+- There is no way-back link in the page: the trail leads back.
+- Under 768px the figures drop beneath the name.
 
 ## Routes and tabs
 
@@ -108,46 +202,48 @@ The router uses the URL hash (`#/overview`, `#/sessions`, `#/calls`,
 `#/decisions`, `#/configuration`), as Scout does, so the server only ever has to serve
 `index.html` at `/`. `#/` and any unknown path go to Overview. The tabs
 stand in this order: Overview, Sessions, Calls, Decisions, Configuration.
-One session's page, `#/sessions/3`, and one sample's, `#/sessions/samples/5`,
-are under the Sessions tab, and one call's, `#/calls/7`, is under the Calls
-tab; the tab stays marked as current, and the page fills the content area as
-a list does.
+One session's page is `#/sessions/3`, one sample's `#/sessions/samples/5`
+and one call's `#/calls/7`; each fills the content area as a list does. A
+route says where its page is in its handle (`place`), which the top bar
+builds the trail and lights the tab from.
 
-## Live and Paused
+## Updating
 
-Live is the default. It is React state in the shell, given to pages through
-a context, so their polled queries follow it. In Live the status, and a
-page's polled data, refetch every 5 seconds. Paused turns off the interval and
-the refetch on window focus and reconnect, so the server's values on screen
-(chip, host, address, notice) stay as they are. Uptime and "Updated" are
-clocks and keep counting. Switching back to Live fetches at once rather than
-waiting for the next interval. Paused is not remembered: a reload starts
-Live.
+The status, and each page's own data, are read again every 5 seconds, and
+when the window is returned to or the network comes back. There is no
+control to stop this and no "Updated Ns ago": the chip is the one signal of
+whether what is on screen is current.
 
-"Updated Ns ago" counts up once a second from the last successful fetch. It
-keeps counting while Paused, because the data really is getting older. It
-counts from the oldest polled data on screen: the status, and the page's own
-polled data (Overview's in-flight counts).
+## The chip
 
-## When the server can't be reached
+The chip at the right of the footer is the only signal of how the server
+is.
 
-- After a success, a status fetch that gets no answer at all (a network
-  failure) leaves everything on screen and the footer reads "Server
-  unreachable" (in red) beside "Updated Ns ago". The message clears on the
-  next success.
-- If the status does answer, but with an error status (such as a 500) or a
-  body that isn't the status, or if a page's own polled request fails, the
-  footer reads "Update failed" instead: the server is there. That holds for
-  any HTTP error, a proxy's 502, 503 or 504 included: the UI port is not
-  meant to sit behind a proxy, so any answer means something answered.
-- While a failed status is fetched again, the message stays as it was.
-- The message sits in a polite live region that is always in the footer, so
-  a screen reader announces it when it appears or changes, not on every
-  poll.
-- If no fetch has ever succeeded, the header shows no chip, uptime or
-  address (there is nothing true to show) and the footer reads "Server
-  unreachable", or "Update failed" if the status answered wrongly. The page
-  content is unaffected.
+| Chip | When |
+|---|---|
+| "Serving", green | The server says it is serving, and the page can read it |
+| "Out of service", red | The server says it is not serving |
+| "Unreachable", red | The page can't read the server: the latest read of the status failed; or of anything else on screen that is read again every few seconds, and the read before it too; or of something read once, as the settings are, after its one retry. That is a network failure, an error answer, or an answer of the wrong shape alike |
+| none | Before the first answer |
+
+- "Unreachable" takes the place of the other two for as long as that
+  holds, and clears on the next success of the read that failed. While a
+  failed read is tried again it stays as it was.
+- One failed read among the several a page makes does not turn the chip:
+  the next is seconds away, and a chip that went red and green again at
+  each would be announced each time. The card or grid whose read failed
+  still marks its own figures or rows as out of date at once. The status is
+  the exception, as the read that says whether the server is there.
+- The host, address and uptime stay as last read while the chip is red. If
+  the server has never answered there is nothing true to show, and the chip
+  stands alone.
+- No band is shown over the page for any of this, and there is no "could
+  not refresh" text. A grid keeps its rows, dimmed, with a note for screen
+  readers that they may be out of date; Overview's cards mark their figures
+  out of date as before.
+- The chip sits in a polite live region, named "Server", that is always in
+  the footer, so a screen reader hears it when it changes and not on every
+  read.
 - A 401 still sends the browser to `login`, as before.
 
 ## Calls where health-ui.md is silent or open
@@ -161,29 +257,30 @@ polled data (Overview's in-flight counts).
   text, so a page without the band does not forget it.
 - **Refresh interval** (open question 3): 5 seconds for the status, which is
   cheap. Each page picks its own interval when it is built.
-- **What Paused freezes.** The spec says Paused "freezes what is shown". It
-  freezes everything the server reported, header included; uptime and
-  "Updated" are clocks, not data, and keep counting.
-- **Where "unreachable" is said.** The footer, beside "Updated", since that
-  is where the age of the data is. The spec does not say.
-- **A stale chip.** After a failure the chip keeps its last value; the
-  footer message makes clear it is old.
+- **What "Unreachable" covers.** The user asked for the red or green chip
+  as the only signal. So one word covers both "no answer at all" and "an
+  answer that could not be used", which were two messages before. The
+  distinction mattered little to someone watching, and a second message
+  would be a second signal.
+- **No way to freeze the page.** Live / Paused was removed at the user's
+  request. A grid's sort and filters still hold while rows arrive, and rows
+  stay in the server's order until sorted, so the page does not jump.
 - **The status card from stage 1 is removed.** Its contents now live in the
-  header.
+  footer.
 - **The tab highlight.** Set directly on the active tab: `#e3eaf1` in light,
   as base.css uses, and `--bs-secondary-bg` in dark, where base.css has no
   value of its own (its dark pill colour is barely visible on the header).
 - **The chip in dark.** Its background and border are green or red, and its
   text is the emphasis colour: the theme's green and red text fall just
   under 4.5:1 on VS Code's translucent diff backgrounds.
-- **The segmented controls' size.** The window choice, All / Changed and
-  Live / Paused use the shared `SegmentedControl` through the app's
+- **The segmented controls' size.** The window choice and All / Changed
+  use the shared `SegmentedControl` through the app's
   `Choice`, which gives them the design's size without changing the shared
   component: labels at the text size around them, and 28px tall beside the
-  Calls legend, 26px in a card header, 24px in the footer.
+  Calls legend, 26px in a card header.
 - **Dark mode needs `@tsmono/theme/vscode`.** In dark, the theme routes
   `--bs-*` through `--vscode-*` values that only that stylesheet defines, as
-  Scout and Inspect import it. Without it the header, band and footer had
+  Scout and Inspect import it. Without it the top bar, band and footer had
   no background in dark.
 - **No minimum width in dark.** In dark the body has the `vscode-dark` class,
   and the theme gives such a body a 400px minimum, meant for VS Code's

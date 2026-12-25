@@ -8,7 +8,15 @@ import type {
 } from "../../types/api-types";
 import { callColumns, callId, useOpenCall } from "../calls/columns";
 import { STATES } from "../list/choices";
-import { Back, Code, Detail, Fact, Instead, NotHeld } from "../list/Detail";
+import {
+  Code,
+  CountFigure,
+  Detail,
+  Instead,
+  MarkedFigure,
+  NotHeld,
+  When,
+} from "../list/Detail";
 import {
   Figure,
   ListPage,
@@ -18,19 +26,13 @@ import {
   timeTip,
 } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
-import { formatCount } from "../overview/calls";
+import { latestOfOwn } from "../list/tally";
 import marks from "../overview/Marks.module.css";
 import { useSession } from "../server/polled";
 
 import { countColumns } from "./counts";
-import { EvalId, SessionName, UNNAMED } from "./RunName";
-import {
-  judgingTotal,
-  ofSessionNote,
-  pageNumber,
-  samplePath,
-  sampleRuns,
-} from "./sessions";
+import { EvalId, SessionName, sessionText, UNNAMED } from "./RunName";
+import { judgingTotal, pageNumber, samplePath, samplesTally } from "./sessions";
 import { State } from "./State";
 
 const first = (sample: SeenSample): number => Date.parse(sample.first_call);
@@ -51,6 +53,16 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
     tip: (sample) => sample.sample_id ?? undefined,
     width: 160,
     grow: 3,
+  },
+  {
+    header: "State",
+    help: "open while the eval is still running the sample; terminated while the latest call to end was ended by the sentinel; finished once the eval ended the sample",
+    kind: "text",
+    value: (sample) => sample.state,
+    choices: STATES,
+    filled: true,
+    cell: (sample) => <State sample={sample} />,
+    width: 100,
   },
   {
     header: "Epoch",
@@ -97,16 +109,6 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
     tip: (sample) => timeTip(last(sample)),
     width: 130,
   },
-  {
-    header: "State",
-    help: "open; terminated while the latest call to end was ended by the sentinel; finished once the eval ended the sample",
-    kind: "text",
-    value: (sample) => sample.state,
-    choices: STATES,
-    filled: true,
-    cell: (sample) => <State sample={sample} />,
-    width: 100,
-  },
 ];
 
 const CALL_COLUMNS = callColumns("plain");
@@ -116,39 +118,19 @@ const sampleId = (sample: SeenSample): string => String(sample.number);
 const sampleHref = (sample: SeenSample): string =>
   `#${samplePath(sample.number)}`;
 
-const BACK = <Back to="/sessions">Sessions</Back>;
-
 const Gone: FC = () => (
-  <NotHeld title="Session" back={BACK} what="session" whats="sessions" />
+  <NotHeld title="Session" what="session" whats="sessions" />
 );
 
-// What the session is, and what its calls came to.
-const Facts: FC<{ session: SessionInfo }> = ({ session }) => (
+// What the session's calls came to, at the right of its name.
+export const CallFigures: FC<{
+  of: Pick<SessionInfo, "calls" | "rejected" | "terminated" | "errors">;
+}> = ({ of }) => (
   <>
-    <Fact label="Type">{session.kind}</Fact>
-    {session.kind === "eval" && (
-      <Fact label="Eval">
-        <Code>
-          <EvalId named={session} />
-        </Code>
-      </Fact>
-    )}
-    {session.kind === "eval" && (
-      <Fact label="Sample runs">{sampleRuns(session)}</Fact>
-    )}
-    <Fact label="Calls">{formatCount(session.calls)}</Fact>
-    <Fact label="Rejects">{formatCount(session.rejected)}</Fact>
-    <Fact label="Terminates">{formatCount(session.terminated)}</Fact>
-    <Fact label="Errors">{formatCount(session.errors)}</Fact>
-    <Fact label="In progress">{formatCount(session.in_progress)}</Fact>
-    <Fact label="Started">
-      <Time at={Date.parse(session.started)} />
-    </Fact>
-    <Fact label="Last active">
-      <Time
-        at={session.last_call === null ? null : Date.parse(session.last_call)}
-      />
-    </Fact>
+    <CountFigure label="Calls" value={of.calls} />
+    <MarkedFigure label="Rejects" series="reject" value={of.rejected} />
+    <MarkedFigure label="Terminates" series="terminate" value={of.terminated} />
+    <MarkedFigure label="Errors" series="errors" value={of.errors} />
   </>
 );
 
@@ -175,15 +157,11 @@ const Samples: FC<{
       none={
         session.samples_seen === 0
           ? "No call of this eval has ended yet, so there is no sample to list."
-          : "The server no longer holds any of this session's samples. It keeps the latest samples of all sessions together."
+          : "This session's samples are no longer available. The server keeps only the most recent samples."
       }
       what="samples"
-      note={ofSessionNote(
-        data.samples.length,
-        session.samples_seen,
-        "sample",
-        !session.recounted
-      )}
+      one="sample"
+      tally={samplesTally(data.samples.length, session)}
     />
   );
 };
@@ -206,9 +184,14 @@ const Calls: FC<{
       opens={opens}
       failing={failing}
       unread="The calls could not be read."
-      none="The server no longer holds any of this session's calls. It keeps the latest calls of all sessions together."
+      none={
+        session.calls === 0
+          ? "No call of this agent has ended yet."
+          : "This session's calls are no longer available. The server keeps only the most recent calls."
+      }
       what="calls"
-      note={ofSessionNote(data.calls.length, session.calls, "call")}
+      one="call"
+      tally={latestOfOwn(data.calls.length, session.calls, "session", "call")}
     />
   );
 };
@@ -217,11 +200,11 @@ const Held: FC<{ number: number }> = ({ number }) => {
   const { data, failing } = useSession(number);
   if (data === undefined) {
     return failing ? (
-      <Instead title="Session" back={BACK}>
+      <Instead title="Session">
         <p>The session could not be read.</p>
       </Instead>
     ) : (
-      <Instead title="Session" back={BACK} busy>
+      <Instead title="Session" busy>
         <p>Loading…</p>
       </Instead>
     );
@@ -230,9 +213,23 @@ const Held: FC<{ number: number }> = ({ number }) => {
   if (session === null) return <Gone />;
   return (
     <Detail
-      back={BACK}
       name={<SessionName session={session} />}
-      facts={<Facts session={session} />}
+      tip={sessionText(session) ?? undefined}
+      kind={session.kind === "eval" ? "Eval session" : "Agent session"}
+      id={
+        session.kind === "eval" ? (
+          <Code>
+            <EvalId named={session} />
+          </Code>
+        ) : undefined
+      }
+      about={[
+        <When key="started" label="started" at={session.started} />,
+        ...(session.last_call === null
+          ? []
+          : [<When key="active" label="last active" at={session.last_call} />]),
+      ]}
+      figures={<CallFigures of={session} />}
     >
       {session.kind === "eval" ? (
         <Samples session={session} data={data} failing={failing} />
@@ -244,10 +241,10 @@ const Held: FC<{ number: number }> = ({ number }) => {
 };
 
 /**
- * One session's page: what it is and what its calls came to, over its
- * samples for an eval, or its calls for an agent. A number the server holds
- * no session for, or an address that is no number, says the session is not
- * held any more.
+ * One session's page: its name, what it is and what its calls came to, over
+ * its samples for an eval, or its calls for an agent. A number the server
+ * holds no session for, or an address that is no number, says the session
+ * is no longer available.
  */
 export const SessionPage: FC = () => {
   const number = pageNumber(useParams().id);

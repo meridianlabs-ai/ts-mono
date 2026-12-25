@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { agentSession, evalSession } from "../../test/fixtures";
 
 import {
-  heldNote,
-  isActive,
+  activity,
+  heldTally,
   judgingTotal,
-  ofSessionNote,
   pageNumber,
+  samplesTally,
   sessionPath,
 } from "./sessions";
 
@@ -26,25 +26,51 @@ describe("judging time added up", () => {
   });
 });
 
-describe("the note in the bar", () => {
+describe("the count in the footer", () => {
   it("says how many sessions are listed of how many there have been", () => {
-    expect(heldNote(500, 1234)).toBe(
-      "The latest 500 of 1,234 sessions. When the list is full, a session that has finished is dropped first, the one idle longest."
-    );
+    expect(heldTally(500, 1234)?.text).toBe("Latest 500 of 1,234 sessions");
+    expect(heldTally(3, 3)).toBeUndefined();
   });
 
-  it("says how many of a session's rows the server still holds", () => {
-    expect(ofSessionNote(1, 18, "call")).toBe(
-      "The server still holds 1 of this session's 18 calls. It keeps the latest calls of all sessions together."
-    );
-    expect(ofSessionNote(2, 3, "sample")).toBe(
-      "The server still holds 2 of this session's 3 samples. It keeps the latest samples of all sessions together."
-    );
+  it.each([
+    ["the runs seen of those to make", 2, {}, "2 of 40 sample runs"],
+    [
+      "nothing where the runs to make aren't known",
+      2,
+      { sample_runs: null },
+      undefined,
+    ],
+    [
+      "nothing where more were seen than were to be made",
+      41,
+      { samples_seen: 41 },
+      undefined,
+    ],
+    [
+      "the latest of the session's where older ones have made way",
+      4,
+      { samples_seen: 6 },
+      "Latest 4 of this session's 6 samples",
+    ],
+    [
+      "only how many it lists where the server's count may hold a run twice",
+      4,
+      { samples_seen: 5, recounted: true },
+      "4 samples listed",
+    ],
+    [
+      "the same where that count is far past what is listed",
+      1,
+      { samples_seen: 9, recounted: true },
+      "1 sample listed",
+    ],
+  ])("says %s", (_, held, fields, text) => {
+    expect(samplesTally(held, evalSession(fields))?.text).toBe(text);
   });
 
-  it("says nothing while every one is listed", () => {
-    expect(heldNote(3, 3)).toBeUndefined();
-    expect(ofSessionNote(3, 3, "call")).toBeUndefined();
+  it("never says what the server still holds", () => {
+    const tally = samplesTally(4, evalSession({ samples_seen: 6 }));
+    expect(`${tally?.text} ${tally?.tip}`).not.toMatch(/still holds/);
   });
 });
 
@@ -78,11 +104,11 @@ describe("a session page's address", () => {
 
 describe("an active session", () => {
   it.each([
-    [evalSession({ in_progress: 2 }), true],
-    [evalSession({ in_progress: 0 }), false],
-    [agentSession({ in_progress: 1 }), true],
-    [agentSession({ in_progress: 0 }), false],
-  ])("is one with something in progress", (session, active) => {
-    expect(isActive(session)).toBe(active);
+    [evalSession({ in_progress: 2 }), "active"],
+    [evalSession({ in_progress: 0 }), "idle"],
+    [agentSession({ in_progress: 1 }), "active"],
+    [agentSession({ in_progress: 0 }), "idle"],
+  ])("is one with something in progress", (session, state) => {
+    expect(activity(session)).toBe(state);
   });
 });

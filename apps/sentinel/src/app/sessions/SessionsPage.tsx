@@ -1,24 +1,19 @@
-import { FC, useState } from "react";
+import { FC } from "react";
 import { useNavigate } from "react-router";
 
 import type { SessionInfo } from "../../types/api-types";
-import { CLIENTS } from "../list/choices";
+import { ACTIVITY, CLIENTS } from "../list/choices";
 import { Figure, ListPage, Name, Time, timeTip } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
 import { useSessions } from "../server/polled";
-import { Choice } from "../shell/Choice";
 
 import { countColumns } from "./counts";
 import { EvalId, SessionName, sessionText } from "./RunName";
-import { heldNote, isActive, sessionPath } from "./sessions";
+import { activity, heldTally, sessionPath } from "./sessions";
+import { Activity } from "./State";
 
 const HINT =
   "The evals that have registered a task with this server and the agents it has judged calls for since it started, the one that started latest first. A row opens the session's own page.";
-
-const SHOWN = [
-  { id: "all", label: "All" },
-  { id: "active", label: "Active" },
-];
 
 const started = (session: SessionInfo): number => Date.parse(session.started);
 
@@ -28,7 +23,7 @@ const active = (session: SessionInfo): number | null =>
 const COLUMNS: ListColumn<SessionInfo>[] = [
   {
     header: "Name",
-    help: "An eval by the task it runs. An agent by 8 digits that tell it apart: of the name its caller sent, or of how its conversation opens.",
+    help: "An eval by the task it runs. An agent by the 8 digits the server knows it by.",
     kind: "text",
     value: sessionText,
     cell: (session) => (
@@ -39,6 +34,16 @@ const COLUMNS: ListColumn<SessionInfo>[] = [
     tip: (session) => sessionText(session) ?? undefined,
     width: 200,
     grow: 3,
+  },
+  {
+    header: "State",
+    help: "active: something of it is in progress now. idle: nothing is.",
+    kind: "text",
+    value: activity,
+    cell: (session) => <Activity session={session} />,
+    choices: ACTIVITY,
+    filled: true,
+    width: 90,
   },
   {
     header: "Type",
@@ -109,13 +114,10 @@ const rowId = (session: SessionInfo): string => String(session.number);
 const href = (session: SessionInfo): string =>
   `#${sessionPath(session.number)}`;
 
-const everySession = (): boolean => true;
-
 /** The Sessions page: the evals and agents the server has judged calls for. */
 export const SessionsPage: FC = () => {
   const { data, failing } = useSessions();
   const navigate = useNavigate();
-  const [shown, setShown] = useState("all");
   const open = (session: SessionInfo): void => {
     navigate(sessionPath(session.number));
   };
@@ -127,28 +129,13 @@ export const SessionsPage: FC = () => {
       rows={data?.sessions}
       columns={COLUMNS}
       rowId={rowId}
-      pick={shown === "active" ? isActive : everySession}
-      picking={shown}
-      nonePicked={
-        shown === "active"
-          ? "No session has anything in progress now."
-          : undefined
-      }
-      control={
-        <Choice
-          label="Sessions shown"
-          options={SHOWN}
-          selected={shown}
-          onChange={setShown}
-          size="small"
-        />
-      }
       opens={{ href, open }}
       failing={failing}
       unread="The sessions could not be read."
       none="No eval has registered a task and no call has ended since the server started, so there is no session to list yet."
       what="sessions"
-      note={data && heldNote(data.sessions.length, data.total)}
+      one="session"
+      tally={data && heldTally(data.sessions.length, data.total)}
     />
   );
 };

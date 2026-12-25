@@ -60,6 +60,7 @@ const renderPage = async () => {
 };
 
 const card = () => screen.getByRole("region", { name: "Sessions" });
+const footer = () => screen.getByRole("contentinfo");
 const table = () => within(card()).getByRole("grid");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 const cells = (row: HTMLElement) =>
@@ -67,6 +68,13 @@ const cells = (row: HTMLElement) =>
     .getAllByRole("gridcell")
     .map((cell) => cell.textContent);
 const names = () => rows().map((row) => cells(row)[0]);
+const stateHeader = () => {
+  const state = within(table())
+    .getAllByRole("columnheader")
+    .find((cell) => cell.textContent.trim() === "State");
+  if (!state) throw new Error("no State column");
+  return state;
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
@@ -109,6 +117,7 @@ describe("the Sessions page", () => {
         .map((th) => th.textContent)
     ).toEqual([
       "Name",
+      "State",
       "Type",
       "Eval",
       "Samples",
@@ -123,6 +132,7 @@ describe("the Sessions page", () => {
     expect(rows().map(cells)).toEqual([
       [
         "weather_report",
+        "active",
         "eval",
         "7Hq2vN4mK",
         "40",
@@ -136,6 +146,7 @@ describe("the Sessions page", () => {
       ],
       [
         "opening:997d1260",
+        "idle",
         "agent",
         "—none",
         "—none",
@@ -149,6 +160,7 @@ describe("the Sessions page", () => {
       ],
       [
         "session:4be19c02",
+        "active",
         "agent",
         "—none",
         "—none",
@@ -177,7 +189,7 @@ describe("the Sessions page", () => {
     );
     await renderPage();
 
-    expect(cells(rows()[0]!).slice(4)).toEqual([
+    expect(cells(rows()[0]!).slice(5)).toEqual([
       "0",
       "0",
       "0",
@@ -186,47 +198,49 @@ describe("the Sessions page", () => {
       "Jun 1 15:30:00",
       "—none",
     ]);
-    expect(cells(rows()[1]!)[3]).toBe("—none");
+    expect(cells(rows()[1]!)[4]).toBe("—none");
     // its calls waiting for a reply are counted, as an agent's are
-    expect(cells(rows()[1]!)[8]).toBe("0");
+    expect(cells(rows()[1]!)[9]).toBe("0");
   });
 
   it("says so where the server left out an eval's task or its id", async () => {
     answer(holding([evalSession({ task: null, eval_id: null })]));
     await renderPage();
 
-    expect(cells(rows()[0]!).slice(0, 3)).toEqual([
+    expect(cells(rows()[0]!).slice(0, 4)).toEqual([
       "task not shown",
+      "active",
       "eval",
       "id not shown",
     ]);
   });
 
-  it("shows every session until asked for the active ones, which are those with something in progress", async () => {
+  it("has no choice of which sessions to show; the State column's filter shows the active ones, which are those with something in progress", async () => {
     answer(SESSIONS);
     await renderPage();
-    const shown = within(card()).getByRole("group", { name: "Sessions shown" });
+    expect(within(footer()).queryByRole("group")).toBeNull();
     expect(names()).toHaveLength(3);
 
-    fireEvent.click(within(shown).getByRole("button", { name: "Active" }));
+    fireEvent.click(
+      within(stateHeader()).getByRole("button", { name: "Filter State" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show all options" }));
+    expect(
+      within(screen.getByRole("listbox"))
+        .getAllByRole("option")
+        .map((option) => option.textContent)
+    ).toEqual(["active", "idle"]);
+    fireEvent.change(screen.getByLabelText("Filter value"), {
+      target: { value: "active" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
     expect(names()).toEqual(["weather_report", "session:4be19c02"]);
-    expect(within(card()).getByText("Showing 2 of 3 sessions.")).toBeTruthy();
+    expect(within(footer()).getByText("Showing 2 of 3 sessions")).toBeTruthy();
 
-    fireEvent.click(within(shown).getByRole("button", { name: "All" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 
     expect(names()).toHaveLength(3);
-  });
-
-  it("says none is active where nothing is in progress", async () => {
-    answer(holding([agentSession()]));
-    await renderPage();
-
-    fireEvent.click(screen.getByRole("button", { name: "Active" }));
-
-    expect(
-      within(table()).getAllByText("No session has anything in progress now.")
-    ).not.toHaveLength(0);
   });
 
   it("opens a session's own page from its row, at an address that holds only its number", async () => {
@@ -281,7 +295,7 @@ describe("the Sessions page", () => {
       "opening:997d1260",
       "session:4be19c02",
     ]);
-    expect(cells(rows()[2]!)[4]).toBe("143");
+    expect(cells(rows()[2]!)[5]).toBe("143");
   });
 
   it("says how many it lists of how many there have been", async () => {
@@ -289,9 +303,7 @@ describe("the Sessions page", () => {
     await renderPage();
 
     expect(
-      within(card()).getByText(
-        "The latest 2 of 1,234 sessions. When the list is full, a session that has finished is dropped first, the one idle longest."
-      )
+      within(footer()).getByText("Latest 2 of 1,234 sessions")
     ).toBeTruthy();
   });
 

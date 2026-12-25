@@ -75,8 +75,8 @@ const fillWidth = () => {
   return fill instanceof HTMLElement ? parseFloat(fill.style.width) : undefined;
 };
 const footer = () => screen.getByRole("contentinfo");
-const refresh = () =>
-  within(within(footer()).getByRole("group", { name: "Refresh" }));
+const chip = () =>
+  within(footer()).getByRole("status", { name: "Server" }).textContent;
 const nextPoll = () => advance(POLL_MS);
 
 beforeEach(() => {
@@ -163,34 +163,6 @@ describe("polling", () => {
     expect(value("Judging")).toBe("20 of 60");
     expect(value("Running")).toBe("3");
   });
-
-  it("stops while Paused and fetches at once on returning to Live", async () => {
-    const calls = answer(IN_FLIGHT, { ...IN_FLIGHT, running: 4 });
-    await renderOverview();
-    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
-    await nextPoll();
-    await nextPoll();
-    expect(calls()).toBe(1);
-    expect(value("Running")).toBe("9");
-
-    fireEvent.click(refresh().getByRole("button", { name: "Live" }));
-    await settle();
-    expect(calls()).toBe(2);
-    expect(value("Running")).toBe("4");
-  });
-
-  it("does not refetch on returning to the page while Paused", async () => {
-    const calls = answer(IN_FLIGHT, { ...IN_FLIGHT, running: 4 });
-    await renderOverview();
-    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
-    const nav = within(screen.getByRole("navigation", { name: "Sections" }));
-    fireEvent.click(nav.getByRole("link", { name: "Configuration" }));
-    await settle();
-    fireEvent.click(nav.getByRole("link", { name: "Overview" }));
-    await settle();
-    expect(calls()).toBe(1);
-    expect(value("Running")).toBe("9");
-  });
 });
 
 describe("when the counts can't be read", () => {
@@ -207,28 +179,29 @@ describe("when the counts can't be read", () => {
     expect(
       within(strip()).getByText(/before the last update failed/)
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
-    expect(within(footer()).getByText("Updated 5s ago")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
 
     await nextPoll();
     expect(value("Running")).toBe("1");
     expect(
       within(strip()).queryByText(/before the last update failed/)
     ).toBeNull();
-    expect(within(footer()).queryByText("Update failed")).toBeNull();
+    expect(chip()).toBe("Serving");
   });
 
   it("stops saying the update failed on leaving Overview", async () => {
     answer(IN_FLIGHT, "down");
     await renderOverview();
     await nextPoll();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    await nextPoll();
+    // the strip's read has failed twice in a row
+    expect(chip()).toBe("Unreachable");
 
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
     fireEvent.click(nav.getByRole("link", { name: "Configuration" }));
     await settle();
-    expect(within(footer()).queryByText("Update failed")).toBeNull();
-    expect(within(footer()).getByRole("status").textContent).toBe("");
+    expect(chip()).toBe("Serving");
   });
 
   it("shows dashes when it has never had counts", async () => {
@@ -244,17 +217,16 @@ describe("when the counts can't be read", () => {
     answer({ malformed: true });
     await renderOverview();
     expect(value("Running")).toBe("—unknown");
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
-  it("says only that the server is unreachable when the status fails too", async () => {
+  it("says the same when the status fails too", async () => {
     answer(IN_FLIGHT, "down");
     await renderOverview();
     server.use(http.get("*/api/status", () => HttpResponse.error()));
     await nextPoll();
-    expect(within(footer()).getByRole("status").textContent).toBe(
-      "Server unreachable"
-    );
+    expect(chip()).toBe("Unreachable");
     expect(value("Running")).toBe("9");
   });
 });

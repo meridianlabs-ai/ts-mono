@@ -6,12 +6,13 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { ReactNode } from "react";
+import { ReactElement, ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ImmediateResizeObserver, stubLayout } from "../../test/resize";
+import { PageCountSlot } from "../shell/pageCount";
 
-import { ListPage } from "./ListPage";
+import { ListPage, type Tally } from "./ListPage";
 import styles from "./ListPage.module.css";
 import type { ListColumn } from "./rows";
 
@@ -47,32 +48,39 @@ const THINGS: Thing[] = [
 
 interface Options {
   failing?: boolean;
-  note?: string;
-  control?: ReactNode;
-  pick?: (thing: Thing) => boolean;
-  picking?: string;
+  tally?: Tally;
   opens?: { href: (thing: Thing) => string; open: (thing: Thing) => void };
 }
 
+// The page with the footer its count is shown in, as the app frames it.
+const Framed = ({ children }: { children: ReactNode }): ReactElement => {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <PageCountSlot value={slot}>{children}</PageCountSlot>
+      <footer ref={setSlot} />
+    </>
+  );
+};
+
 const list = (rows: Thing[] | undefined, options: Options = {}) => (
-  <ListPage
-    title="Things"
-    hint="What the things are"
-    caption="Things, newest first"
-    rows={rows}
-    columns={COLUMNS}
-    rowId={(thing) => String(thing.number)}
-    failing={options.failing ?? false}
-    unread="The things could not be read."
-    none="There are no things."
-    nonePicked="No big things among these things."
-    what="things"
-    note={options.note}
-    control={options.control}
-    pick={options.pick}
-    picking={options.picking}
-    opens={options.opens}
-  />
+  <Framed>
+    <ListPage
+      title="Things"
+      hint="What the things are"
+      caption="Things, newest first"
+      rows={rows}
+      columns={COLUMNS}
+      rowId={(thing) => String(thing.number)}
+      failing={options.failing ?? false}
+      unread="The things could not be read."
+      none="There are no things."
+      what="things"
+      one="thing"
+      tally={options.tally}
+      opens={options.opens}
+    />
+  </Framed>
 );
 
 const page = () => screen.getByRole("region", { name: "Things" });
@@ -82,7 +90,7 @@ const names = () =>
     .getAllByRole("row")
     .slice(1)
     .map((row) => within(row).getAllByRole("gridcell")[0]?.textContent);
-const bar = () => page().querySelector(`.${styles.bar}`);
+const count = () => screen.getByRole("contentinfo").textContent;
 const header = (name: string): HTMLElement => {
   const found = within(grid())
     .getAllByRole("columnheader")
@@ -132,12 +140,12 @@ describe("a page that is one list of rows", () => {
     expect(within(page()).queryByRole("grid")).toBeNull();
   });
 
-  it("says there are none where the server lists none, with no grid and no bar", () => {
-    render(list([], { note: "never said" }));
+  it("says there are none where the server lists none, with no grid and no count", () => {
+    render(list([], { tally: { text: "never said" } }));
 
     expect(within(page()).getByText("There are no things.")).toBeTruthy();
     expect(within(page()).queryByRole("grid")).toBeNull();
-    expect(bar()).toBeNull();
+    expect(count()).toBe("");
   });
 
   it("has no heading, as its tab says which page it is, and is named and described for a screen reader", () => {
@@ -150,19 +158,42 @@ describe("a page that is one list of rows", () => {
     expect(grid().getAttribute("aria-label")).toBe("Things, newest first");
   });
 
-  it("shows no bar where there is neither a count nor a control to show", () => {
+  it("says how many rows it has in the footer, and nothing above the grid", () => {
     render(list(THINGS));
 
-    expect(bar()).toBeNull();
+    expect(count()).toBe("3 things");
+    expect(page().firstElementChild?.nextElementSibling?.contains(grid())).toBe(
+      true
+    );
   });
 
-  it("shows the bar for a count alone, and for a control alone", () => {
-    render(list(THINGS, { note: "The latest 3 of 5 things." }));
-    expect(bar()?.textContent).toBe("The latest 3 of 5 things.");
+  it("says one row as one", () => {
+    render(list(THINGS.slice(0, 1)));
+    expect(count()).toBe("1 thing");
+  });
+
+  it("says what the page gives in place of the plain count, with why in a tip", () => {
+    render(
+      list(THINGS, {
+        tally: {
+          text: "Latest 3 of 5 things",
+          tip: "Only the latest are kept.",
+        },
+      })
+    );
+    expect(count()).toBe("Latest 3 of 5 things");
+    expect(screen.getByText("Latest 3 of 5 things").title).toBe(
+      "Only the latest are kept."
+    );
+  });
+
+  it("shows no count with no rows", () => {
+    render(list([]));
+    expect(count()).toBe("");
     cleanup();
 
-    render(list(THINGS, { control: <button type="button">Show</button> }));
-    expect(bar()?.textContent).toBe("Show");
+    render(list(undefined));
+    expect(count()).toBe("");
   });
 
   it("keeps the rows, and says they are old, when an update fails", () => {
@@ -287,16 +318,6 @@ describe("what a list tells a screen reader of its rows", () => {
     expect(said()).toBe("3 rows, sorted by Name ascending");
   });
 
-  it("is said again when the page's own filter changes", () => {
-    const { rerender } = render(list(THINGS, { picking: "all" }));
-    expect(said()).toBe("3 rows");
-
-    rerender(
-      list(THINGS, { pick: (thing) => thing.size === 9, picking: "nine" })
-    );
-    expect(said()).toBe("1 row");
-  });
-
   it("says the first rows once they have loaded", () => {
     const { rerender } = render(list(undefined));
     expect(said()).toBe("Loading…");
@@ -338,6 +359,7 @@ describe("a column of a few fixed values", () => {
         unread=""
         none=""
         what="things"
+        one="thing"
       />
     );
     const operators = () =>
@@ -373,38 +395,32 @@ describe("a column of a few fixed values", () => {
 });
 
 describe("a list's filters", () => {
-  const big = (thing: Thing) => thing.size !== null && thing.size > 5;
+  it("says how many are showing in place of the tally where a filter hides some, and clears the filter", () => {
+    render(list(THINGS, { tally: { text: "Latest 3 of 5 things" } }));
 
-  it("says how many are showing where the page's own filter hides some", () => {
-    render(list(THINGS, { pick: big, note: "The latest 3 of 5 things." }));
+    // the editor opens on "equals" for a number
+    filterSize("9");
+    expect(names()).toEqual(["pear"]);
+    expect(count()).toBe("Showing 1 of 3 thingsClear filters");
 
-    expect(names()).toEqual(["pear", "plum"]);
-    expect(bar()?.textContent).toBe(
-      "Showing 2 of 3 things. The latest 3 of 5 things."
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(names()).toEqual(["pear", "apple", "plum"]);
+    expect(count()).toBe("Latest 3 of 5 things");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
   });
 
-  it("filters a column, with the page's own filter, and clears the column's", () => {
-    render(list(THINGS, { pick: big }));
+  it("offers to clear the filters only beside a count", () => {
+    const { rerender } = render(list(THINGS));
+    filterSize("9");
+    expect(count()).toBe("Showing 1 of 3 thingsClear filters");
 
-    filterSize("50");
-    // the editor opens on "equals" for a number; none equals 50
-    expect(names()).toEqual([]);
-    // both hide rows here, so the grid doesn't blame the column's alone
-    expect(
-      within(grid()).getAllByText(
-        "No things pass both the choice above and the column filters."
-      )
-    ).not.toHaveLength(0);
-    expect(bar()?.textContent).toContain("Showing 0 of 3 things.");
+    // no rows held: no count, so no link standing alone in the footer
+    rerender(list([]));
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
 
-    fireEvent.click(
-      within(page()).getByRole("button", { name: "Clear column filters" })
-    );
-    expect(names()).toEqual(["pear", "plum"]);
-    expect(
-      within(page()).queryByRole("button", { name: "Clear column filters" })
-    ).toBeNull();
+    // the filter is still set when rows come back, and the link with it
+    rerender(list(THINGS));
+    expect(count()).toBe("Showing 1 of 3 thingsClear filters");
   });
 
   it("keeps a column's filter when the server next answers", () => {
@@ -415,34 +431,16 @@ describe("a list's filters", () => {
     rerender(list([{ number: 4, name: "fig", size: 9 }, ...THINGS]));
 
     expect(names()).toEqual(["fig", "pear"]);
-    expect(bar()?.textContent).toContain("Showing 2 of 4 things.");
+    expect(count()).toContain("Showing 2 of 4 things");
   });
 
-  it("blames the column filters alone where the page's own filter hides nothing", () => {
+  it("says no row passes the column filters where they hide every one", () => {
     render(list(THINGS));
 
     filterSize("50");
 
     expect(
       within(grid()).getAllByText("No things pass the column filters.")
-    ).not.toHaveLength(0);
-  });
-
-  it("blames the page's own filter where it shows none whatever the columns'", () => {
-    render(list(THINGS, { pick: () => false }));
-
-    filterSize("9");
-
-    expect(
-      within(grid()).getAllByText("No big things among these things.")
-    ).not.toHaveLength(0);
-  });
-
-  it("says what the page's own filter found none of", () => {
-    render(list(THINGS, { pick: () => false }));
-
-    expect(
-      within(grid()).getAllByText("No big things among these things.")
     ).not.toHaveLength(0);
   });
 });

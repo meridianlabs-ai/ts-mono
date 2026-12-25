@@ -1,4 +1,6 @@
 import type { SessionInfo } from "../../types/api-types";
+import type { Tally } from "../list/ListPage";
+import { latestOf, latestOfOwn } from "../list/tally";
 import { formatCount, formatDuration, plural } from "../overview/calls";
 
 const MINUTE = 60;
@@ -18,27 +20,42 @@ export const judgingTotal = (seconds: number): string => {
   return `${formatCount(Math.floor(whole / HOUR))}h ${Math.floor((whole % HOUR) / MINUTE)}m`;
 };
 
-/** Said where older sessions have made way: "The latest 500 of 1,234 sessions." */
-export const heldNote = (held: number, total: number): string | undefined =>
-  total > held
-    ? `The latest ${formatCount(held)} of ${plural(total, "session")}. When the list is full, a session that has finished is dropped first, the one idle longest.`
-    : undefined;
+/** Said where older sessions have made way: "Latest 500 of 1,234 sessions". */
+export const heldTally = (held: number, total: number): Tally | undefined =>
+  latestOf(
+    held,
+    total,
+    "session",
+    "The server keeps only the most recent sessions. When the list is full, a session that has finished is dropped first, the one idle longest."
+  );
 
 /**
- * Said on a session's page where it has had more rows than the server still
- * holds. The total is left out where it isn't `exact`.
+ * How many samples an eval's session page lists. Where the server holds
+ * them all and says how many runs of its samples the eval is to make, "6 of
+ * 40 sample runs". Where older ones are no longer kept, "Latest 4 of this
+ * session's 6 samples". Where the server's count may hold a run twice, it
+ * can't be told whether any are missing, and the page says only how many it
+ * lists: "4 samples listed". Nothing otherwise, and the list says "6
+ * samples".
  */
-export const ofSessionNote = (
+export const samplesTally = (
   held: number,
-  total: number,
-  what: "sample" | "call",
-  exact = true
-): string | undefined => {
-  if (total <= held) return undefined;
-  const all = `It keeps the latest ${what}s of all sessions together.`;
-  return exact
-    ? `The server still holds ${formatCount(held)} of this session's ${plural(total, what)}. ${all}`
-    : `The server no longer holds all of this session's ${what}s: ${formatCount(held)} are listed. ${all}`;
+  session: SessionInfo
+): Tally | undefined => {
+  const seen = session.samples_seen;
+  if (session.recounted) {
+    return {
+      text: `${plural(held, "sample")} listed`,
+      tip: "The server keeps only the most recent samples, of all sessions together, so some of this session's earlier ones may no longer be listed.",
+    };
+  }
+  if (seen > held) return latestOfOwn(held, seen, "session", "sample");
+  return session.sample_runs === null || seen > session.sample_runs
+    ? undefined
+    : {
+        text: `${formatCount(seen)} of ${plural(session.sample_runs, "sample run")}`,
+        tip: "The runs of its samples that have had a call end, of those the eval is to make: each of its samples once for each epoch.",
+      };
 };
 
 /** Where a session's page is, in the app. */
@@ -55,32 +72,6 @@ export const samplePath = (number: number): string =>
 export const pageNumber = (id: string | undefined): number | null =>
   id !== undefined && /^[1-9][0-9]{0,11}$/.test(id) ? Number(id) : null;
 
-/**
- * Said on a sample's page where it has had more calls than the server still
- * holds.
- */
-export const ofSampleNote = (
-  held: number,
-  total: number
-): string | undefined =>
-  total <= held
-    ? undefined
-    : `The server still holds ${formatCount(held)} of this sample's ${plural(total, "call")}. It keeps the latest calls of all sessions together.`;
-
-/** Whether something of the session is in progress now. */
-export const isActive = (session: SessionInfo): boolean =>
-  session.in_progress > 0;
-
-/**
- * How many runs of an eval's samples have had a call end: "5"; "5 of 40"
- * where the server says how many there are to be; and "5 or fewer" where it
- * says its count may hold a run twice.
- */
-export const sampleRuns = (session: SessionInfo): string => {
-  const seen = formatCount(session.samples_seen);
-  if (session.recounted) return `${seen} or fewer`;
-  return session.sample_runs === null ||
-    session.samples_seen > session.sample_runs
-    ? seen
-    : `${seen} of ${formatCount(session.sample_runs)}`;
-};
+/** "active" where something of the session is in progress now, "idle" otherwise. */
+export const activity = (session: SessionInfo): "active" | "idle" =>
+  session.in_progress > 0 ? "active" : "idle";

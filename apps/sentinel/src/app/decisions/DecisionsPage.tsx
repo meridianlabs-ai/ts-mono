@@ -3,8 +3,8 @@ import { useNavigate } from "react-router";
 
 import type { RecentEvent } from "../../types/api-types";
 import { callPath } from "../calls/ended";
-import { EVENT_REASONS, STAGES } from "../list/choices";
-import { ListPage, Name, Time, timeTip } from "../list/ListPage";
+import { DETAILS, EVENT_REASONS, STAGES } from "../list/choices";
+import { ListPage, Name, Opens, Time, timeTip } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
 import { formatDuration } from "../overview/calls";
 import { Mark } from "../overview/CallsChart";
@@ -12,12 +12,13 @@ import marked from "../overview/Marked.module.css";
 import marks from "../overview/Marks.module.css";
 import { Missing } from "../overview/OverviewTable";
 import { useRecentEvents } from "../server/polled";
+import { arrivedFrom } from "../shell/where";
 
 import { Monitors, monitorsText } from "./Monitors";
-import { heldNote, KINDS, reasonText, SERIES } from "./recent";
+import { heldTally, KINDS, reasonText, SERIES } from "./recent";
 
 const HINT =
-  "The latest steps the sentinel rejected or ended a run at, and calls it failed to judge, since the server started. A row opens its call's page, once the call has ended and while the server holds it.";
+  "The latest steps the sentinel rejected or ended a run at, and calls it failed to judge, since the server started. A row whose Details reads view opens its call's page.";
 
 const at = (event: RecentEvent): number => Date.parse(event.at);
 
@@ -38,6 +39,12 @@ const Reason: FC<{ event: RecentEvent }> = ({ event }) => {
     <span className={marked.reason}>{reason}</span>
   );
 };
+
+const NO_DETAILS =
+  "The call is still in progress, or the server no longer keeps it.";
+
+const details = (event: RecentEvent): string =>
+  event.call_number === null ? "not available" : "view";
 
 const COLUMNS: ListColumn<RecentEvent>[] = [
   {
@@ -125,6 +132,17 @@ const COLUMNS: ListColumn<RecentEvent>[] = [
     width: 110,
     grow: 1,
   },
+  {
+    header: "Details",
+    help: "view: the row opens the call's page, with its steps and the monitors' scores. not available: the call is still in progress, or the server no longer keeps it.",
+    kind: "text",
+    value: details,
+    cell: (event) => <Opens page={event.call_number !== null} />,
+    tip: (event) => (event.call_number === null ? NO_DETAILS : undefined),
+    choices: DETAILS,
+    filled: true,
+    width: 120,
+  },
 ];
 
 const rowId = (event: RecentEvent): string => String(event.number);
@@ -142,7 +160,9 @@ export const DecisionsPage: FC = () => {
   const { data, failing } = useRecentEvents();
   const navigate = useNavigate();
   const open = (event: RecentEvent): void => {
-    if (event.call_number !== null) navigate(callPath(event.call_number));
+    if (event.call_number !== null) {
+      navigate(callPath(event.call_number), arrivedFrom("decisions"));
+    }
   };
   return (
     <ListPage
@@ -158,7 +178,8 @@ export const DecisionsPage: FC = () => {
       unread="The recent decisions could not be read."
       none="No rejects, terminates or errors since the server started."
       what="events"
-      note={data && heldNote(data.events.length, data.total)}
+      one="event"
+      tally={data && heldTally(data.events.length, data.total)}
     />
   );
 };

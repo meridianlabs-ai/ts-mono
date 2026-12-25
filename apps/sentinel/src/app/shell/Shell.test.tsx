@@ -80,10 +80,9 @@ const renderApp = async (path = "/") => {
 const overview = () => screen.getByRole("region", { name: "Calls in flight" });
 const header = () => screen.getByRole("banner");
 const footer = () => screen.getByRole("contentinfo");
-const refresh = () =>
-  within(within(footer()).getByRole("group", { name: "Refresh" }));
-const unreachable = () => within(footer()).queryByText("Server unreachable");
-const updateFailed = () => within(footer()).queryByText("Update failed");
+const chip = () => within(footer()).getByRole("status", { name: "Server" });
+const trail = () =>
+  screen.getByRole("navigation", { name: "Where you are" }).textContent;
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", ImmediateResizeObserver);
@@ -97,29 +96,92 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("header", () => {
+describe("the server, in the footer", () => {
   it("shows Serving, the uptime, the host and the listen address", async () => {
     answer(STATUS);
     await renderApp();
-    expect(within(header()).getByText("Serving")).toBeTruthy();
-    expect(within(header()).getByText("Up 3d 4h")).toBeTruthy();
+    expect(chip().textContent).toBe("Serving");
+    expect(within(footer()).getByText("Up 3d 4h")).toBeTruthy();
     expect(
-      within(header()).getByText("sentinel-1 · 127.0.0.1:8900")
+      within(footer()).getByText("sentinel-1 · 127.0.0.1:8900")
     ).toBeTruthy();
+    expect(within(header()).queryByText("Serving")).toBeNull();
   });
 
   it("shows Out of service when the server is not serving", async () => {
     answer({ ...STATUS, serving: false });
     await renderApp();
-    expect(within(header()).getByText("Out of service")).toBeTruthy();
-    expect(within(header()).queryByText("Serving")).toBeNull();
+    expect(chip().textContent).toBe("Out of service");
   });
 
   it("shows no uptime when the start time does not parse", async () => {
     answer({ ...STATUS, started: "not a time" });
     await renderApp();
-    expect(within(header()).getByText("Serving")).toBeTruthy();
-    expect(within(header()).queryByText(/^Up /)).toBeNull();
+    expect(chip().textContent).toBe("Serving");
+    expect(within(footer()).queryByText(/^Up /)).toBeNull();
+  });
+
+  it("has no Live or Paused control and no age of the data", async () => {
+    answer(STATUS);
+    await renderApp();
+    expect(within(footer()).queryByRole("group")).toBeNull();
+    expect(within(footer()).queryByText(/Updated/)).toBeNull();
+  });
+
+  it("says nothing of a grid on a page that has none", async () => {
+    answer(STATUS);
+    await renderApp("/overview");
+    expect(footer().firstElementChild?.textContent).toBe("");
+  });
+
+  it.each([
+    ["focus", () => window.dispatchEvent(new Event("visibilitychange"))],
+    [
+      "reconnect",
+      () => {
+        window.dispatchEvent(new Event("offline"));
+        window.dispatchEvent(new Event("online"));
+      },
+    ],
+  ])("reads the server again on %s", async (_, fire) => {
+    const calls = answer(STATUS);
+    await renderApp();
+    expect(calls()).toBe(1);
+
+    act(fire);
+    await settle();
+    expect(calls()).toBe(2);
+  });
+});
+
+describe("header", () => {
+  it("says where the page is, as a trail from Sentinel, with no Health", async () => {
+    answer(STATUS);
+    await renderApp("/overview");
+    expect(trail()).toBe("Sentinel›Overview");
+    expect(within(header()).queryByText("Health")).toBeNull();
+  });
+
+  it("marks the current page once: the lit tab on a tab's own page, the trail's last part on a page under it", async () => {
+    answer(STATUS);
+    const router = await renderApp("/overview");
+    const current = () =>
+      [...header().querySelectorAll('[aria-current="page"]')].map(
+        (marked) => marked.tagName
+      );
+    expect(current()).toEqual(["A"]);
+
+    await act(() => router.navigate("/sessions/999"));
+    await settle();
+    expect(current()).toContain("SPAN");
+  });
+
+  it("leads back to Overview from Sentinel", async () => {
+    answer(STATUS);
+    const router = await renderApp("/configuration");
+    fireEvent.click(within(header()).getByRole("link", { name: "Sentinel" }));
+    await settle();
+    expect(router.state.location.pathname).toBe("/overview");
   });
 
   it("opens on Overview and moves between the tabs", async () => {
@@ -243,7 +305,7 @@ describe("notice band", () => {
   it("shows no band when there is no notice", async () => {
     answer(STATUS);
     await renderApp();
-    expect(within(header()).getByText("Serving")).toBeTruthy();
+    expect(chip().textContent).toBe("Serving");
     expect(screen.queryByRole("button", { name: "Dismiss notice" })).toBeNull();
   });
 
@@ -277,174 +339,148 @@ describe("notice band", () => {
   });
 });
 
-describe("footer", () => {
-  it("counts up from the last update", async () => {
-    answer(STATUS);
-    await renderApp();
-    expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
-    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
-    await advance(10_000);
-    expect(within(footer()).getByText("Updated 10s ago")).toBeTruthy();
-  });
-
-  it("stops fetching while Paused, keeping the last status on screen", async () => {
-    const calls = answer(STATUS, { ...STATUS, serving: false });
-    await renderApp();
-    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
-    await nextPoll();
-    await nextPoll();
-    expect(calls()).toBe(1);
-    expect(within(header()).getByText("Serving")).toBeTruthy();
-  });
-
-  it("fetches at once on returning to Live", async () => {
-    const calls = answer(STATUS, { ...STATUS, serving: false });
-    await renderApp();
-    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
-    await nextPoll();
-    fireEvent.click(refresh().getByRole("button", { name: "Live" }));
-    await settle();
-    expect(calls()).toBe(2);
-    expect(within(header()).getByText("Out of service")).toBeTruthy();
-  });
-
-  it.each([
-    ["focus", () => window.dispatchEvent(new Event("visibilitychange"))],
-    [
-      "reconnect",
-      () => {
-        window.dispatchEvent(new Event("offline"));
-        window.dispatchEvent(new Event("online"));
-      },
-    ],
-  ])("refetches on %s in Live but not in Paused", async (_, fire) => {
-    const calls = answer(STATUS);
-    await renderApp();
-    expect(calls()).toBe(1);
-
-    act(fire);
-    await settle();
-    expect(calls()).toBe(2);
-
-    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
-    act(fire);
-    await settle();
-    expect(calls()).toBe(2);
-  });
-});
-
-describe("when the server can't be reached", () => {
-  it("keeps the last status and says so, until a fetch succeeds", async () => {
+describe("when the server can't be read", () => {
+  it("keeps the uptime and address and turns the chip red, until a read succeeds", async () => {
     answer(STATUS, "down", STATUS);
     await renderApp();
-    expect(unreachable()).toBeNull();
+    expect(chip().textContent).toBe("Serving");
 
     await nextPoll();
-    expect(unreachable()).toBeTruthy();
-    expect(within(header()).getByText("Serving")).toBeTruthy();
-    expect(within(footer()).getByText("Updated 5s ago")).toBeTruthy();
+    expect(chip().textContent).toBe("Unreachable");
+    expect(within(footer()).getByText("Up 3d 4h")).toBeTruthy();
 
     await nextPoll();
-    expect(unreachable()).toBeNull();
+    expect(chip().textContent).toBe("Serving");
   });
 
-  it("announces it politely, from a live region there before it", async () => {
+  it("announces the change politely, from a live region there before it", async () => {
     answer(STATUS, "down");
     await renderApp();
-    const region = within(footer()).getByRole("status");
+    const region = chip();
     expect(region.getAttribute("aria-live")).not.toBe("assertive");
-    expect(region.textContent).toBe("");
+    expect(region.textContent).toBe("Serving");
 
     await nextPoll();
-    expect(within(footer()).getByRole("status")).toBe(region);
-    expect(region.textContent).toBe("Server unreachable");
+    expect(chip()).toBe(region);
+    expect(region.textContent).toBe("Unreachable");
   });
 
-  it("shows no server details when it has never answered", async () => {
+  it("shows the red chip alone when the server has never answered", async () => {
     answer("down");
     await renderApp();
-    expect(unreachable()).toBeTruthy();
-    expect(within(header()).queryByText("Serving")).toBeNull();
-    expect(within(header()).queryByText(/^Up /)).toBeNull();
-    expect(within(footer()).queryByText(/Updated/)).toBeNull();
+    expect(chip().textContent).toBe("Unreachable");
+    expect(within(footer()).queryByText(/^Up /)).toBeNull();
+    expect(within(footer()).queryByText(/127\.0\.0\.1/)).toBeNull();
   });
 
-  it("gives no update time while the status has never answered, though the page's data has", async () => {
-    answer("down");
-    await renderApp("/overview");
-    expect(within(overview()).getByText("Running")).toBeTruthy();
-    expect(within(overview()).queryByRole("meter")).toBeTruthy();
-    expect(unreachable()).toBeTruthy();
-    await nextPoll();
-    expect(unreachable()).toBeTruthy();
-    expect(within(footer()).queryByText(/Updated/)).toBeNull();
-  });
-
-  it("gives the status's update time while the page's first answer is pending", async () => {
-    answer(STATUS);
-    server.use(
-      http.get("*/api/in-flight", () => new Promise<never>(() => undefined))
-    );
-    await renderApp("/overview");
-    expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
+  it("shows no chip before the first answer", async () => {
+    answer("hang");
+    await renderApp();
+    expect(chip().textContent).toBe("");
   });
 
   it.each<Answer>(["500", "malformed"])(
-    "says the update failed, not that it is unreachable, when the status answers %s",
+    "says Unreachable too when the status answers %s, as the one signal",
     async (wrong) => {
       answer(STATUS, wrong, STATUS);
       await renderApp();
       await nextPoll();
-      expect(updateFailed()).toBeTruthy();
-      expect(unreachable()).toBeNull();
-      expect(within(header()).getByText("Serving")).toBeTruthy();
+      expect(chip().textContent).toBe("Unreachable");
 
       await nextPoll();
-      expect(updateFailed()).toBeNull();
+      expect(chip().textContent).toBe("Serving");
     }
   );
 
-  it("says it is unreachable when, after a wrong answer and a recovery, the network fails", async () => {
-    answer("500", STATUS, "down");
-    await renderApp();
-    expect(updateFailed()).toBeTruthy();
+  it("says Unreachable where the page's own read has failed twice in a row though the status answers", async () => {
+    answer(STATUS);
+    server.use(http.get("*/api/in-flight", () => HttpResponse.error()));
+    await renderApp("/overview");
+    expect(chip().textContent).toBe("Serving");
 
     await nextPoll();
-    expect(updateFailed()).toBeNull();
-    expect(unreachable()).toBeNull();
-
-    await nextPoll();
-    expect(unreachable()).toBeTruthy();
-    expect(updateFailed()).toBeNull();
+    expect(chip().textContent).toBe("Unreachable");
   });
 
-  it("says the update failed when the status has only ever answered wrongly", async () => {
-    answer("500");
-    await renderApp();
-    expect(updateFailed()).toBeTruthy();
-    expect(unreachable()).toBeNull();
-    expect(within(header()).queryByText("Serving")).toBeNull();
-    expect(within(footer()).queryByText(/Updated/)).toBeNull();
-  });
-
-  it("keeps saying the update failed while the next poll is in flight", async () => {
-    const calls = answer("500", "hang");
-    await renderApp();
-    expect(updateFailed()).toBeTruthy();
+  it("stays green, and says nothing, where one read among several fails once", async () => {
+    answer(STATUS);
+    let reads = 0;
+    server.use(
+      http.get("*/api/in-flight", () =>
+        reads++ === 1 ? HttpResponse.error() : HttpResponse.json(IN_FLIGHT)
+      )
+    );
+    await renderApp("/overview");
+    const region = chip();
+    const said = vi.fn();
+    const watch = new MutationObserver(said);
+    watch.observe(region, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
 
     await nextPoll();
-    expect(calls()).toBe(2);
-    expect(updateFailed()).toBeTruthy();
-    expect(unreachable()).toBeNull();
+    expect(reads).toBe(2);
+    expect(chip().textContent).toBe("Serving");
+
+    await nextPoll();
+    expect(reads).toBe(3);
+    expect(chip().textContent).toBe("Serving");
+    watch.disconnect();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it("turns green again at the next read that succeeds", async () => {
+    answer(STATUS);
+    let reads = 0;
+    server.use(
+      http.get("*/api/in-flight", () =>
+        reads++ < 2 ? HttpResponse.error() : HttpResponse.json(IN_FLIGHT)
+      )
+    );
+    await renderApp("/overview");
+    await nextPoll();
+    expect(chip().textContent).toBe("Unreachable");
+
+    await nextPoll();
+    expect(chip().textContent).toBe("Serving");
+  });
+
+  it("says Unreachable where a read that isn't made again has failed, as the settings'", async () => {
+    answer(STATUS);
+    server.use(
+      http.get(
+        "*/api/configuration",
+        () => new HttpResponse(null, { status: 403 })
+      )
+    );
+    await renderApp("/configuration");
+    expect(chip().textContent).toBe("Unreachable");
   });
 
   it("keeps saying so while the next poll is in flight", async () => {
     const calls = answer("down", "hang");
     await renderApp();
-    expect(unreachable()).toBeTruthy();
+    expect(chip().textContent).toBe("Unreachable");
 
     await nextPoll();
     expect(calls()).toBe(2);
-    expect(unreachable()).toBeTruthy();
+    expect(chip().textContent).toBe("Unreachable");
+  });
+
+  it("shows no band or banner anywhere on the page for it", async () => {
+    answer({ ...STATUS, notice: null }, "down");
+    await renderApp("/overview");
+    await nextPoll();
+    expect(chip().textContent).toBe("Unreachable");
+
+    expect(screen.getByRole("status", { name: "Notice" }).textContent).toBe("");
+    expect(screen.queryAllByRole("alert")).toEqual([]);
+    const saying = screen.getAllByText(
+      /unreachable|out of service|could not|can't be read/i
+    );
+    expect(saying).toHaveLength(1);
+    expect(chip().contains(saying[0] ?? null)).toBe(true);
   });
 });

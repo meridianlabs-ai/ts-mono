@@ -1,3 +1,16 @@
+/* A sample the eval is still running, and a session with something in
+   progress, after a dot that marks it. */
+.open::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background-color: var(--bs-success);
+  content: "";
+  vertical-align: 1px;
+}
+
 /* A sample the sentinel ended stands out from the open ones. */
 .terminated {
   font-weight: 600;

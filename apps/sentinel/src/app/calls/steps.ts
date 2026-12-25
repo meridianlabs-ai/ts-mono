@@ -1,5 +1,6 @@
 import type { CallStep } from "../../types/api-types";
-import { formatCount } from "../overview/calls";
+import type { Tally } from "../list/ListPage";
+import { formatCount, plural } from "../overview/calls";
 
 /** A step of a call with where it comes among those listed, from 1. */
 export interface NumberedStep extends CallStep {
@@ -28,8 +29,14 @@ export const DECISIONS: readonly string[] = [
   "not judged",
 ];
 
-/** Said where the sentinel began more steps of the call than the server kept. */
-export const keptNote = (kept: number, begun: number): string | undefined =>
+/**
+ * Said where the sentinel began more steps of the call than the server
+ * kept: "First 32 of 40 steps".
+ */
+export const keptTally = (kept: number, begun: number): Tally | undefined =>
   begun <= kept
     ? undefined
-    : `The first ${formatCount(kept)} of the ${formatCount(begun)} steps the sentinel began are listed.`;
+    : {
+        text: `First ${formatCount(kept)} of ${plural(begun, "step")}`,
+        tip: "The server keeps the first steps the sentinel began of a call.",
+      };

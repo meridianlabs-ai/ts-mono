@@ -121,3 +121,21 @@ export const SessionName: FC<{ session: SessionInfo }> = ({ session }) =>
   ) : (
     <Breakable text={session.task} />
   );
+
+const HIDDEN_TASK = "task not shown";
+
+/** A session's name for the trail: its task, or that the task is not shown. */
+export const sessionLabel = (session: SessionInfo): string =>
+  sessionText(session) ?? HIDDEN_TASK;
+
+/** The name, for the trail, of the session a call is of, by the call alone. */
+export const sessionOfLabel = (named: Named): string =>
+  named.named_by === "eval"
+    ? (named.task ?? HIDDEN_TASK)
+    : named.named_by === null
+      ? "Session"
+      : sessionName(named);
+
+/** A sample's name for the trail and its page: "Sample 4". */
+export const sampleLabel = (sample: { sample_id: string | null }): string =>
+  sample.sample_id === null ? "Sample" : `Sample ${sample.sample_id}`;

@@ -1,28 +1,21 @@
-import { FC, ReactNode } from "react";
-import { Link } from "react-router";
+import clsx from "clsx";
+import { FC, Fragment, ReactNode } from "react";
+
+import { formatCount } from "../overview/calls";
+import { Mark } from "../overview/CallsChart";
+import marks from "../overview/Marks.module.css";
 
 import styles from "./Detail.module.css";
+import { Time, timeTip } from "./ListPage";
 
-/** The way back from a page of one thing to the list it was opened from. */
-export const Back: FC<{ to: string; children: ReactNode }> = ({
-  to,
-  children,
-}) => (
-  <Link to={to} className={styles.back}>
-    ← {children}
-  </Link>
-);
-
-/** Said in place of a page of one thing, under the way back. */
+/** Said in place of a page of one thing; the trail above leads back. */
 export const Instead: FC<{
   /** Names the page for a screen reader: "Session". */
   title: string;
-  back: ReactNode;
   busy?: boolean;
   children: ReactNode;
-}> = ({ title, back, busy, children }) => (
+}> = ({ title, busy, children }) => (
   <section className={styles.page} aria-label={title} aria-busy={busy}>
-    <div className={styles.header}>{back}</div>
     <div className={styles.instead}>{children}</div>
   </section>
 );
@@ -33,30 +26,17 @@ export const Instead: FC<{
  */
 export const NotHeld: FC<{
   title: string;
-  back: ReactNode;
   /** What it is, in the singular and the plural: "session", "sessions". */
   what: string;
   whats: string;
-}> = ({ title, back, what, whats }) => (
-  <Instead title={title} back={back}>
-    <h1 className={styles.gone}>This {what} is not held any more</h1>
+}> = ({ title, what, whats }) => (
+  <Instead title={title}>
+    <h2 className={styles.gone}>This {what} is no longer available</h2>
     <p>
-      The server keeps the latest {whats} since it started. This one has made
-      way for newer ones, or the server has started again since, and numbers its{" "}
-      {whats} afresh.
+      The server keeps only the most recent {whats}, and only those since it
+      last started.
     </p>
   </Instead>
-);
-
-/** One fact of the header: what it is, and its value. */
-export const Fact: FC<{ label: string; children: ReactNode }> = ({
-  label,
-  children,
-}) => (
-  <div className={styles.fact}>
-    <dt>{label}</dt>
-    <dd>{children}</dd>
-  </div>
 );
 
 /** A value set as code is: an id. */
@@ -64,21 +44,100 @@ export const Code: FC<{ children: ReactNode }> = ({ children }) => (
   <span className={styles.mono}>{children}</span>
 );
 
+/** A time in the line under the name: "started 24 Dec 10:02:11". */
+export const When: FC<{ label: string; at: string | null }> = ({
+  label,
+  at,
+}) => {
+  const ms = at === null ? null : Date.parse(at);
+  return (
+    <span title={timeTip(ms)}>
+      {label} <Time at={ms} />
+    </span>
+  );
+};
+
+/** One of the figures at the right of the name: what it is, over its value. */
+export const Figure: FC<{
+  label: string;
+  /** Mutes the value: a count of none. */
+  quiet?: boolean;
+  children: ReactNode;
+}> = ({ label, quiet, children }) => (
+  <div className={styles.figure}>
+    <dt>{label}</dt>
+    <dd className={clsx(quiet && styles.quiet)}>{children}</dd>
+  </div>
+);
+
+/** A count among the figures, muted where it is none. */
+export const CountFigure: FC<{ label: string; value: number }> = ({
+  label,
+  value,
+}) => (
+  <Figure label={label} quiet={value === 0}>
+    {formatCount(value)}
+  </Figure>
+);
+
 /**
- * The page of one thing: its way back, its name and its facts, over the rows
- * it lists, which fill what is left of the window.
+ * A count of rejects, terminates or errors among the figures: after the
+ * Calls chart's mark for it where there are any, and muted where there are
+ * none.
+ */
+export const MarkedFigure: FC<{
+  label: string;
+  series: "reject" | "terminate" | "errors";
+  value: number;
+}> = ({ label, series, value }) => (
+  <Figure label={label} quiet={value === 0}>
+    {value > 0 && (
+      <svg aria-hidden="true" width={12} height={12} className={styles.mark}>
+        <Mark series={series} cx={6} cy={6} />
+      </svg>
+    )}
+    {formatCount(value)}
+  </Figure>
+);
+
+/**
+ * The page of one session, sample or call: its name at the left, with what
+ * it is in one tight line beneath, and at the right the figures that say how
+ * it went; over the rows it lists, which fill what is left of the window.
  */
 export const Detail: FC<{
-  back: ReactNode;
+  /** Its name, large. */
   name: ReactNode;
-  facts: ReactNode;
+  /** The whole name, for a hover tip where it is cut. */
+  tip?: string;
+  /** What it is: "Eval session". */
+  kind: string;
+  /** Its id, or whose it is, right after what it is. */
+  id?: ReactNode;
+  /** What else is said of it in the line beneath the name, in order. */
+  about: ReactNode[];
+  /** The figures at the right. */
+  figures: ReactNode;
   children: ReactNode;
-}> = ({ back, name, facts, children }) => (
-  <div className={styles.page}>
+}> = ({ name, tip, kind, id, about, figures, children }) => (
+  <div className={clsx(styles.page, marks.marks)}>
     <div className={styles.header}>
-      {back}
-      <h1 className={styles.name}>{name}</h1>
-      <dl className={styles.facts}>{facts}</dl>
+      <div className={styles.what}>
+        <h2 className={styles.name} title={tip}>
+          {name}
+        </h2>
+        <p className={styles.about}>
+          <span className={styles.kind}>{kind}</span>
+          {id !== undefined && <> {id}</>}
+          {about.map((part, i) => (
+            <Fragment key={i}>
+              <span aria-hidden="true"> · </span>
+              {part}
+            </Fragment>
+          ))}
+        </p>
+      </div>
+      <dl className={styles.figures}>{figures}</dl>
     </div>
     <div className={styles.rows}>{children}</div>
   </div>

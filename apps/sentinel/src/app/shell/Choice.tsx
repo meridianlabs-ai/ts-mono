@@ -8,7 +8,6 @@ import styles from "./Choice.module.css";
 const SIZE = {
   large: styles.large,
   medium: styles.medium,
-  small: styles.small,
 };
 
 interface ChoiceProps {
@@ -17,8 +16,8 @@ interface ChoiceProps {
   options: { id: string; label: string }[];
   selected: string;
   onChange: (id: string) => void;
-  /** 28px beside the Calls card's legend, 26px in a card header, 24px in
-   * the footer, as the design has them. */
+  /** 28px beside the Calls card's legend, 26px in a card header, as the
+   * design has them. */
   size: keyof typeof SIZE;
 }
 

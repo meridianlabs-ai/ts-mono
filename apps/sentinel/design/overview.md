@@ -120,14 +120,11 @@ last, and Escape hides the box. For screen readers it is a slider whose value
 text is what the box says.
 
 **The window choice** lives in the card, for this visit only: a reload or a
-visit to Configuration and back starts at 1h, as Live / Paused does. Each
+visit to Configuration and back starts at 1h. Each
 window is its own request, so changing it refetches only the calls, not the
 in-flight strip. Until the new window answers, the old window's chart stays,
 faded, as are the call count and legend counts in the header, rather than
-flashing empty. Each window's last answer is kept for the whole visit. While
-Paused, choosing a window shows what that window last had, however old, and
-"Updated" gives its age; a window never fetched on this visit is fetched
-once, so there is something to show.
+flashing empty. Each window's last answer is kept for the whole visit.
 
 **Text alternative.** The chart is an image whose label sums up the window:
 "Calls over the last hour: 285 calls, 1 terminate, 11 rejects, 2 errors.
@@ -366,7 +363,8 @@ being left out, which would read as having no endpoints. Where it has never
 had an answer, it says "The endpoints could not be read."; after a failed
 poll it keeps its rows, faded. A server with no endpoints stays without the card
 after a failed poll, as the endpoints can't change while it runs, so an
-empty list can't go stale; the footer still says "Update failed".
+empty list can't go stale; the footer's chip still reads "Unreachable" once
+the read has failed twice in a row.
 
 **Narrow screens.** The shared frame: the table scrolls sideways in its card
 with the Endpoint column in place, and where it overflows the box is a
@@ -376,13 +374,7 @@ The card is `EndpointUseCard.tsx`, named apart from the Configuration page's
 
 ## Refresh
 
-The strip, the chart and the Monitors, Model roles and Endpoints tables poll every 5 seconds, with the status, and follow
-the footer's Live / Paused control the same way: Paused stops the interval and the
-refetch on focus, reconnect and return to the page; Live fetches at once.
-
-The footer's "Updated Ns ago" gives the age of the oldest data on screen, so
-on Overview it is whichever of the status, the strip, the chart and the
-three tables was fetched longest ago. Normally they are fetched together and read the same.
+The strip, the chart and the Monitors, Model roles and Endpoints tables poll every 5 seconds, with the status, and again on focus, reconnect and return to the page. There is no control to stop it.
 
 ## Loading and errors
 
@@ -392,11 +384,10 @@ These hold for the strip and the chart alike.
   empty bar, at the same size as the loaded strip. The chart shows its empty
   frame at full size, so nothing moves when the data comes.
 - **A failed poll after a success**: the last counts stay, in the muted
-  text colour, and the bar fades, as does the chart's drawing. If the
-  status failed too, the footer says "Server unreachable", as on every
-  page; if only the strip's own request failed (an error answer, or an
-  answer of the wrong shape), the footer says "Update failed". No second
-  banner.
+  text colour, and the bar fades, as does the chart's drawing. The
+  footer's chip reads "Unreachable" at once where the status failed too,
+  and where only the strip's own request did (an error answer, or an answer
+  of the wrong shape) once it has failed twice in a row. No second banner.
 - **Never had counts**: a dash in place of each; the chart says "No data";
   the Monitors card says "The monitors could not be read.", the Model roles
   card "The model roles could not be read.", the Endpoints card "The
