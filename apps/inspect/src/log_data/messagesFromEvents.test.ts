@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   testAssistantMessage,
   testChatCompletionChoice,
+  testMessageEvent,
   testModelEvent,
   testModelOutput,
   testToolMessage,
@@ -189,6 +190,35 @@ describe("messagesFromEvents", () => {
       "u1",
       "a1",
       "t1",
+      "a2",
+    ]);
+  });
+
+  it("adds a message event's message after the messages before it", () => {
+    const events = [
+      makeModelEvent({ inputId: "u1", outputId: "a1" }),
+      testMessageEvent({ message: userMsg("u2") }),
+    ];
+    expect(messagesFromEvents(events).map((m) => m.id)).toEqual([
+      "u1",
+      "a1",
+      "u2",
+    ]);
+  });
+
+  it("shows a message event's message once when a later input includes it", () => {
+    const events = [
+      makeModelEvent({ inputId: "u1", outputId: "a1" }),
+      testMessageEvent({ message: userMsg("u2") }),
+      makeModelEvent({
+        input: [userMsg("u1"), assistantMsg("a1"), userMsg("u2")],
+        outputId: "a2",
+      }),
+    ];
+    expect(messagesFromEvents(events).map((m) => m.id)).toEqual([
+      "u1",
+      "a1",
+      "u2",
       "a2",
     ]);
   });

@@ -11,6 +11,7 @@ import type {
   InterruptEvent,
   JsonChange,
   LoggerEvent,
+  MessageEvent,
   ModelEvent,
   ReviewEvent,
   SampleInitEvent,
@@ -81,6 +82,7 @@ export type EventType =
   | StateEvent
   | StoreEvent
   | ModelEvent
+  | MessageEvent
   | LoggerEvent
   | InfoEvent
   | StepEvent
@@ -111,6 +113,7 @@ export const eventTypeValues = [
   "state",
   "store",
   "model",
+  "message",
   "logger",
   "info",
   "step",

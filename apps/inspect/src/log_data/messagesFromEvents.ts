@@ -37,6 +37,16 @@ const insertAt = (
   }
 };
 
+const appendIfNew = (
+  state: MessagesFromEventsState,
+  m: ChatMessage | undefined
+): void => {
+  if (m?.id && !state.positions.has(m.id)) {
+    state.positions.set(m.id, state.messages.length);
+    state.messages.push(m);
+  }
+};
+
 const processEvent = (state: MessagesFromEventsState, e: ModelEvent): void => {
   // Build the conversation list by merging each model event's `input`
   // (the model's view at that call) in order. Per event: reset a cursor
@@ -63,11 +73,7 @@ const processEvent = (state: MessagesFromEventsState, e: ModelEvent): void => {
       insertAt(state, cursor, m);
     }
   }
-  const out = e.output.choices[0]?.message;
-  if (out?.id && !state.positions.has(out.id)) {
-    state.positions.set(out.id, state.messages.length);
-    state.messages.push(out);
-  }
+  appendIfNew(state, e.output.choices[0]?.message);
 };
 
 /**
@@ -120,13 +126,15 @@ export const messagesFromEvents = (
     startFrom = 0;
   }
 
-  // Track length to decide whether to refresh `lastResult`. processEvent
-  // only ever grows `state.messages`, so an unchanged length means no
+  // Track length to decide whether to refresh `lastResult`. Events
+  // only ever grow `state.messages`, so an unchanged length means no
   // user-visible change and the prior cached array stays valid.
   const priorLen = state.messages.length;
   for (let i = startFrom; i < events.length; i++) {
     const e = events[i];
-    if (e !== undefined && isSuccessfulModelEvent(e)) processEvent(state, e);
+    if (e === undefined) continue;
+    if (e.event === "message") appendIfNew(state, e.message);
+    else if (isSuccessfulModelEvent(e)) processEvent(state, e);
   }
 
   state.events = events;

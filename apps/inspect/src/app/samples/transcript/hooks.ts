@@ -16,6 +16,7 @@ const eventTypes: Record<AllEventTypes, string> = {
   store: "Store",
   model: "Model",
   tool: "Tool",
+  message: "Message",
   approval: "Approval",
   review: "Review",
   sentinel: "Sentinel",

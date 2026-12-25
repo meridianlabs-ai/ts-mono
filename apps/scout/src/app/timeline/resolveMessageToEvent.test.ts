@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   testAssistantMessage,
   testChatCompletionChoice,
+  testMessageEvent,
   testModelEvent,
   testModelOutput,
   testToolEvent,
@@ -104,6 +105,14 @@ function makeToolEvent(opts: {
   });
 }
 
+function makeMessageEvent(opts: { uuid: string; messageId: string }): Event {
+  return testMessageEvent({
+    uuid: opts.uuid,
+    message: testUserMessage({ id: opts.messageId, content: "Any update?" }),
+    timestamp: kBaseDate.toISOString(),
+  });
+}
+
 // =============================================================================
 // Tests
 // =============================================================================
@@ -136,6 +145,21 @@ describe("resolveMessageToEvent", () => {
 
       expect(result).toEqual({
         eventId: "tool-1",
+        agentSpanId: null,
+      });
+    });
+
+    it("matches MessageEvent message ID", () => {
+      const message = makeMessageEvent({
+        uuid: "message-1",
+        messageId: "msg-user-1",
+      });
+      const root = makeRoot([makeTimelineEvent(message)]);
+
+      const result = resolveMessageToEvent("msg-user-1", root);
+
+      expect(result).toEqual({
+        eventId: "message-1",
         agentSpanId: null,
       });
     });
@@ -245,6 +269,28 @@ describe("resolveMessageToEvent", () => {
         agentSpanId: null,
       });
     });
+
+    it("MessageEvent wins over model input", () => {
+      const model = makeModelEvent({
+        uuid: "model-1",
+        inputIds: ["msg-1"],
+      });
+      const message = makeMessageEvent({
+        uuid: "message-1",
+        messageId: "msg-1",
+      });
+      const root = makeRoot([
+        makeTimelineEvent(model),
+        makeTimelineEvent(message),
+      ]);
+
+      const result = resolveMessageToEvent("msg-1", root);
+
+      expect(result).toEqual({
+        eventId: "message-1",
+        agentSpanId: null,
+      });
+    });
   });
 
   describe("Case 2: agent card result", () => {
@@ -338,6 +384,26 @@ describe("resolveMessageToEvent", () => {
 
       expect(result).toEqual({
         eventId: "inner-model-1",
+        agentSpanId: "agent-abc",
+      });
+    });
+
+    it("returns agentSpanId for a MessageEvent inside child agent span", () => {
+      const message = makeMessageEvent({
+        uuid: "message-1",
+        messageId: "msg-user-1",
+      });
+      const agentSpan = makeSpan({
+        id: "agent-abc",
+        spanType: "agent",
+        content: [makeTimelineEvent(message)],
+      });
+      const root = makeRoot([agentSpan]);
+
+      const result = resolveMessageToEvent("msg-user-1", root);
+
+      expect(result).toEqual({
+        eventId: "message-1",
         agentSpanId: "agent-abc",
       });
     });

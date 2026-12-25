@@ -119,6 +119,9 @@ function label(ev: Event): string {
     case "checkpoint":
       return `checkpoint id=${ev.checkpoint_id}`;
 
+    case "message":
+      return `message ${ev.message.role}`;
+
     default: {
       const exhaustive: never = ev;
       return (exhaustive as { event: string }).event;
