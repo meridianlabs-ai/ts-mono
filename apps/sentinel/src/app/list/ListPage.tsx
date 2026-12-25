@@ -327,3 +327,11 @@ export const NotShown = ({
 export const Name = ({ children }: { children: ReactNode }): ReactElement => (
   <span className={styles.name}>{children}</span>
 );
+
+/** Whether the row opens a page: "view" where it does, as a link reads. */
+export const Opens = ({ page }: { page: boolean }): ReactElement =>
+  page ? (
+    <span className={styles.view}>view</span>
+  ) : (
+    <span className={styles.notShown}>not available</span>
+  );

@@ -24,6 +24,9 @@ export const CLIENTS: readonly string[] = ["eval", "agent"];
 /** Whether a session has something in progress now. */
 export const ACTIVITY: readonly string[] = ["active", "idle"];
 
+/** Whether a decision's row opens its call's page. */
+export const DETAILS: readonly string[] = ["view", "not available"];
+
 /** The states a sample can be in. */
 export const STATES: readonly string[] = keys<SeenSample["state"]>({
   open: true,

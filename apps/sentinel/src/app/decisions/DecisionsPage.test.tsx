@@ -126,6 +126,7 @@ describe("the Decisions page", () => {
       "Monitors",
       "Judging time",
       "Call",
+      "Details",
     ]);
     expect(rows().map((row) => cells(row).slice(1))).toEqual([
       [
@@ -136,6 +137,7 @@ describe("the Decisions page", () => {
         "—none",
         "—none",
         "call_9",
+        "not available",
       ],
       [
         "terminate",
@@ -145,6 +147,7 @@ describe("the Decisions page", () => {
         "—none",
         "2.0ms",
         "call_7",
+        "not available",
       ],
       [
         "reject",
@@ -154,6 +157,7 @@ describe("the Decisions page", () => {
         "gate/suspicion 0.90",
         "400ms",
         "call_1",
+        "not available",
       ],
     ]);
   });
@@ -342,8 +346,13 @@ describe("the Decisions page", () => {
       "#/calls/7",
       null,
     ]);
+    // the Details column says which rows open a page
+    expect(rows().map((row) => cells(row)[8])).toEqual([
+      "view",
+      "not available",
+    ]);
 
-    // a call still going, or one that made way, has no page to open: its
+    // a call still going, or one no longer kept, has no page to open: its
     // row is no link, and neither a click nor Enter on it goes anywhere
     expect(rows()[1]!.tagName).not.toBe("A");
     fireEvent.click(rows()[1]!);

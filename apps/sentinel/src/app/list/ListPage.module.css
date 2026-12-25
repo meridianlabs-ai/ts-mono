@@ -82,6 +82,15 @@
   font-style: italic;
 }
 
+/* Says that the row opens a page. */
+.view {
+  color: var(--bs-link-color);
+}
+
+a[role="row"]:hover .view {
+  text-decoration: underline;
+}
+
 /* A day and a time to the second. */
 .time {
   font-family: var(--bs-font-monospace);

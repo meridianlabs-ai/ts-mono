@@ -22,6 +22,7 @@ filtered as every list is: see "List pages" in `shell.md`.
 | Monitors | Each monitor that reported on the step, with its score to two places, side by side on the row's one line; all of them in a hover tip where they don't fit | `monitors` |
 | Judging time | How long the sentinel took to judge the step | `judging_time` |
 | Call | The id the record log names the call by; a dash where the server kept none | `call_id` |
+| Details | `view`, in the link colour, where the row opens its call's page; `not available`, muted, where the call is still in progress or the server no longer keeps it, with a hover tip saying so | `call_number` |
 
 The page shows what happened and never what was said. The server sends no
 message, tool call, explanation or exception, so there is nothing to hide
