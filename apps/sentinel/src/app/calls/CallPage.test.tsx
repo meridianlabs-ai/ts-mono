@@ -381,7 +381,7 @@ describe("a call's page", () => {
   });
 
   it.each(["77", "0", "abc", "1e3", "9999999999999"])(
-    "says call %s is not held any more, as a page and not an error",
+    "says call %s is no longer available, as a page and not an error",
     async (id) => {
       const asked = answer(NO_CALL);
       await renderPage(id);
@@ -389,7 +389,7 @@ describe("a call's page", () => {
       expect(
         within(main()).getByRole("heading", {
           level: 2,
-          name: "This call is not held any more",
+          name: "This call is no longer available",
         })
       ).toBeTruthy();
       expect(trail().textContent).toBe("Sentinel›Calls›Call");
@@ -406,7 +406,7 @@ describe("a call's page", () => {
     await advance(POLL_MS);
 
     expect(
-      within(main()).getByText("This call is not held any more")
+      within(main()).getByText("This call is no longer available")
     ).toBeTruthy();
   });
 
@@ -423,7 +423,7 @@ describe("a call's page", () => {
     await advance(POLL_MS);
 
     expect(
-      within(main()).getByText("This call is not held any more")
+      within(main()).getByText("This call is no longer available")
     ).toBeTruthy();
     expect(within(main()).queryByRole("grid")).toBeNull();
   });
@@ -442,7 +442,7 @@ describe("a call's page", () => {
     await settle();
 
     expect(
-      within(main()).getByText("This call is not held any more")
+      within(main()).getByText("This call is no longer available")
     ).toBeTruthy();
   });
 

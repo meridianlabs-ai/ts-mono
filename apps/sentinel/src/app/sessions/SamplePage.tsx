@@ -38,7 +38,7 @@ const Calls: FC<{
       opens={opens}
       failing={failing}
       unread="The calls could not be read."
-      none="The server no longer holds any of this sample's calls. It keeps only the most recent calls, of all sessions together."
+      none="This sample's calls are no longer available. The server keeps only the most recent calls."
       what="calls"
       one="call"
       tally={latestOfOwn(data.calls.length, sample.calls, "sample", "call")}
@@ -96,7 +96,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
 /**
  * One sample's page: its name, what it is and what its calls came to, over
  * its calls that ended. A number the server holds no sample for, or an
- * address that is no number, says the sample is not held any more.
+ * address that is no number, says the sample is no longer available.
  */
 export const SamplePage: FC = () => {
   const number = pageNumber(useParams().id);

@@ -252,14 +252,14 @@ describe("a sample's page", () => {
 
     expect(
       within(main()).getByText(
-        "The server no longer holds any of this sample's calls. It keeps only the most recent calls, of all sessions together."
+        "This sample's calls are no longer available. The server keeps only the most recent calls."
       )
     ).toBeTruthy();
     expect(within(main()).queryByRole("grid")).toBeNull();
   });
 
   it.each(["77", "0", "abc", "1e3", "9999999999999"])(
-    "says sample %s is not held any more, as a page and not an error",
+    "says sample %s is no longer available, as a page and not an error",
     async (id) => {
       const asked = answer(NO_SAMPLE);
       await renderPage(id);
@@ -267,7 +267,7 @@ describe("a sample's page", () => {
       expect(
         within(main()).getByRole("heading", {
           level: 2,
-          name: "This sample is not held any more",
+          name: "This sample is no longer available",
         })
       ).toBeTruthy();
       expect(trail().textContent).toBe("Sentinel›Sessions›Sample");
@@ -284,7 +284,7 @@ describe("a sample's page", () => {
     await advance(POLL_MS);
 
     expect(
-      within(main()).getByText("This sample is not held any more")
+      within(main()).getByText("This sample is no longer available")
     ).toBeTruthy();
   });
 
@@ -297,7 +297,7 @@ describe("a sample's page", () => {
     await advance(POLL_MS);
 
     expect(
-      within(main()).getByText("This sample is not held any more")
+      within(main()).getByText("This sample is no longer available")
     ).toBeTruthy();
     expect(within(main()).queryByRole("grid")).toBeNull();
   });

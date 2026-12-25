@@ -73,7 +73,7 @@ log, found by the call's id.
 |---|---|
 | Before the first answer | "Loading…" alone |
 | A call the sentinel began no step of (refused as busy, say) | The title block, and "The sentinel began no step of this call." |
-| The server holds no call of the number, has started again since the number was read, or the address holds no number | "This call is not held any more", with the trail reading "Sentinel › Calls › Call": a page, not an error |
+| The server holds no call of the number, has started again since the number was read, or the address holds no number | "This call is no longer available", with the trail reading "Sentinel › Calls › Call": a page, not an error |
 | The first answer failed, or was not the shape expected | "The call could not be read." |
 | An update failed | The last rows, dimmed, and a note for screen readers that they are from before it |
 

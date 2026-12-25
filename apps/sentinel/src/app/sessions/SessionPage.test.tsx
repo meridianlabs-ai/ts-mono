@@ -346,7 +346,7 @@ describe("a session's page", () => {
     await advance(POLL_MS);
 
     expect(
-      within(main()).getByText("This session is not held any more")
+      within(main()).getByText("This session is no longer available")
     ).toBeTruthy();
     expect(within(main()).queryByRole("grid")).toBeNull();
   });
@@ -361,7 +361,7 @@ describe("a session's page", () => {
     await settle();
 
     expect(
-      within(main()).getByText("This session is not held any more")
+      within(main()).getByText("This session is no longer available")
     ).toBeTruthy();
   });
 
@@ -388,13 +388,13 @@ describe("a session's page", () => {
     await settle();
 
     expect(
-      within(main()).queryByText("This session is not held any more")
+      within(main()).queryByText("This session is no longer available")
     ).toBeNull();
     expect(within(main()).getByRole("grid")).toBeTruthy();
   });
 
   it.each(["77", "0", "abc", "1e3", "9999999999999"])(
-    "says session %s is not held any more, as a page and not an error",
+    "says session %s is no longer available, as a page and not an error",
     async (id) => {
       const asked = answer(NO_SESSION);
       await renderPage(id);
@@ -402,7 +402,7 @@ describe("a session's page", () => {
       expect(
         within(main()).getByRole("heading", {
           level: 2,
-          name: "This session is not held any more",
+          name: "This session is no longer available",
         })
       ).toBeTruthy();
       expect(
@@ -421,7 +421,7 @@ describe("a session's page", () => {
     await advance(POLL_MS);
 
     expect(
-      within(main()).getByText("This session is not held any more")
+      within(main()).getByText("This session is no longer available")
     ).toBeTruthy();
   });
 

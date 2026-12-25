@@ -149,11 +149,11 @@ count may hold a run twice (`recounted`), the page can't tell whether any
 are missing, and the footer says only how many it lists, "4 samples listed",
 with a hover tip that earlier ones may no longer be listed.
 
-**A session not held any more.** Where the server holds no session of the
+**A session no longer available.** Where the server holds no session of the
 number in the address (it made way for newer ones), where the server has
 started again since the number was read, and where the address holds no
 number at all, the page says
-"This session is not held any more", with the trail reading "Sentinel ›
+"This session is no longer available", with the trail reading "Sentinel ›
 Sessions › Session". It is a page, not
 an error. A page showing a session says the same once that session makes
 way.
@@ -180,7 +180,7 @@ page, and is a link to it.
 **How many.** The footer reads "12 calls", or "Latest 2 of this sample's 12
 calls" where the server holds fewer of them than the sample has had.
 
-**A sample not held any more** is said as a session's is, with the trail
+**A sample no longer available** is said as a session's is, with the trail
 reading "Sentinel › Sessions › Sample". A sample whose row made way and
 then had another call is a new row with a new number, so an older link to
 it leads here.
@@ -193,7 +193,7 @@ it leads here.
 | No session yet | "No eval has registered a task and no call has ended since the server started, so there is no session to list yet.", with no grid |
 | The State filter at `active` with nothing in progress | "No sessions pass the column filters." in the grid |
 | An eval before its first call ends | "No call of this eval has ended yet, so there is no sample to list." |
-| A sample none of whose calls the server still holds | "The server no longer holds any of this sample's calls. It keeps only the most recent calls, of all sessions together." |
+| A sample none of whose calls the server still holds | "This sample's calls are no longer available. The server keeps only the most recent calls." |
 | The first answer failed, or was not the shape expected | "The sessions could not be read.", "The session could not be read." or "The sample could not be read." |
 | An update failed | The last rows, dimmed, and a note for screen readers that they are from before it |
 

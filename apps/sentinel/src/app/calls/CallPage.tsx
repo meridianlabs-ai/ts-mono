@@ -261,7 +261,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
 /**
  * One call's page: its name, whose it was and what it came to, over each
  * step the sentinel judged of it. A number the server holds no call for, or
- * an address that is no number, says the call is not held any more.
+ * an address that is no number, says the call is no longer available.
  */
 export const CallPage: FC = () => {
   const number = pageNumber(useParams().id);

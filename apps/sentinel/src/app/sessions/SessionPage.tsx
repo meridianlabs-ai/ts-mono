@@ -157,7 +157,7 @@ const Samples: FC<{
       none={
         session.samples_seen === 0
           ? "No call of this eval has ended yet, so there is no sample to list."
-          : "The server no longer holds any of this session's samples. It keeps only the most recent samples, of all sessions together."
+          : "This session's samples are no longer available. The server keeps only the most recent samples."
       }
       what="samples"
       one="sample"
@@ -187,7 +187,7 @@ const Calls: FC<{
       none={
         session.calls === 0
           ? "No call of this agent has ended yet."
-          : "The server no longer holds any of this session's calls. It keeps only the most recent calls, of all sessions together."
+          : "This session's calls are no longer available. The server keeps only the most recent calls."
       }
       what="calls"
       one="call"
@@ -244,7 +244,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
  * One session's page: its name, what it is and what its calls came to, over
  * its samples for an eval, or its calls for an agent. A number the server
  * holds no session for, or an address that is no number, says the session
- * is not held any more.
+ * is no longer available.
  */
 export const SessionPage: FC = () => {
   const number = pageNumber(useParams().id);

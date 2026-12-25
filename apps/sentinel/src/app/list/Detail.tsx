@@ -31,11 +31,10 @@ export const NotHeld: FC<{
   whats: string;
 }> = ({ title, what, whats }) => (
   <Instead title={title}>
-    <h2 className={styles.gone}>This {what} is not held any more</h2>
+    <h2 className={styles.gone}>This {what} is no longer available</h2>
     <p>
-      The server keeps the latest {whats} since it started. This one has made
-      way for newer ones, or the server has started again since, and numbers its{" "}
-      {whats} afresh.
+      The server keeps only the most recent {whats}, and only those since it
+      last started.
     </p>
   </Instead>
 );
