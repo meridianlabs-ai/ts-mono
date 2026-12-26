@@ -41,8 +41,10 @@ interface ListPageProps<Row> {
   title: string;
   /** What the list holds, said to a screen reader after its name. */
   hint: string;
-  /** Names the grid: what its rows are, and their order. */
+  /** Names the grid: what its rows are. */
   caption: string;
+  /** The server's order, said after the name while no column sorts the rows. */
+  order?: string;
   /** The rows the server holds, in its order; undefined until it has answered. */
   rows: readonly Row[] | undefined;
   columns: readonly ListColumn<Row>[];
@@ -61,7 +63,7 @@ interface ListPageProps<Row> {
   };
   /** Whether the latest update failed. */
   failing: boolean;
-  /** Said where the first answer failed: "The tasks could not be read." */
+  /** Said where the first answer failed: "Couldn't load the tasks." */
   unread: string;
   /** Said in place of the grid where the server has no rows. */
   none: string;
@@ -122,8 +124,8 @@ const gridColumn = <Row extends RowData>(
   },
 });
 
-// What a screen reader hears of the rows shown. It is said again only when
-// the reader sorts or filters, as rows arrive by themselves every few seconds.
+// What a screen reader hears of the rows shown. It is said again when the
+// reader sorts or filters, not for each row that arrives by itself.
 const statusOf = (
   loading: boolean,
   count: number,
@@ -197,6 +199,7 @@ export const ListPage = <Row extends RowData>({
   title,
   hint,
   caption,
+  order,
   rows,
   columns,
   rowId,
@@ -239,7 +242,14 @@ export const ListPage = <Row extends RowData>({
 
   const empty = filtering ? `No ${what} pass the column filters.` : none;
 
-  const when = JSON.stringify([rows === undefined, sorting, filters]);
+  // Also said again as the first rows arrive, or the last go: the words for
+  // no rows are not left standing over a list that has some.
+  const when = JSON.stringify([
+    rows === undefined,
+    shown.length === 0,
+    sorting,
+    filters,
+  ]);
   if (said.when !== when) {
     setSaid({
       when,
@@ -325,7 +335,11 @@ export const ListPage = <Row extends RowData>({
               onFilterOpenChange={setOpen}
               loading={rows === undefined}
               emptyMessage={empty}
-              ariaLabel={caption}
+              ariaLabel={
+                order === undefined || sorting.length > 0
+                  ? caption
+                  : `${caption}, ${order}`
+              }
               statusText={said.text}
             />
             <RememberScroll id={id} scroller={scroller} />

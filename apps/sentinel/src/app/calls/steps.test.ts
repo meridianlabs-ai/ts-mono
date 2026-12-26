@@ -7,6 +7,7 @@ import {
   callStages,
   decisionCounts,
   emptyStage,
+  keptNote,
   topScores,
   type Stage,
   type StageFacts,
@@ -168,7 +169,7 @@ describe("emptyStage", () => {
       "tool_call",
       [{}],
       facts({}, { cut: true }),
-      "The steps shown don't include this stage.",
+      "The server kept only this call's first steps, and none of them is at this stage.",
     ],
     [
       "a stage before a step shown, where more were started",
@@ -184,12 +185,72 @@ describe("emptyStage", () => {
       facts({}, { checked: null }),
       "No steps here.",
     ],
+    [
+      "a stage after the one the run was stopped at, where what the sentinel checks isn't known",
+      "model_output",
+      [{ action: "terminate" }],
+      facts(
+        { outcome: "terminate", stopped_at: "model_input" },
+        { checked: null }
+      ),
+      "No steps here.",
+    ],
+    [
+      "a stage judging timed out before, where what the sentinel checks isn't known",
+      "model_output",
+      [{ judged: false, action: null }],
+      facts({ outcome: null, reason, stage: "model_input" }, { checked: null }),
+      "No steps here.",
+    ],
+    [
+      "a stage after the last step shown, where what the sentinel checks isn't known",
+      "tool_call",
+      [{}],
+      facts({}, { cut: true, checked: null }),
+      "No steps here.",
+    ],
   ])("says of %s", (_, stage, steps, given, text) => {
     expect(
       emptyStage(
         stage,
         steps.map((fields) => callStep(fields)),
         given
+      )
+    ).toBe(text);
+  });
+});
+
+describe("keptNote", () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => ({
+    path: `m${i}`,
+    score: 0,
+  }));
+
+  it.each([
+    ["nothing where the server kept every step and monitor", 2, [{}, {}], null],
+    [
+      "that the steps are the first of more",
+      40,
+      [{}, {}],
+      "The server kept the first 2 of this call's 40 steps. The counts and scores here are of those alone.",
+    ],
+    [
+      "that a step has as many monitors as the server keeps",
+      1,
+      [{ monitors: twenty }],
+      "The server kept the first 20 monitors of a step. The counts and scores here are of those alone.",
+    ],
+    [
+      "both",
+      3,
+      [{ monitors: twenty }],
+      "The server kept the first 1 of this call's 3 steps and the first 20 monitors of a step. The counts and scores here are of those alone.",
+    ],
+  ])("says %s", (_, begun, steps, text) => {
+    expect(
+      keptNote(
+        steps.map((fields) => callStep(fields)),
+        begun
       )
     ).toBe(text);
   });

@@ -176,17 +176,13 @@ describe("when the counts can't be read", () => {
     await nextPoll();
     expect(value("Running")).toBe("9");
     expect(meter()).toBeTruthy();
-    expect(
-      within(strip()).getByText(/before the last update failed/)
-    ).toBeTruthy();
+    expect(within(strip()).getByText(/may be out of date/)).toBeTruthy();
     // one failed read of the card's doesn't turn the chip: the card says it
     expect(chip()).toBe("Serving");
 
     await nextPoll();
     expect(value("Running")).toBe("1");
-    expect(
-      within(strip()).queryByText(/before the last update failed/)
-    ).toBeNull();
+    expect(within(strip()).queryByText(/may be out of date/)).toBeNull();
     expect(chip()).toBe("Serving");
   });
 

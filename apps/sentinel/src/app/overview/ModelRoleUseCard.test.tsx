@@ -419,9 +419,7 @@ describe("when the model roles can't be read", () => {
     await renderOverview();
     await nextPoll();
     expect(cells(rowOf("monitor")).Calls).toBe("12,4803 failed");
-    expect(
-      within(card()).getByText(/before the last update failed/)
-    ).toBeTruthy();
+    expect(within(card()).getByText(/may be out of date/)).toBeTruthy();
     // one failed read of the card's doesn't turn the chip: the card says it
     expect(chip()).toBe("Serving");
 
@@ -436,7 +434,7 @@ describe("when the model roles can't be read", () => {
     expect(card().getAttribute("aria-busy")).toBe("false");
     expect(within(card()).queryByRole("table")).toBeNull();
     expect(
-      within(card()).getByText("The model roles could not be read.")
+      within(card()).getByText("Couldn't load the model roles.")
     ).toBeTruthy();
     // one failed read of the card's doesn't turn the chip: the card says it
     expect(chip()).toBe("Serving");
@@ -453,7 +451,7 @@ describe("when the model roles can't be read", () => {
     answer({ malformed: { ...MODEL_ROLES, roles: [bad] } });
     await renderOverview();
     expect(
-      within(card()).getByText("The model roles could not be read.")
+      within(card()).getByText("Couldn't load the model roles.")
     ).toBeTruthy();
     // one failed read of the card's doesn't turn the chip: the card says it
     expect(chip()).toBe("Serving");

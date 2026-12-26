@@ -1,9 +1,9 @@
 # Overview page
 
-Implements "Overview" in inspect_sentinel's `design/health-ui.md`. Its six
+Implements "Overview" in inspect_sentinel's `design/health-ui.md`. Its seven
 sections are built: the in-flight strip, the Calls chart and, under the
-chart in the same card, the judging-time strip, the Monitors table, and the
-Model roles and Endpoints tables. The page is a column of sections. The
+chart in the same card, the judging-time strip, the Decisions table, the
+Monitors table, and the Model roles and Endpoints tables. The page is a column of sections. The
 Model roles and Endpoints cards share a row: Endpoints keeps 400 pixels and
 Model roles takes the rest (`flex: 3 1 720px`, Endpoints `0 1 400px`), so
 its Connections notes have room. The two stack when the row can't hold both
@@ -202,6 +202,28 @@ doesn't change the strip; while another window loads, or after a failed
 update, the strip and its legend values stay, faded; before the first
 answer the values are grey placeholders, and a dash if there never was one.
 
+## The Decisions table
+
+Between the Calls card and the Monitors table: what the sentinel has
+decided at each stage it checks since the server started
+(`/api/decisions`, `DecisionsCard.tsx`). A sentinel made of one rule has no
+monitors, and this table is where its work shows.
+
+A row for each stage the sentinel checks, in the order a call passes them,
+named as every page names a stage ("Tool results", "Model input", "Model
+output", "Tool calls"). The columns: Steps (how many steps the sentinel
+judged at the stage), then Proceed, Modify, Reject and Terminate, the
+sentinel's own names for what it decided, with the Calls chart's mark
+beside a reject or terminate count above zero, then p50 and p95 of the time
+to judge a step. Each header has a hover tip in plain words. A call has
+several steps, so the counts don't add up to the chart's calls, and the
+Steps tip says so.
+
+A sentinel that checks no stage says "This sentinel checks no stage, so it
+judges nothing." Before the first answer the card shows two placeholder
+rows. After a failed poll it keeps its rows, faded, under "These counts may
+be out of date: the last update failed."
+
 ## The Monitors table
 
 A card titled "Monitors" under the Calls card, read from `GET /api/monitors`
@@ -354,14 +376,14 @@ The design asks for p95 only; p50 fits beside it without crowding even at
 the card's least width, and matches the Monitors table, so both are shown.
 
 **When the card shows.** Not at all where the server has no endpoints
-(`endpoints` empty), as the Configuration page leaves out its Endpoints
-card. Not until the first answer either: whether there are endpoints isn't
+(`endpoints` empty); the Configuration page's Endpoints card says "none"
+there. Not until the first answer either: whether there are endpoints isn't
 known until then, and most servers have none, so Model roles takes the row
 while it loads rather than an Endpoints placeholder appearing and going.
 Where the server's host isn't its own (`endpoints` null), the card says
 "Not available for this host", as the Model roles card does, rather than
 being left out, which would read as having no endpoints. Where it has never
-had an answer, it says "The endpoints could not be read."; after a failed
+had an answer, it says "Couldn't load the endpoints."; after a failed
 poll it keeps its rows, faded. A server with no endpoints stays without the card
 after a failed poll, as the endpoints can't change while it runs, so an
 empty list can't go stale; the footer's chip still reads "Unreachable" once
@@ -375,7 +397,7 @@ The card is `EndpointUseCard.tsx`, named apart from the Configuration page's
 
 ## Refresh
 
-The strip, the chart and the Monitors, Model roles and Endpoints tables poll every 5 seconds, with the status, and again on focus, reconnect and return to the page. There is no control to stop it.
+The strip, the chart and the Decisions, Monitors, Model roles and Endpoints tables poll every 5 seconds, with the status, and again on focus, reconnect and return to the page. There is no control to stop it.
 
 ## Loading and errors
 
@@ -390,9 +412,9 @@ These hold for the strip and the chart alike.
   and where only the strip's own request did (an error answer, or an answer
   of the wrong shape) once it has failed twice in a row. No second banner.
 - **Never had counts**: a dash in place of each; the chart says "No data";
-  the Monitors card says "The monitors could not be read.", the Model roles
-  card "The model roles could not be read.", the Endpoints card "The
-  endpoints could not be read."
+  the Decisions card says "Couldn't load the decisions.", the Monitors card
+  "Couldn't load the monitors.", the Model roles card "Couldn't load the
+  model roles.", the Endpoints card "Couldn't load the endpoints."
 - **The Monitors table** shows three grey two-line placeholder rows before its first
   answer, and after a failed poll keeps its rows, faded. The Model roles
   table does the same, with one-line rows.

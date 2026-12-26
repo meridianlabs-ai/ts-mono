@@ -144,7 +144,7 @@ const trail = () => screen.getByRole("navigation", { name: "Where you are" });
 const currentTab = () =>
   within(screen.getByRole("navigation", { name: "Sections" }))
     .getAllByRole("link")
-    .filter((link) => link.getAttribute("aria-current") === "page")
+    .filter((link) => link.hasAttribute("aria-current"))
     .map((link) => link.textContent);
 const trailLinks = () =>
   within(trail())
@@ -205,17 +205,18 @@ describe("a call's page", () => {
       "the server no longer holds its session",
       sampleCall({ session_number: null, sample_number: null }),
     ],
-    ["it is nobody's the server could tell", refusedCall()],
+    ["it is nobody's the server could tell", refusedCall({ number: 4 })],
   ])("is under Calls where %s", async (_, call) => {
     answer({ ...NO_CALL, call });
     await renderPage("4");
 
+    expect(path()).toBeTruthy();
     expect(trail().textContent).toBe("Sentinel›Calls›Call");
     expect(currentTab()).toEqual(["Calls"]);
   });
 
   it("is under Calls where it was opened from the Calls list, and nothing of that is in the address", async () => {
-    answer(CALL);
+    answer({ ...CALL, call: sampleCall() });
     const router = createMemoryRouter(routes, { initialEntries: ["/calls"] });
     render(<App router={router} />, { wrapper: withProviders(apiServer()) });
     await settle();
@@ -223,8 +224,9 @@ describe("a call's page", () => {
     fireEvent.click(within(main()).getAllByRole("row")[1]!);
     await settle();
 
-    expect(router.state.location.pathname).toMatch(/^\/calls\/\d+$/);
+    expect(router.state.location.pathname).toBe("/calls/4");
     expect(router.state.location.search).toBe("");
+    expect(path()).toBeTruthy();
     expect(trail().textContent).toBe("Sentinel›Calls›Call");
     expect(currentTab()).toEqual(["Calls"]);
 
@@ -277,7 +279,7 @@ describe("a call's page", () => {
       ["Session", "opening:997d1260"],
       ["Ended", "Jun 1 15:44:30"],
       ["Outcome", "reject"],
-      ["Rejected at", "Tool call"],
+      ["Rejected at", "Tool calls"],
       ["Protocol", "gate"],
       ["Steps", "2 proceed · 1 reject"],
       ["Highest monitor scores", "gate/suspicion0.90"],
@@ -414,12 +416,12 @@ describe("a call's page", () => {
     [
       "an eval's sample had ended",
       sampleCall(STOPPED),
-      "The sample ended before any step of this call was checked.",
+      "The sample ended before the sentinel checked any step of this call.",
     ],
     [
       "an agent's run was stopped",
       sessionCall(STOPPED),
-      "The run was stopped before any step of this call was checked.",
+      "The sentinel stopped the run before it checked any step of this call.",
     ],
     [
       "nothing says whose it was",
@@ -632,6 +634,21 @@ describe("a call's page", () => {
     expect(all()[0]!.textContent).not.toContain("ended the run");
   });
 
+  it("says in the summary that its counts are of the steps the server kept, where the call had more", async () => {
+    answer(CALL);
+    await renderPage("3");
+    expect(summaryCard().textContent).not.toContain("The server kept");
+    cleanup();
+
+    answer({ ...CALL, steps_begun: 40 });
+    await renderPage("3");
+    expect(
+      within(summaryCard()).getByText(
+        "The server kept the first 3 of this call's 40 steps. The counts and scores here are of those alone."
+      )
+    ).toBeTruthy();
+  });
+
   it("draws a score as a bar from 0 to 1, and one outside that as a full or an empty bar with its number", async () => {
     answer({
       ...CALL,
@@ -661,7 +678,7 @@ describe("a call's page", () => {
         (item) =>
           item.querySelector<HTMLElement>("[aria-hidden] > span")?.style.width
       )
-    ).toEqual(["25%", "100%", "0%", undefined]);
+    ).toEqual(["25%", "100%", undefined, undefined]);
   });
 
   it("sizes each step's judging time against the longest of the call", async () => {
@@ -704,7 +721,7 @@ describe("a call's page", () => {
     await renderPage("3");
 
     expect(all().map((block) => head(block).slice(0, 3))).toEqual([
-      ["1", "reject", "reply replaced"],
+      ["1", "reject", "replaced by a later reply"],
       ["2", "proceed", "Judging time300ms"],
       ["3", "proceed", "Judging time300ms"],
     ]);
@@ -828,6 +845,33 @@ describe("a call's page", () => {
     expect(name().textContent).toBe("Call exch-81");
   });
 
+  it("drops the sessions it listed from the server before, once the calls are listed from the one that started again", async () => {
+    const restarted = "2026-06-01T11:00:00Z";
+    answer({ ...CALL, since: restarted });
+    const router = createMemoryRouter(routes, {
+      initialEntries: ["/sessions"],
+    });
+    render(<App router={router} />, { wrapper: withProviders(apiServer()) });
+    await settle();
+    expect(within(main()).getAllByRole("row").length).toBeGreaterThan(1);
+
+    server.use(
+      http.get("*/api/calls/recent", () =>
+        HttpResponse.json({ ...ENDED_CALLS, since: restarted })
+      ),
+      http.get("*/api/sessions", () => HttpResponse.error())
+    );
+    await router.navigate("/calls");
+    await settle();
+    await router.navigate("/sessions");
+    await settle();
+
+    expect(within(main()).queryAllByRole("row")).toHaveLength(0);
+    expect(
+      within(main()).getByText("Couldn't load the sessions.")
+    ).toBeTruthy();
+  });
+
   it("never shows what an earlier visit to a call's page read, on coming back to it", async () => {
     answer(CALL, "down");
     const router = await renderPage("3");
@@ -840,9 +884,7 @@ describe("a call's page", () => {
     await advance(POLL_MS);
 
     expect(within(main()).queryByRole("list")).toBeNull();
-    expect(
-      within(main()).getByText("The call could not be read.")
-    ).toBeTruthy();
+    expect(within(main()).getByText("Couldn't load the call.")).toBeTruthy();
   });
 
   it.each<[string, Answer]>([
@@ -858,9 +900,7 @@ describe("a call's page", () => {
       await renderPage("3");
       await advance(POLL_MS);
 
-      expect(
-        within(main()).getByText("The call could not be read.")
-      ).toBeTruthy();
+      expect(within(main()).getByText("Couldn't load the call.")).toBeTruthy();
     }
   );
 
@@ -874,7 +914,7 @@ describe("a call's page", () => {
     expect(all()).toHaveLength(3);
     expect(
       within(path()).getByText(
-        "These steps are from before the last update failed."
+        "These steps may be out of date: the last update failed."
       )
     ).toBeTruthy();
   });

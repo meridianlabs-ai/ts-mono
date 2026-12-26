@@ -90,7 +90,7 @@ describe("the step a call's row names", () => {
   });
 
   it("is named as the call's page names it", () => {
-    expect(stageText("tool_call")).toBe("Tool call");
+    expect(stageText("tool_call")).toBe("Tool calls");
     expect(stageText("model_input")).toBe("Model input");
     expect(stageText(null)).toBeNull();
   });

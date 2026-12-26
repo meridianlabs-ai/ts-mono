@@ -373,6 +373,7 @@
 
 /* The protocol a link from a call named. */
 .shown {
+  scroll-margin-top: 1rem;
   background: color-mix(in srgb, var(--bs-primary) 10%, transparent);
   box-shadow: inset 3px 0 0
     color-mix(in srgb, var(--bs-primary) 40%, transparent);

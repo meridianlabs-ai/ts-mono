@@ -27,7 +27,7 @@ export const countColumns = <Row extends Counted>(help: {
   },
   {
     header: "Rejects",
-    help: "Calls with at least one rejected step",
+    help: "Calls the sentinel rejected, and calls it let go ahead with one or more steps rejected. A call that ended the run counts under Terminates only.",
     kind: "number",
     value: (row) => row.rejected,
     cell: (row) => <Figure value={row.rejected} />,
@@ -43,7 +43,7 @@ export const countColumns = <Row extends Counted>(help: {
   },
   {
     header: "Errors",
-    help: "Calls the sentinel could not judge: it hit an error, ran out of time or was busy",
+    help: "Calls the sentinel couldn't judge: it hit an error, ran out of time or was busy",
     kind: "number",
     value: (row) => row.errors,
     cell: (row) => <Figure value={row.errors} />,

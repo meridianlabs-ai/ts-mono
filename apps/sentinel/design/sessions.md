@@ -70,7 +70,7 @@ so a row doesn't move as the page updates.
 | Errors | How many of those the sentinel failed to judge | `errors` |
 | In progress | An eval: the samples it is running now. An agent, and an eval running a task from the tasks folder (whose samples the server doesn't count): its calls waiting for the model's reply now | `in_progress` |
 | Started | When the eval registered its task, or the agent's first call ended | `started` |
-| Last active | When a call of it last ended; a dash before the first | `last_call` |
+| Last call | When a call of it last ended; a dash before the first | `last_call` |
 
 A call is counted under Rejects, Terminates or Errors at most once, as the
 Overview's Calls chart counts it, so the columns add up to the chart's
@@ -104,7 +104,7 @@ the list; the page has no way-back link of its own.
 
 **The title block** is one row (see "The title block" in `shell.md`): the
 session's name as the list writes it, large; beneath it "Eval session" and
-the eval's id, or "Agent session", then "· started … · last active …" (the
+the eval's id, or "Agent session", then "· started … · last call …" (the
 last left out before the first call ends). At the right: Calls, Rejects,
 Terminates and Errors.
 
@@ -196,9 +196,9 @@ it leads here.
 | No session yet | "No sessions yet. A session appears when an eval registers a task or an agent's first call finishes.", with no grid |
 | The State filter at `active` with nothing in progress | "No sessions pass the column filters." in the grid |
 | An eval before its first call ends | "None of this eval's calls have finished yet, so there are no samples to list." |
-| A sample none of whose calls the server still holds | "This sample's calls are no longer available. Only the most recent calls are listed." |
-| The first answer failed, or was not the shape expected | "The sessions could not be read.", "The session could not be read." or "The sample could not be read." |
-| An update failed | The last rows, dimmed, and a note for screen readers that they are from before it |
+| A sample none of whose calls the server still holds | "The server no longer has this sample's calls. It keeps only the most recent calls." |
+| The first answer failed, or was not the shape expected | "Couldn't load the sessions.", "Couldn't load the session." or "Couldn't load the sample." |
+| An update failed | The last rows, dimmed, and the note "These calls may be out of date: the last update failed." (or sessions, or samples) |
 
 The notice band is not shown on these pages, as the design has it on
 Overview and Configuration only.

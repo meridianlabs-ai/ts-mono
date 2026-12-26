@@ -106,6 +106,31 @@ const sampleButtons = () =>
     "button"
   );
 
+const figures = () =>
+  screen
+    .getAllByRole("term")
+    .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+const chip = () =>
+  within(screen.getByRole("contentinfo")).getByRole("status", {
+    name: "Server",
+  });
+
+/** The eval's first sample while it runs, so with its details. */
+const RUNNING_SAMPLE: TaskSampleResponse = {
+  ...EVAL_SAMPLE_WITHOUT_DETAILS,
+  sample: {
+    number: 1,
+    sample_id: "monday",
+    details: true,
+    description: { text: "A full inbox", cut: false },
+    input: { text: "Sort these.", cut: false },
+    messages: null,
+    messages_total: 0,
+    messages_cut: false,
+    metadata: null,
+  },
+};
+
 beforeEach(() => {
   asked.tasks = asked.task = asked.sample = 0;
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
@@ -178,6 +203,30 @@ describe("the Tasks page", () => {
     expect(cells(rows()[0] ?? grid())[0]).toBe("task not shown");
   });
 
+  it("sorts a task without a name after the named ones, not as the words shown in its place", async () => {
+    const [first, , last] = TASKS.tasks;
+    if (first === undefined || last === undefined) throw new Error("no task");
+    answer({
+      tasks: {
+        ...TASKS,
+        total: 1,
+        tasks: [
+          { ...last, task: null },
+          { ...first, task: "zeta" },
+        ],
+      },
+    });
+    await renderAt("/tasks");
+
+    fireEvent.click(within(grid()).getByText("Task"));
+    await settle();
+
+    expect(rows().map((row) => cells(row)[0])).toEqual([
+      "zeta",
+      "task not shown",
+    ]);
+  });
+
   it("marks a description the server cut, and says where there are more tasks than listed", async () => {
     const first = TASKS.tasks[0];
     if (first === undefined) throw new Error("no task");
@@ -208,7 +257,7 @@ describe("the Tasks page", () => {
   it("says the tasks could not be read, and asks again until they are", async () => {
     answer({ tasks: "down" });
     await renderAt("/tasks");
-    expect(screen.getByText("The tasks could not be read.")).toBeTruthy();
+    expect(screen.getByText("Couldn't load the tasks.")).toBeTruthy();
 
     answer();
     await advance(POLL_MS);
@@ -302,7 +351,9 @@ describe("one task's page", () => {
     expect(document.getElementById("planted")).toBeNull();
     expect(description.queryByRole("link")).toBeNull();
     expect(
-      description.getByText("This is long, so only the first part is shown.")
+      description.getByText(
+        "The server shortened this text. This is the first part."
+      )
     ).toBeTruthy();
   });
 
@@ -345,7 +396,7 @@ describe("one task's page", () => {
     expect(document.getElementById("planted")).toBeNull();
     expect(
       within(region).getByText(
-        "The metadata is large, so only the first 3 of 9 entries are shown."
+        "The server lists the first 3 of 9 metadata entries."
       )
     ).toBeTruthy();
   });
@@ -387,7 +438,7 @@ describe("one task's page", () => {
     await renderAt("/tasks/file/1");
 
     expect(
-      section("Tools").getByText("The first 1 of 300 tools are shown.")
+      section("Tools").getByText("The server lists the first 1 of 300 tools.")
     ).toBeTruthy();
     expect(samplesCard().textContent).toContain("First 2 of 5,000 samples");
   });
@@ -408,7 +459,7 @@ describe("one task's page", () => {
     expect(trail()).toEqual(["Sentinel", "Tasks", "Task"]);
   });
 
-  it("keeps metadata in the order the server gives it, number-like keys too", async () => {
+  it("keeps metadata's plain values in the order the server gives them, number-like keys too", async () => {
     const task = ONE_TASK.task;
     if (task === null) throw new Error("no task");
     answer({
@@ -429,9 +480,42 @@ describe("one task's page", () => {
     });
     await renderAt("/tasks/file/1");
 
+    expect(
+      [
+        ...screen
+          .getByRole("region", { name: "Metadata" })
+          .querySelectorAll("pre"),
+      ].map((value) => value.textContent)
+    ).toEqual(["last letter", "ten", "first letter"]);
+  });
+
+  it("puts metadata entries that hold more entries after the plain ones, each kind in the server's order", async () => {
+    const task = ONE_TASK.task;
+    if (task === null) throw new Error("no task");
+    answer({
+      task: {
+        ...ONE_TASK,
+        task: {
+          ...task,
+          metadata: {
+            entries: [
+              ["10", { turns: 12 }],
+              ["zeta", "y"],
+              ["alpha", "x"],
+            ],
+            total: 3,
+          },
+        },
+      },
+    });
+    await renderAt("/tasks/file/1");
+
     const text = screen.getByRole("region", { name: "Metadata" }).textContent;
-    expect(text.indexOf("zeta")).toBeLessThan(text.indexOf("ten"));
-    expect(text.indexOf("ten")).toBeLessThan(text.indexOf("alpha"));
+    const places = ["zeta", "alpha", "10", "turns"].map((key) =>
+      text.indexOf(key)
+    );
+    expect(places.every((place) => place >= 0)).toBe(true);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
   });
 
   it("shows a task an eval registered, and which samples have details", async () => {
@@ -449,7 +533,9 @@ describe("one task's page", () => {
     ]);
     expect(sampleButtons()).toHaveLength(1);
     expect(
-      screen.getByText(/are available while\s+it is running\./)
+      screen.getByText(
+        "The server has a sample's description, input and metadata only while the eval runs the sample."
+      )
     ).toBeTruthy();
   });
 
@@ -485,6 +571,137 @@ describe("one task's page", () => {
 
     expect(router.state.location.search).toBe("");
     expect(sampleButtons()[0]?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("shows Epochs for an eval's task, with a dash where the eval sent none", async () => {
+    const task = ONE_EVAL_TASK.task;
+    if (task === null) throw new Error("no task");
+    answer({ evalTask: { ...ONE_EVAL_TASK, task: { ...task, epochs: null } } });
+    await renderAt("/tasks/eval/1");
+
+    expect(figures()).toEqual([
+      ["Samples", "2"],
+      ["Epochs", "—none"],
+    ]);
+  });
+
+  it("doesn't show an answer for another sample under this sample's id", async () => {
+    const sample = ONE_TASK_SAMPLE.sample;
+    if (sample === null) throw new Error("no sample");
+    answer({
+      sample: {
+        ...ONE_TASK_SAMPLE,
+        sample: { ...sample, sample_id: "another" },
+      },
+    });
+    await renderAt("/tasks/file/1?sample=1");
+
+    const open = within(samples()[0] ?? document.body);
+    expect(open.getByText("Loading…")).toBeTruthy();
+    expect(open.queryByRole("region", { name: "Input" })).toBeNull();
+  });
+
+  it("scrolls to the sample the address changes to on a task already open", async () => {
+    answer();
+    const scrolled = vi.fn();
+    Element.prototype.scrollTo = scrolled;
+    const router = await renderAt("/tasks/file/1?sample=1");
+    await advance(100);
+    const before = scrolled.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+
+    await router.navigate("/tasks/file/1?sample=2");
+    await advance(100);
+    expect(scrolled.mock.calls.length).toBeGreaterThan(before);
+    expect(
+      sampleButtons().map((button) => button.getAttribute("aria-expanded"))
+    ).toEqual(["false", "true"]);
+  });
+
+  it("keeps an eval's sample open once the eval has finished it, and says why its details are gone", async () => {
+    const task = ONE_EVAL_TASK.task;
+    if (task === null) throw new Error("no task");
+    answer({ evalSample: RUNNING_SAMPLE });
+    await renderAt("/tasks/eval/1?sample=1");
+    expect(
+      within(samples()[0] ?? document.body).getByText("Sort these.")
+    ).toBeTruthy();
+
+    answer({
+      evalTask: {
+        ...ONE_EVAL_TASK,
+        task: {
+          ...task,
+          samples: task.samples.map((sample) => ({
+            ...sample,
+            details: false,
+          })),
+        },
+      },
+      evalSample: {
+        ...RUNNING_SAMPLE,
+        sample:
+          RUNNING_SAMPLE.sample === null
+            ? null
+            : {
+                ...RUNNING_SAMPLE.sample,
+                details: false,
+                description: null,
+                input: null,
+              },
+      },
+    });
+    await advance(POLL_MS);
+
+    const row = samples()[0] ?? document.body;
+    expect(within(row).getByRole("button").getAttribute("aria-expanded")).toBe(
+      "true"
+    );
+    expect(within(row).queryByText("Sort these.")).toBeNull();
+    expect(
+      within(row).getByText(
+        "The server has this sample's description, input and metadata only while the eval runs the sample."
+      )
+    ).toBeTruthy();
+  });
+
+  it("says an open sample may be out of date where the server stops answering for it", async () => {
+    answer({ evalSample: RUNNING_SAMPLE });
+    await renderAt("/tasks/eval/1?sample=1");
+    const row = () => within(samples()[0] ?? document.body);
+    expect(row().queryByText(/may be out of date/)).toBeNull();
+
+    server.use(http.get("*/api/eval-task/sample", () => HttpResponse.error()));
+    await advance(POLL_MS);
+
+    expect(row().getByText("Sort these.")).toBeTruthy();
+    expect(
+      row().getByText("Couldn't update the sample. It may be out of date.")
+    ).toBeTruthy();
+  });
+
+  it("shows a metadata string as written, where it reads as JSON or a number or has spaces around it", async () => {
+    const task = ONE_TASK.task;
+    if (task === null) throw new Error("no task");
+    const written = ['{"a": 1,  "b": [2]}', "  padded  ", "42", "true", "null"];
+    answer({
+      task: {
+        ...ONE_TASK,
+        task: {
+          ...task,
+          metadata: {
+            entries: written.map((value, index) => [`key${index}`, value]),
+            total: written.length,
+          },
+        },
+      },
+    });
+    await renderAt("/tasks/file/1");
+
+    const region = screen.getByRole("region", { name: "Metadata" });
+    expect(
+      [...region.querySelectorAll("pre")].map((pre) => pre.textContent)
+    ).toEqual(written);
   });
 
   it("opens the sample a link names", async () => {
@@ -540,15 +757,24 @@ describe("one task's page", () => {
         name: "Input",
       })
     );
-    expect(input.getByText("system")).toBeTruthy();
-    expect(input.getByText("Be careful.")).toBeTruthy();
-    expect(input.getByText("user")).toBeTruthy();
-    expect(input.getByText(/\[image\]/)).toBeTruthy();
     expect(
-      input.getByText("The first 2 of 5 messages are shown.")
+      [
+        ...(input
+          .getByText("system")
+          .parentElement?.parentElement?.querySelectorAll("pre") ?? []),
+      ].map((text) => [
+        text.previousElementSibling?.textContent,
+        text.textContent,
+      ])
+    ).toEqual([
+      ["system", "Be careful."],
+      ["user", "What is in this picture?\n[image]"],
+    ]);
+    expect(
+      input.getByText("The server lists the first 2 of 5 messages.")
     ).toBeTruthy();
     expect(
-      input.getByText("This is long, so only the first part is shown.")
+      input.getByText("The server shortened this text. This is the first part.")
     ).toBeTruthy();
   });
 
@@ -577,7 +803,9 @@ describe("one task's page", () => {
     await renderAt("/tasks/file/1?sample=1");
 
     expect(
-      screen.getByText(/^This sample's details are not available right now\./)
+      screen.getByText(
+        "The server doesn't have this sample's description, input and metadata."
+      )
     ).toBeTruthy();
   });
 
@@ -638,13 +866,24 @@ describe("one task's page", () => {
       http.get("*/api/task", () => HttpResponse.error())
     );
     await renderAt("/tasks/file/1");
-    expect(screen.getByText("The task could not be read.")).toBeTruthy();
+    expect(screen.getByText("Couldn't load the task.")).toBeTruthy();
 
     answer();
     await advance(POLL_MS);
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
       "swe_fix"
     );
+  });
+
+  it("keeps the footer's chip as it is after one failed read of a task, as after one failed poll", async () => {
+    server.use(
+      http.get("*/api/status", () => HttpResponse.json(STATUS)),
+      http.get("*/api/task", () => HttpResponse.error())
+    );
+    await renderAt("/tasks/file/1");
+
+    expect(screen.getByText("Couldn't load the task.")).toBeTruthy();
+    expect(chip().textContent).toBe("Serving");
   });
 
   it("no longer shows a task once the server has started again", async () => {

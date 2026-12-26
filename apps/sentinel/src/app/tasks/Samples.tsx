@@ -22,8 +22,11 @@ import styles from "./Samples.module.css";
 import { matchesSearch, SAMPLE_PARAM, samplesTally } from "./tasks";
 import { Block, Messages, Metadata, Section } from "./Text";
 
-const UNAVAILABLE =
-  "This sample's details are not available right now. They are available while the sample is running.";
+// Why a sample's row has nothing to open, by where its task came from.
+const UNAVAILABLE: Record<TaskSource, string> = {
+  eval: "The server has this sample's description, input and metadata only while the eval runs the sample.",
+  file: "The server doesn't have this sample's description, input and metadata.",
+};
 
 // The card's header and the column headings stay at the top of the page as
 // it scrolls, so a row the list scrolls to must stop under them.
@@ -43,25 +46,41 @@ const Preview: FC<{ text: CutText | null }> = ({ text }) => (
   </span>
 );
 
-const Full: FC<{ registered: TaskSource; task: number; number: number }> = ({
-  registered,
-  task,
-  number,
-}) => {
+const Full: FC<{
+  registered: TaskSource;
+  task: number;
+  number: number;
+  sampleId: string;
+}> = ({ registered, task, number, sampleId }) => {
   const { data, failing } = useTaskSample(registered, task, number);
   if (data === undefined) {
     return (
       <p className={styles.note} aria-busy={!failing}>
-        {failing ? "The sample could not be read." : "Loading…"}
+        {failing ? "Couldn't load the sample." : "Loading…"}
       </p>
     );
   }
   const sample = data.sample;
   if (sample === null || !sample.details) {
-    return <p className={styles.note}>{UNAVAILABLE}</p>;
+    return <p className={styles.note}>{UNAVAILABLE[registered]}</p>;
+  }
+  // An eval can add samples, which moves the ones after them down the list.
+  // An answer read for this place before that is another sample's, and is
+  // not shown under this one's id.
+  if (sample.sample_id !== sampleId) {
+    return (
+      <p className={styles.note} aria-busy={!failing}>
+        {failing ? "Couldn't load the sample." : "Loading…"}
+      </p>
+    );
   }
   return (
     <>
+      {failing && (
+        <p className={styles.note}>
+          Couldn&apos;t update the sample. It may be out of date.
+        </p>
+      )}
       <Section title="Description">
         <Block text={sample.description} />
       </Section>
@@ -97,7 +116,7 @@ const Row: FC<{
       <span className={styles.id}>{sample.sample_id}</span>
     </>
   );
-  if (!sample.details) {
+  if (!sample.details && !open) {
     return (
       <article className={styles.row} aria-label={label}>
         <div className={clsx(styles.summary, styles.plain)}>
@@ -129,11 +148,16 @@ const Row: FC<{
       </button>
       {open && (
         <div id={id} className={styles.full}>
-          <Full
-            registered={task.registered}
-            task={task.number}
-            number={sample.number}
-          />
+          {sample.details ? (
+            <Full
+              registered={task.registered}
+              task={task.number}
+              number={sample.number}
+              sampleId={sample.sample_id}
+            />
+          ) : (
+            <p className={styles.note}>{UNAVAILABLE[task.registered]}</p>
+          )}
         </div>
       )}
     </article>
@@ -145,13 +169,13 @@ const Row: FC<{
 const Rows: FC<{
   listId: string;
   samples: TaskSampleInfo[];
-  arrivedAt: number | null;
+  reveal: number | null;
   scroller: HTMLElement;
   renderRow: (index: number, sample: TaskSampleInfo) => ReactNode;
-}> = ({ listId, samples, arrivedAt, scroller, renderRow }) => {
+}> = ({ listId, samples, reveal, scroller, renderRow }) => {
   const list = useRef<VirtualListHandle | null>(null);
   useRevealSelection(
-    arrivedAt === null ? null : String(arrivedAt),
+    reveal === null ? null : String(reveal),
     samples,
     (sample) => String(sample.number),
     (index) =>
@@ -195,9 +219,14 @@ export const Samples: FC<{
   );
   const [params, setParams] = useSearchParams();
   const open = pageNumber(params.get(SAMPLE_PARAM) ?? undefined);
-  const [arrivedAt] = useState(open);
+  // What the reader's last click here changed the open sample from and to.
+  // A sample the address names that is neither was arrived at by a link, and
+  // is scrolled to.
+  const [clicked, setClicked] = useState<readonly (number | null)[]>([]);
+  const reveal = clicked.includes(open) ? null : open;
 
   const toggle = (number: number): void => {
+    setClicked([open, open === number ? null : number]);
     setParams(
       (now) => {
         const next = new URLSearchParams(now);
@@ -265,13 +294,13 @@ export const Samples: FC<{
     >
       {task.registered === "eval" && all.length > 0 && (
         <p className={clsx(styles.note, styles.banner)}>
-          A sample&apos;s description, input and metadata are available while it
-          is running.
+          The server has a sample&apos;s description, input and metadata only
+          while the eval runs the sample.
         </p>
       )}
       {failing && (
         <p className={clsx(styles.note, styles.banner)}>
-          The task could not be read again. This is the last answer.
+          Couldn&apos;t update the task. These samples may be out of date.
         </p>
       )}
       {all.length === 0 ? (
@@ -288,7 +317,7 @@ export const Samples: FC<{
             <Rows
               listId={listId}
               samples={shown}
-              arrivedAt={arrivedAt}
+              reveal={reveal}
               scroller={scroller}
               renderRow={(_, sample) => (
                 <Row

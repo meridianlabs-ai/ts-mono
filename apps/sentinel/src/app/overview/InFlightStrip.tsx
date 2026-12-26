@@ -87,7 +87,7 @@ export const InFlightStrip: FC = () => {
     <section aria-label="Calls in flight" aria-busy={loading}>
       {stale && (
         <p className="visually-hidden">
-          These counts are from before the last update failed.
+          These counts may be out of date: the last update failed.
         </p>
       )}
       <dl className={clsx(styles.strip, stale && styles.stale)}>

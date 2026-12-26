@@ -77,7 +77,7 @@ export const SettingsCard: FC = () => {
         )
       ) : query.error ? (
         <div role="alert" className={styles.message}>
-          <span className={styles.error}>Could not load the settings</span>
+          <span className={styles.error}>Couldn&apos;t load the settings</span>
           <span>{query.error.message}</span>
           <button
             type="button"

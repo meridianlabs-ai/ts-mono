@@ -15,6 +15,24 @@ export const protocolPath = (protocol: string): string =>
 export const hasRoot = (nodes: SentinelNodeInfo[]): boolean =>
   nodes.length === 1 && nodes[0]?.kind === "protocol";
 
+/**
+ * The names a link's protocol may have in the tree. A sentinel given as one
+ * protocol leaves that protocol out of the names under it, and one given as
+ * a list or a mapping of one protocol keeps it in. The tree doesn't say
+ * which, so under a single top protocol a name is tried with and without it.
+ */
+export const linkedNames = (
+  linked: string | null,
+  nodes: SentinelNodeInfo[]
+): readonly string[] => {
+  if (linked === null) return [];
+  const top = hasRoot(nodes) ? nodes[0]?.name : undefined;
+  const lead = `${top}/`;
+  return top !== undefined && linked.startsWith(lead)
+    ? [linked, linked.slice(lead.length)]
+    : [linked];
+};
+
 /** The name the server gives a node under a parent of the given name. */
 export const childName = (parent: string | null, name: string): string =>
   parent === null ? name : `${parent}/${name}`;

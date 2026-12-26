@@ -26,7 +26,7 @@ export const heldTally = (held: number, total: number): Tally | undefined =>
     held,
     total,
     "session",
-    "Only the most recent sessions are listed. When the list is full, the finished session that has been idle longest is removed first."
+    "The server keeps the most recent sessions. When its list is full, it removes the finished session that has been idle longest."
   );
 
 /**
@@ -46,7 +46,7 @@ export const samplesTally = (
   if (session.recounted) {
     return {
       text: `${plural(held, "sample")} listed`,
-      tip: "Only the most recent samples across all sessions are listed, so some of this session's earlier samples may be missing.",
+      tip: "The server keeps the most recent samples across all sessions, so it may no longer have some of this session's earlier samples.",
     };
   }
   if (seen > held) return latestOfOwn(held, seen, "session", "sample");

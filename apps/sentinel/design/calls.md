@@ -26,7 +26,7 @@ Overview's in-flight strip counts those.
 | Type | `eval` for a sample's call, `agent` for a session's; a dash where neither is known | `named_by` |
 | Session | Whose call it was: an eval's as "weather_report · 4 · epoch 1" (task, sample id, epoch), an agent's as the Sessions page names it. It links to the session's page where the server still held the session as the call ended. A dash where the call was nobody's | `named_by`, `task`, `sample_id`, `epoch`, `session`, `session_number` |
 | Outcome | How the call ended, one of six (below), with the Calls chart's mark beside it and in bold where the chart marks the call; a hover tip explains it | `outcome`, `mark`, `rejected_steps` |
-| Step | The step that ended the run, or else the first step rejected, in words ("Tool call"); for an error or a call that was not judged, the last step started; a dash where there was none | `stopped_at`, `stage` |
+| Stage | The stage of the step that ended the run, or else of the first step rejected, in words ("Tool calls"); for an error or a call that was not judged, the stage of the last step started; a dash where there was none | `stopped_at`, `stage` |
 | Protocol | The protocol that ended the run or rejected that step; a dash where there was none, or no protocol returned the decision | `decided_by` |
 | Top score | The highest score any monitor gave a step in the call, to two places; a dash where no monitor gave one | `top_score` |
 | Reason | Why a call was not judged, in words (below); a dash for a judged call, and where the server gives no particular reason | `outcome`, `reason` |
@@ -41,10 +41,10 @@ the last step started are on the call's page, not in the list.
 | Outcome | Means |
 |---|---|
 | `proceed` | The call went ahead |
-| `step rejected` | The call went ahead, but one or more of its steps were rejected. Shown as "2 steps rejected" where more than one was; the filter value stays `step rejected` |
-| `reject` | The call was rejected |
+| `step rejected` | The call went ahead, but the sentinel rejected one or more of its steps. Shown as "2 steps rejected" where more than one was; the filter value stays `step rejected` |
+| `reject` | The sentinel rejected the call |
 | `terminate` | The sentinel ended the run |
-| `error` | The sentinel could not check the call: not judged with reason `error`, `judging_timeout` or `busy` |
+| `error` | The sentinel couldn't check the call: not judged with reason `error`, `judging_timeout` or `busy` |
 | `not judged` | The call ended before the sentinel checked it, for any other reason |
 
 The filter offers these six and never asks for a blank, as every call has
@@ -72,8 +72,8 @@ filter offers the same words:
 | `terminated` | run already stopped |
 | `other` | nothing: a dash |
 
-A step is named in words here ("Model input", "Tool call"), as the call's
-page names it. Type, Outcome, Step and Reason offer their values to pick
+A stage is named in words here ("Tool results", "Model input", "Model
+output", "Tool calls"), as every page names it. Type, Outcome, Stage and Reason offer their values to pick
 from in their filters. The row opens the call's page, whose path has each
 step, who decided it and every monitor's score.
 
@@ -95,8 +95,8 @@ an agent's session page and a sample's page list their calls with too.
 |---|---|
 | Before the first answer | The list busy, and "Loading…" in the grid |
 | Nothing to list | "No calls have finished since the server started.", with no grid and no count |
-| The first answer failed, or was not the shape expected | "The recent calls could not be read." |
-| An update failed | The last rows, dimmed, and a note for screen readers that they are from before it |
+| The first answer failed, or was not the shape expected | "Couldn't load the recent calls." |
+| An update failed | The last rows, dimmed, and the note "These calls may be out of date: the last update failed." |
 
 The notice band is not shown on this page, as the design has it on Overview
 and Configuration only.

@@ -255,6 +255,11 @@
   background: var(--bs-secondary-bg);
 }
 
+/* Keeps a missing score's place in the row, and draws nothing there. */
+.noTrack {
+  background: none;
+}
+
 .fill {
   display: block;
   min-width: 2px;

@@ -276,7 +276,9 @@ describe("the tasks", () => {
       {
         task: {
           ...task,
-          samples: [{ number: 1, description: null, details: true }],
+          samples: [
+            { number: 1, description: null, input: null, details: true },
+          ],
         },
       },
     ],
@@ -285,7 +287,9 @@ describe("the tasks", () => {
       {
         task: {
           ...task,
-          samples: [{ number: 1, sample_id: "a", description: null }],
+          samples: [
+            { number: 1, sample_id: "a", description: null, input: null },
+          ],
         },
       },
     ],

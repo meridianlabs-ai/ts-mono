@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FC, ReactNode, useId } from "react";
+import { FC, ReactElement, ReactNode, useId } from "react";
 
 import { MetaDataGrid } from "@tsmono/inspect-components/content";
 import { ContentTrustProvider } from "@tsmono/react/components";
@@ -31,8 +31,34 @@ export const Section: FC<{ title: string; children: ReactNode }> = ({
 };
 
 const CutNote: FC = () => (
-  <p className={styles.cut}>This is long, so only the first part is shown.</p>
+  <p className={styles.cut}>
+    The server shortened this text. This is the first part.
+  </p>
 );
+
+// What the grid is given in place of a string. The grid reads a string that
+// looks like JSON as JSON and trims the rest, either of which can change
+// what the file said, so every string reaches it already drawn.
+type Written =
+  | { _html: ReactElement }
+  | number
+  | boolean
+  | null
+  | Written[]
+  | { [key: string]: Written };
+
+const asWritten = (value: unknown): Written => {
+  if (typeof value === "string") {
+    return { _html: <pre className={styles.value}>{value}</pre> };
+  }
+  if (Array.isArray(value)) return value.map(asWritten);
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [key, asWritten(inner)])
+    );
+  }
+  return typeof value === "number" || typeof value === "boolean" ? value : null;
+};
 
 /**
  * A text the tasks file gave, as plain text with its line breaks kept, or
@@ -51,8 +77,9 @@ export const Block: FC<{ text: CutText | null }> = ({ text }) =>
 /**
  * The metadata of a task or a sample, in the grid the other viewers show
  * metadata in, or "none" where there is none. The grid is told the content
- * is untrusted, so it shows every text as written: no markdown, no link and
- * no image is made of it.
+ * is untrusted, and every string reaches it already drawn, so it shows each
+ * text as written: no markdown, no link and no image is made of it, and a
+ * string that looks like JSON stays a string.
  */
 export const Metadata: FC<{ id: string; metadata: MetadataInfo | null }> = ({
   id,
@@ -66,15 +93,18 @@ export const Metadata: FC<{ id: string; metadata: MetadataInfo | null }> = ({
         <ContentTrustProvider value="untrusted">
           <MetaDataGrid
             id={id}
-            entries={metadata.entries.map(([name, value]) => ({ name, value }))}
+            entries={metadata.entries.map(([name, value]) => ({
+              name,
+              value: asWritten(value),
+            }))}
             options={{ striped: true }}
           />
         </ContentTrustProvider>
       )}
       {metadata.total > shown && (
         <p className={styles.cut}>
-          The metadata is large, so only the first {formatCount(shown)} of{" "}
-          {formatCount(metadata.total)} entries are shown.
+          The server lists the first {formatCount(shown)} of{" "}
+          {formatCount(metadata.total)} metadata entries.
         </p>
       )}
     </>
@@ -97,8 +127,8 @@ export const Messages: FC<{
     ))}
     {total > messages.length && (
       <p className={styles.cut}>
-        The first {formatCount(messages.length)} of {formatCount(total)}{" "}
-        messages are shown.
+        The server lists the first {formatCount(messages.length)} of{" "}
+        {formatCount(total)} messages.
       </p>
     )}
     {cut && <CutNote />}
@@ -126,8 +156,8 @@ export const Tools: FC<{ tools: TaskToolInfo[]; total: number }> = ({
       </ul>
       {total > tools.length && (
         <p className={styles.cut}>
-          The first {formatCount(tools.length)} of {formatCount(total)} tools
-          are shown.
+          The server lists the first {formatCount(tools.length)} of{" "}
+          {formatCount(total)} tools.
         </p>
       )}
     </>

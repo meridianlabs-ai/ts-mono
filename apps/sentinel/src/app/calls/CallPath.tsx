@@ -104,8 +104,13 @@ export const ScoreBar: FC<{ path: string; score: number | null }> = ({
     <span className={styles.monitorName} title={path}>
       {path}
     </span>
-    <span className={styles.track} aria-hidden="true">
-      {score !== null && (
+    {/* No bar for a monitor that gave no score, and an empty one for a
+        score of zero or less. */}
+    <span
+      className={clsx(styles.track, score === null && styles.noTrack)}
+      aria-hidden="true"
+    >
+      {score !== null && share(score, 1) > 0 && (
         <span
           className={styles.fill}
           style={{ width: `${share(score, 1) * 100}%` }}
@@ -130,7 +135,7 @@ export const ProtocolLink: FC<{ protocol: string }> = ({ protocol }) => (
 );
 
 const REPLACED_TIP =
-  "The model's reply was replaced by a later one, so this step does not count toward the call's outcome.";
+  "A later reply replaced this one, so this step doesn't count toward the call's outcome.";
 
 const Block: FC<{
   step: CallStep;
@@ -154,7 +159,7 @@ const Block: FC<{
         <span className={styles.decision}>{DECISION_LABEL[decision]}</span>
         {step.replaced && (
           <span className={styles.replacedNote} title={REPLACED_TIP}>
-            reply replaced
+            replaced by a later reply
           </span>
         )}
         {step.decided_by !== null && (

@@ -13,11 +13,13 @@ export type Named = Pick<
   "named_by" | "session" | "eval_id" | "task" | "sample_id" | "epoch"
 >;
 
-/** Why the server left out a name or an id an eval sent. */
-export const UNNAMED = "The eval sent a name that can't be shown";
+/** Why the server left out a task name or an id an eval sent. */
+export const unnamedWhy = (what: "task" | "id"): string =>
+  `The server doesn't show this ${what === "task" ? "task name" : "id"}: it is too long, or has characters the server doesn't accept.`;
 
-const Unnamed: FC<{ what: string }> = ({ what }) => (
-  <NotShown what={what} why={UNNAMED} />
+/** Said in place of a task name or an id the server left out. */
+export const Unnamed: FC<{ what: "task" | "id" }> = ({ what }) => (
+  <NotShown what={what} why={unnamedWhy(what)} />
 );
 
 const Dot: FC = () => <span className={styles.dot}> · </span>;

@@ -4,18 +4,18 @@ import { Link } from "react-router";
 import type { CallStep, EndedCall } from "../../types/api-types";
 import { ConfigCard } from "../configuration/ConfigCard";
 import { Row, Rows } from "../configuration/Rows";
-import { NotShown, Time, timeTip } from "../list/ListPage";
+import { Time, timeTip } from "../list/ListPage";
 import { formatCount } from "../overview/calls";
 import { Mark } from "../overview/CallsChart";
 import marked from "../overview/Marked.module.css";
 import { Breakable } from "../overview/OverviewTable";
-import { SessionOf, UNNAMED } from "../sessions/RunName";
+import { SessionOf, Unnamed } from "../sessions/RunName";
 import { samplePath, sessionPath } from "../sessions/sessions";
 
 import { ProtocolLink, ScoreBar } from "./CallPath";
 import styles from "./CallSummary.module.css";
 import { outcomeText, reasonText, stageText } from "./ended";
-import { decisionCounts, topScores } from "./steps";
+import { decisionCounts, keptNote, topScores } from "./steps";
 
 // The call's session, opening its page where the server still has it.
 const Session: FC<{ call: EndedCall }> = ({ call }) =>
@@ -31,7 +31,7 @@ const Session: FC<{ call: EndedCall }> = ({ call }) =>
 const Sample: FC<{ call: EndedCall }> = ({ call }) => {
   const id =
     call.sample_id === null ? (
-      <NotShown what="id" why={UNNAMED} />
+      <Unnamed what="id" />
     ) : (
       <Breakable text={call.sample_id} />
     );
@@ -51,12 +51,15 @@ const Sample: FC<{ call: EndedCall }> = ({ call }) => {
 export const CallSummary: FC<{
   call: EndedCall;
   steps: readonly CallStep[];
-}> = ({ call, steps }) => {
+  /** How many steps the sentinel started, which can be more than the server kept. */
+  begun: number;
+}> = ({ call, steps, begun }) => {
   const ended = Date.parse(call.ended);
   const reason = reasonText(call);
   const stopped = stageText(call.stopped_at);
   const counted = decisionCounts(steps);
   const scores = topScores(steps);
+  const kept = keptNote(steps, begun);
   return (
     <ConfigCard title="Summary" heading="h3" className={styles.card}>
       <Rows className={styles.rows}>
@@ -134,6 +137,7 @@ export const CallSummary: FC<{
           </Row>
         )}
       </Rows>
+      {kept !== null && <p className={styles.kept}>{kept}</p>}
     </ConfigCard>
   );
 };

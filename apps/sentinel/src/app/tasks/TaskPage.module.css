@@ -24,3 +24,13 @@
 .copy {
   margin-left: 0.35rem;
 }
+
+/* A long path is cut within the line, so the button after it stays in view.
+   The room left is for "Task from" before it and the button after. */
+.path {
+  display: inline-block;
+  max-width: calc(100% - 8rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}

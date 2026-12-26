@@ -35,8 +35,8 @@ export const noSteps = (call: EndedCall, begun: number): string =>
   call.outcome !== "terminate" || begun > 0 || call.named_by === null
     ? "This call has no steps."
     : call.named_by === "eval"
-      ? "The sample ended before any step of this call was checked."
-      : "The run was stopped before any step of this call was checked.";
+      ? "The sample ended before the sentinel checked any step of this call."
+      : "The sentinel stopped the run before it checked any step of this call.";
 
 const Gone: FC = () => <NotHeld title="Call" what="call" whats="calls" />;
 
@@ -124,7 +124,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
   if (data === undefined) {
     return failing ? (
       <Instead title="Call">
-        <p>The call could not be read.</p>
+        <p>Couldn&apos;t load the call.</p>
       </Instead>
     ) : (
       <Instead title="Call" busy>
@@ -154,7 +154,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
           none={noSteps(call, data.steps_begun)}
           failing={failing}
         />
-        <CallSummary call={call} steps={data.steps} />
+        <CallSummary call={call} steps={data.steps} begun={data.steps_begun} />
       </div>
     </Detail>
   );

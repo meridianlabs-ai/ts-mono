@@ -93,7 +93,7 @@ cache while the page is open. A 401 goes to login through
 the query client, as for the status.
 
 Loading and errors show inside the card: "Loading settings…" first, then
-either the table or "Could not load the settings" with the reason and a Try
+either the table or "Couldn't load the settings" with the reason and a Try
 again button (there is no poll to retry for you). A 5xx or network failure is
 retried once, after a second, before the error shows. A 401 or other 4xx is
 not retried, nor is an answer of the wrong shape, which would only come back
@@ -147,7 +147,7 @@ shown as text: nothing the server sends becomes a link or HTML.
   roles or no settings each say "none". For a host other than the server's
   own the card says "Not available for this host" and nothing else.
 - **Endpoints.** The header says how many ("12 endpoints"). A table with a
-  row for each endpoint: Name, URL as written (`${NAME}` unreplaced), Timeout
+  row for each endpoint: Endpoint, URL as written (`${NAME}` unreplaced), Timeout
   in units, Retries, and Headers as a count. A URL longer than its column is
   cut short. A row opens in place, from its button (`aria-expanded`) or a
   click anywhere on it, and shows the URL in full, Methods, Idempotent (yes /
@@ -156,13 +156,15 @@ shown as text: nothing the server sends becomes a link or HTML.
   number of rows can be open. With no endpoints the card says "none".
 
 Never shown, because the server never sends it: a header's value (an
-endpoint's or one in `extra_headers`), a withheld setting's value, a model
-role's own config, an environment variable's value, or what any file holds.
+endpoint's or one in `extra_headers`), a withheld setting's value, an
+environment variable's value, or what any file holds. Of a model role the
+server sends its model and the generate settings it overrides, which the
+role's row shows, and nothing else of the role's config.
 
 **An older server.** The schema makes every field of the answer required,
 and the app ships inside the server it talks to. An answer missing the other
 cards' fields is therefore the wrong shape: the Settings card shows its
-usual "Could not load the settings" error, rather than half a page.
+usual "Couldn't load the settings" error, rather than half a page.
 
 ## Narrow screens
 

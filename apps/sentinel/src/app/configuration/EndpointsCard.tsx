@@ -43,7 +43,7 @@ export const EndpointsCard: FC<{ endpoints: EndpointInfo[] }> = ({
         <thead>
           <tr>
             <th scope="col" className={styles.afterChevron}>
-              Name
+              Endpoint
             </th>
             <th scope="col">URL</th>
             <th scope="col">Timeout</th>

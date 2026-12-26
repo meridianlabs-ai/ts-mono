@@ -37,15 +37,21 @@ from the eval's side.
   then shown as written, a link is inert text and an image is withheld. The
   server sends the entries as `[key, value]` pairs, in the order they were
   given, and the page hands them to the grid as an ordered list, so a key
-  that reads as a number keeps its place. It sends the first that fit in
-  64,000 characters; where some were left out the page says "The metadata is
-  large, so only the first 3 of 9 entries are shown."
+  that reads as a number keeps its place. The grid lists the entries whose
+  value is plain first and then, each as a titled group, those that hold
+  more entries; each kind stays in the server's order. The grid would also
+  read a string that looks like JSON as JSON, and trim one, so the page
+  hands it every string already drawn, in a `<pre>`: `"42"`, `"true"`,
+  `'{"a": 1}'` and a string with spaces around it are each shown exactly as
+  written. The server sends the first entries that fit in 64,000
+  characters; where it left some out the page says "The server lists the
+  first 3 of 9 metadata entries."
 - **Plain text only.** Every other text is a React text node in a `<pre>` that
   wraps, so its own line breaks are kept and nothing in it is read as markup
   or made a link.
 - **Long text is cut by the server**, which sends each as `{text, cut}`.
-  Where `cut` is true the page says "This is long, so only the first part is
-  shown." A cut description in a list ends with "…".
+  Where `cut` is true the page says "The server shortened this text. This is
+  the first part." A cut description in a list ends with "…".
 - **An eval's task name and eval id** are sent only where they look like
   one. Where the server left the name out the page reads "task not shown",
   as the Sessions page does.
@@ -60,7 +66,8 @@ task and its open sample are read again the same way, since a sample's
 details come and go too. A folder task and its open sample are read once
 per visit: nothing in them can change while the server runs. Until the first
 answer arrives the request is made again every 5 seconds, and the page says
-"The task could not be read." meanwhile.
+"Couldn't load the task." meanwhile. One failed request leaves the footer's
+chip as it is, as one failed poll does.
 
 A row of the list the app can't read is left out, and the rest are shown
 (`withGoodRows` in `api/api-server.ts`). The server sends no whole number a browser can't read exactly: an
@@ -105,8 +112,10 @@ One page holds everything about a task, its samples included. There is no
 separate page for a sample.
 
 A title block (see "The title block" in `shell.md`) with the task's name,
-then "Task · from /srv/sentinel/tasks/weather.yaml" (the file's whole path,
-with a button beside it that copies the path) or "Task · from eval" and the
+then "Task · from /srv/sentinel/tasks/weather.yaml" (the file's path, with
+a button beside it that copies the whole path; a path too long for the line
+is cut with an ellipsis and whole in a hover tip, and the button stays in
+view after it) or "Task · from eval" and the
 eval's id. At the right: Samples, and Tools for a folder task or Epochs for
 an eval's. Under it, two cards, in the look of the Configuration page's:
 
@@ -144,7 +153,9 @@ scrolls in the page's scrolling area), so a task of 1,000 samples scrolls as
 one of 10 does.
 
 The address says which sample is open, `#/tasks/file/1?sample=3`, so a link
-opens the same one and scrolls the page to it, under the Samples header. A number that names no sample
+opens the same one and scrolls the page to it, under the Samples header,
+also where the address changes while the task is open. A sample the reader
+opens by a click is not scrolled to. A number that names no sample
 opens none. A sample's old address, `#/tasks/file/1/samples/3`, leads here.
 
 The input is a text, or chat messages. Each message is a bordered block with
@@ -155,11 +166,16 @@ reads "none". Where the server sent only the first of the messages, or left
 some text out, a line under them says so.
 
 A sample of an eval's task has a description, input and metadata only while
-it is running. A line above the list says so. A sample that isn't running
+the eval runs it. A line above the list says so. A sample that isn't running
 shows its position and id alone, in grey and with no chevron, and can't be
-opened. Where an open sample
-stops running, its row says "This sample's details are not available right
-now. They are available while the sample is running."
+opened. Where the eval finishes a sample that is open, its row stays open
+and says "The server has this sample's description, input and metadata only
+while the eval runs the sample." A folder task's sample the server has no
+details for says "The server doesn't have this sample's description, input
+and metadata." An eval can add samples, which moves the later ones down the
+list: an answer for another sample's id is never shown under this one's.
+Where a later read of an open sample fails, what was read stays, under
+"Couldn't update the sample. It may be out of date."
 
 ### Search and count
 

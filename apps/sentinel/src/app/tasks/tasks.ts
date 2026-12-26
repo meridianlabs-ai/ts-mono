@@ -55,10 +55,10 @@ export const sourceOf = (task: Sourced): string =>
 /** What a task's source means, for a hover tip. */
 export const sourceTip = (task: Sourced): string =>
   task.registered === "eval"
-    ? "Sent by an eval when it started."
+    ? "An eval sent this task when it started."
     : task.file === null
-      ? "Loaded from the server's tasks folder when the server started."
-      : `Loaded from ${task.file} in the server's tasks folder when the server started.`;
+      ? "The server loaded this task from its tasks folder at startup."
+      : `The server loaded this task from ${task.file} in its tasks folder at startup.`;
 
 /** Shown where the server left out the name of an eval's task. */
 export const HIDDEN_TASK = "task not shown";
@@ -80,7 +80,7 @@ export const tasksTally = (listed: number, total: number): Tally | undefined =>
     listed,
     total,
     "task",
-    "The list shows the first 500 tasks from the tasks folder and the first 500 registered by evals."
+    "The server lists the first 500 tasks from the tasks folder and the first 500 that evals sent."
   );
 
 /** How many samples a task's page shows, where the task has more. */
@@ -88,4 +88,9 @@ export const samplesTally = (
   listed: number,
   total: number
 ): Tally | undefined =>
-  firstOf(listed, total, "sample", "The list shows the task's first samples.");
+  firstOf(
+    listed,
+    total,
+    "sample",
+    "The server lists the task's first samples."
+  );

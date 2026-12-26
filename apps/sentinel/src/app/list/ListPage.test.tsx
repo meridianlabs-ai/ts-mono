@@ -73,12 +73,13 @@ const list = (rows: Thing[] | undefined, options: Options = {}) => (
       id="things"
       title="Things"
       hint="What the things are"
-      caption="Things, newest first"
+      caption="Things"
+      order="newest first"
       rows={rows}
       columns={COLUMNS}
       rowId={(thing) => String(thing.number)}
       failing={options.failing ?? false}
-      unread="The things could not be read."
+      unread="Couldn't load the things."
       none="There are no things."
       what="things"
       one="thing"
@@ -139,9 +140,7 @@ describe("a page that is one list of rows", () => {
     render(list(undefined, { failing: true }));
 
     expect(page().getAttribute("aria-busy")).toBe("false");
-    expect(
-      within(page()).getByText("The things could not be read.")
-    ).toBeTruthy();
+    expect(within(page()).getByText("Couldn't load the things.")).toBeTruthy();
     expect(within(page()).queryByRole("grid")).toBeNull();
   });
 
@@ -207,7 +206,7 @@ describe("a page that is one list of rows", () => {
     expect(names()).toEqual(["pear", "apple", "plum"]);
     expect(
       within(page()).getByText(
-        "These things are from before the last update failed."
+        "These things may be out of date: the last update failed."
       )
     ).toBeTruthy();
   });
@@ -321,6 +320,22 @@ describe("what a list tells a screen reader of its rows", () => {
 
     filterSize("9");
     expect(said()).toBe("3 rows, sorted by Name ascending");
+  });
+
+  it("says the rows that arrive in a list that had none", () => {
+    const { rerender } = render(list([]));
+    expect(screen.getByText("There are no things.")).toBeTruthy();
+
+    rerender(list(THINGS));
+    expect(said()).toBe("3 rows");
+  });
+
+  it("names the grid with the server's order only until the reader sorts it", () => {
+    render(list(THINGS));
+    expect(grid().getAttribute("aria-label")).toBe("Things, newest first");
+
+    sortBy("Name");
+    expect(grid().getAttribute("aria-label")).toBe("Things");
   });
 
   it("says the first rows once they have loaded", () => {

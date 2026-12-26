@@ -180,7 +180,7 @@ describe("sentinel card", () => {
       within(item.getByRole("list", { name: "Stages" }))
         .getAllByRole("listitem")
         .map((li) => li.textContent)
-    ).toEqual(["model_output"]);
+    ).toEqual(["Model output"]);
     expect(value("Sentinel", "threshold")).toBe("0.8");
   });
 
@@ -297,6 +297,12 @@ describe("sentinel card", () => {
       "inner/gate",
       ["gate"],
     ],
+    [
+      "a protocol under the one at the top, named with it",
+      [inner],
+      "inner/gate",
+      ["gate"],
+    ],
     ["no protocol where none has the name", [inner], "missing", []],
     [
       "no monitor of the name",
@@ -304,14 +310,22 @@ describe("sentinel card", () => {
       "gate",
       [],
     ],
-  ])("marks %s", async (_, sentinel, protocol, names) => {
-    await show(
-      { ...CONFIGURATION, sentinel },
-      200,
-      `/configuration?protocol=${encodeURIComponent(protocol)}`
-    );
-    expect(marked()).toEqual(names);
-  });
+  ])(
+    "marks %s, and scrolls its top into view",
+    async (_, sentinel, protocol, names) => {
+      const scrolled: [string | null, unknown][] = [];
+      Element.prototype.scrollIntoView = function (this: Element, how) {
+        scrolled.push([this.getAttribute("aria-current"), how]);
+      };
+      await show(
+        { ...CONFIGURATION, sentinel },
+        200,
+        `/configuration?protocol=${encodeURIComponent(protocol)}`
+      );
+      expect(marked()).toEqual(names);
+      expect(scrolled).toEqual(names.map(() => ["true", { block: "start" }]));
+    }
+  );
 });
 
 describe("model roles card", () => {
@@ -345,6 +359,31 @@ describe("model roles card", () => {
       "min 1, max 64, start 8, cooldown 30s, decrease_factor 0.5, scale_up_percent 0.2"
     );
     expect(value("Model roles", "secret_thing")).toBe("set (hidden)");
+  });
+
+  it("never shows the value of a setting the server marked hidden, in text or in a tip", async () => {
+    await show({
+      ...CONFIGURATION,
+      model_roles: [
+        {
+          role: "grader",
+          model: "openai/gpt-5-mini",
+          settings: [{ key: "role_secret", value: 987654321, withheld: true }],
+        },
+      ],
+      generate_config: [
+        { key: "secret_thing", value: ["planted-2"], withheld: true },
+        { key: "secret_list", value: { planted_3: 987654321 }, withheld: true },
+      ],
+    });
+    fireEvent.click(
+      card("Model roles").getByRole("button", { name: "grader" })
+    );
+
+    expect(value("Model roles", "role_secret")).toBe("set (hidden)");
+    expect(value("Model roles", "secret_thing")).toBe("set (hidden)");
+    expect(value("Model roles", "secret_list")).toBe("set (hidden)");
+    expect(document.body.innerHTML).not.toMatch(/planted|987654321/);
   });
 
   it.each([
@@ -462,7 +501,7 @@ describe("endpoints card", () => {
       within(head ?? document.body)
         .getAllByRole("columnheader")
         .map((th) => th.textContent)
-    ).toEqual(["Name", "URL", "Timeout", "Retries", "Headers"]);
+    ).toEqual(["Endpoint", "URL", "Timeout", "Retries", "Headers"]);
     expect(rows.map(cells)).toEqual([
       [
         "classifier",

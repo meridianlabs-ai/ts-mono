@@ -4,6 +4,7 @@ import { FC, Fragment, ReactNode } from "react";
 import { formatCount } from "../overview/calls";
 import { Mark } from "../overview/CallsChart";
 import marks from "../overview/Marks.module.css";
+import { Missing } from "../overview/OverviewTable";
 
 import styles from "./Detail.module.css";
 import { Time, timeTip } from "./ListPage";
@@ -32,7 +33,7 @@ export const NotHeld: FC<{
 }> = ({ title, what, whats }) => (
   <Instead title={title}>
     <h2 className={styles.gone}>This {what} is no longer available</h2>
-    <p>Only the most recent {whats} since the server started are available.</p>
+    <p>The server keeps only the most recent {whats}.</p>
   </Instead>
 );
 
@@ -67,13 +68,13 @@ export const Figure: FC<{
   </div>
 );
 
-/** A count among the figures, muted where it is none. */
-export const CountFigure: FC<{ label: string; value: number }> = ({
+/** A count among the figures, muted where it is none, and a dash where the server sent none. */
+export const CountFigure: FC<{ label: string; value: number | null }> = ({
   label,
   value,
 }) => (
-  <Figure label={label} quiet={value === 0}>
-    {formatCount(value)}
+  <Figure label={label} quiet={value === 0 || value === null}>
+    {value === null ? <Missing /> : formatCount(value)}
   </Figure>
 );
 

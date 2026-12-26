@@ -17,21 +17,14 @@ import {
   NotHeld,
   When,
 } from "../list/Detail";
-import {
-  Figure,
-  ListPage,
-  Name,
-  NotShown,
-  Time,
-  timeTip,
-} from "../list/ListPage";
+import { Figure, ListPage, Name, Time, timeTip } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
 import { latestOfOwn } from "../list/tally";
 import marks from "../overview/Marks.module.css";
 import { useSession } from "../server/polled";
 
 import { countColumns } from "./counts";
-import { EvalId, SessionName, sessionText, UNNAMED } from "./RunName";
+import { EvalId, SessionName, sessionText, Unnamed } from "./RunName";
 import { judgingTotal, pageNumber, samplePath, samplesTally } from "./sessions";
 import { State } from "./State";
 
@@ -46,7 +39,7 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
     value: (sample) => sample.sample_id,
     cell: (sample) =>
       sample.sample_id === null ? (
-        <NotShown what="id" why={UNNAMED} />
+        <Unnamed what="id" />
       ) : (
         <Name>{sample.sample_id}</Name>
       ),
@@ -56,7 +49,7 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
   },
   {
     header: "State",
-    help: "open: the eval is still running the sample. terminated: the sentinel ended the sample. finished: the eval ended the sample.",
+    help: "open: the eval hasn't reported that the sample finished. terminated: the sentinel ended the sample. finished: the eval ended the sample.",
     kind: "text",
     value: (sample) => sample.state,
     choices: STATES,
@@ -148,17 +141,18 @@ const Samples: FC<{
       id={`session/${session.number}/samples`}
       title="Samples of the session"
       hint="This eval's samples with at least one finished call, most recently started first. Click a row to open the sample."
-      caption="Samples, most recently started first"
+      caption="Samples"
+      order="most recently started first"
       rows={data.samples}
       columns={SAMPLE_COLUMNS}
       rowId={sampleId}
       opens={{ href: sampleHref, open }}
       failing={failing}
-      unread="The samples could not be read."
+      unread="Couldn't load the samples."
       none={
         session.samples_seen === 0
           ? "None of this eval's calls have finished yet, so there are no samples to list."
-          : "This session's samples are no longer available. Only the most recent samples are listed."
+          : "The server no longer has this session's samples. It keeps only the most recent samples."
       }
       what="samples"
       one="sample"
@@ -178,18 +172,19 @@ const Calls: FC<{
       id={`session/${session.number}/calls`}
       title="Calls of the session"
       hint="This agent's finished calls, newest first. Click a row to open the call."
-      caption="Calls, newest first"
+      caption="Calls"
+      order="newest first"
       className={marks.marks}
       rows={data.calls}
       columns={CALL_COLUMNS}
       rowId={callId}
       opens={opens}
       failing={failing}
-      unread="The calls could not be read."
+      unread="Couldn't load the calls."
       none={
         session.calls === 0
           ? "None of this agent's calls have finished yet."
-          : "This session's calls are no longer available. Only the most recent calls are listed."
+          : "The server no longer has this session's calls. It keeps only the most recent calls."
       }
       what="calls"
       one="call"
@@ -203,7 +198,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
   if (data === undefined) {
     return failing ? (
       <Instead title="Session">
-        <p>The session could not be read.</p>
+        <p>Couldn&apos;t load the session.</p>
       </Instead>
     ) : (
       <Instead title="Session" busy>
@@ -229,7 +224,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
         <When key="started" label="started" at={session.started} />,
         ...(session.last_call === null
           ? []
-          : [<When key="active" label="last active" at={session.last_call} />]),
+          : [<When key="active" label="last call" at={session.last_call} />]),
       ]}
       figures={<CallFigures of={session} />}
     >

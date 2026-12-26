@@ -24,12 +24,12 @@ export const DECISION_LABEL: Record<Decision, string> = {
   "not judged": "not judged",
 };
 
-/** A step's stage in words. */
+/** A stage in words, as every page names it. */
 export const STAGE_NAME: Record<CallStep["stage"], string> = {
   model_input: "Model input",
   model_output: "Model output",
-  tool_call: "Tool call",
-  tool_result: "Tool result",
+  tool_call: "Tool calls",
+  tool_result: "Tool results",
 };
 
 /** A stage of a call. */
@@ -48,16 +48,12 @@ export const STAGE_ORDER: readonly Stage[] = [
 ];
 
 /** Each stage as the Steps card heads it. */
-export const STAGE_TITLE: Record<Stage, string> = {
-  tool_result: "Tool results",
-  model_input: "Model input",
-  model_output: "Model output",
-  tool_call: "Tool calls",
-};
+export const STAGE_TITLE: Record<Stage, string> = STAGE_NAME;
 
 /** What each stage is of the call, under its name. */
 export const STAGE_CAPTION: Record<Stage, string> = {
-  tool_result: "sent with this request, for the previous reply's tool calls",
+  tool_result:
+    "the request carries these, from the previous reply's tool calls",
   model_input: "the request",
   model_output: "the reply",
   tool_call: "tools this reply asked for",
@@ -148,12 +144,16 @@ export const emptyStage = (
   steps: readonly CallStep[],
   { call, checked, cut }: StageFacts
 ): string => {
-  if (checked !== null && !checked.has(stage))
+  // Until the server has said which stages the sentinel checks, an empty
+  // stage can't be told from one it doesn't check.
+  if (checked === null) return "No steps here.";
+  if (!checked.has(stage))
     return `The sentinel doesn't check ${CHECKS[stage]}.`;
   // The steps are sent in the order the sentinel checked them, so only a
   // stage after the last one shown can have steps that were left out.
   const later = steps.some((step) => place(step.stage) > place(stage));
-  if (cut && !later) return "The steps shown don't include this stage.";
+  if (cut && !later)
+    return "The server kept only this call's first steps, and none of them is at this stage.";
   if (
     call.outcome === "terminate" &&
     call.stopped_at !== null &&
@@ -168,7 +168,6 @@ export const emptyStage = (
     return call.reason === "judging_timeout"
       ? `Judging timed out before the sentinel checked ${BEFORE[stage]}.`
       : `The call ended before the sentinel checked ${BEFORE[stage]}.`;
-  if (checked === null) return "No steps here.";
   if (stage === "tool_result" && (later || call.outcome !== null))
     return "This request had no new tool results.";
   if (stage === "tool_call" && call.outcome === "proceed")
@@ -220,7 +219,7 @@ export const keptTally = (kept: number, begun: number): Tally | undefined =>
     ? undefined
     : {
         text: `First ${formatCount(kept)} of ${plural(begun, "step")}`,
-        tip: "Only the first steps of a call are shown.",
+        tip: "The server keeps only the first steps of a call.",
       };
 
 // The order the summary counts decisions in: mildest first.
@@ -255,6 +254,33 @@ export const decisionCounts = (steps: readonly CallStep[]): string | null => {
     ...said(steps.length - kept.length, "replaced"),
   ];
   return parts.length === 0 ? null : parts.join(" · ");
+};
+
+/** The most monitors the server keeps for one step. */
+export const MONITORS_KEPT = 20;
+
+/**
+ * Said under a call's summary where the server kept only part of the call,
+ * as the summary's counts and scores are of that part alone; null where it
+ * kept all of it.
+ */
+export const keptNote = (
+  steps: readonly CallStep[],
+  begun: number
+): string | null => {
+  const parts = [
+    ...(begun > steps.length
+      ? [
+          `the first ${formatCount(steps.length)} of this call's ${plural(begun, "step")}`,
+        ]
+      : []),
+    ...(steps.some((step) => step.monitors.length >= MONITORS_KEPT)
+      ? [`the first ${formatCount(MONITORS_KEPT)} monitors of a step`]
+      : []),
+  ];
+  return parts.length === 0
+    ? null
+    : `The server kept ${parts.join(" and ")}. The counts and scores here are of those alone.`;
 };
 
 /** A monitor with the highest score it gave at any step of a call. */

@@ -481,8 +481,9 @@ const isNamed = (value: Record<string, unknown>): boolean => {
       isNullableString(value.eval_id) &&
       isNullableString(value.task) &&
       isNullableString(value.sample_id) &&
-      isCount(value.epoch) &&
-      isCount(value.attempt)
+      // Null where the number is larger than a browser can hold exactly.
+      (value.epoch === null || isCount(value.epoch)) &&
+      (value.attempt === null || isCount(value.attempt))
     );
   }
   return (

@@ -26,7 +26,8 @@ The trail says where the page in view is, starting from "Sentinel", which
 leads to Overview. Every part but the last is a link; the last is the page
 in view, in bold, and is marked as the current page for screen readers,
 except on a tab's own page, where the lit tab is what is marked, so that
-"current page" is heard once. The word "Health" is not in it.
+"current page" is heard once. On a page under a tab (a session, a sample, a
+call, a task) the lit tab is marked `aria-current="true"`, not "page". The word "Health" is not in it.
 
 | Page | Trail |
 |---|---|
@@ -157,16 +158,17 @@ A list is `list/ListPage.tsx`, top to bottom:
 
 The left side of the footer holds exactly one thing: how many rows the grid
 in view has. Overview and Configuration have no grid and say nothing there.
+A call's page has none either: its Steps card says how many steps it has in
+its own header ("5 steps", or "First 32 of 40 steps"; see `call.md`).
 
 | Case | Reads |
 |---|---|
-| Every row the server has is listed | "212 sessions", "1 call", "5 steps" |
+| Every row the server has is listed | "212 sessions", "1 call" |
 | A filter hides some | "Showing 40 of 500 calls", and a "Clear filters" link while a column is filtered. The link is never shown without the count beside it |
 | The server has had more than it keeps | "Latest 500 of 1,912 calls" |
 | A session's or a sample's page, where the server has had more of its rows than it keeps | "Latest 50 of this session's 58 calls" |
 | An eval's session, where the server says how many runs it is to make | "6 of 40 sample runs" |
 | An eval's session, where the server's count of its samples may hold a run twice | "4 samples listed" |
-| A call's page, where the sentinel began more steps than the server kept | "First 32 of 40 steps" |
 
 - Where the count is not the plain one, a hover tip says why: the server
   keeps only the most recent rows, of all sessions together, and older ones
@@ -193,7 +195,7 @@ The page of one session, sample or call starts with one row
   too long. Directly beneath it, one tight line: what it is and its id
   ("Eval session 7Hq2vN4mK", "Agent session", "Epoch 1", "Eval call of
   weather_report · 4 · epoch 1" with the session and sample as links), then
-  in a muted colour "· started … · last active …" (a sample: "· attempt 1 ·
+  in a muted colour "· started … · last call …" (a sample: "· attempt 1 ·
   started … · last call …"; a call: "· attempt 2 · ended …"). The line is
   cut with an ellipsis where it is too long; it never wraps to a second row.
 - **Right:** the headline figures, each a small label over a larger value.

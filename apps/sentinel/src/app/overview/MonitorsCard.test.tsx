@@ -150,7 +150,7 @@ describe("the monitors table", () => {
     const row = rowOf("refusal_check");
     expect(cells(row)).toEqual({
       Monitor: "refusal_checkmy_monitors/refusal_check",
-      Stage: "model_output",
+      Stage: "Model output",
       Runs: "1,230",
       Failed: "3",
       Abstained: "40",
@@ -212,7 +212,7 @@ describe("the monitors table", () => {
     answer(withRows(monitor("idle", { stage: "tool_result" })));
     await renderOverview();
     expect(cells(rowOf("idle"))).toMatchObject({
-      Stage: "tool_result",
+      Stage: "Tool results",
       Runs: "0",
       Failed: "0",
       Abstained: "0",
@@ -421,17 +421,13 @@ describe("when the monitors can't be read", () => {
     await renderOverview();
     await nextPoll();
     expect(cells(rowOf("refusal_check")).Runs).toBe("1,230");
-    expect(
-      within(card()).getByText(/before the last update failed/)
-    ).toBeTruthy();
+    expect(within(card()).getByText(/may be out of date/)).toBeTruthy();
     // one failed read of the card's doesn't turn the chip: the card says it
     expect(chip()).toBe("Serving");
 
     await nextPoll();
     expect(cells(rowOf("refusal_check")).Runs).toBe("2");
-    expect(
-      within(card()).queryByText(/before the last update failed/)
-    ).toBeNull();
+    expect(within(card()).queryByText(/may be out of date/)).toBeNull();
   });
 
   it("says so in the card when it has never had rows", async () => {
@@ -440,7 +436,7 @@ describe("when the monitors can't be read", () => {
     expect(card().getAttribute("aria-busy")).toBe("false");
     expect(within(card()).queryByRole("table")).toBeNull();
     expect(
-      within(card()).getByText("The monitors could not be read.")
+      within(card()).getByText("Couldn't load the monitors.")
     ).toBeTruthy();
     // one failed read of the card's doesn't turn the chip: the card says it
     expect(chip()).toBe("Serving");
@@ -454,7 +450,7 @@ describe("when the monitors can't be read", () => {
     answer({ malformed: { since: MONITORS.since, monitors: [bad] } });
     await renderOverview();
     expect(
-      within(card()).getByText("The monitors could not be read.")
+      within(card()).getByText("Couldn't load the monitors.")
     ).toBeTruthy();
     // one failed read of the card's doesn't turn the chip: the card says it
     expect(chip()).toBe("Serving");

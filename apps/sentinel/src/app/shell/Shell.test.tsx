@@ -173,7 +173,7 @@ describe("header", () => {
 
     await act(() => router.navigate("/sessions/999"));
     await settle();
-    expect(current()).toContain("SPAN");
+    expect(current()).toEqual(["SPAN"]);
   });
 
   it("leads back to Overview from Sentinel", async () => {

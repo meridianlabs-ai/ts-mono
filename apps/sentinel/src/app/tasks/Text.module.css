@@ -22,6 +22,14 @@
   white-space: pre-wrap;
 }
 
+/* A metadata string, as written: its spaces and line breaks kept. */
+.value {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: inherit;
+  white-space: pre-wrap;
+}
+
 .code {
   font-family: var(--bs-font-monospace);
   font-size: 0.75rem;

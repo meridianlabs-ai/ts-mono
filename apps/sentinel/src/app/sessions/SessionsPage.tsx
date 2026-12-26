@@ -13,7 +13,7 @@ import { activity, heldTally, sessionPath } from "./sessions";
 import { Activity } from "./State";
 
 const HINT =
-  "Evals that registered a task and agents whose calls were judged since the server started, most recently started first. Click a row to open the session.";
+  "Evals and agents whose calls the sentinel has judged since the server started, and evals that have registered a task, most recently started first. Click a row to open the session.";
 
 const started = (session: SessionInfo): number => Date.parse(session.started);
 
@@ -23,7 +23,7 @@ const active = (session: SessionInfo): number | null =>
 const COLUMNS: ListColumn<SessionInfo>[] = [
   {
     header: "Name",
-    help: "An eval is named by its task. An agent is named by its 8-digit id.",
+    help: "An eval's session is named by its task. An agent's session is named by a short id.",
     kind: "text",
     value: sessionText,
     cell: (session) => (
@@ -91,7 +91,7 @@ const COLUMNS: ListColumn<SessionInfo>[] = [
   },
   {
     header: "Started",
-    help: "When the eval registered its task, or the agent's first call finished",
+    help: "When the eval registered its task. For an agent, or an eval running a task from the tasks folder, when its first call finished.",
     kind: "time",
     value: started,
     cell: (session) => <Time at={started(session)} />,
@@ -99,7 +99,7 @@ const COLUMNS: ListColumn<SessionInfo>[] = [
     width: 130,
   },
   {
-    header: "Last active",
+    header: "Last call",
     help: "When its latest call finished",
     kind: "time",
     value: active,
@@ -126,14 +126,15 @@ export const SessionsPage: FC = () => {
       id="sessions"
       title="Sessions"
       hint={HINT}
-      caption="Sessions, most recently started first"
+      caption="Sessions"
+      order="most recently started first"
       rows={data?.sessions}
       columns={COLUMNS}
       rowId={rowId}
       opens={{ href, open }}
       failing={failing}
-      unread="The sessions could not be read."
-      none="No sessions yet. A session appears when an eval registers a task or an agent's first call finishes."
+      unread="Couldn't load the sessions."
+      none="No sessions yet. A session appears when an eval registers a task, or when the first call of an agent or of an eval running a task from the tasks folder finishes."
       what="sessions"
       one="session"
       tally={data && heldTally(data.sessions.length, data.total)}

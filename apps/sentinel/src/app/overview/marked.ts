@@ -14,5 +14,5 @@ export const heldTally = (
     held,
     total,
     one,
-    `Only the most recent ${one}s are listed. Older ones are in the record log, if the server writes one.`
+    `The server keeps the most recent ${one}s. Older ones are in the record log, if the server writes one.`
   );

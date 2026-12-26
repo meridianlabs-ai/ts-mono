@@ -22,14 +22,15 @@ export const CallsPage: FC = () => {
       id="calls"
       title="Recent calls"
       hint={HINT}
-      caption="Recent calls, newest first"
+      caption="Recent calls"
+      order="newest first"
       className={marks.marks}
       rows={data?.calls}
       columns={COLUMNS}
       rowId={callId}
       opens={opens}
       failing={failing}
-      unread="The recent calls could not be read."
+      unread="Couldn't load the recent calls."
       none="No calls have finished since the server started."
       what="calls"
       one="call"

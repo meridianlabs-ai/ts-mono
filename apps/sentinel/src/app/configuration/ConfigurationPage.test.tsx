@@ -432,7 +432,7 @@ describe("loading and errors", () => {
     await advance(1000);
     expect(calls.configuration).toBe(2);
     const alert = card().getByRole("alert");
-    expect(alert.textContent).toMatch(/Could not load the settings/);
+    expect(alert.textContent).toMatch(/Couldn't load the settings/);
 
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     await settle();

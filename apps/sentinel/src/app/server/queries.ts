@@ -62,17 +62,39 @@ export const NUMBERS_SINCE = ["numbers-since"] as const;
 const sameInstant = (one: string, other: string): boolean =>
   Date.parse(one) === Date.parse(other);
 
+// The lists that give numbers. Each keeps its last answer while another page
+// is open, so a row of one can be on screen after another has been read again.
+const LISTS = [["sessions"], ["calls", "recent"], ["tasks"]] as const;
+
+// The other lists' answers from a server that began at another time are
+// dropped, so that no row of theirs can be opened as the new server's.
+const dropOtherServers = (
+  client: QueryClient,
+  own: readonly unknown[],
+  since: string
+): void => {
+  for (const queryKey of LISTS) {
+    if (queryKey.join("/") === own.join("/")) continue;
+    const held = client.getQueryData<{ since: string }>(queryKey);
+    if (held !== undefined && !sameInstant(held.since, since)) {
+      client.resetQueries({ queryKey, exact: true }).catch(() => undefined);
+    }
+  }
+};
+
 // A list is where a number on screen is read from, so the latest list read
 // says whose numbers the app holds: the first to answer, and any from a
 // server that began at another time, which is one that started again.
 const fromAList = <Answer extends { since: string }>(
   client: QueryClient,
+  own: readonly unknown[],
   answer: Answer
 ): Answer => {
   const known = client.getQueryData<string>(NUMBERS_SINCE);
   if (known === undefined || !sameInstant(known, answer.since)) {
     client.setQueryData(NUMBERS_SINCE, answer.since);
   }
+  dropOtherServers(client, own, answer.since);
   return answer;
 };
 
@@ -107,7 +129,8 @@ const ofTheSameServer = <Answer extends { since: string }>(
 export const sessionsOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["sessions"] as const,
-    queryFn: async ({ client }) => fromAList(client, await api.getSessions()),
+    queryFn: async ({ client, queryKey }) =>
+      fromAList(client, queryKey, await api.getSessions()),
     ...POLLED,
   });
 
@@ -160,7 +183,8 @@ export const callOptions = (api: SentinelUiApi, number: number) =>
 export const endedCallsOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["calls", "recent"] as const,
-    queryFn: async ({ client }) => fromAList(client, await api.getEndedCalls()),
+    queryFn: async ({ client, queryKey }) =>
+      fromAList(client, queryKey, await api.getEndedCalls()),
     ...POLLED,
   });
 
@@ -221,6 +245,9 @@ export const configurationOptions = (api: SentinelUiApi) =>
 // again every few seconds, as a failed poll is. A task an eval registered
 // comes and goes, and its samples' details with it, so its pages are polled.
 const READ_ONCE = {
+  // Read again every few seconds until it answers, so the footer's chip
+  // counts its failures as it does a poll's.
+  meta: { polled: true },
   retry: false,
   staleTime: Infinity,
   refetchInterval: (query: { state: { data: unknown } }) =>
@@ -235,7 +262,8 @@ const read = (registered: TaskSource) =>
 export const tasksOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["tasks"] as const,
-    queryFn: async ({ client }) => fromAList(client, await api.getTasks()),
+    queryFn: async ({ client, queryKey }) =>
+      fromAList(client, queryKey, await api.getTasks()),
     ...POLLED,
   });
 

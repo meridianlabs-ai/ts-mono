@@ -115,7 +115,7 @@ export const CallsCard: FC = () => {
         <div className={styles.body}>
           {stale && (
             <p className="visually-hidden">
-              These counts are from before the last update failed.
+              These counts may be out of date: the last update failed.
             </p>
           )}
           <CallsChart

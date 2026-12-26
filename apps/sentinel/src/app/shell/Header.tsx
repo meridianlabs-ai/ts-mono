@@ -71,7 +71,11 @@ const Bar: FC<{ where: Where }> = ({ where }) => {
           <Link
             key={tab.path}
             to={tab.path}
-            aria-current={tab.path === where.tab ? "page" : undefined}
+            // Under a tab's own page the trail's last part is the current
+            // page, and the lit tab says only which section it is in.
+            aria-current={
+              tab.path !== where.tab ? undefined : current ? "true" : "page"
+            }
             className={clsx(
               "nav-link",
               styles.tab,

@@ -36,7 +36,7 @@ const Held: FC<{ registered: TaskSource; number: number }> = ({
   if (data === undefined) {
     return failing ? (
       <Instead title="Task">
-        <p>The task could not be read.</p>
+        <p>Couldn&apos;t load the task.</p>
       </Instead>
     ) : (
       <Instead title="Task" busy>
@@ -60,7 +60,10 @@ const Held: FC<{ registered: TaskSource; number: number }> = ({
           "from an eval"
         ) : task.path !== null ? (
           <>
-            from <Code>{task.path}</Code>
+            from{" "}
+            <span className={styles.path} title={task.path}>
+              <Code>{task.path}</Code>
+            </span>
             <CopyButton
               value={task.path}
               className={styles.copy}
@@ -76,7 +79,7 @@ const Held: FC<{ registered: TaskSource; number: number }> = ({
       figures={
         <>
           <CountFigure label="Samples" value={task.samples_total} />
-          {task.epochs === null ? (
+          {task.registered === "file" ? (
             <CountFigure label="Tools" value={task.tools_total} />
           ) : (
             <CountFigure label="Epochs" value={task.epochs} />

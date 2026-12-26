@@ -82,17 +82,20 @@ A step the sentinel started and didn't judge is a block with a dashed border
 under its stage, after the stage's judged steps.
 
 **A stage with no steps** has one sentence in place of its blocks. The page
-says only what the answers prove, and the first of these that holds:
+says only what the answers prove. Until `/api/decisions` has answered, the
+page can't tell a stage the sentinel doesn't check from an empty one, so
+every empty stage reads "No steps here."; after that, the first of these
+that holds:
 
 | When | Sentence |
 |---|---|
 | The sentinel doesn't check the stage (`/api/decisions` has no row for it) | "The sentinel doesn't check tool results." ("requests", "replies", "tool calls") |
-| The sentinel started more steps than are shown, and no step of a later stage is shown | "The steps shown don't include this stage." |
+| The sentinel started more steps than are shown, and no step of a later stage is shown | "The server kept only this call's first steps, and none of them is at this stage." |
 | The call ended as a `terminate` at an earlier stage (`stopped_at`) | "The sentinel stopped the run before the reply." ("the request", "any tool call") |
 | The call wasn't judged, and the last step started was of an earlier stage (`stage`) | "Judging timed out before the sentinel checked the reply." for `judging_timeout`; otherwise "The call ended before the sentinel checked the reply." |
 | Tool results, where the call was judged or a later stage has a step | "This request had no new tool results." A result is checked once, in the first request that carries it, so "new" |
 | Tool calls, where the call's outcome is `proceed` | "This reply asked for no tools." |
-| Anything else, and every stage until the stages the sentinel checks are read | "No steps here." |
+| Anything else | "No steps here." |
 
 **How many.** The server keeps the first 32 steps of a call and the first
 20 monitors of a step. The Steps card's header says how many steps are
@@ -114,11 +117,17 @@ a value. A row with nothing to say is left out.
 | Steps | The steps counted by decision, in the sentinel's names: "3 proceed · 1 reject". A step that wasn't judged is counted as "not judged" and a step of a replaced reply as "replaced", and as nothing else | `steps` |
 | Highest monitor scores | Each monitor's highest score at any step of the call that wasn't replaced: its name, a bar from 0 to 1 and the score, highest first | `steps[].monitors` |
 
+The server keeps a call's first 32 steps and a step's first 20 monitors.
+Where the call had more, the card says so under its rows ("The server kept
+the first 32 of this call's 40 steps. The counts and scores here are of
+those alone."), since Steps and Highest monitor scores count only what was
+kept.
+
 The judging time is in the title block alone.
 
 **A reply that was replaced.** Where the model's reply was judged and then
 replaced by a later one, the steps of the first reply stay on the page,
-faded and marked "reply replaced". They don't count toward the call's
+faded and marked "replaced by a later reply". They don't count toward the call's
 outcome, the Calls list doesn't count them, and a stage's mark leaves them
 out. They stay under their stage, before the steps of the reply that
 replaced them (`replaced`).
@@ -137,8 +146,8 @@ log, found by the call's id.
 | A call with no steps (refused as busy, say) | The title block, and "This call has no steps." |
 | A call that ended as a terminate with no step, because its run ended | For an eval's call, "The sample ended before any step of this call was checked."; for an agent's, "The run was stopped before any step of this call was checked." A call ends this way when its run ended before the call arrived, or while it waited for the model with no step yet checked: an agent's run the sentinel ended at another call, or a sample that the eval ended or a sentinel ended at another request. The response doesn't say which of the two, or which other call, so the page says only what holds in both and links none |
 | The server holds no call of the number, has started again since the number was read, or the address holds no number | "This call is no longer available", with the trail reading "Sentinel › Calls › Call": a page, not an error |
-| The first answer failed, or was not the shape expected | "The call could not be read." |
-| An update failed | The last steps, dimmed, and a note for screen readers that they are from before it |
+| The first answer failed, or was not the shape expected | "Couldn't load the call." |
+| An update failed | The last steps, dimmed, and the note "These steps may be out of date: the last update failed." |
 
 The server holds the latest 500 calls, so a link to an older one leads to
 the not-held page.

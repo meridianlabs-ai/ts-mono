@@ -89,8 +89,8 @@ const whose = (linked: boolean): ListColumn<EndedCall>[] => [
   {
     header: "Session",
     help: linked
-      ? "Who made the call. An eval is shown by its task, sample id and epoch. An agent is shown by its 8-digit id. Click the name to open the session."
-      : "Who made the call: the agent's session, shown by its 8-digit id.",
+      ? "Who made the call. An eval's call is shown by its task, sample id and epoch. An agent's call is shown by its session's short id. Click the name to open the session."
+      : "Who made the call: the agent's session, shown by its short id.",
     kind: "text",
     value: runText,
     cell: (call) => <Whose call={call} linked={linked} />,
@@ -125,8 +125,8 @@ export const callColumns = (
     width: 150,
   },
   {
-    header: "Step",
-    help: "The step that ended the run, or else the first step rejected; for an error or a call that was not judged, the last step started",
+    header: "Stage",
+    help: "The stage of the step that ended the run, or else of the first step the sentinel rejected. For an error or a call the sentinel didn't finish judging, the stage of the last step it started",
     kind: "text",
     value: (call) => stageText(stepOf(call)),
     cell: (call) => stageText(stepOf(call)) ?? <Missing />,
@@ -159,7 +159,7 @@ export const callColumns = (
   },
   {
     header: "Reason",
-    help: "Why the call was not judged, when the server gives a reason",
+    help: "Why the sentinel didn't judge the call, when the server gives a reason",
     kind: "text",
     value: reasonText,
     cell: (call) => <Reason call={call} />,

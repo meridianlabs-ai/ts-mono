@@ -4,13 +4,13 @@ import { useParams } from "react-router";
 import type { SampleResponse, SeenSample } from "../../types/api-types";
 import { callColumns, callId, useOpenCall } from "../calls/columns";
 import { Detail, Figure, Instead, NotHeld, When } from "../list/Detail";
-import { ListPage, NotShown } from "../list/ListPage";
+import { ListPage } from "../list/ListPage";
 import { latestOfOwn } from "../list/tally";
 import { formatCount } from "../overview/calls";
 import marks from "../overview/Marks.module.css";
 import { useSample } from "../server/polled";
 
-import { sampleLabel, UNNAMED } from "./RunName";
+import { sampleLabel, Unnamed } from "./RunName";
 import { CallFigures } from "./SessionPage";
 import { pageNumber } from "./sessions";
 import { State } from "./State";
@@ -31,15 +31,16 @@ const Calls: FC<{
       id={`sample/${sample.number}/calls`}
       title="Calls of the sample"
       hint="This sample's finished calls across every attempt, newest first. Click a row to open the call."
-      caption="Calls, newest first"
+      caption="Calls"
+      order="newest first"
       className={marks.marks}
       rows={data.calls}
       columns={COLUMNS}
       rowId={callId}
       opens={opens}
       failing={failing}
-      unread="The calls could not be read."
-      none="This sample's calls are no longer available. Only the most recent calls are listed."
+      unread="Couldn't load the calls."
+      none="The server no longer has this sample's calls. It keeps only the most recent calls."
       what="calls"
       one="call"
       tally={latestOfOwn(data.calls.length, sample.calls, "sample", "call")}
@@ -52,7 +53,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
   if (data === undefined) {
     return failing ? (
       <Instead title="Sample">
-        <p>The sample could not be read.</p>
+        <p>Couldn&apos;t load the sample.</p>
       </Instead>
     ) : (
       <Instead title="Sample" busy>
@@ -67,7 +68,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
       name={
         sample.sample_id === null ? (
           <>
-            Sample <NotShown what="id" why={UNNAMED} />
+            Sample <Unnamed what="id" />
           </>
         ) : (
           sampleLabel(sample)

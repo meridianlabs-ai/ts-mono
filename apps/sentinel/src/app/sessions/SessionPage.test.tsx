@@ -103,7 +103,7 @@ describe("a session's page", () => {
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
     expect(
       nav.getByRole("link", { name: "Sessions" }).getAttribute("aria-current")
-    ).toBe("page");
+    ).toBe("true");
     expect(trail().textContent).toBe("Sentinel›Sessions›weather_report");
     expect(
       within(trail()).queryByRole("link", { name: "weather_report" })
@@ -136,7 +136,7 @@ describe("a session's page", () => {
 
     expect(name().textContent).toBe("weather_report");
     expect(about()).toBe(
-      "Eval session 7Hq2vN4mK · started Jun 1 15:30:00 · last active Jun 1 15:45:07"
+      "Eval session 7Hq2vN4mK · started Jun 1 15:30:00 · last call Jun 1 15:45:07"
     );
     expect(figures()).toEqual([
       ["Calls", "18"],
@@ -194,7 +194,7 @@ describe("a session's page", () => {
 
     expect(name().textContent).toBe("opening:997d1260");
     expect(about()).toBe(
-      "Agent session · started Jun 1 15:00:00 · last active Jun 1 15:44:30"
+      "Agent session · started Jun 1 15:00:00 · last call Jun 1 15:44:30"
     );
     expect(figures()).toEqual([
       ["Calls", "57"],
@@ -207,7 +207,7 @@ describe("a session's page", () => {
       "Type",
       "Session",
       "Outcome",
-      "Step",
+      "Stage",
       "Protocol",
       "Top score",
       "Reason",
@@ -307,7 +307,7 @@ describe("a session's page", () => {
       "Latest 2 of this session's 57 calls"
     );
     expect(said.title).toBe(
-      "Only the most recent calls across all sessions are listed."
+      "The server keeps the most recent calls across all sessions and discards older ones."
     );
     expect(count()?.textContent).toBe("Latest 2 of this session's 57 calls");
   });
@@ -468,18 +468,22 @@ describe("a session's page", () => {
     await renderPage("2");
     await advance(POLL_MS);
 
-    expect(
-      within(main()).getByText("The session could not be read.")
-    ).toBeTruthy();
+    expect(within(main()).getByText("Couldn't load the session.")).toBeTruthy();
   });
 
-  it("keeps the rows it has, said to be from before, when an update fails", async () => {
+  it("keeps the rows it has, and says they may be out of date, when an update fails", async () => {
     answer(AGENT_SESSION, "down");
     await renderPage("2");
 
+    expect(within(main()).queryByText(/may be out of date/)).toBeNull();
     await advance(POLL_MS);
     await advance(POLL_MS);
 
     expect(rows()).toHaveLength(2);
+    expect(
+      within(main()).getByText(
+        "These calls may be out of date: the last update failed."
+      )
+    ).toBeTruthy();
   });
 });

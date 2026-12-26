@@ -840,6 +840,16 @@ describe("apiServer", () => {
         ],
       },
       { ...ENDED_CALLS, total: 0, calls: [] },
+      // The server sends null for an epoch or an attempt too large for a
+      // browser to hold exactly.
+      {
+        ...ENDED_CALLS,
+        total: 2,
+        calls: [
+          sampleCall({ number: 1, epoch: null }),
+          sampleCall({ number: 2, attempt: null }),
+        ],
+      },
     ]) {
       server.use(http.get("*/api/calls/recent", () => HttpResponse.json(body)));
       await expect(apiServer().getEndedCalls()).resolves.toEqual(body);
@@ -849,8 +859,6 @@ describe("apiServer", () => {
   it.each([
     ["a name it doesn't know", [{ ...sampleCall(), named_by: "cookie" }]],
     ["a sample's call with a session", [sampleCall({ session: "997d1260" })]],
-    ["a sample's call with no epoch", [sampleCall({ epoch: null })]],
-    ["a sample's call with no attempt", [sampleCall({ attempt: null })]],
     [
       "a session that is not 8 hex digits",
       [sessionCall({ session: "rm -rf" })],

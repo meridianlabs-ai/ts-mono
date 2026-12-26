@@ -68,7 +68,7 @@ interface BodyProps {
 const Body: FC<BodyProps> = ({ data, failing, stale }) => {
   if (data === undefined) {
     return failing ? (
-      <p className={table.message}>The model roles could not be read.</p>
+      <p className={table.message}>Couldn&apos;t load the model roles.</p>
     ) : (
       <RolesTable roles={undefined} other={null} stale={false} />
     );

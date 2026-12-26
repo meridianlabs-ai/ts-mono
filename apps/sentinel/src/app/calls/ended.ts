@@ -17,11 +17,12 @@ export type Outcome =
 const OUTCOME_HELP: Record<Outcome, string> = {
   proceed: "The call went ahead",
   "step rejected":
-    "The call went ahead, but one or more of its steps were rejected",
-  reject: "The call was rejected",
-  terminate: "The sentinel ended the run",
-  error: "The sentinel could not check the call",
-  "not judged": "The call ended before the sentinel checked it",
+    "The call went ahead, but the sentinel rejected one or more of its steps",
+  reject: "The sentinel rejected the call",
+  terminate:
+    "The sentinel ended the run, or the run had already ended when the call arrived",
+  error: "The sentinel couldn't check the call",
+  "not judged": "The call ended before the sentinel finished checking it",
 };
 
 /** The ways a call ends, to pick from in the column's filter. */

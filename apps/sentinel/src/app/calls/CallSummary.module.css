@@ -23,6 +23,15 @@
   list-style: none;
 }
 
+/* Said under the rows where the server kept only part of the call. */
+.kept {
+  margin: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--bs-light-border-subtle);
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+}
+
 /* In a narrow window the summary comes first, over the steps. */
 @media (max-width: 991.98px) {
   .card {

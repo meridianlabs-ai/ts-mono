@@ -6,17 +6,12 @@ import { Figure, ListPage, Name } from "../list/ListPage";
 import type { ListColumn } from "../list/rows";
 import { Missing } from "../overview/OverviewTable";
 import { useTasks } from "../server/polled";
+import { Unnamed } from "../sessions/RunName";
 
-import {
-  HIDDEN_TASK,
-  sourceOf,
-  sourceTip,
-  taskPath,
-  tasksTally,
-} from "./tasks";
+import { sourceOf, sourceTip, taskPath, tasksTally } from "./tasks";
 
 const HINT =
-  "Every task the server has: tasks from its tasks folder, and tasks registered by an eval when it starts. A task registered by an eval is listed until its registration expires. Click a row to open the task.";
+  "Every task the server has: tasks the server loaded from its tasks folder at startup, and tasks an eval sent when it started. The server lists an eval's task until the eval's registration expires. Click a row to open the task.";
 
 const described = (task: ListedTask): string | null =>
   task.description === null
@@ -29,15 +24,16 @@ const COLUMNS: ListColumn<ListedTask>[] = [
   {
     header: "Task",
     kind: "text",
-    value: (task) => task.task ?? HIDDEN_TASK,
-    cell: (task) => <Name>{task.task ?? HIDDEN_TASK}</Name>,
+    value: (task) => task.task,
+    cell: (task) =>
+      task.task === null ? <Unnamed what="task" /> : <Name>{task.task}</Name>,
     tip: (task) => task.task ?? undefined,
     width: 220,
     grow: 2,
   },
   {
     header: "Source",
-    help: "Where the task came from: the file in the server's tasks folder it was loaded from when the server started, or eval for a task an eval sent when it started.",
+    help: "The file in the tasks folder that the server loaded the task from at startup, or eval where an eval sent the task when it started.",
     kind: "text",
     value: sourceOf,
     cell: (task) => <span>{sourceOf(task)}</span>,
@@ -96,14 +92,15 @@ export const TasksPage: FC = () => {
       id="tasks"
       title="Tasks"
       hint={HINT}
-      caption="Tasks, those from the tasks folder first"
+      caption="Tasks"
+      order="those from the tasks folder first"
       rows={data?.tasks}
       columns={COLUMNS}
       rowId={rowId}
       opens={{ href, open }}
       failing={failing}
-      unread="The tasks could not be read."
-      none="No tasks yet. Add a tasks file to the server's tasks folder, or start an eval that registers its task."
+      unread="Couldn't load the tasks."
+      none="No tasks yet. Add a tasks file to the server's tasks folder and restart the server, or start an eval that sends its task."
       what="tasks"
       one="task"
       tally={

@@ -127,7 +127,7 @@ describe("the Sessions page", () => {
       "Errors",
       "In progress",
       "Started",
-      "Last active",
+      "Last call",
     ]);
     expect(rows().map(cells)).toEqual([
       [
@@ -313,7 +313,7 @@ describe("the Sessions page", () => {
 
     expect(
       within(card()).getByText(
-        "No sessions yet. A session appears when an eval registers a task or an agent's first call finishes."
+        "No sessions yet. A session appears when an eval registers a task, or when the first call of an agent or of an eval running a task from the tasks folder finishes."
       )
     ).toBeTruthy();
     expect(within(card()).queryByRole("grid")).toBeNull();
@@ -325,7 +325,7 @@ describe("the Sessions page", () => {
     await advance(POLL_MS);
 
     expect(
-      within(card()).getByText("The sessions could not be read.")
+      within(card()).getByText("Couldn't load the sessions.")
     ).toBeTruthy();
   });
 });

@@ -519,7 +519,9 @@ describe("refreshing", () => {
     expect(bucketCount()).toBe(60);
     expect(legend("reject").textContent).toBe("reject 3");
     expect(
-      inCard().getByText("These counts are from before the last update failed.")
+      inCard().getByText(
+        "These counts may be out of date: the last update failed."
+      )
     ).toBeTruthy();
     // one failed read of the card's doesn't turn the chip: the card says it
     expect(chip()).toBe("Serving");

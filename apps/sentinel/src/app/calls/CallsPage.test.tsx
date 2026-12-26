@@ -114,7 +114,7 @@ describe("the Calls page", () => {
       "Type",
       "Session",
       "Outcome",
-      "Step",
+      "Stage",
       "Protocol",
       "Top score",
       "Reason",
@@ -139,7 +139,7 @@ describe("the Calls page", () => {
         "agent",
         "opening:997d1260",
         "reject",
-        "Tool call",
+        "Tool calls",
         "gate",
         "0.90",
         "—none",
@@ -248,7 +248,7 @@ describe("the Calls page", () => {
     expect(router.state.location.pathname).toBe("/calls");
   });
 
-  it("leaves Enter on a call's session link to the link, so the keyboard opens the session and not the row's call", async () => {
+  it("leaves Enter on a call's session link to the browser, and doesn't open the row's call for it", async () => {
     answer(holding([sessionCall()]));
     const router = await renderPage();
     // the row is the one selected, as after a click on it or the arrow keys
@@ -310,9 +310,9 @@ describe("the Calls page", () => {
     await renderPage();
 
     expect(rows().map((row) => cells(row).slice(3, 6))).toEqual([
-      ["step rejected", "Tool call", "gate"],
-      ["2 steps rejected", "Tool call", "gate"],
-      ["reject", "Tool call", "gate"],
+      ["step rejected", "Tool calls", "gate"],
+      ["2 steps rejected", "Tool calls", "gate"],
+      ["reject", "Tool calls", "gate"],
       // for an error, the last step started
       ["error", "Model input", "—none"],
       ["not judged", "—none", "—none"],
@@ -440,7 +440,7 @@ describe("the Calls page", () => {
     expect(within(footer()).getByText("Latest 2 of 1,234 calls")).toBeTruthy();
   });
 
-  it("says no call has ended where there is none to list, with no table", async () => {
+  it("says no call has ended where there is none to list, with no grid", async () => {
     answer(holding([]));
     await renderPage();
 
@@ -449,7 +449,7 @@ describe("the Calls page", () => {
         "No calls have finished since the server started."
       )
     ).toBeTruthy();
-    expect(within(card()).queryByRole("table")).toBeNull();
+    expect(within(card()).queryByRole("grid")).toBeNull();
   });
 
   it("refuses an answer that is not the shape it expects", async () => {
@@ -458,7 +458,7 @@ describe("the Calls page", () => {
     await advance(POLL_MS);
 
     expect(
-      within(card()).getByText("The recent calls could not be read.")
+      within(card()).getByText("Couldn't load the recent calls.")
     ).toBeTruthy();
   });
 

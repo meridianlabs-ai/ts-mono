@@ -107,7 +107,7 @@ describe("a sample's page", () => {
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
     expect(
       nav.getByRole("link", { name: "Sessions" }).getAttribute("aria-current")
-    ).toBe("page");
+    ).toBe("true");
     expect(trail().textContent).toBe(
       "Sentinel›Sessions›weather_report›Sample 4"
     );
@@ -158,7 +158,7 @@ describe("a sample's page", () => {
     expect(headers()).toEqual([
       "Ended",
       "Outcome",
-      "Step",
+      "Stage",
       "Protocol",
       "Top score",
       "Reason",
@@ -179,7 +179,7 @@ describe("a sample's page", () => {
       [
         "Jun 1 15:39:00",
         "reject",
-        "Tool call",
+        "Tool calls",
         "gate",
         "0.85",
         "—none",
@@ -252,7 +252,7 @@ describe("a sample's page", () => {
 
     expect(
       within(main()).getByText(
-        "This sample's calls are no longer available. Only the most recent calls are listed."
+        "The server no longer has this sample's calls. It keeps only the most recent calls."
       )
     ).toBeTruthy();
     expect(within(main()).queryByRole("grid")).toBeNull();
@@ -307,18 +307,22 @@ describe("a sample's page", () => {
     await renderPage("5");
     await advance(POLL_MS);
 
-    expect(
-      within(main()).getByText("The sample could not be read.")
-    ).toBeTruthy();
+    expect(within(main()).getByText("Couldn't load the sample.")).toBeTruthy();
   });
 
-  it("keeps the calls it has when an update fails", async () => {
+  it("keeps the calls it has, and says they may be out of date, when an update fails", async () => {
     answer(SAMPLE, "down");
     await renderPage("5");
 
+    expect(within(main()).queryByText(/may be out of date/)).toBeNull();
     await advance(POLL_MS);
     await advance(POLL_MS);
 
     expect(rows()).toHaveLength(2);
+    expect(
+      within(main()).getByText(
+        "These calls may be out of date: the last update failed."
+      )
+    ).toBeTruthy();
   });
 });

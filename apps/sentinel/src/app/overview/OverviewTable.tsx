@@ -74,7 +74,7 @@ export const SidewaysScroll: FC<SidewaysScrollProps> = ({
 /** Said, for screen readers, over rows kept from before a failed update. */
 export const StaleNote: FC<{ what?: string }> = ({ what = "counts" }) => (
   <p className="visually-hidden">
-    These {what} are from before the last update failed.
+    These {what} may be out of date: the last update failed.
   </p>
 );
 

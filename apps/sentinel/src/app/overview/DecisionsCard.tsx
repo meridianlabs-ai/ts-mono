@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { FC } from "react";
 
 import type { DecisionsResponse, StageDecisions } from "../../types/api-types";
+import { STAGE_NAME } from "../calls/steps";
 import { ConfigCard } from "../configuration/ConfigCard";
 import { useDecisions } from "../server/polled";
 
@@ -20,8 +21,8 @@ import table from "./Tables.module.css";
 const HELP = {
   steps:
     "Steps the sentinel judged at the stage: a request, a reply, one tool call or one tool result. A call has several, so these do not add up to the chart's calls",
-  proceed: "Steps allowed to continue unchanged",
-  modify: "Steps changed, then allowed to continue",
+  proceed: "Steps the sentinel let continue unchanged",
+  modify: "Steps the sentinel modified, then let continue",
   reject: "Steps the sentinel rejected",
   terminate: "Steps where the sentinel ended the session or sample",
   p50: "Median time to judge a step",
@@ -34,7 +35,7 @@ const COLUMNS = 8;
 
 /**
  * The Overview's Decisions card: what the sentinel has decided at each stage
- * it watches since the start, whether it is made of monitors or of one rule.
+ * it checks since the start, whether it is made of monitors or of one rule.
  */
 export const DecisionsCard: FC = () => {
   const { data, failing } = useDecisions();
@@ -45,10 +46,10 @@ export const DecisionsCard: FC = () => {
     <div className={styles.card}>
       <ConfigCard title="Decisions" hint={COUNTED_SINCE} busy={loading}>
         {data === undefined && failing ? (
-          <p className={table.message}>The decisions could not be read.</p>
+          <p className={table.message}>Couldn&apos;t load the decisions.</p>
         ) : data?.stages.length === 0 ? (
           <p className={table.message}>
-            This sentinel watches no stage, so it judges nothing.
+            This sentinel checks no stage, so it judges nothing.
           </p>
         ) : (
           <>
@@ -144,7 +145,7 @@ const Marked: FC<{ value: number }> = ({ value }) => (
 const StageRow: FC<{ row: StageDecisions }> = ({ row }) => (
   <tr className={clsx(row.steps === 0 && styles.idle)}>
     <th scope="row" className={clsx(styles.stage, table.sticky)}>
-      {row.stage}
+      {STAGE_NAME[row.stage]}
     </th>
     <Count value={row.steps} />
     {/* A step no protocol decided goes on as one decided proceed does. */}
