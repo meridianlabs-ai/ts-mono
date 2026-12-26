@@ -8,7 +8,11 @@ import { simpleColumns as columns, simpleRows as rows } from "./testFixtures";
 
 // Vitest globals aren't enabled in this app, so RTL's automatic afterEach
 // cleanup never fires. Run it explicitly.
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const grid = () => screen.getByRole("grid");
 
@@ -155,5 +159,66 @@ describe("DataGrid open in new tab", () => {
     fireEvent.keyDown(grid(), { key: "Enter", metaKey: true });
     expect(open).not.toHaveBeenCalled();
     expect(onRowActivate).toHaveBeenCalledWith(rows[1]);
+  });
+
+  test("Enter on a link in a cell is left to the link, and Space opens no row", () => {
+    // Give the grid a size, so that the virtualizer draws its rows.
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1000);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private readonly callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+        }
+        observe(target: Element) {
+          const size = { inlineSize: 1000, blockSize: 600 };
+          this.callback(
+            [
+              {
+                target,
+                contentRect: new DOMRectReadOnly(0, 0, 1000, 600),
+                borderBoxSize: [size],
+                contentBoxSize: [size],
+                devicePixelContentBoxSize: [size],
+              },
+            ],
+            this
+          );
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const onRowActivate = vi.fn();
+    render(
+      <DataGrid<Row>
+        data={rows}
+        columns={[
+          {
+            id: "linked",
+            header: "Linked",
+            accessorFn: (r) => r.id,
+            cell: ({ row }) => (
+              <a href="#elsewhere">Elsewhere {row.original.id}</a>
+            ),
+          },
+        ]}
+        getRowId={(r) => r.id}
+        selectedRowId="r2"
+        onSelectedRowChange={() => {}}
+        onRowActivate={onRowActivate}
+      />
+    );
+    // A link in the first row's cell, while the second row is the one selected.
+    const link = screen.getByRole("link", { name: "Elsewhere r1" });
+
+    // Not cancelled, so the browser follows the link; and no row opens.
+    expect(fireEvent.keyDown(link, { key: "Enter" })).toBe(true);
+    expect(onRowActivate).not.toHaveBeenCalled();
+    // Space follows no link, and must not open the selected row instead.
+    expect(fireEvent.keyDown(link, { key: " " })).toBe(false);
+    expect(onRowActivate).not.toHaveBeenCalled();
   });
 });

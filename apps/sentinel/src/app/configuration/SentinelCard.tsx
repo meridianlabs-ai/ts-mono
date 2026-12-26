@@ -1,37 +1,77 @@
+import clsx from "clsx";
 import { FC } from "react";
+import { useSearchParams } from "react-router";
 
 import type { SentinelNodeInfo } from "../../types/api-types";
 
 import { ConfigCard } from "./ConfigCard";
 import { paramText } from "./details";
 import styles from "./Details.module.css";
+import { childName, hasRoot, PROTOCOL_PARAM } from "./protocols";
 
-export const SentinelCard: FC<{ nodes: SentinelNodeInfo[] }> = ({ nodes }) => (
-  <ConfigCard title="Sentinel">
-    {nodes.length === 0 ? (
-      <p className={styles.message}>none</p>
-    ) : (
-      <Tree nodes={nodes} label="Sentinel" />
-    )}
-  </ConfigCard>
-);
+export const SentinelCard: FC<{ nodes: SentinelNodeInfo[] }> = ({ nodes }) => {
+  const [params] = useSearchParams();
+  const shown = params.get(PROTOCOL_PARAM);
+  const root = hasRoot(nodes);
+  return (
+    <ConfigCard title="Sentinel">
+      {nodes.length === 0 ? (
+        <p className={styles.message}>none</p>
+      ) : (
+        <Tree
+          nodes={nodes}
+          label="Sentinel"
+          named={(name) => ({ own: name, under: root ? null : name })}
+          shown={shown}
+        />
+      )}
+    </ConfigCard>
+  );
+};
 
-const Tree: FC<{ nodes: SentinelNodeInfo[]; label: string }> = ({
-  nodes,
-  label,
-}) => (
+// What the server calls a node, and what starts the names of those under it.
+type Naming = (name: string) => { own: string; under: string | null };
+
+// The protocol a link named is brought into view when it is first drawn.
+const reveal = (node: HTMLLIElement | null): void => {
+  if (node !== null && typeof node.scrollIntoView === "function") {
+    node.scrollIntoView({ block: "center" });
+  }
+};
+
+const Tree: FC<{
+  nodes: SentinelNodeInfo[];
+  label: string;
+  named: Naming;
+  shown: string | null;
+}> = ({ nodes, label, named, shown }) => (
   <ul className={styles.tree} aria-label={label}>
     {nodes.map((node, i) => (
       // A list's nodes can share a name, so the position keeps keys apart.
-      <Node key={`${i}:${node.name}`} node={node} />
+      <Node
+        key={`${i}:${node.name}`}
+        node={node}
+        names={named(node.name)}
+        shown={shown}
+      />
     ))}
   </ul>
 );
 
-const Node: FC<{ node: SentinelNodeInfo }> = ({ node }) => {
+const Node: FC<{
+  node: SentinelNodeInfo;
+  names: ReturnType<Naming>;
+  shown: string | null;
+}> = ({ node, names, shown }) => {
   const params = Object.entries(node.params);
+  const isShown =
+    shown !== null && node.kind === "protocol" && names.own === shown;
   return (
-    <li className={styles.node}>
+    <li
+      className={clsx(styles.node, isShown && styles.shown)}
+      ref={isShown ? reveal : undefined}
+      aria-current={isShown ? "true" : undefined}
+    >
       <div className={styles.nodeHead}>
         <span className={styles.nodeName}>{node.name}</span>
         {node.registry_name !== node.name && (
@@ -67,7 +107,15 @@ const Node: FC<{ node: SentinelNodeInfo }> = ({ node }) => {
       {node.children.map((group) => (
         <div key={group.param} className={styles.children}>
           <div className={styles.childParam}>{group.param}</div>
-          <Tree nodes={group.nodes} label={group.param} />
+          <Tree
+            nodes={group.nodes}
+            label={group.param}
+            named={(name) => {
+              const own = childName(names.under, name);
+              return { own, under: own };
+            }}
+            shown={shown}
+          />
         </div>
       ))}
     </li>

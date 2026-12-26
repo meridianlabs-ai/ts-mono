@@ -23,13 +23,17 @@ import { createQueryClient } from "../server/queryClient";
 
 const NOW = Date.parse("2026-01-02T05:04:05Z");
 
-const show = async (body: JsonBodyType, status = 200) => {
+const show = async (
+  body: JsonBodyType,
+  status = 200,
+  at = "/configuration"
+) => {
   server.use(
     http.get("*/api/status", () => HttpResponse.json(STATUS)),
     http.get("*/api/configuration", () => HttpResponse.json(body, { status }))
   );
   const router = createMemoryRouter(routes, {
-    initialEntries: ["/configuration"],
+    initialEntries: [at],
   });
   render(<App router={router} />, {
     wrapper: withProviders(
@@ -256,10 +260,62 @@ describe("sentinel card", () => {
     });
     expect(card("Sentinel").getAllByText("observe_only")).toHaveLength(1);
   });
+
+  const marked = () =>
+    card("Sentinel")
+      .getAllByRole("listitem")
+      .filter((item) => item.getAttribute("aria-current") === "true")
+      .map((item) => item.querySelector("span")?.textContent);
+
+  const gate = sentinelNode("gate", { kind: "protocol" });
+  const inner = sentinelNode("inner", {
+    kind: "protocol",
+    children: [{ param: "protocols", nodes: [gate] }],
+  });
+
+  it.each([
+    [
+      "a protocol under the one at the top, named without it",
+      [
+        sentinelNode("sequential", {
+          kind: "protocol",
+          children: [{ param: "protocols", nodes: [inner] }],
+        }),
+      ],
+      "inner/gate",
+      ["gate"],
+    ],
+    [
+      "the protocol at the top, by its own name",
+      [sentinelNode("sequential", { kind: "protocol" })],
+      "sequential",
+      ["sequential"],
+    ],
+    [
+      "a protocol under one of several at the top, named with it",
+      [inner, sentinelNode("other", { kind: "protocol" })],
+      "inner/gate",
+      ["gate"],
+    ],
+    ["no protocol where none has the name", [inner], "missing", []],
+    [
+      "no monitor of the name",
+      [sentinelNode("gate"), sentinelNode("other")],
+      "gate",
+      [],
+    ],
+  ])("marks %s", async (_, sentinel, protocol, names) => {
+    await show(
+      { ...CONFIGURATION, sentinel },
+      200,
+      `/configuration?protocol=${encodeURIComponent(protocol)}`
+    );
+    expect(marked()).toEqual(names);
+  });
 });
 
 describe("model roles card", () => {
-  it("lists each role's model, then the settings for every judge model", async () => {
+  it("lists each role's model, then the default generate settings", async () => {
     await show({
       ...CONFIGURATION,
       generate_config: [
@@ -276,9 +332,14 @@ describe("model roles card", () => {
     });
     const roles = card("Model roles");
     expect(roles.getAllByRole("row").map((row) => row.textContent)).toEqual([
-      "RoleModel",
-      "graderopenai/gpt-5",
+      "RoleModelOwn settings",
+      "graderopenai/gpt-5none",
     ]);
+    expect(
+      roles.getByText("A role's own settings replace these.")
+    ).toBeTruthy();
+    // a role with no settings of its own has nothing to open
+    expect(roles.queryByRole("button")).toBeNull();
     expect(value("Model roles", "max_connections")).toBe("10");
     expect(value("Model roles", "timeout")).toBe("2m");
     expect(roles.getByText("2m").getAttribute("title")).toBe("120 seconds");
@@ -315,12 +376,74 @@ describe("model roles card", () => {
     const roles = card("Model roles");
     expect(roles.getByText("Not available for this host")).toBeTruthy();
     expect(roles.queryByRole("table")).toBeNull();
-    expect(roles.queryByText("Every judge model")).toBeNull();
+    expect(roles.queryByText("Default generate settings")).toBeNull();
+  });
+
+  it("opens a role to show the settings it sets itself", async () => {
+    await show({
+      ...CONFIGURATION,
+      model_roles: [
+        { role: "monitor", model: "openai/gpt-5", settings: [] },
+        {
+          role: "grader",
+          model: "openai/gpt-5-mini",
+          settings: [
+            { key: "attempt_timeout", value: 30, withheld: false },
+            { key: "extra_headers", value: ["x-grader"], withheld: false },
+          ],
+        },
+      ],
+      generate_config: [{ key: "max_retries", value: 3, withheld: false }],
+    });
+    const roles = card("Model roles");
+    expect(roles.getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "RoleModelOwn settings",
+      "monitoropenai/gpt-5none",
+      "graderopenai/gpt-5-mini2",
+    ]);
+    const opener = roles.getByRole("button", { name: "grader" });
+    expect(opener.getAttribute("aria-expanded")).toBe("false");
+    expect(roles.queryByText("attempt_timeout")).toBeNull();
+
+    fireEvent.click(opener);
+    expect(opener.getAttribute("aria-expanded")).toBe("true");
+    expect(value("Model roles", "attempt_timeout")).toBe("30s");
+    expect(value("Model roles", "extra_headers")).toBe("x-grader");
+    // the defaults stay under the table
+    expect(value("Model roles", "max_retries")).toBe("3");
+
+    fireEvent.click(opener);
+    expect(roles.queryByText("attempt_timeout")).toBeNull();
+  });
+
+  it("lists twelve roles as twelve rows, and says how many", async () => {
+    await show({
+      ...CONFIGURATION,
+      model_roles: Array.from({ length: 12 }, (_, i) => ({
+        role: `judge_${i}`,
+        model: `openai/model-${i}`,
+        settings: [],
+      })),
+    });
+    const roles = card("Model roles");
+    expect(roles.getByText("12 roles")).toBeTruthy();
+    expect(roles.getAllByRole("rowheader")).toHaveLength(12);
+    expect(roles.getByText("Default generate settings")).toBeTruthy();
+  });
+});
+
+describe("tasks", () => {
+  it("has no card of its own, now that Tasks is a tab", async () => {
+    await show({ ...CONFIGURATION, tasks_loaded: 900 });
+    expect(screen.queryByRole("region", { name: "Tasks" })).toBeNull();
   });
 });
 
 describe("endpoints card", () => {
-  it("shows each endpoint's URL as written, limits and header names", async () => {
+  const cells = (row: HTMLElement) =>
+    [...row.querySelectorAll("th, td")].map((cell) => cell.textContent);
+
+  it("lists each endpoint on a row: its URL as written, limits and how many headers", async () => {
     await show({
       ...CONFIGURATION,
       endpoints: [
@@ -336,36 +459,137 @@ describe("endpoints card", () => {
       ],
     });
     const endpoints = card("Endpoints");
-    expect(endpoints.getAllByRole("heading").map((h) => h.textContent)).toEqual(
-      ["Endpoints", "classifier", "siem"]
-    );
-    const [first] = endpoints.getAllByRole("listitem");
-    if (!first) throw new Error("no endpoint");
-    const rows = within(first)
-      .getAllByRole("term")
-      .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
-    expect(rows).toEqual([
-      ["URL", "https://classify.example.com/v1?key=${CLASSIFIER_KEY}"],
-      ["Methods", "GET, POST"],
-      ["Timeout", "90s"],
-      ["Retries", "0"],
-      ["Idempotent", "yes"],
-      ["Headers", "authorization, x-team"],
+    expect(endpoints.getByText("2 endpoints")).toBeTruthy();
+    const [head, ...rows] = endpoints.getAllByRole("row");
+    expect(
+      within(head ?? document.body)
+        .getAllByRole("columnheader")
+        .map((th) => th.textContent)
+    ).toEqual(["Name", "URL", "Timeout", "Retries", "Headers"]);
+    expect(rows.map(cells)).toEqual([
+      [
+        "classifier",
+        "https://classify.example.com/v1?key=${CLASSIFIER_KEY}",
+        "90s",
+        "0",
+        "2",
+      ],
+      ["siem", "https://siem.example.com/", "30s", "2", "0"],
     ]);
     expect(endpoints.queryByRole("link")).toBeNull();
   });
 
-  it("is left out when there are none", async () => {
+  it("opens a row in place to show the rest of its endpoint, and closes it", async () => {
+    await show({
+      ...CONFIGURATION,
+      endpoints: [
+        endpoint("classifier", {
+          methods: ["GET", "POST"],
+          idempotent: true,
+          headers: ["authorization", "x-team"],
+        }),
+        endpoint("siem"),
+      ],
+    });
+    const endpoints = card("Endpoints");
+    const opener = endpoints.getByRole("button", { name: "classifier" });
+    expect(opener.getAttribute("aria-expanded")).toBe("false");
+    expect(endpoints.queryAllByRole("term")).toHaveLength(0);
+
+    fireEvent.click(opener);
+
+    expect(opener.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      endpoints
+        .getAllByRole("term")
+        .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent])
+    ).toEqual([
+      ["URL", "https://classifier.example.com/"],
+      ["Methods", "GET, POST"],
+      ["Idempotent", "yes"],
+      ["Header names", "authorization, x-team"],
+    ]);
+    expect(
+      endpoints
+        .getByRole("button", { name: "siem" })
+        .getAttribute("aria-expanded")
+    ).toBe("false");
+
+    fireEvent.click(opener);
+    expect(endpoints.queryAllByRole("term")).toHaveLength(0);
+  });
+
+  it("lists twenty endpoints as twenty rows", async () => {
+    await show({
+      ...CONFIGURATION,
+      endpoints: Array.from({ length: 20 }, (_, i) => endpoint(`service-${i}`)),
+    });
+    const endpoints = card("Endpoints");
+    expect(endpoints.getByText("20 endpoints")).toBeTruthy();
+    expect(endpoints.getAllByRole("rowheader")).toHaveLength(20);
+  });
+
+  it("says none when there are none", async () => {
     await show({ ...CONFIGURATION, endpoints: [] });
-    expect(screen.getByRole("region", { name: "Process" })).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Endpoints" })).toBeNull();
+    expect(card("Endpoints").getByText("none")).toBeTruthy();
+    expect(card("Endpoints").queryByRole("table")).toBeNull();
+  });
+});
+
+describe("the page's sections", () => {
+  const NAMES = ["Sentinel", "Model roles", "Endpoints", "Settings", "Process"];
+
+  const sections = () =>
+    within(screen.getByRole("navigation", { name: "Configuration sections" }));
+
+  it("come one under another, the sentinel first, as the list above them names them", async () => {
+    await show(CONFIGURATION);
+    expect(
+      screen
+        .getAllByRole("region")
+        .map(
+          (region) =>
+            document.getElementById(
+              region.getAttribute("aria-labelledby") ?? ""
+            )?.textContent
+        )
+    ).toEqual(NAMES);
+    expect(
+      sections()
+        .getAllByRole("button")
+        .map((button) => button.textContent)
+    ).toEqual(NAMES);
+  });
+
+  it("scrolls to the section a click on the list names, and marks it", async () => {
+    const scrolled: string[] = [];
+    // jsdom has no scrollIntoView, so the page's own check finds this one.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.id);
+    };
+    await show(CONFIGURATION);
+    const current = () =>
+      sections()
+        .getAllByRole("button")
+        .filter((button) => button.getAttribute("aria-current") === "true")
+        .map((button) => button.textContent);
+
+    fireEvent.click(sections().getByRole("button", { name: "Endpoints" }));
+
+    expect(current()).toEqual(["Endpoints"]);
+    expect(scrolled).toEqual(["configuration-endpoints"]);
+    expect(
+      document
+        .getElementById("configuration-endpoints")
+        ?.contains(screen.getByRole("region", { name: "Endpoints" }))
+    ).toBe(true);
   });
 });
 
 describe("loading and errors", () => {
-  const RIGHT = ["Process", "Sentinel", "Model roles", "Endpoints"];
+  const RIGHT = ["Sentinel", "Process", "Model roles", "Endpoints"];
 
-  it("shows one error, in the Settings card, and no right column", async () => {
+  it("shows one error, in the Settings card, and no other card", async () => {
     await show({ error: "no" }, 500);
     await advance(1000);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
@@ -374,7 +598,7 @@ describe("loading and errors", () => {
     }
   });
 
-  it("treats an answer without the right column's fields as the wrong shape", async () => {
+  it("treats an answer without the other cards' fields as the wrong shape", async () => {
     const older: Partial<ConfigurationResponse> = {
       groups: CONFIGURATION.groups,
       tasks_loaded: CONFIGURATION.tasks_loaded,

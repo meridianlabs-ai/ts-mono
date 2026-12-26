@@ -1,0 +1,192 @@
+/* A task's samples, in a card whose header holds the count and the search.
+   The page scrolls the rows; clipped, not hidden, so that the header can
+   stay at the top of the page. */
+.card {
+  overflow: clip;
+}
+
+/* The card's header and the column headings, which stay in view: at the
+   very top of the page's scrolling area, over its padding. */
+.head {
+  position: sticky;
+  top: -1rem;
+  z-index: 1;
+  background: var(--bs-body-bg);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.count {
+  color: var(--bs-secondary-color);
+  white-space: nowrap;
+}
+
+.search {
+  width: 16rem;
+  max-width: 100%;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-sm);
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-size: 0.8rem;
+}
+
+.note {
+  margin: 0 0 0.5rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+}
+
+/* A line said in the card, above or in place of the rows. */
+.banner {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.banner:last-child {
+  border-bottom: 0;
+}
+
+/* A rule down each row's left edge, seen only on an open one, so that
+   opening a row moves nothing sideways. */
+.row {
+  border-bottom: 1px solid var(--bs-border-color);
+  border-left: 3px solid transparent;
+}
+
+.list > :last-child .row:last-child {
+  border-bottom: 0;
+}
+
+/* One sample: a chevron, its place and id, and the start of its description
+   and input, each a few lines at most. The headings share the columns. */
+.summary {
+  display: grid;
+  grid-template-columns:
+    1rem 2.5rem minmax(6rem, 14rem) minmax(0, 1fr)
+    minmax(0, 1fr);
+  gap: 0.25rem 0.9rem;
+  align-items: start;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.headings {
+  align-items: center;
+  border-left: 3px solid transparent;
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom: 1px solid var(--bs-border-color);
+  background: var(--bs-body-bg);
+  color: var(--bs-secondary-color);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+button.summary {
+  cursor: pointer;
+}
+
+button.summary:hover {
+  background: var(--bs-tertiary-bg);
+}
+
+button.summary:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: -2px;
+}
+
+.chevron {
+  color: var(--bs-body-color);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+/* A sample that can't be opened: no chevron, and nothing on hover. */
+.plain {
+  color: var(--bs-secondary-color);
+}
+
+.number {
+  color: var(--bs-secondary-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.id {
+  overflow-wrap: anywhere;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.8rem;
+}
+
+/* No more than three lines of each, as written. */
+.lines {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+/* An open sample: a rule down its left edge from its heading line to the
+   end of what it holds, and a tint, so where it starts and ends is plain. */
+.open {
+  border-left-color: color-mix(in srgb, var(--bs-primary) 40%, transparent);
+  background: var(--bs-tertiary-bg);
+}
+
+.open > .summary {
+  font-weight: 600;
+}
+
+.open .chevron {
+  color: var(--bs-primary);
+}
+
+/* All of an open sample, under its id: part of the row, with no box of
+   its own. */
+.full {
+  padding: 0.25rem 0.75rem 0.25rem 6.05rem;
+  font-weight: 400;
+}
+
+.full > * {
+  max-width: 60rem;
+}
+
+/* In a narrow window the previews sit under the id. */
+@media (max-width: 767.98px) {
+  .summary {
+    grid-template-columns: 1rem 2.5rem minmax(0, 1fr);
+  }
+
+  .lines {
+    grid-column: 3;
+  }
+
+  .headings > :nth-child(n + 4) {
+    display: none;
+  }
+
+  .full {
+    padding-left: 0.75rem;
+  }
+}

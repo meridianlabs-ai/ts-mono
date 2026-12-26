@@ -1,0 +1,93 @@
+/* A list fills the window under the top bar, edge to edge: the grid, which
+   is what scrolls. The least height keeps a few rows in view in a short
+   window, where the page then scrolls instead. */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 15rem;
+}
+
+/* How many rows the grid has, said in the footer: one line, cut with an
+   ellipsis where the footer is short of room. */
+.count {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* On a phone the count is what must stay whole: it keeps its width, and
+   what is beside it goes to a line of its own (the footer wraps there). */
+@media (max-width: 575.98px) {
+  .count {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+}
+
+.clear {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bs-link-color);
+  font-size: inherit;
+  text-decoration: underline;
+}
+
+/* Said in place of the grid. */
+.message {
+  padding-inline: 1rem;
+}
+
+/* The grid scrolls inside this area. */
+.grid {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* A click on a row opens nothing, so a row doesn't look as if it would. */
+.grid [role="row"] {
+  cursor: default;
+}
+
+/* Unless the list's rows open a page each. The header is row 1. */
+.opens [role="row"]:not([aria-rowindex="1"]) {
+  cursor: pointer;
+}
+
+/* Where a row is a link only if it has a page, only a row that is one. */
+.links a[role="row"] {
+  cursor: pointer;
+}
+
+/* A row is one line, and a <wbr> breaks even where text doesn't wrap. */
+.grid [role="gridcell"] wbr {
+  display: none;
+}
+
+/* Rows from before a failed update: kept, muted. The header is row 1. */
+.stale [role="row"]:not([aria-rowindex="1"]) {
+  opacity: 0.55;
+}
+
+/* A name or an id. */
+.name {
+  font-family: var(--bs-font-monospace);
+}
+
+/* Said in place of something the server did not send. */
+.notShown {
+  color: var(--bs-secondary-color);
+  font-style: italic;
+}
+
+/* A day and a time to the second. */
+.time {
+  font-family: var(--bs-font-monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.day {
+  color: var(--bs-secondary-color);
+}

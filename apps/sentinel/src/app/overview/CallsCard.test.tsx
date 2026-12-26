@@ -119,6 +119,7 @@ const xs = (element: Element | null | undefined) =>
     (match) => Number(match[1])
   );
 const footer = () => within(screen.getByRole("contentinfo"));
+const chip = () => footer().getByRole("status", { name: "Server" }).textContent;
 const mutedCounts = () => card().querySelectorAll("[data-muted]").length;
 const hoverBucket = (index: number) =>
   fireEvent.pointerMove(slider(), {
@@ -220,34 +221,6 @@ describe("the window", () => {
     expect(bucketCount()).toBe(96);
     expect(card().getAttribute("aria-busy")).toBe("false");
     expect(mutedCounts()).toBe(0);
-  });
-
-  it("while Paused, shows what a window last had and fetches only a window never fetched", async () => {
-    const { asked } = serve((window, request) =>
-      calls(window, { counts: () => ({ calls: request }) })
-    );
-    await renderOverview();
-    const refresh = within(footer().getByRole("group", { name: "Refresh" }));
-    fireEvent.click(refresh.getByRole("button", { name: "Paused" }));
-
-    fireEvent.click(windowButton("15m"));
-    await settle();
-    expect(asked).toEqual(["1h", "15m"]);
-    expect(bucketCount()).toBe(60);
-    expect(inCard().getByText("120")).toBeTruthy();
-
-    // Back to 1h, minutes later: its first answer, not a new one.
-    await advance(10 * 60_000);
-    fireEvent.click(windowButton("1h"));
-    await settle();
-    expect(asked).toEqual(["1h", "15m"]);
-    expect(inCard().getByText("60")).toBeTruthy();
-    expect(footer().getByText("Updated 10m ago")).toBeTruthy();
-
-    fireEvent.click(windowButton("15m"));
-    await settle();
-    expect(asked).toEqual(["1h", "15m"]);
-    expect(inCard().getByText("120")).toBeTruthy();
   });
 });
 
@@ -528,15 +501,9 @@ describe("reading a bucket", () => {
 });
 
 describe("refreshing", () => {
-  it("polls the chosen window, and stops while Paused", async () => {
+  it("polls the chosen window", async () => {
     const { asked } = serve();
     await renderOverview();
-    await advance(POLL_MS);
-    expect(asked).toEqual(["1h", "1h"]);
-
-    const refresh = within(footer().getByRole("group", { name: "Refresh" }));
-    fireEvent.click(refresh.getByRole("button", { name: "Paused" }));
-    await advance(POLL_MS);
     await advance(POLL_MS);
     expect(asked).toEqual(["1h", "1h"]);
   });
@@ -558,7 +525,8 @@ describe("refreshing", () => {
     expect(
       inCard().getByText("These counts are from before the last update failed.")
     ).toBeTruthy();
-    expect(footer().getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   it.each([
@@ -574,7 +542,8 @@ describe("refreshing", () => {
       expect(judgingValues()).toEqual(["—unknown", "—unknown"]);
       expect(chart().getAttribute("aria-label")).toBe("Calls: no data.");
       expect(inCard().queryByRole("slider")).toBeNull();
-      expect(footer().getByText("Update failed")).toBeTruthy();
+      // one failed read of the card's doesn't turn the chip: the card says it
+      expect(chip()).toBe("Serving");
     }
   );
 });

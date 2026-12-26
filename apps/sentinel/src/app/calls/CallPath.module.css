@@ -1,0 +1,331 @@
+/* The path of a call, in the Steps card. */
+.card {
+  min-width: 0;
+}
+
+.path {
+  padding: 0.9rem 0.9rem 1rem;
+}
+
+/* How many steps, at the right of the card's header. */
+.count {
+  color: var(--bs-secondary-color);
+  white-space: nowrap;
+}
+
+/* Steps from before a failed update: kept, muted. */
+.stale .stages {
+  opacity: 0.55;
+}
+
+/* The four stages, each a row: its name at the left and its steps at the
+   right, with a rule between one stage and the next. */
+.stages {
+  display: grid;
+}
+
+.stageRow {
+  display: grid;
+  grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: start;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--bs-border-color);
+}
+
+.stageRow:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.stageRow:last-child {
+  padding-bottom: 0;
+}
+
+.side {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 0.6rem;
+}
+
+.sideText {
+  min-width: 0;
+}
+
+.caption {
+  margin: 0.1rem 0 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.titled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+}
+
+/* How many steps a stage has, beside its name. */
+.several {
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--bs-secondary-bg);
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.blocks {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Said in place of a stage's steps. */
+.empty {
+  margin: 0;
+  padding-top: 0.1rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+/* In a narrow window a stage's name sits over its steps. */
+@media (max-width: 767.98px) {
+  .stageRow {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.5rem;
+  }
+}
+
+/* The mark sits level with the stage's name. */
+.node {
+  margin-top: 0.05rem;
+  overflow: visible;
+  fill: var(--bs-body-bg);
+  stroke: var(--bs-secondary-color);
+  stroke-width: 2;
+}
+
+.node.proceed {
+  stroke: var(--bs-success);
+}
+
+.tick {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.node.modify {
+  stroke: var(--bs-primary);
+}
+
+.node.reject {
+  fill: var(--calls-reject);
+  stroke: none;
+}
+
+.node.terminate {
+  fill: var(--calls-terminate);
+  stroke: none;
+}
+
+.node.unjudged {
+  stroke-dasharray: 3 2.5;
+}
+
+.node.nothing {
+  stroke: var(--bs-border-color);
+}
+
+.block {
+  padding: 0.5rem 0.75rem 0.55rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 6px;
+  background: var(--bs-body-bg);
+}
+
+.block.unjudged {
+  border-style: dashed;
+}
+
+/* What was decided of the step and by which protocol, and at the right how
+   long judging took. Wraps where the window is narrow. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.75rem;
+}
+
+.stage {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.decision {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.proceed > .head > .decision {
+  color: var(--bs-success-text-emphasis);
+}
+
+.modify > .head > .decision {
+  color: var(--bs-primary-text-emphasis);
+}
+
+.reject > .head > .decision {
+  color: var(--calls-reject);
+}
+
+.terminate > .head > .decision {
+  color: var(--calls-terminate);
+}
+
+.undecided > .head > .decision,
+.unjudged > .head > .decision {
+  color: var(--bs-secondary-color);
+  font-weight: 400;
+}
+
+/* A step's number among its stage's. */
+.number {
+  min-width: 1rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.by {
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+}
+
+.name {
+  color: var(--bs-body-color);
+  font-family: var(--bs-font-monospace);
+  overflow-wrap: anywhere;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.timeLabel {
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+}
+
+.time > .track {
+  width: 5rem;
+}
+
+.figure {
+  min-width: 3.2rem;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* A bar: how much of the most it can be. */
+.track {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--bs-secondary-bg);
+}
+
+.fill {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--bs-secondary-color);
+}
+
+.scores {
+  margin-top: 0.3rem;
+}
+
+.label {
+  margin: 0 0 0.2rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.monitors {
+  display: grid;
+  /* The same columns in every step, so that the bars line up down the page. */
+  grid-template-columns: minmax(0, 18rem) minmax(3rem, 12rem) auto;
+  gap: 0.15rem 0.75rem;
+  align-items: center;
+  justify-content: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.monitor {
+  display: contents;
+}
+
+.monitorName {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On a phone a monitor's name has a line of its own, over its bar. */
+@media (max-width: 575.98px) {
+  .monitors {
+    grid-template-columns: minmax(3rem, 1fr) auto;
+  }
+
+  .monitorName {
+    grid-column: 1 / -1;
+  }
+}
+
+/* A step of a reply that was replaced: kept on the page, and faded as it
+   no longer counts. */
+.block.replaced {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.replacedNote {
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+}
+
+/* Said in place of the path, where the call has no steps. */
+.none {
+  margin: 0;
+  font-size: 0.9rem;
+}

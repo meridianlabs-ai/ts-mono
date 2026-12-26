@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { FC, useId, useState } from "react";
+import { FC, useId } from "react";
 
 import { PulsingDots } from "@tsmono/react/components";
+import { useProperty } from "@tsmono/react/hooks";
 
 import { useApi } from "../../state/api";
 import type { ConfigurationResponse } from "../../types/api-types";
@@ -28,7 +29,9 @@ type View = "all" | "changed";
 
 export const SettingsCard: FC = () => {
   const query = useQuery(configurationOptions(useApi()));
-  const [view, setView] = useState<View>("all");
+  const [view, setView] = useProperty<View>("configuration/settings", "view", {
+    defaultValue: "all",
+  });
   const all = query.data ? rowGroups(query.data) : [];
   const changed = changedOnly(all);
   const known = sourcesKnown(all);

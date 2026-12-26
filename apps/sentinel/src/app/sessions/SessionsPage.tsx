@@ -1,0 +1,142 @@
+import { FC } from "react";
+import { useNavigate } from "react-router";
+
+import type { SessionInfo } from "../../types/api-types";
+import { ACTIVITY, CLIENTS } from "../list/choices";
+import { Figure, ListPage, Name, Time, timeTip } from "../list/ListPage";
+import type { ListColumn } from "../list/rows";
+import { useSessions } from "../server/polled";
+
+import { countColumns } from "./counts";
+import { EvalId, SessionName, sessionText } from "./RunName";
+import { activity, heldTally, sessionPath } from "./sessions";
+import { Activity } from "./State";
+
+const HINT =
+  "Evals that registered a task and agents whose calls were judged since the server started, most recently started first. Click a row to open the session.";
+
+const started = (session: SessionInfo): number => Date.parse(session.started);
+
+const active = (session: SessionInfo): number | null =>
+  session.last_call === null ? null : Date.parse(session.last_call);
+
+const COLUMNS: ListColumn<SessionInfo>[] = [
+  {
+    header: "Name",
+    help: "An eval is named by its task. An agent is named by its 8-digit id.",
+    kind: "text",
+    value: sessionText,
+    cell: (session) => (
+      <Name>
+        <SessionName session={session} />
+      </Name>
+    ),
+    tip: (session) => sessionText(session) ?? undefined,
+    width: 200,
+    grow: 3,
+  },
+  {
+    header: "State",
+    help: "active: a sample or call is in progress now. idle: nothing is in progress.",
+    kind: "text",
+    value: activity,
+    cell: (session) => <Activity session={session} />,
+    choices: ACTIVITY,
+    filled: true,
+    width: 90,
+  },
+  {
+    header: "Type",
+    help: "eval: an eval running a task. agent: an agent that is not part of an eval.",
+    kind: "text",
+    value: (session) => session.kind,
+    cell: (session) => session.kind,
+    choices: CLIENTS,
+    filled: true,
+    width: 80,
+  },
+  {
+    header: "Eval",
+    help: "The eval's id",
+    kind: "text",
+    value: (session) => session.eval_id,
+    cell: (session) => (
+      <Name>
+        <EvalId named={session} />
+      </Name>
+    ),
+    tip: (session) => session.eval_id ?? undefined,
+    width: 120,
+    grow: 1,
+  },
+  {
+    header: "Samples",
+    help: "How many samples the eval's task has",
+    kind: "number",
+    value: (session) => session.samples,
+    cell: (session) => <Figure value={session.samples} />,
+    width: 95,
+  },
+  ...countColumns<SessionInfo>({
+    calls: "Calls that ended",
+    terminates: "Calls where the sentinel ended the sample or session",
+  }),
+  {
+    header: "In progress",
+    help: "For an eval, the samples running now. For an agent, or an eval running a task from the tasks folder, the calls waiting for a model reply now.",
+    kind: "number",
+    value: (session) => session.in_progress,
+    cell: (session) => <Figure value={session.in_progress} />,
+    width: 110,
+  },
+  {
+    header: "Started",
+    help: "When the eval registered its task, or the agent's first call finished",
+    kind: "time",
+    value: started,
+    cell: (session) => <Time at={started(session)} />,
+    tip: (session) => timeTip(started(session)),
+    width: 130,
+  },
+  {
+    header: "Last active",
+    help: "When its latest call finished",
+    kind: "time",
+    value: active,
+    cell: (session) => <Time at={active(session)} />,
+    tip: (session) => timeTip(active(session)),
+    width: 130,
+  },
+];
+
+const rowId = (session: SessionInfo): string => String(session.number);
+
+const href = (session: SessionInfo): string =>
+  `#${sessionPath(session.number)}`;
+
+/** The Sessions page: the evals and agents the server has judged calls for. */
+export const SessionsPage: FC = () => {
+  const { data, failing } = useSessions();
+  const navigate = useNavigate();
+  const open = (session: SessionInfo): void => {
+    navigate(sessionPath(session.number));
+  };
+  return (
+    <ListPage
+      id="sessions"
+      title="Sessions"
+      hint={HINT}
+      caption="Sessions, most recently started first"
+      rows={data?.sessions}
+      columns={COLUMNS}
+      rowId={rowId}
+      opens={{ href, open }}
+      failing={failing}
+      unread="The sessions could not be read."
+      none="No sessions yet. A session appears when an eval registers a task or an agent's first call finishes."
+      what="sessions"
+      one="session"
+      tally={data && heldTally(data.sessions.length, data.total)}
+    />
+  );
+};

@@ -1,21 +1,82 @@
 .footer {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 1.25rem;
-  padding: 0.25rem 1rem;
+  gap: 1.25rem;
+  min-height: 30px;
+  padding: 0.2rem 1rem;
   background-color: var(--bs-light);
   border-top: 1px solid var(--bs-border-color);
   color: var(--bs-secondary-color);
   font-size: 0.75rem;
 }
 
-.status {
+/* What the page in view says of its grid. It takes the room the server's
+   side leaves, on one line, and is cut with an ellipsis where that is not
+   enough. */
+.count {
+  display: flex;
   flex: 1 1 auto;
-  text-align: right;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  white-space: nowrap;
 }
 
-.failure {
-  color: var(--bs-danger-text-emphasis);
+.server {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.mono {
+  font-family: var(--bs-font-monospace);
+}
+
+.chip {
+  padding: 1px 6px;
+  border: 1px solid;
+  border-radius: var(--bs-border-radius);
   font-weight: 600;
+}
+
+.serving {
+  background-color: var(--bs-success-bg-subtle);
+  border-color: var(--bs-success-border-subtle);
+  color: var(--bs-success-text-emphasis);
+}
+
+.outOfService {
+  background-color: var(--bs-danger-bg-subtle);
+  border-color: var(--bs-danger-border-subtle);
+  color: var(--bs-danger-text-emphasis);
+}
+
+/* In dark the chips' backgrounds are VS Code's translucent diff colours, on
+   which the green and red text fall just under 4.5:1; the emphasis colour
+   clears it, and the background and border still say which state it is. */
+:global([data-bs-theme="dark"]) .chip {
+  color: var(--bs-emphasis-color);
+}
+
+/* Short of room, the host and address go first, then the uptime; the chip
+   stays. */
+@media (max-width: 991.98px) {
+  .address {
+    display: none;
+  }
+}
+
+/* On a phone the count's side wraps, so the count itself is never cut. */
+@media (max-width: 575.98px) {
+  .uptime {
+    display: none;
+  }
+
+  .count {
+    flex-wrap: wrap;
+    row-gap: 0.1rem;
+  }
 }

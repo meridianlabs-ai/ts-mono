@@ -1,0 +1,184 @@
+# Tasks
+
+The pages that show the tasks the server has, where each came from, what
+each asks of an agent, and each of its samples. They implement "Tasks" in
+inspect_sentinel's `design/health-ui.md`.
+
+There are two kinds of task, and the list says which each row is:
+
+- **From the tasks folder.** In a file in the server's tasks folder. These
+  don't change while the server runs.
+- **Registered by an eval.** An eval registered the task when it started.
+  The server lists it until its registration expires, so these rows come and
+  go.
+
+| Page | Route | Reads |
+|---|---|---|
+| The list of tasks | `#/tasks` | `GET /api/tasks` (`TasksResponse`) |
+| One task | `#/tasks/file/1`, `#/tasks/eval/1` | `GET /api/task?number=1`, `GET /api/eval-task?number=1` (`TaskResponse`) |
+| A sample opened on its task's page | `#/tasks/file/1?sample=2`, `#/tasks/eval/1?sample=2` | `GET /api/task/sample?task=1&number=2`, `GET /api/eval-task/sample?task=1&number=2` (`TaskSampleResponse`) |
+
+The tab reads "Tasks" and sits between Calls and Configuration. The
+Configuration page has no Tasks card; its Settings card's `tasks` row still
+says how many the tasks folder has.
+
+## How text is shown
+
+A task's description, a sample's input and their metadata are shown in full,
+under the same access rules as every other page. None of it is trusted for
+drawing: a tasks file may hold anything, and an eval's registration comes
+from the eval's side.
+
+- **Metadata is shown in the shared grid**, `MetaDataGrid` from
+  `@tsmono/inspect-components/content`, as the other viewers show it: a row
+  for each entry, and a titled group for each nested object. That grid would
+  render a text as markdown, make links and show an image for a data URL, so
+  it is wrapped in `ContentTrustProvider value="untrusted"`: every text is
+  then shown as written, a link is inert text and an image is withheld. The
+  server sends the entries as `[key, value]` pairs, in the order they were
+  given, and the page hands them to the grid as an ordered list, so a key
+  that reads as a number keeps its place. It sends the first that fit in
+  64,000 characters; where some were left out the page says "The metadata is
+  large, so only the first 3 of 9 entries are shown."
+- **Plain text only.** Every other text is a React text node in a `<pre>` that
+  wraps, so its own line breaks are kept and nothing in it is read as markup
+  or made a link.
+- **Long text is cut by the server**, which sends each as `{text, cut}`.
+  Where `cut` is true the page says "This is long, so only the first part is
+  shown." A cut description in a list ends with "…".
+- **An eval's task name and eval id** are sent only where they look like
+  one. Where the server left the name out the page reads "task not shown",
+  as the Sessions page does.
+- **A tasks file is named in the list, and its whole path is on the task's
+  page.**
+
+## Reading
+
+The list is read again every 5 seconds, as the other lists are, and the
+footer's chip follows it: tasks registered by evals come and go. An eval's
+task and its open sample are read again the same way, since a sample's
+details come and go too. A folder task and its open sample are read once
+per visit: nothing in them can change while the server runs. Until the first
+answer arrives the request is made again every 5 seconds, and the page says
+"The task could not be read." meanwhile.
+
+A row of the list the app can't read is left out, and the rest are shown
+(`withGoodRows` in `api/api-server.ts`). The server sends no whole number a browser can't read exactly: an
+eval's epochs larger than that are sent as none, and such a number in
+metadata as text.
+
+Every answer carries `since`, when the server started its UI. A task's
+number means one task only together with it: a server that starts again
+numbers from 1 again, and with other files in its tasks folder the same
+number can be another task. So the list tells the app whose numbers it
+holds, and an answer for one task or sample from a server that began at
+another time is shown as "no longer available" in place of another task
+under the same number (`ofTheSameServer` in `server/queries.ts`, as for
+sessions and calls). An answer for one task or sample is also dropped as its
+page is left.
+
+A folder task's number is its place among the folder's tasks by name. An
+eval task's number is given by the server when it first lists the task and
+kept until the registration expires; the two are numbered separately, which
+is why the address says `file` or `eval`.
+
+## The list
+
+The shared list page (`list/ListPage.tsx`): the folder's tasks by name, then
+those registered by evals. A row opens its task.
+
+| Column | Shows |
+|---|---|
+| Task | The task's name, or "task not shown" |
+| Source | For a folder task, the name of the file it was loaded from, such as "weather.yaml"; "eval" for an eval's. Hovering a value says what it means |
+| Description | The first 300 characters of what agents are asked to do; a dash where none was given |
+| Samples | How many samples the task has, or how many of them the eval runs |
+| Tools | How many of its own tools a folder task names; a dash for an eval's |
+
+The server lists the first 500 of each kind. Where there are more, the
+footer reads "First 1,000 of 1,400 tasks". With no task the page says "No
+tasks yet." and how to add one.
+
+## One task
+
+One page holds everything about a task, its samples included. There is no
+separate page for a sample.
+
+A title block (see "The title block" in `shell.md`) with the task's name,
+then "Task · from /srv/sentinel/tasks/weather.yaml" (the file's whole path,
+with a button beside it that copies the path) or "Task · from eval" and the
+eval's id. At the right: Samples, and Tools for a folder task or Epochs for
+an eval's. Under it, two cards, in the look of the Configuration page's:
+
+- **Task details:** Description; Tools, each as the name the model sees and
+  its registry name in brackets (folder tasks only); Metadata, in the shared
+  grid. Each says "none" where there is none. The card is as tall as
+  what it holds.
+- **Samples:** the card's header holds the count and a search box, over a
+  line of column headings (#, Sample, Description, Input).
+
+The page under the title block scrolls as one: the task's details scroll
+away, and the Samples header and column headings then stay at the top, over
+the rows.
+
+### A sample's row
+
+A row shows a chevron, the sample's position in the task, its id, and the
+start of its description and of its input, each cut to three lines. Where a
+sample has no description, that column is empty. The server sends the first
+300 characters of each; for an input given as chat messages, the text of its
+first messages, a line each.
+
+Clicking anywhere on a row opens it in place. The chevron points right on a
+closed row and down on an open one, and the row is tinted on hover. An open
+row keeps its heading line, in bold, and under it, set in under the id, are
+the sample's whole Description, Input and Metadata, read from the sample's
+own route when the row is opened. The whole open row is tinted, with no box
+inside it, and a pale rule in the accent colour runs down its left edge for
+its full height. Clicking the heading
+line again closes it. The row is a button (`aria-expanded`), so the keyboard
+opens it too. One sample is open at a time.
+
+Only the rows in or near view are drawn (the shared `VirtualList`, which
+scrolls in the page's scrolling area), so a task of 1,000 samples scrolls as
+one of 10 does.
+
+The address says which sample is open, `#/tasks/file/1?sample=3`, so a link
+opens the same one and scrolls the page to it, under the Samples header. A number that names no sample
+opens none. A sample's old address, `#/tasks/file/1/samples/3`, leads here.
+
+The input is a text, or chat messages. Each message is a bordered block with
+who it is from (`system`, `user`, `assistant`, `tool`) over its text. Where
+a message held something other than text, the server names it in its place
+(`[image]`), and a tool call as `[tool call: name]`. An input of no messages
+reads "none". Where the server sent only the first of the messages, or left
+some text out, a line under them says so.
+
+A sample of an eval's task has a description, input and metadata only while
+it is running. A line above the list says so. A sample that isn't running
+shows its position and id alone, in grey and with no chevron, and can't be
+opened. Where an open sample
+stops running, its row says "This sample's details are not available right
+now. They are available while the sample is running."
+
+### Search and count
+
+The search box narrows the list to the samples whose id, description
+preview or input preview holds the text typed, whatever its case. There is
+no sorting: the samples stay in the task's order. With nothing matching the
+page says "No samples match the search." The text typed is kept for the
+task while the page is open, so it is still there on coming back to the task
+from another page; a reload clears it.
+
+The card's header says how many samples there are ("8 samples"), or
+"Showing 3 of 8 samples" while a search narrows them. The server lists the
+first 1,000; where the task has more, the header reads "First 1,000 of 5,000
+samples". The page's footer shows no count.
+
+## A task the server doesn't have
+
+A number the server has no task for, an eval's task whose registration
+expired, an answer from a server that has started again, or an address that
+names neither kind of task, says "This task is no longer available." and
+that the Tasks page lists the tasks the server has now. The trail still
+leads back.

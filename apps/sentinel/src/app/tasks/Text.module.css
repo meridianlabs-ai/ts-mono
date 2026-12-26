@@ -1,0 +1,73 @@
+/* A part of a task's page or a sample's: its heading over what it holds. */
+.section {
+  margin: 0 0 1.1rem;
+}
+
+.heading {
+  margin: 0 0 0.3rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Text as its file gave it: its own line breaks kept, long lines wrapped. */
+.text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.code {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+}
+
+.none {
+  margin: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.85rem;
+}
+
+/* Said under a text the server sent only the first part of. */
+.cut {
+  margin: 0.3rem 0 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+  font-style: italic;
+}
+
+/* One chat message of a sample's input: who it is from, over its text. */
+.message {
+  margin: 0 0 0.6rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-sm);
+}
+
+.role {
+  margin: 0 0 0.2rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.tools {
+  margin: 0;
+  padding: 0;
+  font-size: 0.8rem;
+  list-style: none;
+}
+
+.tools > li {
+  padding: 0.15rem 0;
+  overflow-wrap: anywhere;
+}
+
+.registry {
+  color: var(--bs-secondary-color);
+}

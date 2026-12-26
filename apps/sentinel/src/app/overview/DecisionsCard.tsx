@@ -20,10 +20,10 @@ import table from "./Tables.module.css";
 const HELP = {
   steps:
     "Steps the sentinel judged at the stage: a request, a reply, one tool call or one tool result. A call has several, so these do not add up to the chart's calls",
-  proceed: "Steps it let go on unchanged",
-  modify: "Steps it changed and let go on",
-  reject: "Steps it rejected",
-  terminate: "Steps it ended the session or sample at",
+  proceed: "Steps allowed to continue unchanged",
+  modify: "Steps changed, then allowed to continue",
+  reject: "Steps the sentinel rejected",
+  terminate: "Steps where the sentinel ended the session or sample",
   p50: "Median time to judge a step",
   p95: "95th percentile time to judge a step",
 };

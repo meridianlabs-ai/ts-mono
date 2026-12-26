@@ -1,14 +1,108 @@
-import { FC } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { FC, useRef, useState } from "react";
+
+import { useScrollTrack } from "@tsmono/react/hooks";
+
+import { useApi } from "../../state/api";
+import { configurationOptions } from "../server/queries";
 
 import styles from "./ConfigurationPage.module.css";
-import { DetailsColumn } from "./DetailsColumn";
+import { EndpointsCard } from "./EndpointsCard";
+import { ModelRolesCard } from "./ModelRolesCard";
+import { ProcessCard } from "./ProcessCard";
+import { SentinelCard } from "./SentinelCard";
 import { SettingsCard } from "./SettingsCard";
 
-export const ConfigurationPage: FC = () => (
-  <div className={styles.page}>
-    <div className={styles.left}>
-      <SettingsCard />
+const SENTINEL = "configuration-sentinel";
+const MODEL_ROLES = "configuration-model-roles";
+const ENDPOINTS = "configuration-endpoints";
+const SETTINGS = "configuration-settings";
+const PROCESS = "configuration-process";
+
+// The page's sections, in the order they are drawn.
+const SECTIONS = [
+  { id: SENTINEL, name: "Sentinel" },
+  { id: MODEL_ROLES, name: "Model roles" },
+  { id: ENDPOINTS, name: "Endpoints" },
+  { id: SETTINGS, name: "Settings" },
+  { id: PROCESS, name: "Process" },
+];
+
+const SECTION_IDS = SECTIONS.map((section) => section.id);
+const NO_SECTIONS: string[] = [];
+
+/**
+ * The server's configuration, one section under another. The list of
+ * sections stays above them as they scroll, and marks the one in view. The
+ * Settings card says that the configuration is loading or could not be read,
+ * and the other cards are drawn once it has arrived.
+ */
+export const ConfigurationPage: FC = () => {
+  const { data } = useQuery(configurationOptions(useApi()));
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [current, setCurrent] = useState(SENTINEL);
+
+  // Nothing is followed until every section is drawn, so that the one
+  // section drawn while the rest load isn't marked for being alone.
+  useScrollTrack(data ? SECTION_IDS : NO_SECTIONS, setCurrent, scrollRef, {
+    topOffset: 0,
+  });
+
+  const show = (id: string): void => {
+    const section = document.getElementById(id);
+    if (section !== null && typeof section.scrollIntoView === "function") {
+      section.scrollIntoView({ block: "start" });
+    }
+    setCurrent(id);
+  };
+
+  return (
+    <div className={styles.page}>
+      <nav className={styles.sections} aria-label="Configuration sections">
+        <ul>
+          {SECTIONS.map(({ id, name }) => (
+            <li key={id}>
+              <button
+                type="button"
+                className={styles.section}
+                aria-current={current === id ? "true" : undefined}
+                disabled={!data && id !== SETTINGS}
+                onClick={() => show(id)}
+              >
+                {name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div ref={scrollRef} className={styles.scroll}>
+        <div className={styles.cards}>
+          {data && (
+            <>
+              <div id={SENTINEL}>
+                <SentinelCard nodes={data.sentinel} />
+              </div>
+              <div id={MODEL_ROLES}>
+                <ModelRolesCard
+                  roles={data.model_roles}
+                  generateConfig={data.generate_config}
+                />
+              </div>
+              <div id={ENDPOINTS}>
+                <EndpointsCard endpoints={data.endpoints} />
+              </div>
+            </>
+          )}
+          <div id={SETTINGS}>
+            <SettingsCard />
+          </div>
+          {data && (
+            <div id={PROCESS}>
+              <ProcessCard process={data.process} />
+            </div>
+          )}
+        </div>
+      </div>
     </div>
-    <DetailsColumn className={styles.right} />
-  </div>
-);
+  );
+};

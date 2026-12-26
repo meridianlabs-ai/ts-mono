@@ -1,9 +1,25 @@
 # Configuration page
 
-Implements "Configuration" in inspect_sentinel's `design/health-ui.md`: the
-Settings card on the left, and on the right four cards stacked (Process,
-Sentinel, Model roles, Endpoints). The two columns are 60% / 40% and stack,
-Settings first, when the page is too narrow for both.
+Implements "Configuration" in inspect_sentinel's `design/health-ui.md`: one
+column of cards, each the full width of the page, in this order: Sentinel,
+Model roles, Endpoints, Settings, Process. The Sentinel card is first because
+it says what the server is running. The document order is the order on
+screen. There is no Tasks card: the tasks have a tab of their own (see
+`tasks.md`), and the Settings card's `tasks` row keeps its count.
+
+## Sections
+
+A bar above the cards lists the five sections as buttons
+(`nav`, "Configuration sections"). The bar does not scroll: the page fills
+the window (the route's `fill` handle) and the cards scroll in a box of their
+own beneath it. The section at the top of that box is the current one
+(`aria-current`), found with `useScrollTrack`; at the very bottom it is the
+last section. Clicking a name scrolls its card to the top of the box. Until
+the configuration has arrived only the Settings card exists, so the other
+four buttons are disabled.
+
+One column is used at every width, because a server can have many model
+roles and many endpoints. The cards stop growing at 1440px.
 
 ## What it shows and where from
 
@@ -25,7 +41,9 @@ server sends it.
 A row is "changed" when its source is known and is not "default"; its value is
 bold. The All / Changed control counts rows as drawn. Changed omits groups
 with nothing changed; with nothing changed at all it says "Every setting is at
-its default." A group with no settings gets no heading; if the server sends
+its default." The choice of All or Changed is kept while the page is open,
+so it is as it was left on coming back to Configuration. A group with no
+settings gets no heading; if the server sends
 no settings at all, the card says "The server sent no settings."
 
 ## Calls where the spec is silent
@@ -52,8 +70,8 @@ no settings at all, the card says "The server sent no settings."
   signal. The date is UTC, as the notice band writes it. "In N days" rounds up
   (anything under a day is "in 1 day") and is the card's own wording, not the
   notice band's.
-- **The tasks count** is plain text for now; it becomes a link when the Tasks
-  tab exists. It reads "1 task" for one.
+- **The tasks count** is plain text. It reads "1 task" for one. The tasks
+  themselves are on the Tasks page.
 - **Units are the app's.** The server sends plain numbers; the app knows by
   key which are seconds (`judging_timeout`, `review_timeout`, `keepalive`,
   `task_expiry`, `sample_expiry`, `timestamp_window`) and which are bytes
@@ -70,8 +88,7 @@ no settings at all, the card says "The server sent no settings."
 The configuration cannot change while the server runs, so it is fetched once
 per page load: the query never goes stale (so focus, reconnect and returning
 to the tab do not refetch it), has no interval, and is never dropped from the
-cache while the page is open. Live / Paused does not touch it. The
-footer's "Updated" still follows the status only. A 401 goes to login through
+cache while the page is open. A 401 goes to login through
 the query client, as for the status.
 
 Loading and errors show inside the card: "Loading settings…" first, then
@@ -81,15 +98,25 @@ retried once, after a second, before the error shows. A 401 or other 4xx is
 not retried, nor is an answer of the wrong shape, which would only come back
 the same.
 
-## The right column
+## The other cards
 
-Its four cards read the same `GET /api/configuration` as the Settings card,
-so the answer is fetched once. They draw nothing until it has arrived: the
-loading message and any error show once, in the Settings card, never five
-times. All use one key and value layout with one label width, so labels and
-values line up from card to card. Everything is shown as text: nothing the
-server sends becomes a link or HTML.
+The other four cards read the same `GET /api/configuration` as the Settings
+card, so the answer is fetched once. They draw nothing until it has arrived:
+the loading message and any error show once, in the Settings card, never five
+times. Key and value rows use one label width in every card. Everything is
+shown as text: nothing the server sends becomes a link or HTML.
 
+- **Sentinel.** The sentinel as a tree of nested lists. Each monitor or
+  protocol shows its instance name, its registry name when that differs, its
+  kind, its version when there is one, and the stages it watches as small
+  chips. Its params follow as key and value lines, text as itself and
+  anything else as compact JSON, cut short with the whole value
+  in the tooltip. A node's params flow along one line and wrap. Nested monitors and protocols are indented under the name of
+  the param that holds them, such as "monitors". A node whose kind or stages
+  the server doesn't know shows none, rather than a guess.
+  A link from a call's step (`#/configuration?protocol=gate`) marks that
+  protocol in the tree and scrolls it into view; a name the tree doesn't
+  have marks nothing. The marked protocol lands below the section bar.
 - **Process.** Started (UTC, with how long ago), host, the versions of
   inspect_sentinel, inspect_ai and Python, the record log id ("none" without
   a record log), and the command line with a copy button. The command line is
@@ -102,16 +129,14 @@ server sends becomes a link or HTML.
   labelled "Copy command line (hidden values stay as …)", so nobody pastes it
   expecting a command that runs as it did. A server started from Python says
   "Started from Python".
-- **Sentinel.** The sentinel as a tree of nested lists. Each monitor or
-  protocol shows its instance name, its registry name when that differs, its
-  kind, its version when there is one, and the stages it watches as small
-  chips. Its params follow as key and value lines, text as itself and
-  anything else as compact JSON on one line, cut short with the whole value
-  in the tooltip. Nested monitors and protocols are indented under the name of
-  the param that holds them, such as "monitors". A node whose kind or stages
-  the server doesn't know shows none, rather than a guess.
-- **Model roles.** A table of each role and its model, then "Every judge
-  model": the `generate_config` settings by key. Timeouts are in units, as in
+- **Model roles.** The header says how many ("6 roles"). A table with a row
+  for each role: Role, Model, Own settings. Own settings is how many generate
+  settings the role sets itself, or "none". A role that sets some has a
+  chevron, and its row opens in place to show them by key, as an endpoint's
+  row does; a role that sets none has no chevron and doesn't open. Under the
+  table, once, "Default generate settings": the `generate_config` settings by
+  key, under the line "A role's own settings replace these." Both lists are
+  written the same way. Timeouts are in units, as in
   the Settings card; `extra_headers` is the header names; a setting the server
   withholds says "set (hidden)". `adaptive_connections` is shown as sent: a
   number, true or false, or every field of its object as "name value" pairs,
@@ -120,20 +145,22 @@ server sends becomes a link or HTML.
   scale_up_percent 0.2"). No
   roles or no settings each say "none". For a host other than the server's
   own the card says "Not available for this host" and nothing else.
-- **Endpoints.** Each endpoint by name, then its URL as written (`${NAME}`
-  unreplaced), methods, timeout in units, retries, idempotent (yes / no) and
-  header names ("none" without any). With no endpoints the card is left out:
-  endpoints are optional, and the page design asks for the card only when
-  there are some, whereas every server has a sentinel and judge models, so
-  those cards stay and say "none".
+- **Endpoints.** The header says how many ("12 endpoints"). A table with a
+  row for each endpoint: Name, URL as written (`${NAME}` unreplaced), Timeout
+  in units, Retries, and Headers as a count. A URL longer than its column is
+  cut short. A row opens in place, from its button (`aria-expanded`) or a
+  click anywhere on it, and shows the URL in full, Methods, Idempotent (yes /
+  no) and Header names ("none" without any). An open row is tinted with a
+  thin band down its left edge, over both the row and what it opened. Any
+  number of rows can be open. With no endpoints the card says "none".
 
 Never shown, because the server never sends it: a header's value (an
 endpoint's or one in `extra_headers`), a withheld setting's value, a model
 role's own config, an environment variable's value, or what any file holds.
 
 **An older server.** The schema makes every field of the answer required,
-and the app ships inside the server it talks to. An answer missing the right
-column's fields is therefore the wrong shape: the Settings card shows its
+and the app ships inside the server it talks to. An answer missing the other
+cards' fields is therefore the wrong shape: the Settings card shows its
 usual "Could not load the settings" error, rather than half a page.
 
 ## Narrow screens
@@ -149,6 +176,7 @@ minimum for a body in dark (see the shell), so down to 320px nothing on the
 page scrolls sideways in either theme. A setting's name wraps after an
 underscore or a dot; only a piece between them too long for the column
 breaks anywhere. The Source column keeps "command
-line" on one line at every width. In the right column, long values (a URL, a path, the
-command line) wrap anywhere rather than widen the card, and below 480px the
-label column narrows.
+line" on one line at every width. In the other cards, long values (a URL in an
+opened row, a path, the command line) wrap anywhere rather than widen the
+card. Under 768px the Endpoints table drops its Retries and Headers columns; an
+opened row still has the header names. Below 480px the label column narrows.

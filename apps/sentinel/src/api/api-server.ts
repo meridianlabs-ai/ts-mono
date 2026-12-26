@@ -1,33 +1,55 @@
 import { ApiError } from "@tsmono/util";
 
 import type {
+  CallResponse,
   CallsBucket,
   CallsResponse,
+  CallStep,
   CallsWindow,
   ConfigurationResponse,
+  CutText,
   DecisionsResponse,
+  EndedCall,
+  EndedCallsResponse,
   EndpointInfo,
   EndpointsResponse,
   EndpointUse,
   GenerateSettingInfo,
   GenerateValue,
   InFlightResponse,
+  ListedTask,
+  MetadataInfo,
   ModelRoleInfo,
   ModelRolesResponse,
   ModelRoleUse,
   ModelUse,
   MonitorFailureInfo,
   MonitorInfo,
+  MonitorScoreInfo,
   MonitorsResponse,
   ProcessInfo,
+  SampleResponse,
+  SeenSample,
   SentinelChildrenInfo,
   SentinelNodeInfo,
+  SessionInfo,
+  SessionResponse,
+  SessionsResponse,
   SettingGroup,
   SettingInfo,
   SettingValue,
   StageDecisions,
   StageName,
   StatusResponse,
+  TaskDetail,
+  TaskMessage,
+  TaskResponse,
+  TaskSampleDetail,
+  TaskSampleInfo,
+  TaskSampleResponse,
+  TaskSource,
+  TasksResponse,
+  TaskToolInfo,
   VersionsInfo,
 } from "../types/api-types";
 
@@ -125,11 +147,6 @@ const isSentinelNodeInfo = (value: unknown): value is SentinelNodeInfo =>
   Array.isArray(value.children) &&
   value.children.every(isSentinelChildrenInfo);
 
-const isModelRoleInfo = (value: unknown): value is ModelRoleInfo =>
-  isRecord(value) &&
-  typeof value.role === "string" &&
-  typeof value.model === "string";
-
 const isGenerateValue = (value: unknown): value is GenerateValue =>
   value === null ||
   typeof value === "boolean" ||
@@ -144,6 +161,12 @@ const isGenerateSettingInfo = (value: unknown): value is GenerateSettingInfo =>
   typeof value.key === "string" &&
   isGenerateValue(value.value) &&
   typeof value.withheld === "boolean";
+
+const isModelRoleInfo = (value: unknown): value is ModelRoleInfo =>
+  isRecord(value) &&
+  typeof value.role === "string" &&
+  typeof value.model === "string" &&
+  isNullableList(value.settings, isGenerateSettingInfo);
 
 const isEndpointInfo = (value: unknown): value is EndpointInfo =>
   isRecord(value) &&
@@ -313,6 +336,212 @@ const isDecisionsResponse = (value: unknown): value is DecisionsResponse =>
   value.stages.every(isStageDecisions) &&
   new Set(value.stages.map((row) => row.stage)).size === value.stages.length;
 
+const isMonitorScoreInfo = (value: unknown): value is MonitorScoreInfo =>
+  isRecord(value) &&
+  typeof value.path === "string" &&
+  (value.score === null ||
+    (typeof value.score === "number" && Number.isFinite(value.score)));
+
+// A number the server gives a session, a sample or a call, from 1; null where
+// it holds none to name.
+const isNullableNumber = (value: unknown): value is number | null =>
+  value === null || (isCount(value) && value >= 1);
+
+const SESSION = /^[0-9a-f]{8}$/;
+const RUN_STATES: readonly unknown[] = ["open", "terminated", "finished"];
+
+// What a row's calls came to. A call is counted as rejected, terminated or an
+// error at most once, so the three together are no more than the calls.
+const isCounted = (value: Record<string, unknown>): boolean =>
+  isCount(value.calls) &&
+  isCount(value.rejected) &&
+  isCount(value.terminated) &&
+  isCount(value.errors) &&
+  value.rejected + value.terminated + value.errors <= value.calls;
+
+// An eval's session is named by its eval and task, each null where the server
+// did not send it; it may have had no call yet. An agent's has only the
+// digits that tell it apart, has no samples, and is known from its first
+// call to end.
+const isSessionInfo = (value: unknown): value is SessionInfo => {
+  if (
+    !isRecord(value) ||
+    !isCount(value.number) ||
+    value.number < 1 ||
+    !isCounted(value) ||
+    !isCount(value.calls) ||
+    !isCount(value.samples_seen) ||
+    typeof value.recounted !== "boolean" ||
+    !isTime(value.started) ||
+    (value.last_call === null ? value.calls !== 0 : !isTime(value.last_call))
+  ) {
+    return false;
+  }
+  if (value.kind === "eval") {
+    return (
+      value.named_by === "eval" &&
+      value.session === null &&
+      isNullableString(value.eval_id) &&
+      isNullableString(value.task) &&
+      (value.samples === null || isCount(value.samples)) &&
+      (value.sample_runs === null || isCount(value.sample_runs)) &&
+      isCount(value.in_progress)
+    );
+  }
+  return (
+    value.kind === "agent" &&
+    (value.named_by === "header" || value.named_by === "opening") &&
+    typeof value.session === "string" &&
+    SESSION.test(value.session) &&
+    value.eval_id === null &&
+    value.task === null &&
+    value.samples === null &&
+    value.samples_seen === 0 &&
+    !value.recounted &&
+    value.sample_runs === null &&
+    isCount(value.in_progress) &&
+    value.calls >= 1
+  );
+};
+
+const numberedOnce = (rows: { number: number }[]): boolean =>
+  new Set(rows.map((row) => row.number)).size === rows.length;
+
+// The server holds no more than its capacity of each kind, of all there have
+// been, and numbers each session once, which the rows are keyed by and
+// opened by.
+const isSessionsResponse = (value: unknown): value is SessionsResponse =>
+  isRecord(value) &&
+  isTime(value.since) &&
+  isCount(value.capacity) &&
+  isCount(value.total) &&
+  Array.isArray(value.sessions) &&
+  value.sessions.every(isSessionInfo) &&
+  value.sessions.length <= 2 * value.capacity &&
+  value.sessions.length <= value.total &&
+  numberedOnce(value.sessions);
+
+// A sample is listed from the first of its calls to end.
+const isSeenSample = (value: unknown): value is SeenSample =>
+  isRecord(value) &&
+  isCount(value.number) &&
+  value.number >= 1 &&
+  isNullableString(value.sample_id) &&
+  isCount(value.epoch) &&
+  isCount(value.attempt) &&
+  isCounted(value) &&
+  isCount(value.calls) &&
+  value.calls >= 1 &&
+  isSeconds(value.judging_time) &&
+  isTime(value.first_call) &&
+  isTime(value.last_call) &&
+  RUN_STATES.includes(value.state);
+
+const CALL_STAGES: readonly unknown[] = [
+  "model_input",
+  "model_output",
+  "tool_call",
+  "tool_result",
+];
+const OUTCOMES: readonly unknown[] = ["proceed", "reject", "terminate"];
+const REASONS: readonly unknown[] = [
+  "unreadable",
+  "unregistered",
+  "judging_timeout",
+  "client_timeout",
+  "error",
+  "provider_error",
+  "cut_off",
+  "replaced_attempt",
+  "cancelled",
+  "result_under_review",
+  "expired",
+  "busy",
+  "completed",
+  "terminated",
+  "other",
+];
+const CALL_MARKS: readonly unknown[] = ["terminate", "errors", "reject"];
+
+// Whose a call was: a sample's, an agent's session's, or no one's, where
+// every part is null. The session's number is null too where the server no
+// longer held the session as the call ended.
+const isNamed = (value: Record<string, unknown>): boolean => {
+  if (
+    !isNullableNumber(value.session_number) ||
+    (value.session_number !== null && value.named_by === null) ||
+    !isNullableNumber(value.sample_number) ||
+    (value.sample_number !== null && value.named_by !== "eval")
+  ) {
+    return false;
+  }
+  if (value.named_by === "eval") {
+    return (
+      value.session === null &&
+      isNullableString(value.eval_id) &&
+      isNullableString(value.task) &&
+      isNullableString(value.sample_id) &&
+      isCount(value.epoch) &&
+      isCount(value.attempt)
+    );
+  }
+  return (
+    (value.named_by === null
+      ? value.session === null
+      : (value.named_by === "header" || value.named_by === "opening") &&
+        typeof value.session === "string" &&
+        SESSION.test(value.session)) &&
+    value.eval_id === null &&
+    value.task === null &&
+    value.sample_id === null &&
+    value.epoch === null &&
+    value.attempt === null
+  );
+};
+
+// A call was decided or it was not judged, so it has an outcome or a reason
+// and never both. Its mark follows from them as the Calls chart counts it: a
+// terminate is marked so, and only a call that was not judged is an error.
+const isEndedCall = (value: unknown): value is EndedCall =>
+  isRecord(value) &&
+  isCount(value.number) &&
+  value.number >= 1 &&
+  isTime(value.ended) &&
+  isNamed(value) &&
+  (value.stage === null || CALL_STAGES.includes(value.stage)) &&
+  (value.outcome === null
+    ? REASONS.includes(value.reason)
+    : OUTCOMES.includes(value.outcome) && value.reason === null) &&
+  (value.mark === null || CALL_MARKS.includes(value.mark)) &&
+  (value.outcome === "terminate") === (value.mark === "terminate") &&
+  (value.mark !== "errors" || value.outcome === null) &&
+  (value.outcome !== "reject" || value.mark === "reject") &&
+  (value.judging_time === null ||
+    (isSeconds(value.judging_time) && value.outcome !== null)) &&
+  isNullableString(value.call_id) &&
+  isCount(value.rejected_steps) &&
+  // The step it was first stopped at, and who decided that: neither without
+  // a step rejected or the run ended.
+  (value.stopped_at === null
+    ? value.decided_by === null && value.rejected_steps === 0
+    : CALL_STAGES.includes(value.stopped_at) &&
+      isNullableString(value.decided_by)) &&
+  (value.top_score === null ||
+    (typeof value.top_score === "number" && Number.isFinite(value.top_score)));
+
+// The server holds no more than its capacity, of all that have ended, and
+// numbers each call once, which the rows are keyed by.
+const isEndedCallsResponse = (value: unknown): value is EndedCallsResponse =>
+  isRecord(value) &&
+  isTime(value.since) &&
+  isCount(value.capacity) &&
+  isCount(value.total) &&
+  Array.isArray(value.calls) &&
+  value.calls.every(isEndedCall) &&
+  value.calls.length <= value.capacity &&
+  value.calls.length <= value.total &&
+  new Set(value.calls.map((call) => call.number)).size === value.calls.length;
+
 const SCORE_BINS = 10;
 
 const isMonitorFailureInfo = (value: unknown): value is MonitorFailureInfo =>
@@ -456,12 +685,349 @@ const isEndpointsResponse = (value: unknown): value is EndpointsResponse =>
     new Set(value.endpoints.map((endpoint) => endpoint.name)).size ===
       value.endpoints.length);
 
+// The page of one session: an eval's samples or an agent's calls, and neither
+// where the server holds no session of that number.
+const isSessionResponse = (
+  value: unknown,
+  number: number
+): value is SessionResponse => {
+  if (
+    !isRecord(value) ||
+    !isTime(value.since) ||
+    !Array.isArray(value.samples) ||
+    !value.samples.every(isSeenSample) ||
+    !numberedOnce(value.samples) ||
+    !Array.isArray(value.calls) ||
+    !value.calls.every(isEndedCall) ||
+    !numberedOnce(value.calls)
+  ) {
+    return false;
+  }
+  if (value.session === null) {
+    return value.samples.length === 0 && value.calls.length === 0;
+  }
+  return (
+    isSessionInfo(value.session) &&
+    value.session.number === number &&
+    (value.session.kind === "eval"
+      ? value.calls.length === 0
+      : value.samples.length === 0 &&
+        value.calls.every((call) => call.session_number === number))
+  );
+};
+
+// The page of one sample: the sample, the eval's session where the server
+// still holds it, and the sample's calls; none of them where the server holds
+// no sample of that number.
+const isSampleResponse = (
+  value: unknown,
+  number: number
+): value is SampleResponse => {
+  if (
+    !isRecord(value) ||
+    !isTime(value.since) ||
+    !Array.isArray(value.calls) ||
+    !value.calls.every(isEndedCall) ||
+    !numberedOnce(value.calls)
+  ) {
+    return false;
+  }
+  if (value.sample === null) {
+    return value.session === null && value.calls.length === 0;
+  }
+  return (
+    isSeenSample(value.sample) &&
+    value.sample.number === number &&
+    (value.session === null ||
+      (isSessionInfo(value.session) && value.session.kind === "eval")) &&
+    value.calls.every((call) => call.sample_number === number)
+  );
+};
+
+const STEP_ACTIONS: readonly unknown[] = [
+  "proceed",
+  "modify",
+  "reject",
+  "terminate",
+];
+
+// A step the sentinel judged has how long that took, and its decision where
+// a protocol made one. One it began and didn't judge has only its stage.
+const isCallStep = (value: unknown): value is CallStep => {
+  if (
+    !isRecord(value) ||
+    !CALL_STAGES.includes(value.stage) ||
+    typeof value.replaced !== "boolean" ||
+    !isNullableString(value.decided_by) ||
+    !Array.isArray(value.monitors) ||
+    !value.monitors.every(isMonitorScoreInfo)
+  ) {
+    return false;
+  }
+  if (value.judged !== true) {
+    return (
+      value.judged === false &&
+      value.action === null &&
+      value.decided_by === null &&
+      value.monitors.length === 0 &&
+      value.judging_time === null
+    );
+  }
+  return (
+    (value.action === null
+      ? value.decided_by === null
+      : STEP_ACTIONS.includes(value.action)) &&
+    (value.judging_time === null || isSeconds(value.judging_time))
+  );
+};
+
+// The page of one call: the call and the steps the server kept of it, which
+// are no more than those it began; neither where the server holds no call of
+// that number.
+const isCallResponse = (
+  value: unknown,
+  number: number
+): value is CallResponse => {
+  if (
+    !isRecord(value) ||
+    !isTime(value.since) ||
+    !Array.isArray(value.steps) ||
+    !value.steps.every(isCallStep) ||
+    !isCount(value.steps_begun) ||
+    value.steps.length > value.steps_begun
+  ) {
+    return false;
+  }
+  if (value.call === null) return value.steps_begun === 0;
+  return isEndedCall(value.call) && value.call.number === number;
+};
+
+// A text the server may have cut, or null where there was none to send.
+const isCutText = (value: unknown): value is CutText =>
+  isRecord(value) &&
+  typeof value.text === "string" &&
+  typeof value.cut === "boolean";
+
+const isNullableCutText = (value: unknown): value is CutText | null =>
+  value === null || isCutText(value);
+
+// Metadata is its first entries, each a key and a value, and how many there
+// are in all; null where there is none.
+const isNullableMetadata = (value: unknown): value is MetadataInfo | null =>
+  value === null ||
+  (isRecord(value) &&
+    Array.isArray(value.entries) &&
+    value.entries.every(
+      (entry) =>
+        Array.isArray(entry) &&
+        entry.length === 2 &&
+        typeof entry[0] === "string"
+    ) &&
+    isCount(value.total) &&
+    value.entries.length <= value.total);
+
+// A task's number, or a sample's place in its task: from 1.
+const isPlace = (value: unknown): value is number =>
+  isCount(value) && value >= 1;
+
+const isTaskSource = (value: unknown): value is TaskSource =>
+  value === "file" || value === "eval";
+
+// What tells a task apart, on a row and on its page. A task of the tasks
+// folder has a name, a file, tools and no eval; an eval's has epochs and no tools,
+// and its name and its eval's id are null where the server left them out.
+const isNamedTask = (value: Record<string, unknown>): boolean =>
+  value.registered === "file"
+    ? typeof value.task === "string" &&
+      value.eval_id === null &&
+      isNullableString(value.file) &&
+      value.epochs === null
+    : value.registered === "eval" &&
+      value.file === null &&
+      isNullableString(value.task) &&
+      isNullableString(value.eval_id) &&
+      (value.epochs === null || isPlace(value.epochs));
+
+const isListedTask = (value: unknown): value is ListedTask =>
+  isRecord(value) &&
+  isNamedTask(value) &&
+  isPlace(value.number) &&
+  isNullableCutText(value.description) &&
+  isCount(value.samples) &&
+  (value.registered === "file" ? isCount(value.tools) : value.tools === null);
+
+const rowKey = (task: ListedTask): string =>
+  `${task.registered}/${task.number}`;
+
+// The tasks listed of each kind are no more than there are of it, and each
+// has its own number among its kind, which the rows are keyed by.
+const isTasksResponse = (value: unknown): value is TasksResponse => {
+  if (
+    !isRecord(value) ||
+    !isTime(value.since) ||
+    !isCount(value.total) ||
+    !isCount(value.eval_total) ||
+    !Array.isArray(value.tasks) ||
+    !value.tasks.every(isListedTask)
+  ) {
+    return false;
+  }
+  const files = value.tasks.filter((task) => task.registered === "file");
+  return (
+    files.length <= value.total &&
+    value.tasks.length - files.length <= value.eval_total &&
+    new Set(value.tasks.map(rowKey)).size === value.tasks.length
+  );
+};
+
+const isTaskToolInfo = (value: unknown): value is TaskToolInfo =>
+  isRecord(value) &&
+  typeof value.name === "string" &&
+  typeof value.registry_name === "string";
+
+// A sample listed without its details has no description either.
+const isTaskSampleInfo = (value: unknown): value is TaskSampleInfo =>
+  isRecord(value) &&
+  isPlace(value.number) &&
+  typeof value.sample_id === "string" &&
+  typeof value.details === "boolean" &&
+  isNullableCutText(value.description) &&
+  isNullableCutText(value.input) &&
+  (value.details || (value.description === null && value.input === null));
+
+const isTaskDetail = (value: unknown): value is TaskDetail =>
+  isRecord(value) &&
+  isNamedTask(value) &&
+  (value.registered === "file"
+    ? isNullableString(value.path)
+    : value.path === null) &&
+  isPlace(value.number) &&
+  isNullableCutText(value.description) &&
+  isNullableMetadata(value.metadata) &&
+  Array.isArray(value.tools) &&
+  value.tools.every(isTaskToolInfo) &&
+  isCount(value.tools_total) &&
+  value.tools.length <= value.tools_total &&
+  (value.registered === "file" || value.tools_total === 0) &&
+  Array.isArray(value.samples) &&
+  value.samples.every(isTaskSampleInfo) &&
+  isCount(value.samples_total) &&
+  value.samples.length <= value.samples_total &&
+  new Set(value.samples.map((sample) => sample.number)).size ===
+    value.samples.length;
+
+// The page of one task: the task asked for, or none.
+const isTaskResponse = (
+  value: unknown,
+  registered: TaskSource,
+  number: number
+): value is TaskResponse =>
+  isRecord(value) &&
+  isTime(value.since) &&
+  (value.task === null ||
+    (isTaskDetail(value.task) &&
+      value.task.registered === registered &&
+      value.task.number === number));
+
+const isTaskMessage = (value: unknown): value is TaskMessage =>
+  isRecord(value) &&
+  typeof value.role === "string" &&
+  typeof value.text === "string";
+
+// A sample's input is a text or chat messages, never both and never neither;
+// a sample without its details has none of them.
+const isTaskSampleDetail = (value: unknown): value is TaskSampleDetail => {
+  if (
+    !isRecord(value) ||
+    !isPlace(value.number) ||
+    typeof value.sample_id !== "string" ||
+    typeof value.details !== "boolean" ||
+    !isNullableCutText(value.description) ||
+    !isNullableMetadata(value.metadata) ||
+    !isCount(value.messages_total) ||
+    typeof value.messages_cut !== "boolean"
+  ) {
+    return false;
+  }
+  if (!value.details) {
+    return (
+      value.description === null &&
+      value.metadata === null &&
+      value.input === null &&
+      value.messages === null &&
+      value.messages_total === 0 &&
+      !value.messages_cut
+    );
+  }
+  if (value.messages === null) {
+    return (
+      isCutText(value.input) &&
+      value.messages_total === 0 &&
+      !value.messages_cut
+    );
+  }
+  return (
+    value.input === null &&
+    Array.isArray(value.messages) &&
+    value.messages.every(isTaskMessage) &&
+    value.messages.length <= value.messages_total
+  );
+};
+
+// The page of one sample of a task: the sample asked for, of the task asked
+// for, or none; and no sample, and no name, of a task there is none of.
+const isTaskSampleResponse = (
+  value: unknown,
+  registered: TaskSource,
+  task: number,
+  number: number
+): value is TaskSampleResponse => {
+  if (
+    !isRecord(value) ||
+    !isTime(value.since) ||
+    !isTaskSource(value.registered) ||
+    value.registered !== registered ||
+    value.task_number !== task ||
+    typeof value.task_found !== "boolean" ||
+    !isNullableString(value.task)
+  ) {
+    return false;
+  }
+  if (!value.task_found) return value.task === null && value.sample === null;
+  if (registered === "file" && value.task === null) return false;
+  return (
+    value.sample === null ||
+    (isTaskSampleDetail(value.sample) && value.sample.number === number)
+  );
+};
+
+// A list without the rows that can't be read, so that one bad row doesn't
+// hide every other. The list's own counts still say how many there are.
+const withGoodRows = (
+  body: unknown,
+  key: string,
+  isRow: (row: unknown) => boolean
+): unknown => {
+  if (!isRecord(body)) return body;
+  const rows: unknown = body[key];
+  return Array.isArray(rows)
+    ? { ...body, [key]: rows.filter((row: unknown) => isRow(row)) }
+    : body;
+};
+
+// Where the server answers for a task of each kind.
+const TASK_ROUTE: Record<TaskSource, string> = {
+  file: "api/task",
+  eval: "api/eval-task",
+};
+
 export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   const fetchFn = customFetch ?? fetch;
 
   const getJson = async <T>(
     path: string,
-    isT: (value: unknown) => value is T
+    isT: (value: unknown) => value is T,
+    tidy: (body: unknown) => unknown = (body) => body
   ): Promise<T> => {
     const response = await fetchFn(path, { credentials: "same-origin" });
     if (!response.ok) {
@@ -470,9 +1036,10 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
         response.statusText || `Request failed: ${response.status}`
       );
     }
-    const body: unknown = await response.json().catch(() => {
+    const read: unknown = await response.json().catch(() => {
       throw new UnexpectedResponseError(`Response from ${path} is not JSON`);
     });
+    const body = tidy(read);
     if (!isT(body)) {
       throw new UnexpectedResponseError(
         `Unexpected response shape from ${path}`
@@ -491,8 +1058,35 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
         isCallsResponse(body, window)
       ),
     getDecisions: () => getJson("api/decisions", isDecisionsResponse),
+    getSessions: () => getJson("api/sessions", isSessionsResponse),
+    getSession: (number) =>
+      getJson(`api/session?number=${number}`, (body) =>
+        isSessionResponse(body, number)
+      ),
+    getSample: (number) =>
+      getJson(`api/sample?number=${number}`, (body) =>
+        isSampleResponse(body, number)
+      ),
+    getCall: (number) =>
+      getJson(`api/call?number=${number}`, (body) =>
+        isCallResponse(body, number)
+      ),
+    getEndedCalls: () => getJson("api/calls/recent", isEndedCallsResponse),
     getMonitors: () => getJson("api/monitors", isMonitorsResponse),
     getModelRoles: () => getJson("api/model-roles", isModelRolesResponse),
     getEndpoints: () => getJson("api/endpoints", isEndpointsResponse),
+    getTasks: () =>
+      getJson("api/tasks", isTasksResponse, (body) =>
+        withGoodRows(body, "tasks", isListedTask)
+      ),
+    getTask: (registered, number) =>
+      getJson(`${TASK_ROUTE[registered]}?number=${number}`, (body) =>
+        isTaskResponse(body, registered, number)
+      ),
+    getTaskSample: (registered, task, number) =>
+      getJson(
+        `${TASK_ROUTE[registered]}/sample?task=${task}&number=${number}`,
+        (body) => isTaskSampleResponse(body, registered, task, number)
+      ),
   };
 };

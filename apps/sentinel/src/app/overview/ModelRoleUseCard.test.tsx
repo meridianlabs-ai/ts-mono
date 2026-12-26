@@ -109,6 +109,8 @@ const fillWidth = (row: HTMLElement) =>
 const spoken = (row: HTMLElement) =>
   cellOf(row, "Connections").querySelector(".visually-hidden")?.textContent;
 const footer = () => screen.getByRole("contentinfo");
+const chip = () =>
+  within(footer()).getByRole("status", { name: "Server" }).textContent;
 const nextPoll = () => advance(POLL_MS);
 
 beforeEach(() => {
@@ -415,19 +417,17 @@ describe("when the model roles can't be read", () => {
   it("keeps the last rows, marked out of date, and counts in the footer's age", async () => {
     answer(MODEL_ROLES, "down", withRoles([modelRole("monitor")]));
     await renderOverview();
-    expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
     await nextPoll();
     expect(cells(rowOf("monitor")).Calls).toBe("12,4803 failed");
     expect(
       within(card()).getByText(/before the last update failed/)
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
-    expect(within(footer()).getByText("Updated 5s ago")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
 
     await nextPoll();
     expect(cells(rowOf("monitor")).Calls).toBe("0");
-    expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
-    expect(within(footer()).queryByText("Update failed")).toBeNull();
+    expect(chip()).toBe("Serving");
   });
 
   it("says so in the card when it has never had rows", async () => {
@@ -438,7 +438,8 @@ describe("when the model roles can't be read", () => {
     expect(
       within(card()).getByText("The model roles could not be read.")
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   const [role] = MODEL_ROLES.roles;
@@ -454,6 +455,7 @@ describe("when the model roles can't be read", () => {
     expect(
       within(card()).getByText("The model roles could not be read.")
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 });

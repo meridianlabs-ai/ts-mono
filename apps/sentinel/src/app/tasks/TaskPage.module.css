@@ -1,0 +1,26 @@
+/* A task's page under its title block: two cards, what the task says of
+   itself and then its samples. The page scrolls both. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  height: 100%;
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+.page > * {
+  flex: 0 0 auto;
+}
+
+.facts {
+  padding: 0.75rem 0.9rem 0;
+}
+
+.facts > * {
+  max-width: 60rem;
+}
+
+.copy {
+  margin-left: 0.35rem;
+}
