@@ -64,7 +64,7 @@ const RolesTable: FC<{ roles: ModelRoleInfo[] }> = ({ roles }) => (
           Role
         </th>
         <th scope="col">Model</th>
-        <th scope="col">Own settings</th>
+        <th scope="col">Overrides</th>
       </tr>
     </thead>
     <tbody>
@@ -159,12 +159,7 @@ const GenerateConfig: FC<{ settings: GenerateSettingInfo[] }> = ({
     {settings.length === 0 ? (
       <p className={styles.message}>none</p>
     ) : (
-      <>
-        <p className={styles.groupNote}>
-          A role&apos;s own settings replace these.
-        </p>
-        <SettingRows settings={settings} />
-      </>
+      <SettingRows settings={settings} />
     )}
   </>
 );

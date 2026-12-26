@@ -16,8 +16,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
-  max-width: 1440px;
-  margin: 0 auto;
+  margin: 0;
   padding: 0.4rem 1rem;
   list-style: none;
 }
@@ -69,7 +68,6 @@
   flex-direction: column;
   gap: 1rem;
   max-width: 1440px;
-  margin: 0 auto;
 }
 
 /* A section scrolled to sits a little under the list, not against it. */

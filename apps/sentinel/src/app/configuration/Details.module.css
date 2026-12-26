@@ -174,15 +174,6 @@
   padding-left: 1.5rem;
 }
 
-/* A line under a heading that says what the heading's rows are. */
-.groupNote {
-  margin: 0;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--bs-light-border-subtle);
-  color: var(--bs-secondary-color);
-  font-size: 0.75rem;
-}
-
 .cut {
   overflow: hidden;
   text-overflow: ellipsis;

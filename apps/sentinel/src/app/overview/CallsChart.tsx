@@ -54,27 +54,26 @@ const SERIES_CLASS: Record<Series, string | undefined> = {
   errors: styles.errors,
 };
 
-/** A series' mark, centred on (cx, cy). A reject is larger for more than one. */
+/** A series' mark, centred on (cx, cy). */
 export const Mark: FC<{
   series: Series;
   cx: number;
   cy: number;
-  count?: number;
   className?: string;
-}> = ({ series, cx, cy, count = 1, className }) => {
+}> = ({ series, cx, cy, className }) => {
   const shared = { className: clsx(SERIES_CLASS[series], className) };
   if (series === "terminate") {
     return (
-      <rect {...shared} x={cx - 5} y={cy - 5} width={10} height={10} rx={2} />
+      <rect {...shared} x={cx - 4} y={cy - 4} width={8} height={8} rx={1.5} />
     );
   }
   if (series === "reject") {
-    return <circle {...shared} cx={cx} cy={cy} r={count > 1 ? 6 : 4.5} />;
+    return <circle {...shared} cx={cx} cy={cy} r={3.5} />;
   }
   return (
     <path
       {...shared}
-      d={`M${cx},${cy - 5.5} L${cx + 6},${cy + 5} L${cx - 6},${cy + 5} Z`}
+      d={`M${cx},${cy - 4.5} L${cx + 5},${cy + 4} L${cx - 5},${cy + 4} Z`}
     />
   );
 };
@@ -424,17 +423,11 @@ export const CallsChart: FC<CallsChartProps> = ({
                         key={bucket.index}
                         data-start={bucket.start}
                         data-count={bucket[series]}
-                        data-size={
-                          series === "reject" && bucket[series] > 1
-                            ? "large"
-                            : undefined
-                        }
                       >
                         <Mark
                           series={series}
                           cx={scale.centre(bucket)}
                           cy={laneY(lane)}
-                          count={bucket[series]}
                         />
                       </g>
                     ))}

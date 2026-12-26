@@ -284,19 +284,15 @@ describe("the chart", () => {
     }
   );
 
-  it("puts each mark in its lane, at its bucket, and a larger dot for more than one reject", async () => {
+  it("puts each mark in its lane, at its bucket", async () => {
     serve(() => BUSY);
     await renderOverview();
     const at = (index: number) => BUSY.buckets[index]?.start;
     expect(
-      marks("reject").map((mark) => [
-        mark.dataset.start,
-        mark.dataset.count,
-        mark.dataset.size,
-      ])
+      marks("reject").map((mark) => [mark.dataset.start, mark.dataset.count])
     ).toEqual([
-      [at(10), "2", "large"],
-      [at(30), "1", undefined],
+      [at(10), "2"],
+      [at(30), "1"],
     ]);
     expect(marks("terminate").map((mark) => mark.dataset.start)).toEqual([
       at(20),

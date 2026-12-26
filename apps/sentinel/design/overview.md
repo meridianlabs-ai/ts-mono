@@ -66,8 +66,9 @@ gridlines; the top sits a little above the highest bucket, so a peak never
 looks cut off.
 
 **The lanes.** Under the area, on the same time axis: terminate as a red
-square, reject as an orange dot (larger when a bucket holds more than one),
-errors as a dark triangle. The shapes differ, so they read without colour.
+square, reject as an orange circle, errors as a dark triangle, each a small
+outline of one size however many the bucket holds; the readout gives the
+count. The shapes differ, so they read without colour.
 The marks are not links. The Calls page lists the calls the chart counts,
 each with the mark the chart gave it, and what stopped it (see
 `calls.md`).

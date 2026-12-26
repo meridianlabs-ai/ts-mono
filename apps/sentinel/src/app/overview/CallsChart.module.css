@@ -156,16 +156,24 @@
   overflow: visible;
 }
 
+.terminate,
+.reject,
+.errors {
+  fill: none;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
 .terminate {
-  fill: var(--calls-terminate);
+  stroke: var(--calls-terminate);
 }
 
 .reject {
-  fill: var(--calls-reject);
+  stroke: var(--calls-reject);
 }
 
 .errors {
-  fill: var(--calls-errors);
+  stroke: var(--calls-errors);
 }
 
 .cursor {

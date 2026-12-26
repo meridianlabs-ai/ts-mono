@@ -332,12 +332,9 @@ describe("model roles card", () => {
     });
     const roles = card("Model roles");
     expect(roles.getAllByRole("row").map((row) => row.textContent)).toEqual([
-      "RoleModelOwn settings",
+      "RoleModelOverrides",
       "graderopenai/gpt-5none",
     ]);
-    expect(
-      roles.getByText("A role's own settings replace these.")
-    ).toBeTruthy();
     // a role with no settings of its own has nothing to open
     expect(roles.queryByRole("button")).toBeNull();
     expect(value("Model roles", "max_connections")).toBe("10");
@@ -397,7 +394,7 @@ describe("model roles card", () => {
     });
     const roles = card("Model roles");
     expect(roles.getAllByRole("row").map((row) => row.textContent)).toEqual([
-      "RoleModelOwn settings",
+      "RoleModelOverrides",
       "monitoropenai/gpt-5none",
       "graderopenai/gpt-5-mini2",
     ]);

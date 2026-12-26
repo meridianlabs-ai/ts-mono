@@ -19,7 +19,8 @@ the configuration has arrived only the Settings card exists, so the other
 four buttons are disabled.
 
 One column is used at every width, because a server can have many model
-roles and many endpoints. The cards stop growing at 1440px.
+roles and many endpoints. The cards stop growing at 1440px and stay against the left edge, in line with
+the section list and the logo.
 
 ## What it shows and where from
 
@@ -130,12 +131,12 @@ shown as text: nothing the server sends becomes a link or HTML.
   expecting a command that runs as it did. A server started from Python says
   "Started from Python".
 - **Model roles.** The header says how many ("6 roles"). A table with a row
-  for each role: Role, Model, Own settings. Own settings is how many generate
+  for each role: Role, Model, Overrides. Overrides is how many generate
   settings the role sets itself, or "none". A role that sets some has a
   chevron, and its row opens in place to show them by key, as an endpoint's
   row does; a role that sets none has no chevron and doesn't open. Under the
   table, once, "Default generate settings": the `generate_config` settings by
-  key, under the line "A role's own settings replace these." Both lists are
+  key. Both lists are
   written the same way. Timeouts are in units, as in
   the Settings card; `extra_headers` is the header names; a setting the server
   withholds says "set (hidden)". `adaptive_connections` is shown as sent: a
