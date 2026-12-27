@@ -175,8 +175,10 @@ a message held something other than text, the server names it in its place
 reads "none". Where the server sent only the first of the messages, or left
 some text out, a line under them says so.
 
-A sample of an eval's task has a description, input and metadata only while
-the eval runs it. A line above the list says so. A sample that isn't running
+A sample of an eval's task usually has a description, input and metadata
+only while the eval runs it (an eval that registers samples without saying
+which run they belong to leaves them until the registration expires). A line
+above the list says so. A sample that isn't running
 shows its position and id alone, in grey and with no chevron, and can't be
 opened. Where the eval finishes a sample that is open, its row stays open
 and says "The server has this sample's description, input and metadata only

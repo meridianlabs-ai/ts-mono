@@ -229,6 +229,24 @@ describe("a call's page", () => {
     expect(currentTab()).toEqual(["Calls"]);
   });
 
+  it("links no session once the sessions list stops answering, though it answered before", async () => {
+    answer(CALL);
+    let down = false;
+    server.use(
+      http.get("*/api/sessions", () =>
+        down ? HttpResponse.error() : HttpResponse.json(SESSIONS)
+      )
+    );
+    await renderPage("3");
+    expect(trail().textContent).toBe("Sentinel›Sessions›opening:997d1260›Call");
+
+    down = true;
+    await advance(POLL_MS);
+    await advance(POLL_MS);
+
+    expect(trail().textContent).toBe("Sentinel›Calls›Call");
+  });
+
   it("is under Calls where it was opened from the Calls list, and nothing of that is in the address", async () => {
     answer({ ...CALL, call: sampleCall() });
     const router = createMemoryRouter(routes, { initialEntries: ["/calls"] });

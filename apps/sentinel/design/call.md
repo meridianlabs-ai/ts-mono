@@ -75,7 +75,7 @@ stage has several they are numbered from 1.
 |---|---|---|
 | Number | The step's place among its stage's, where the stage has several | the order sent |
 | Decision | `proceed`, `modify`, `reject` or `terminate`, the sentinel's own names for its decisions, in its colour; "no decision" where the sentinel judged the step and no protocol decided; "not judged" where it started the step and the call ended first. | `judged`, `action` |
-| Protocol | "protocol" and the name of the protocol that first returned the decision, as the Calls list names it; a link that opens the Configuration page with that protocol marked in the sentinel tree; left out where none did | `decided_by` |
+| Protocol | "protocol" and the name of the protocol whose decision the sentinel used, as the Calls list names it; a link that opens the Configuration page with that protocol marked in the sentinel tree; left out where the server names none | `decided_by` |
 | Judging time | A bar sized against the longest judging time of any step of the call, and the time. A call with one judged step has nothing to compare by, so it shows the time alone | `judging_time` |
 | Monitor scores | Each monitor that reported: its name, a bar from 0 to 1, and its score to two places. A score outside 0 to 1 has a full or an empty bar and its own number; one that is no number has a dash and no bar. Left out where no monitor reported | `monitors` |
 

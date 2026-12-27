@@ -231,7 +231,7 @@ it leads here.
 | State | Shows |
 |---|---|
 | Before the first answer | The list busy, and "Loading…" in the grid; on a session's page, "Loading…" alone |
-| No session yet | "No sessions yet. A session appears when an eval registers a task or an agent's first call finishes.", with no grid |
+| No session yet | "No sessions yet. A session appears when an eval registers a task, or when the first call of an agent or of an eval running a task from the tasks folder finishes.", with no grid |
 | The State filter at `active` with nothing in progress | "No sessions pass the column filters." in the grid |
 | An eval before its first call ends | "None of this eval's calls have finished yet, so there are no samples to list." |
 | A sample none of whose calls the server still holds | "The server no longer has this sample's calls. It keeps only the most recent calls." |
