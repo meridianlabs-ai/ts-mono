@@ -254,7 +254,11 @@ export const Samples: FC<{
     setClicked({
       from: open,
       to: open === number ? null : number,
-      follow: open !== null && open < number,
+      // Only an open sample that is listed closes above the clicked one.
+      follow:
+        open !== null &&
+        open < number &&
+        task.samples.some((sample) => sample.number === open),
     });
     setParams(
       (now) => {

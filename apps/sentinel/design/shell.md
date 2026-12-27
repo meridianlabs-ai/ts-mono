@@ -129,6 +129,27 @@ A list is `list/ListPage.tsx`, top to bottom:
   pick from. A row shows where it passes every column's filter. Where none
   does, the grid says "No calls pass the column filters." (with the list's
   own word for its rows).
+- A sort and the filters stay as they are while the page updates.
+- **A list is as the reader left it.** Each list has an id that says what it
+  lists: `sessions`, `calls`, `tasks`, `session/8/samples`,
+  `session/8/calls`, `sample/5/calls`. Its sort, its column filters and how
+  far it was scrolled are kept under that id, so opening a row's page and
+  coming back, by the browser's Back, the trail or a tab, shows the list as
+  it was. Two sessions' lists have different ids and share nothing. This is
+  kept in memory for as long as the page is open: a reload starts every list
+  again unsorted, unfiltered and at the top. A server that starts again
+  clears none of it: the store sits above the part of the app that is drawn
+  again then (`server/ServerProvider.tsx`), so the new server's list with
+  the same id opens with the old one's sort and filters, and the count and
+  "Clear filters" show it. The place scrolled to is a distance from the
+  top, so rows that arrived meanwhile push it down by their height. It is
+  put back once the rows have arrived, however long the server takes. The
+  app keeps all of this in one store (`shell/componentState.ts`), given to
+  the shared components at the root; the shared grid's scrolling is put back
+  by the shared `useStatefulScrollPosition`.
+- Columns can be made wider or narrower, down to 64 pixels, and dragged
+  into another order, as in the shared grid. Neither is remembered once the
+  page is left.
 - **What a screen reader hears.** The grid says how many rows are showing,
   and the sort, when the rows first load and whenever the reader sorts,
   or filters. It does not say it again as rows

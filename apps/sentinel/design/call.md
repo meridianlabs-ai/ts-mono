@@ -18,7 +18,7 @@ agent's session and a sample.
 
 A title block, over two cards side by side that scroll together: Steps at
 the left, about two thirds of the width, and Summary at the right. In a
-window under 992px wide they are one column, Summary first. The cards are
+window under 992px wide they are one column, Steps first. The cards are
 the Configuration page's.
 
 **Where it is.** The trail in the top bar says how the page was reached

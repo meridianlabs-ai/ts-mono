@@ -17,7 +17,7 @@ export const latestOf = (
     : undefined;
 
 const TOGETHER = (whats: string): string =>
-  `The server keeps the most recent ${whats} across all sessions and discards older ones.`;
+  `The server keeps the most recent ${whats} across all sessions. Older ones are in the record log, if the server writes one.`;
 
 /**
  * Said on the page of a session or a sample that has had more rows than the

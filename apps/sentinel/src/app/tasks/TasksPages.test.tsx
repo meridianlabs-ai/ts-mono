@@ -807,22 +807,35 @@ describe("one task's page", () => {
       expect(last(tops)).toBe(0);
     });
 
+    const buttonOf = (id: string) => {
+      const row = samples().find((sample) => within(sample).queryByText(id));
+      if (row === undefined) throw new Error(`${id} isn't drawn`);
+      return within(row).getByRole("button");
+    };
+
     it("scrolls to a sample clicked below the open one, which closes above it, and not to one clicked above", async () => {
       const tops = many();
-      await renderAt("/tasks/file/1");
+      const router = await renderAt("/tasks/file/1?sample=3");
       await advance(100);
+      // Where a link to sample 3 puts it.
+      const linked = last(tops);
+      await router.navigate("/tasks/file/1");
+      await scrollTo(0);
 
-      fireEvent.click(sampleButtons()[0] ?? document.body);
+      fireEvent.click(buttonOf("sample-1"));
       await advance(100);
       const opened = tops.length;
-      fireEvent.click(sampleButtons()[2] ?? document.body);
+      fireEvent.click(buttonOf("sample-3"));
       await advance(100);
       expect(tops.length).toBeGreaterThan(opened);
-      expect(sampleButtons()[2]?.getAttribute("aria-expanded")).toBe("true");
+      expect(linked).toBeGreaterThan(0);
+      expect(last(tops)).toBe(linked);
+      expect(buttonOf("sample-3").getAttribute("aria-expanded")).toBe("true");
 
       const below = tops.length;
-      fireEvent.click(sampleButtons()[1] ?? document.body);
+      fireEvent.click(buttonOf("sample-2"));
       await advance(100);
+      expect(buttonOf("sample-2").getAttribute("aria-expanded")).toBe("true");
       expect(tops).toHaveLength(below);
     });
   });

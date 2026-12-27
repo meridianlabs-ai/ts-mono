@@ -307,7 +307,7 @@ describe("a session's page", () => {
       "Latest 2 of this session's 57 calls"
     );
     expect(said.title).toBe(
-      "The server keeps the most recent calls across all sessions and discards older ones."
+      "The server keeps the most recent calls across all sessions. Older ones are in the record log, if the server writes one."
     );
     expect(count()?.textContent).toBe("Latest 2 of this session's 57 calls");
   });
