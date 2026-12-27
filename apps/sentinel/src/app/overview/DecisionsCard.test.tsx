@@ -95,6 +95,8 @@ const cells = (row: HTMLElement): Record<string, string> => {
 const cellOf = (row: HTMLElement, column: string): Element | undefined =>
   row.children[headers().indexOf(column)];
 const footer = () => screen.getByRole("contentinfo");
+const chip = () =>
+  within(footer()).getByRole("status", { name: "Server" }).textContent;
 const nextPoll = () => advance(POLL_MS);
 
 beforeEach(() => {
@@ -124,8 +126,8 @@ describe("the decisions table", () => {
       "p50",
       "p95",
     ]);
-    expect(cells(rowOf("tool_call"))).toEqual({
-      Stage: "tool_call",
+    expect(cells(rowOf("Tool calls"))).toEqual({
+      Stage: "Tool calls",
       Steps: "3,480",
       Proceed: "3,391",
       Modify: "12",
@@ -145,7 +147,7 @@ describe("the decisions table", () => {
     expect(follows(card(), region("Monitors"))).toBeTruthy();
   });
 
-  it("keeps the server's order", async () => {
+  it("lists the stages in the order the sentinel checks them in a call", async () => {
     answer(
       withStages(
         stageDecisions("model_input"),
@@ -156,10 +158,10 @@ describe("the decisions table", () => {
     );
     await renderOverview();
     expect(rows().map((row) => cells(row).Stage)).toEqual([
-      "model_input",
-      "model_output",
-      "tool_call",
-      "tool_result",
+      "Tool results",
+      "Model input",
+      "Model output",
+      "Tool calls",
     ]);
   });
 
@@ -176,7 +178,7 @@ describe("the decisions table", () => {
       )
     );
     await renderOverview();
-    expect(cells(rowOf("model_input")).Proceed).toBe("5");
+    expect(cells(rowOf("Model input")).Proceed).toBe("5");
   });
 
   it("marks rejects and terminates only where there are some", async () => {
@@ -184,17 +186,17 @@ describe("the decisions table", () => {
     await renderOverview();
     const state = (stage: string, column: string) =>
       cellOf(rowOf(stage), column)?.getAttribute("data-state");
-    expect(state("tool_call", "Reject")).toBe("marked");
-    expect(state("tool_call", "Terminate")).toBe("none");
-    expect(state("model_input", "Reject")).toBe("none");
-    expect(state("model_input", "Terminate")).toBe("marked");
+    expect(state("Tool calls", "Reject")).toBe("marked");
+    expect(state("Tool calls", "Terminate")).toBe("none");
+    expect(state("Model input", "Reject")).toBe("none");
+    expect(state("Model input", "Terminate")).toBe("marked");
   });
 
   it("shows a stage nothing was judged at with zeros and no times", async () => {
     answer(withStages(stageDecisions("tool_result")));
     await renderOverview();
-    expect(cells(rowOf("tool_result"))).toEqual({
-      Stage: "tool_result",
+    expect(cells(rowOf("Tool results"))).toEqual({
+      Stage: "Tool results",
       Steps: "0",
       Proceed: "0",
       Modify: "0",
@@ -220,11 +222,11 @@ describe("what the tables count from", () => {
 });
 
 describe("with nothing to count", () => {
-  it("says so for a sentinel that watches no stage", async () => {
+  it("says so for a sentinel that judges no stage", async () => {
     answer(withStages());
     await renderOverview();
     expect(within(card()).queryByRole("table")).toBeNull();
-    expect(card().textContent).toMatch(/watches no stage/);
+    expect(card().textContent).toMatch(/judges no stage/);
   });
 });
 
@@ -242,9 +244,9 @@ describe("polling", () => {
       )
     );
     await renderOverview();
-    expect(cells(rowOf("tool_call")).Reject).toBe("0");
+    expect(cells(rowOf("Tool calls")).Reject).toBe("0");
     await nextPoll();
-    expect(cells(rowOf("tool_call")).Reject).toBe("1");
+    expect(cells(rowOf("Tool calls")).Reject).toBe("1");
   });
 });
 
@@ -253,18 +255,17 @@ describe("when the decisions can't be read", () => {
     answer(DECISIONS, "down");
     await renderOverview();
     await nextPoll();
-    expect(cells(rowOf("tool_call")).Reject).toBe("77");
-    expect(
-      within(card()).getByText(/from before the last update failed/)
-    ).toBeTruthy();
-    expect(footer().textContent).toMatch(/could not be read|failed/i);
+    expect(cells(rowOf("Tool calls")).Reject).toBe("77");
+    expect(within(card()).getByText(/may be out of date/)).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   it("says so in the card when it has never had rows", async () => {
     answer("down");
     await renderOverview();
     expect(
-      within(card()).getByText("The decisions could not be read.")
+      within(card()).getByText("Couldn't load the decisions.")
     ).toBeTruthy();
   });
 
@@ -272,7 +273,7 @@ describe("when the decisions can't be read", () => {
     answer({ malformed: { since: DECISIONS.since, stages: [{ stage: "x" }] } });
     await renderOverview();
     expect(
-      within(card()).getByText("The decisions could not be read.")
+      within(card()).getByText("Couldn't load the decisions.")
     ).toBeTruthy();
   });
 });

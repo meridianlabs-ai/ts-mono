@@ -35,7 +35,7 @@ export const EndpointUseCard: FC<{ className?: string }> = ({ className }) => {
   if (data === undefined) {
     return failing ? (
       <Frame className={className}>
-        <p className={table.message}>The endpoints could not be read.</p>
+        <p className={table.message}>Couldn&apos;t load the endpoints.</p>
       </Frame>
     ) : null;
   }

@@ -1,18 +1,3 @@
-/* The right column's cards share one key and value layout with one label
-   width, so labels and values line up from card to card. */
-.details {
-  --label-width: 8.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-@media (max-width: 480px) {
-  .details {
-    --label-width: 7rem;
-  }
-}
-
 .rows {
   margin: 0;
   font-size: 0.8rem;
@@ -73,8 +58,11 @@
   padding: 14px 12px 6px;
   border-top: 1px solid var(--bs-light-border-subtle);
   border-bottom: 1px solid var(--bs-border-color);
-  font-size: 0.95rem;
-  font-weight: 700;
+  color: var(--bs-secondary-color);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 /* The command line */
@@ -122,9 +110,115 @@
   font-size: 0.8rem;
 }
 
-/* Lines the model up with the values of the rows below. */
-.labelColumn {
-  width: calc(var(--label-width) + 12px);
+/* A name's column, as wide in every card's table. */
+.nameColumn {
+  width: 18rem;
+}
+
+.figureColumn {
+  width: 7rem;
+}
+
+/* Wide enough for a two-word heading on one line. */
+.wideFigureColumn {
+  width: 9rem;
+}
+
+/* How many a card lists, at the end of its header. */
+.count {
+  color: var(--bs-secondary-color);
+}
+
+/* A row that opens in place: an endpoint, or a role with settings of its own. */
+.opens {
+  cursor: pointer;
+}
+
+.opens:hover > * {
+  background: var(--bs-tertiary-bg);
+}
+
+.opener {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.opener:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 2px;
+}
+
+.chevron {
+  flex: 0 0 1rem;
+  font-size: 0.85rem;
+}
+
+/* The heading of the names starts where the names do, past the chevron. */
+.table th.afterChevron {
+  padding-left: calc(12px + 1.5rem);
+}
+
+/* A name in a table whose other rows open: it starts where theirs do. */
+.unopened {
+  display: block;
+  padding-left: 1.5rem;
+}
+
+.cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An open row: it and the rest of it share a tint and a band down
+   the left, and nothing parts them. */
+.table .open > * {
+  background: var(--bs-tertiary-bg);
+}
+
+.table .open > :first-child {
+  box-shadow: inset 3px 0 0
+    color-mix(in srgb, var(--bs-primary) 40%, transparent);
+}
+
+.table .opens.open > * {
+  border-bottom-color: transparent;
+  font-weight: 600;
+}
+
+.open .chevron {
+  color: var(--bs-primary);
+}
+
+.table .rest > td {
+  padding: 0 12px 8px calc(12px + 1.5rem);
+}
+
+.restRows > .row {
+  padding: 3px 0;
+  border-bottom: none;
+}
+
+@media (max-width: 767.98px) {
+  .nameColumn {
+    width: 40%;
+  }
+
+  .endpoints col:nth-child(n + 4),
+  .endpoints th:nth-child(n + 4),
+  .endpoints .opens > td:nth-child(n + 4) {
+    display: none;
+  }
 }
 
 .table th,
@@ -152,32 +246,6 @@
 
 .table tbody tr:last-child > * {
   border-bottom: none;
-}
-
-/* Lists of entries: endpoints and the sentinel's nodes */
-
-.entries {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.entries > li + li {
-  border-top: 1px solid var(--bs-border-color);
-}
-
-.entryName {
-  margin: 0;
-  padding: 8px 12px 2px;
-  font-family: var(--bs-font-monospace);
-  font-size: 0.8rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.entryRows > .row {
-  padding-left: 24px;
-  grid-template-columns: calc(var(--label-width) - 12px) minmax(0, 1fr);
 }
 
 /* The sentinel's tree */
@@ -248,10 +316,12 @@
   line-height: 1.5;
 }
 
+/* A node's params, one after another on a line, which wraps. */
 .params {
-  display: grid;
-  grid-template-columns: fit-content(45%) minmax(0, 1fr);
-  column-gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 1.5rem;
+  max-width: 72rem;
   margin: 4px 0 0;
   font-family: var(--bs-font-monospace);
   font-size: 0.75rem;
@@ -264,6 +334,7 @@
 }
 
 .params dd {
+  max-width: 32rem;
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -295,5 +366,15 @@
 }
 
 .param {
-  display: contents;
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* The protocol a link from a call named. */
+.shown {
+  scroll-margin-top: 1rem;
+  background: color-mix(in srgb, var(--bs-primary) 10%, transparent);
+  box-shadow: inset 3px 0 0
+    color-mix(in srgb, var(--bs-primary) 40%, transparent);
 }

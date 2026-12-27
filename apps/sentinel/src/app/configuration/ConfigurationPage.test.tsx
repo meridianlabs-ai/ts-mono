@@ -79,6 +79,14 @@ const withGroups = (...groups: SettingInfo[][]): ConfigurationResponse => ({
   groups: groups.map((settings, i) => ({ name: `Group ${i}`, settings })),
 });
 
+const STARTED_LATER = "2026-01-02T04:00:00Z";
+const startedLater = (
+  configuration: ConfigurationResponse
+): ConfigurationResponse => ({
+  ...configuration,
+  process: { ...configuration.process, started: STARTED_LATER },
+});
+
 const card = () => within(screen.getByRole("region", { name: "Settings" }));
 const control = () => within(card().getByRole("group", { name: "Show" }));
 const columnLabels = () =>
@@ -432,7 +440,7 @@ describe("loading and errors", () => {
     await advance(1000);
     expect(calls.configuration).toBe(2);
     const alert = card().getByRole("alert");
-    expect(alert.textContent).toMatch(/Could not load the settings/);
+    expect(alert.textContent).toMatch(/Couldn't load the settings/);
 
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     await settle();
@@ -489,5 +497,43 @@ describe("refresh", () => {
     expect(calls.status).toBeGreaterThan(3);
     expect(calls.configuration).toBe(1);
     expect(card().getByRole("table")).toBeTruthy();
+  });
+
+  it("reads the configuration again once the status is of a server that started later", async () => {
+    const calls = answer(
+      withGroups([setting("before_restart")]),
+      startedLater(withGroups([setting("after_restart")]))
+    );
+    await renderPage();
+    expect(settingKeys()).toEqual(["before_restart"]);
+
+    server.use(
+      http.get("*/api/status", () =>
+        HttpResponse.json({ ...STATUS, started: STARTED_LATER })
+      )
+    );
+    await advance(POLL_MS);
+
+    expect(calls.configuration).toBe(2);
+    expect(settingKeys()).toEqual(["after_restart"]);
+  });
+
+  it("reads the configuration again where the first status it reads is of a server that started later", async () => {
+    answer(
+      withGroups([setting("before_restart")]),
+      startedLater(withGroups([setting("after_restart")]))
+    );
+    server.use(http.get("*/api/status", () => HttpResponse.error()));
+    await renderPage();
+    expect(settingKeys()).toEqual(["before_restart"]);
+
+    server.use(
+      http.get("*/api/status", () =>
+        HttpResponse.json({ ...STATUS, started: STARTED_LATER })
+      )
+    );
+    await advance(POLL_MS);
+
+    expect(settingKeys()).toEqual(["after_restart"]);
   });
 });

@@ -1,0 +1,46 @@
+/* What is known of a call, beside its steps. */
+.card {
+  min-width: 0;
+}
+
+.rows {
+  --label-width: 6.5rem;
+}
+
+.mono {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+}
+
+/* Each monitor's highest score: its name, a bar and the score. */
+.scores {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(3rem, 6rem) auto;
+  gap: 0.2rem 0.75rem;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Said under the rows where the server kept only part of the call. */
+.kept {
+  margin: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--bs-light-border-subtle);
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+}
+
+/* In a narrow window the summary comes first, over the steps. */
+@media (max-width: 991.98px) {
+  .card {
+    order: -1;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .scores {
+    grid-template-columns: minmax(3rem, 1fr) auto;
+  }
+}

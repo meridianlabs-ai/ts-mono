@@ -1,22 +1,3 @@
-/* The three marks' colours, which the Calls chart and the Decisions table
-   share: terminate the reddest, reject orange, errors the body text. Literals
-   rather than --bs-danger and --bs-orange, as the design sets them:
-   Bootstrap's orange (#fd7e14) is under 3:1 against white, so reject is a
-   darker orange, and terminate (#c1121f) is a deeper red than --bs-danger,
-   further from that orange. #c1121f is under 3:1 against the dark background,
-   so dark has lighter values of both; each keeps 3:1 or better in its theme,
-   and terminate stays the redder. */
-.page {
-  --calls-terminate: #c1121f;
-  --calls-reject: #e8590c;
-  --calls-errors: var(--bs-body-color);
-}
-
-:global([data-bs-theme="dark"]) .page {
-  --calls-terminate: #ff4d58;
-  --calls-reject: #ff922b;
-}
-
 /* Sections stack top to bottom, as the reference lays them out. */
 .page {
   display: flex;

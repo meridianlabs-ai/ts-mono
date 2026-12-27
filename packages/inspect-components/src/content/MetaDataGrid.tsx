@@ -14,7 +14,8 @@ interface MetadataGridProps {
   className?: string | string[];
   references?: MarkdownReference[];
   style?: CSSProperties;
-  entries: Record<string, unknown>;
+  /** A record, or name and value pairs where their order must hold. */
+  entries: Record<string, unknown> | { name: string; value: unknown }[];
   maxRows?: number;
   depth?: number;
   options?: {

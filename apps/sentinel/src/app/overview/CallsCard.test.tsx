@@ -119,6 +119,7 @@ const xs = (element: Element | null | undefined) =>
     (match) => Number(match[1])
   );
 const footer = () => within(screen.getByRole("contentinfo"));
+const chip = () => footer().getByRole("status", { name: "Server" }).textContent;
 const mutedCounts = () => card().querySelectorAll("[data-muted]").length;
 const hoverBucket = (index: number) =>
   fireEvent.pointerMove(slider(), {
@@ -221,34 +222,6 @@ describe("the window", () => {
     expect(card().getAttribute("aria-busy")).toBe("false");
     expect(mutedCounts()).toBe(0);
   });
-
-  it("while Paused, shows what a window last had and fetches only a window never fetched", async () => {
-    const { asked } = serve((window, request) =>
-      calls(window, { counts: () => ({ calls: request }) })
-    );
-    await renderOverview();
-    const refresh = within(footer().getByRole("group", { name: "Refresh" }));
-    fireEvent.click(refresh.getByRole("button", { name: "Paused" }));
-
-    fireEvent.click(windowButton("15m"));
-    await settle();
-    expect(asked).toEqual(["1h", "15m"]);
-    expect(bucketCount()).toBe(60);
-    expect(inCard().getByText("120")).toBeTruthy();
-
-    // Back to 1h, minutes later: its first answer, not a new one.
-    await advance(10 * 60_000);
-    fireEvent.click(windowButton("1h"));
-    await settle();
-    expect(asked).toEqual(["1h", "15m"]);
-    expect(inCard().getByText("60")).toBeTruthy();
-    expect(footer().getByText("Updated 10m ago")).toBeTruthy();
-
-    fireEvent.click(windowButton("15m"));
-    await settle();
-    expect(asked).toEqual(["1h", "15m"]);
-    expect(inCard().getByText("120")).toBeTruthy();
-  });
 });
 
 describe("the header", () => {
@@ -311,24 +284,39 @@ describe("the chart", () => {
     }
   );
 
-  it("puts each mark in its lane, at its bucket, and a larger dot for more than one reject", async () => {
+  it("puts each mark in its lane, at its bucket", async () => {
     serve(() => BUSY);
     await renderOverview();
     const at = (index: number) => BUSY.buckets[index]?.start;
     expect(
-      marks("reject").map((mark) => [
-        mark.dataset.start,
-        mark.dataset.count,
-        mark.dataset.size,
-      ])
+      marks("reject").map((mark) => [mark.dataset.start, mark.dataset.count])
     ).toEqual([
-      [at(10), "2", "large"],
-      [at(30), "1", undefined],
+      [at(10), "2"],
+      [at(30), "1"],
     ]);
     expect(marks("terminate").map((mark) => mark.dataset.start)).toEqual([
       at(20),
     ]);
     expect(marks("errors").map((mark) => mark.dataset.start)).toEqual([at(20)]);
+  });
+
+  it("draws each lane's mark in its own shape, and every reject at one size", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    const shapes = (series: Series) =>
+      marks(series).map((mark) =>
+        [...mark.querySelectorAll("rect, circle, path")].map((shape) => [
+          shape.tagName,
+          shape.getAttribute("r"),
+        ])
+      );
+
+    expect(shapes("reject")).toEqual([
+      [["circle", "3.5"]],
+      [["circle", "3.5"]],
+    ]);
+    expect(shapes("terminate")).toEqual([[["rect", null]]]);
+    expect(shapes("errors")).toEqual([[["path", null]]]);
   });
 
   it("says what the window holds in its text alternative", async () => {
@@ -528,15 +516,9 @@ describe("reading a bucket", () => {
 });
 
 describe("refreshing", () => {
-  it("polls the chosen window, and stops while Paused", async () => {
+  it("polls the chosen window", async () => {
     const { asked } = serve();
     await renderOverview();
-    await advance(POLL_MS);
-    expect(asked).toEqual(["1h", "1h"]);
-
-    const refresh = within(footer().getByRole("group", { name: "Refresh" }));
-    fireEvent.click(refresh.getByRole("button", { name: "Paused" }));
-    await advance(POLL_MS);
     await advance(POLL_MS);
     expect(asked).toEqual(["1h", "1h"]);
   });
@@ -556,9 +538,12 @@ describe("refreshing", () => {
     expect(bucketCount()).toBe(60);
     expect(legend("reject").textContent).toBe("reject 3");
     expect(
-      inCard().getByText("These counts are from before the last update failed.")
+      inCard().getByText(
+        "These counts may be out of date: the last update failed."
+      )
     ).toBeTruthy();
-    expect(footer().getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   it.each([
@@ -574,7 +559,8 @@ describe("refreshing", () => {
       expect(judgingValues()).toEqual(["—unknown", "—unknown"]);
       expect(chart().getAttribute("aria-label")).toBe("Calls: no data.");
       expect(inCard().queryByRole("slider")).toBeNull();
-      expect(footer().getByText("Update failed")).toBeTruthy();
+      // one failed read of the card's doesn't turn the chip: the card says it
+      expect(chip()).toBe("Serving");
     }
   );
 });

@@ -12,6 +12,14 @@ interface ConfigCardProps {
   control?: ReactNode;
   /** Its first data is still loading. */
   busy?: boolean;
+  /** The title's heading, where the card sits under a heading of the page's. */
+  heading?: "h2" | "h3";
+  /** Styles the region and the card in it, where a page sizes them. */
+  className?: string;
+  cardClassName?: string;
+  /** Sits under the header and, with `headClassName`, is styled with it: a page can keep both in view as it scrolls. */
+  underHeader?: ReactNode;
+  headClassName?: string;
   children: ReactNode;
 }
 
@@ -21,17 +29,25 @@ export const ConfigCard: FC<ConfigCardProps> = ({
   hint,
   control,
   busy,
+  heading: Heading = "h2",
+  className,
+  cardClassName,
+  underHeader,
+  headClassName,
   children,
 }) => {
   const titleId = useId();
   return (
-    <section aria-labelledby={titleId} aria-busy={busy}>
-      <Card>
-        <div className={styles.header}>
-          <h2 id={titleId} className={styles.title} title={hint}>
-            {title}
-          </h2>
-          {control && <div className={styles.control}>{control}</div>}
+    <section aria-labelledby={titleId} aria-busy={busy} className={className}>
+      <Card className={cardClassName}>
+        <div className={headClassName}>
+          <div className={styles.header}>
+            <Heading id={titleId} className={styles.title} title={hint}>
+              {title}
+            </Heading>
+            {control && <div className={styles.control}>{control}</div>}
+          </div>
+          {underHeader}
         </div>
         {children}
       </Card>

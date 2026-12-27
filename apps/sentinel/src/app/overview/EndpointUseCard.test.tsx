@@ -96,6 +96,8 @@ const cells = (row: HTMLElement): Record<string, string> => {
 const cellOf = (row: HTMLElement, column: string): Element | undefined =>
   row.children[headers().indexOf(column)];
 const footer = () => screen.getByRole("contentinfo");
+const chip = () =>
+  within(footer()).getByRole("status", { name: "Server" }).textContent;
 const nextPoll = () => advance(POLL_MS);
 
 beforeEach(() => {
@@ -225,7 +227,7 @@ describe("with nothing to count", () => {
     await renderOverview();
     expect(rolesCard()).toBeTruthy();
     expect(noCard()).toBeNull();
-    expect(screen.queryByText(/endpoints could not be read/)).toBeNull();
+    expect(screen.queryByText(/Couldn't load the endpoints/)).toBeNull();
   });
 
   it("says so for a host the server doesn't count", async () => {
@@ -263,26 +265,23 @@ describe("when the endpoints can't be read", () => {
       withEndpoints([endpointUse("moderation", { calls: 7 })])
     );
     await renderOverview();
-    expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
     await nextPoll();
     expect(cells(rowOf("moderation")).Calls).toBe("4,210");
-    expect(
-      within(card()).getByText(/before the last update failed/)
-    ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
-    expect(within(footer()).getByText("Updated 5s ago")).toBeTruthy();
+    expect(within(card()).getByText(/may be out of date/)).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
 
     await nextPoll();
     expect(cells(rowOf("moderation")).Calls).toBe("7");
-    expect(within(footer()).getByText("Updated 0s ago")).toBeTruthy();
-    expect(within(footer()).queryByText("Update failed")).toBeNull();
+    expect(chip()).toBe("Serving");
   });
 
   it("stays out when the server had no endpoints, as none can go stale", async () => {
     answer(withEndpoints([]), "down");
     await renderOverview();
     await nextPoll();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
     expect(noCard()).toBeNull();
   });
 
@@ -290,11 +289,12 @@ describe("when the endpoints can't be read", () => {
     answer(withEndpoints(null), "down");
     await renderOverview();
     await nextPoll();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
     expect(
       within(card()).getByText("Not available for this host")
     ).toBeTruthy();
-    expect(within(card()).queryByText(/could not be read/)).toBeNull();
+    expect(within(card()).queryByText(/Couldn't load/)).toBeNull();
   });
 
   it("says so in the card when it has never had rows", async () => {
@@ -302,9 +302,10 @@ describe("when the endpoints can't be read", () => {
     await renderOverview();
     expect(within(card()).queryByRole("table")).toBeNull();
     expect(
-      within(card()).getByText("The endpoints could not be read.")
+      within(card()).getByText("Couldn't load the endpoints.")
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   it("treats an answer of the wrong shape as unreadable", async () => {
@@ -314,8 +315,9 @@ describe("when the endpoints can't be read", () => {
     });
     await renderOverview();
     expect(
-      within(card()).getByText("The endpoints could not be read.")
+      within(card()).getByText("Couldn't load the endpoints.")
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 });

@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { FC } from "react";
 
 import type { MonitorInfo, MonitorsResponse } from "../../types/api-types";
+import { STAGE_NAME } from "../calls/steps";
 import { ConfigCard } from "../configuration/ConfigCard";
 import { useMonitors } from "../server/polled";
 import { useNow } from "../shell/useNow";
@@ -43,7 +44,7 @@ export const MonitorsCard: FC = () => {
     <div className={styles.card}>
       <ConfigCard title="Monitors" hint={COUNTED_SINCE} busy={loading}>
         {data === undefined && failing ? (
-          <p className={table.message}>The monitors could not be read.</p>
+          <p className={table.message}>Couldn&apos;t load the monitors.</p>
         ) : data?.monitors.length === 0 ? (
           <p className={table.message}>This sentinel has no monitors.</p>
         ) : (
@@ -174,7 +175,7 @@ const MonitorRow: FC<MonitorRowProps> = ({ monitor, showPath, now }) => {
           </span>
         )}
       </th>
-      <td className={styles.stage}>{monitor.stage}</td>
+      <td className={styles.stage}>{STAGE_NAME[monitor.stage]}</td>
       <Count value={monitor.runs} />
       <Count value={monitor.failed} failed />
       <Count value={monitor.abstained} />

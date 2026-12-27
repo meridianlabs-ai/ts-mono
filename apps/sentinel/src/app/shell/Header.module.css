@@ -1,33 +1,74 @@
 .header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem 1rem;
   padding: 0.5rem 1rem;
   background-color: var(--bs-light);
   border-bottom: 1px solid var(--bs-border-color);
 }
 
-.brand {
+/* Where the page in view is. It takes what room the tabs leave, on one line. */
+.trail {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  gap: 0.5rem;
-  flex: 0 0 auto;
+  gap: 0.4rem;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .icon {
+  flex: 0 0 auto;
   font-size: 1.1rem;
 }
 
 .title {
+  flex: 0 0 auto;
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
 }
 
+.title > a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.title > a:hover,
+.part:is(a):hover {
+  text-decoration: underline;
+}
+
+.then {
+  flex: 0 0 auto;
+  color: var(--bs-secondary-color);
+}
+
+/* One part of the trail. Too long for the room there is, it is cut with an
+   ellipsis; its hover tip says the whole of it. */
+.part {
+  flex: 0 1 auto;
+  min-width: 1.5em;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  text-overflow: ellipsis;
+}
+
+/* The parts between the tab and the page in view give way first, down to
+   the ellipsis alone. */
+.middle {
+  flex-shrink: 100;
+}
+
+/* The page in view. */
+.here {
+  font-weight: 600;
+}
+
 .tabs {
-  flex: 1 1 auto;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   gap: 0.25rem;
   font-size: 0.8rem;
 }
@@ -35,6 +76,7 @@
 .tab {
   padding: 0.25rem 0.75rem;
   color: var(--bs-secondary-color);
+  white-space: nowrap;
 }
 
 .tab:hover {
@@ -53,45 +95,20 @@
   background-color: var(--bs-secondary-bg);
 }
 
-.server {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-  font-size: 0.8rem;
-}
+/* In a narrow window the trail has the first line and the tabs the second,
+   which scrolls sideways where they don't all fit. */
+@media (max-width: 767.98px) {
+  .header {
+    flex-wrap: wrap;
+  }
 
-.chip {
-  padding: 1px 6px;
-  border: 1px solid;
-  border-radius: var(--bs-border-radius);
-  font-weight: 600;
-}
+  .trail {
+    flex-basis: 100%;
+  }
 
-.serving {
-  background-color: var(--bs-success-bg-subtle);
-  border-color: var(--bs-success-border-subtle);
-  color: var(--bs-success-text-emphasis);
-}
-
-.outOfService {
-  background-color: var(--bs-danger-bg-subtle);
-  border-color: var(--bs-danger-border-subtle);
-  color: var(--bs-danger-text-emphasis);
-}
-
-/* In dark the chips' backgrounds are VS Code's translucent diff colours, on
-   which the green and red text fall just under 4.5:1; the emphasis colour
-   clears it, and the background and border still say which state it is. */
-:global([data-bs-theme="dark"]) .chip {
-  color: var(--bs-emphasis-color);
-}
-
-.secondary {
-  color: var(--bs-secondary-color);
-}
-
-.mono {
-  font-family: var(--bs-font-monospace);
-  font-size: 0.75rem;
+  .tabs {
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow-x: auto;
+  }
 }

@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { FC } from "react";
 
 import type { DecisionsResponse, StageDecisions } from "../../types/api-types";
+import { STAGE_NAME, STAGE_ORDER } from "../calls/steps";
 import { ConfigCard } from "../configuration/ConfigCard";
 import { useDecisions } from "../server/polled";
 
@@ -20,13 +21,20 @@ import table from "./Tables.module.css";
 const HELP = {
   steps:
     "Steps the sentinel judged at the stage: a request, a reply, one tool call or one tool result. A call has several, so these do not add up to the chart's calls",
-  proceed: "Steps it let go on unchanged",
-  modify: "Steps it changed and let go on",
-  reject: "Steps it rejected",
-  terminate: "Steps it ended the session or sample at",
+  proceed: "Steps the sentinel let continue unchanged",
+  modify: "Steps the sentinel modified, then let continue",
+  reject: "Steps the sentinel rejected",
+  terminate: "Steps where the sentinel stopped the sample or session",
   p50: "Median time to judge a step",
   p95: "95th percentile time to judge a step",
 };
+
+// The stages in the order the sentinel checks them within a call, as the
+// call's page lists them.
+const inCallOrder = (stages: StageDecisions[]): StageDecisions[] =>
+  stages.toSorted(
+    (a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage)
+  );
 
 // Rows drawn while the first answer loads, so the card doesn't jump far.
 const LOADING_ROWS = 2;
@@ -34,7 +42,7 @@ const COLUMNS = 8;
 
 /**
  * The Overview's Decisions card: what the sentinel has decided at each stage
- * it watches since the start, whether it is made of monitors or of one rule.
+ * it checks since the start, whether it is made of monitors or of one rule.
  */
 export const DecisionsCard: FC = () => {
   const { data, failing } = useDecisions();
@@ -45,10 +53,10 @@ export const DecisionsCard: FC = () => {
     <div className={styles.card}>
       <ConfigCard title="Decisions" hint={COUNTED_SINCE} busy={loading}>
         {data === undefined && failing ? (
-          <p className={table.message}>The decisions could not be read.</p>
+          <p className={table.message}>Couldn&apos;t load the decisions.</p>
         ) : data?.stages.length === 0 ? (
           <p className={table.message}>
-            This sentinel watches no stage, so it judges nothing.
+            This sentinel judges no stage of a call.
           </p>
         ) : (
           <>
@@ -118,7 +126,9 @@ const DecisionsTable: FC<DecisionsTableProps> = ({ data, stale }) => (
     </thead>
     <tbody>
       {data
-        ? data.stages.map((row) => <StageRow key={row.stage} row={row} />)
+        ? inCallOrder(data.stages).map((row) => (
+            <StageRow key={row.stage} row={row} />
+          ))
         : Array.from({ length: LOADING_ROWS }, (_, i) => (
             <tr key={i} aria-hidden="true">
               {Array.from({ length: COLUMNS }, (_, j) => (
@@ -144,7 +154,7 @@ const Marked: FC<{ value: number }> = ({ value }) => (
 const StageRow: FC<{ row: StageDecisions }> = ({ row }) => (
   <tr className={clsx(row.steps === 0 && styles.idle)}>
     <th scope="row" className={clsx(styles.stage, table.sticky)}>
-      {row.stage}
+      {STAGE_NAME[row.stage]}
     </th>
     <Count value={row.steps} />
     {/* A step no protocol decided goes on as one decided proceed does. */}

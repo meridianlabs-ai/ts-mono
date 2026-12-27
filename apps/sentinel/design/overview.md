@@ -1,9 +1,9 @@
 # Overview page
 
-Implements "Overview" in inspect_sentinel's `design/health-ui.md`. Its six
+Implements "Overview" in inspect_sentinel's `design/health-ui.md`. Its seven
 sections are built: the in-flight strip, the Calls chart and, under the
-chart in the same card, the judging-time strip, the Monitors table, and the
-Model roles and Endpoints tables. The page is a column of sections. The
+chart in the same card, the judging-time strip, the Decisions table, the
+Monitors table, and the Model roles and Endpoints tables. The page is a column of sections. The
 Model roles and Endpoints cards share a row: Endpoints keeps 400 pixels and
 Model roles takes the rest (`flex: 3 1 720px`, Endpoints `0 1 400px`), so
 its Connections notes have room. The two stack when the row can't hold both
@@ -66,9 +66,12 @@ gridlines; the top sits a little above the highest bucket, so a peak never
 looks cut off.
 
 **The lanes.** Under the area, on the same time axis: terminate as a red
-square, reject as an orange dot (larger when a bucket holds more than one),
-errors as a dark triangle. The shapes differ, so they read without colour.
-The marks are not links yet; the Decisions tab they will lead to isn't built.
+square, reject as an orange circle, errors as a dark triangle, each a small
+outline of one size however many the bucket holds; the readout gives the
+count. The shapes differ, so they read without colour.
+The marks are not links. The Calls page lists the calls the chart counts,
+each with the mark the chart gave it, and what stopped it (see
+`calls.md`).
 
 **Time.** The x-axis labels are clock times in the viewer's own time zone,
 on a 24-hour clock, at round times. The design asks for five labels; they
@@ -118,14 +121,11 @@ last, and Escape hides the box. For screen readers it is a slider whose value
 text is what the box says.
 
 **The window choice** lives in the card, for this visit only: a reload or a
-visit to Configuration and back starts at 1h, as Live / Paused does. Each
+visit to Configuration and back starts at 1h. Each
 window is its own request, so changing it refetches only the calls, not the
 in-flight strip. Until the new window answers, the old window's chart stays,
 faded, as are the call count and legend counts in the header, rather than
-flashing empty. Each window's last answer is kept for the whole visit. While
-Paused, choosing a window shows what that window last had, however old, and
-"Updated" gives its age; a window never fetched on this visit is fetched
-once, so there is something to show.
+flashing empty. Each window's last answer is kept for the whole visit.
 
 **Text alternative.** The chart is an image whose label sums up the window:
 "Calls over the last hour: 285 calls, 1 terminate, 11 rejects, 2 errors.
@@ -202,23 +202,47 @@ doesn't change the strip; while another window loads, or after a failed
 update, the strip and its legend values stay, faded; before the first
 answer the values are grey placeholders, and a dash if there never was one.
 
+## The Decisions table
+
+Between the Calls card and the Monitors table: what the sentinel has
+decided at each stage it judges since the server started
+(`/api/decisions`, `DecisionsCard.tsx`). A sentinel made of one rule has no
+monitors, and this table is where its work shows.
+
+A row for each stage the sentinel checks, in the order a call passes them
+and a call's page lists them, whatever order the server sends: "Tool
+results", "Model input", "Model output", "Tool calls", as every page names
+a stage. The columns: Steps (how many steps the sentinel judged at the
+stage), then Proceed, Modify, Reject and Terminate, the sentinel's own
+names for what it decided, then p50 and p95 of the time to judge a step.
+The Reject and Terminate headers carry the Calls chart's marks, and a
+reject or terminate count above zero is bold. Pointing at the card's title
+says "Counted since the server started; these do not follow the Calls
+chart's window." Each header has a hover tip in plain words. A call has
+several steps, so the counts don't add up to the chart's calls, and the
+Steps tip says so.
+
+A sentinel that judges no stage says "This sentinel judges no stage of a
+call." Before the first answer the card shows two placeholder
+rows. After a failed poll it keeps its rows, faded, under "These counts may
+be out of date: the last update failed."
+
 ## The Monitors table
 
-A card titled "Monitors" under the Calls card, read from `GET /api/monitors`
+A card titled "Monitors" under the Decisions card, read from `GET /api/monitors`
 (`MonitorsResponse`): one row for each monitor instance and stage it watches, in
 the order the server sends, which is the sentinel's configuration order. A
 monitor that watches several stages has a row for each. The rows don't sort.
 
-**Since the server started.** The header says "Since the server started at
-14:02", in local time as the chart says when the server started (with the
-day when that isn't today), and how long ago; pointing at the time gives it
-in UTC. These counts cover the server's whole run; they don't follow the
-Calls chart's window, and changing the window doesn't change them.
+**Since the server started.** These counts cover the server's whole run;
+they don't follow the Calls chart's window, and changing the window doesn't
+change them. Pointing at the card's title says so: "Counted since the
+server started; these do not follow the Calls chart's window."
 
 | Column      | Shows                                                                                                                                                 |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Monitor     | The instance name, and under it the registry name where that differs. Two instances with one name, in different places, each show their path too, as "at outer/suspicion". Pointing at each line says what it is; pointing at the name shows the path |
-| Stage       | The stage watched: `model_input`, `model_output`, `tool_call` or `tool_result`                                                                        |
+| Stage       | The stage watched, named as every page names a stage: "Model input", "Model output", "Tool calls" or "Tool results"                                   |
 | Runs        | Times it ran, however each run ended: the sum of the runs that reported, abstained, failed and were cancelled                                         |
 | Failed      | Runs that raised. Red and bold when not zero                                                                                                          |
 | Abstained   | Runs that returned no report                                                                                                                          |
@@ -274,8 +298,8 @@ scrolled with the arrow keys, with a focus outline.
 A card titled "Model roles" under the Monitors card, read from
 `GET /api/model-roles` (`ModelRolesResponse`): one row for each judge model role,
 in the order the Configuration page lists them, whether or not it has been
-called. Its header says "Since the server started at …", as the Monitors
-card's does, and the counts likewise ignore the Calls chart's window.
+called. Pointing at its title says what the Monitors card's says, and the
+counts likewise ignore the Calls chart's window.
 
 | Column      | Shows                                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------- |
@@ -339,9 +363,8 @@ from the Configuration page's `ModelRolesCard`.
 A card titled "Endpoints" beside the Model roles card, read from
 `GET /api/endpoints` (`EndpointsResponse`): one row for each endpoint monitors may
 call with `fetch`, in the order the Configuration page lists them, whether or
-not it has been called. Its header says "Since the server started at …", as
-the other tables' do; both cards keep it, though side by side they say the
-same, since either may stand alone when they stack.
+not it has been called. Pointing at its title says what the other tables'
+titles say.
 
 | Column   | Shows                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------------- |
@@ -354,17 +377,18 @@ The design asks for p95 only; p50 fits beside it without crowding even at
 the card's least width, and matches the Monitors table, so both are shown.
 
 **When the card shows.** Not at all where the server has no endpoints
-(`endpoints` empty), as the Configuration page leaves out its Endpoints
-card. Not until the first answer either: whether there are endpoints isn't
+(`endpoints` empty); the Configuration page's Endpoints card says "none"
+there. Not until the first answer either: whether there are endpoints isn't
 known until then, and most servers have none, so Model roles takes the row
 while it loads rather than an Endpoints placeholder appearing and going.
 Where the server's host isn't its own (`endpoints` null), the card says
 "Not available for this host", as the Model roles card does, rather than
 being left out, which would read as having no endpoints. Where it has never
-had an answer, it says "The endpoints could not be read."; after a failed
+had an answer, it says "Couldn't load the endpoints."; after a failed
 poll it keeps its rows, faded. A server with no endpoints stays without the card
 after a failed poll, as the endpoints can't change while it runs, so an
-empty list can't go stale; the footer still says "Update failed".
+empty list can't go stale; the footer's chip still reads "Unreachable" once
+the read has failed twice in a row.
 
 **Narrow screens.** The shared frame: the table scrolls sideways in its card
 with the Endpoint column in place, and where it overflows the box is a
@@ -374,13 +398,7 @@ The card is `EndpointUseCard.tsx`, named apart from the Configuration page's
 
 ## Refresh
 
-The strip, the chart and the Monitors, Model roles and Endpoints tables poll every 5 seconds, with the status, and follow
-the footer's Live / Paused control the same way: Paused stops the interval and the
-refetch on focus, reconnect and return to the page; Live fetches at once.
-
-The footer's "Updated Ns ago" gives the age of the oldest data on screen, so
-on Overview it is whichever of the status, the strip, the chart and the
-three tables was fetched longest ago. Normally they are fetched together and read the same.
+The strip, the chart and the Decisions, Monitors, Model roles and Endpoints tables poll every 5 seconds, with the status, and again on focus, reconnect and return to the page. There is no control to stop it.
 
 ## Loading and errors
 
@@ -390,15 +408,14 @@ These hold for the strip and the chart alike.
   empty bar, at the same size as the loaded strip. The chart shows its empty
   frame at full size, so nothing moves when the data comes.
 - **A failed poll after a success**: the last counts stay, in the muted
-  text colour, and the bar fades, as does the chart's drawing. If the
-  status failed too, the footer says "Server unreachable", as on every
-  page; if only the strip's own request failed (an error answer, or an
-  answer of the wrong shape), the footer says "Update failed". No second
-  banner.
+  text colour, and the bar fades, as does the chart's drawing. The
+  footer's chip reads "Unreachable" at once where the status failed too,
+  and where only the strip's own request did (an error answer, or an answer
+  of the wrong shape) once it has failed twice in a row. No second banner.
 - **Never had counts**: a dash in place of each; the chart says "No data";
-  the Monitors card says "The monitors could not be read.", the Model roles
-  card "The model roles could not be read.", the Endpoints card "The
-  endpoints could not be read."
+  the Decisions card says "Couldn't load the decisions.", the Monitors card
+  "Couldn't load the monitors.", the Model roles card "Couldn't load the
+  model roles.", the Endpoints card "Couldn't load the endpoints."
 - **The Monitors table** shows three grey two-line placeholder rows before its first
   answer, and after a failed poll keeps its rows, faded. The Model roles
   table does the same, with one-line rows.

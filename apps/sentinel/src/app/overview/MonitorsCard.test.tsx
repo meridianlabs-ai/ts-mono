@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse, JsonBodyType } from "msw";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -119,8 +113,8 @@ const bars = (row: HTMLElement) =>
     drawn: bar.querySelectorAll("rect").length === 2,
   }));
 const footer = () => screen.getByRole("contentinfo");
-const refresh = () =>
-  within(within(footer()).getByRole("group", { name: "Refresh" }));
+const chip = () =>
+  within(footer()).getByRole("status", { name: "Server" }).textContent;
 const nextPoll = () => advance(POLL_MS);
 
 beforeEach(() => {
@@ -156,7 +150,7 @@ describe("the monitors table", () => {
     const row = rowOf("refusal_check");
     expect(cells(row)).toEqual({
       Monitor: "refusal_checkmy_monitors/refusal_check",
-      Stage: "model_output",
+      Stage: "Model output",
       Runs: "1,230",
       Failed: "3",
       Abstained: "40",
@@ -218,7 +212,7 @@ describe("the monitors table", () => {
     answer(withRows(monitor("idle", { stage: "tool_result" })));
     await renderOverview();
     expect(cells(rowOf("idle"))).toMatchObject({
-      Stage: "tool_result",
+      Stage: "Tool results",
       Runs: "0",
       Failed: "0",
       Abstained: "0",
@@ -419,21 +413,6 @@ describe("polling", () => {
     await nextPoll();
     expect(cells(rowOf("refusal_check")).Runs).toBe("2");
   });
-
-  it("stops while Paused and fetches at once on returning to Live", async () => {
-    const asked = answer(MONITORS, later);
-    await renderOverview();
-    fireEvent.click(refresh().getByRole("button", { name: "Paused" }));
-    await nextPoll();
-    await nextPoll();
-    expect(asked()).toBe(1);
-    expect(cells(rowOf("refusal_check")).Runs).toBe("1,230");
-
-    fireEvent.click(refresh().getByRole("button", { name: "Live" }));
-    await settle();
-    expect(asked()).toBe(2);
-    expect(cells(rowOf("refusal_check")).Runs).toBe("2");
-  });
 });
 
 describe("when the monitors can't be read", () => {
@@ -442,19 +421,13 @@ describe("when the monitors can't be read", () => {
     await renderOverview();
     await nextPoll();
     expect(cells(rowOf("refusal_check")).Runs).toBe("1,230");
-    expect(
-      within(card()).getByText(/before the last update failed/)
-    ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
-    expect(within(footer()).getByRole("status").textContent).toBe(
-      "Update failed"
-    );
+    expect(within(card()).getByText(/may be out of date/)).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
 
     await nextPoll();
     expect(cells(rowOf("refusal_check")).Runs).toBe("2");
-    expect(
-      within(card()).queryByText(/before the last update failed/)
-    ).toBeNull();
+    expect(within(card()).queryByText(/may be out of date/)).toBeNull();
   });
 
   it("says so in the card when it has never had rows", async () => {
@@ -463,9 +436,10 @@ describe("when the monitors can't be read", () => {
     expect(card().getAttribute("aria-busy")).toBe("false");
     expect(within(card()).queryByRole("table")).toBeNull();
     expect(
-      within(card()).getByText("The monitors could not be read.")
+      within(card()).getByText("Couldn't load the monitors.")
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 
   const row = MONITORS.monitors[0]!;
@@ -476,8 +450,9 @@ describe("when the monitors can't be read", () => {
     answer({ malformed: { since: MONITORS.since, monitors: [bad] } });
     await renderOverview();
     expect(
-      within(card()).getByText("The monitors could not be read.")
+      within(card()).getByText("Couldn't load the monitors.")
     ).toBeTruthy();
-    expect(within(footer()).getByText("Update failed")).toBeTruthy();
+    // one failed read of the card's doesn't turn the chip: the card says it
+    expect(chip()).toBe("Serving");
   });
 });

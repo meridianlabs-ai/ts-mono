@@ -19,7 +19,3 @@
 .medium > div > :is(button, a) {
   min-height: calc(26px - 4px);
 }
-
-.small > div > :is(button, a) {
-  min-height: calc(24px - 4px);
-}

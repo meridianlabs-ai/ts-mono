@@ -1,0 +1,25 @@
+/* What the Calls list and a call's page share: a row's mark and why. */
+
+/* The chart's mark for the row, before what it came to. */
+.key {
+  margin-right: 6px;
+  overflow: visible;
+  vertical-align: -1px;
+}
+
+/* What a marked row came to. */
+.marked {
+  font-weight: 600;
+}
+
+/* Why a call was not judged. */
+.reason {
+  color: var(--bs-secondary-color);
+}
+
+/* Why a call was not judged, after that it wasn't. */
+.why {
+  color: var(--bs-secondary-color);
+  font-size: 0.85em;
+  font-weight: 400;
+}

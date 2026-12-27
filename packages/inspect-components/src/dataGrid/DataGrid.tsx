@@ -340,6 +340,10 @@ export interface DataGridProps<TRow extends RowData> {
    *  `role="grid"` container). ag-grid left the grid unnamed; supplying one
    *  lets screen readers announce which grid has focus. */
   ariaLabel?: string;
+  /** Said by the grid's live region in place of its own count of rows and
+   *  sort. For an owner whose rows change without the user asking (a polled
+   *  list), so that it can say the count only when the user changed something. */
+  statusText?: string;
 }
 
 /**
@@ -384,6 +388,7 @@ export function DataGrid<TRow extends RowData>({
   className,
   autoFocus = false,
   ariaLabel,
+  statusText,
 }: DataGridProps<TRow>): ReactElement {
   // Opted out of the compiler; the react-hooks/incompatible-library disable in this file says why.
   "use no memo";
@@ -882,6 +887,18 @@ export function DataGrid<TRow extends RowData>({
       }
       // Enter and Space press a focused button (a column filter's funnel).
       if (isButtonActivation(e)) return;
+      const link =
+        e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (link !== null) {
+        // Enter follows a focused link, as a click on it does.
+        if (e.key === "Enter") return;
+        // Space follows no link, and the selected row may be another row
+        // than the one whose cell holds the link, so it opens nothing.
+        if (e.key === " " && link.getAttribute("role") !== "row") {
+          e.preventDefault();
+          return;
+        }
+      }
 
       const rowCount = rows.length;
       if (rowCount === 0) return;
@@ -965,7 +982,7 @@ export function DataGrid<TRow extends RowData>({
       onKeyDown={handleKeyDown}
     >
       <div className={styles.srStatus} role="status" aria-live="polite">
-        {statusMessage}
+        {statusText ?? statusMessage}
       </div>
       <div
         className={clsx(styles.table, multiline && styles.multiline)}

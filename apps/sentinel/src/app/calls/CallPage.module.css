@@ -1,0 +1,18 @@
+/* A call's page under its title block: its steps at the left and what is
+   known of the call at the right. The page scrolls both. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
+  gap: 1rem;
+  align-items: start;
+  height: 100%;
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+/* In a narrow window the two cards are one column. */
+@media (max-width: 991.98px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
