@@ -177,6 +177,23 @@ describe("apiServer", () => {
       },
     ],
     [
+      "a nested node whose path is no text",
+      {
+        ...CONFIGURATION,
+        sentinel: [
+          {
+            ...sentinelNode("layer", { kind: "protocol" }),
+            children: [
+              {
+                param: "monitors",
+                nodes: [{ ...sentinelNode("inner"), path: 7 }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    [
       "a model setting whose value is text",
       {
         ...CONFIGURATION,

@@ -439,6 +439,7 @@ describe("one task's page", () => {
       "**bold** [go](https://example.com) <img src=x id=planted>"
     );
     expect(region.textContent).toContain("https://example.com/found");
+    expect(region.textContent).toContain("data:image/png;base64,iVBORw0KGgo");
     expect(region.querySelector("a, img, strong")).toBeNull();
     expect(document.getElementById("planted")).toBeNull();
     expect(

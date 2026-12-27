@@ -37,7 +37,7 @@ const COLUMNS: ListColumn<SessionInfo>[] = [
   },
   {
     header: "State",
-    help: "active: a sample or call is in progress now. idle: no sample or call is in progress.",
+    help: "active: a sample is in progress or a call is waiting for the model. idle: no sample is in progress and no call is waiting for the model.",
     kind: "text",
     value: activity,
     cell: (session) => <Activity session={session} />,

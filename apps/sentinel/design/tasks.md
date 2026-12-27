@@ -181,8 +181,8 @@ which run they belong to leaves them until the registration expires). A line
 above the list says so. A sample that isn't running
 shows its position and id alone, in grey and with no chevron, and can't be
 opened. Where the eval finishes a sample that is open, its row stays open
-and says "The server has this sample's description, input and metadata only
-while the eval runs the sample." A folder task's sample the server has no
+and says "The server usually has this sample's description, input and
+metadata only while the eval runs the sample." A folder task's sample the server has no
 details for says "The server doesn't have this sample's description, input
 and metadata." A sample is asked for by its position, and an answer for
 another sample's id is never shown under this one's: it is a failed read,

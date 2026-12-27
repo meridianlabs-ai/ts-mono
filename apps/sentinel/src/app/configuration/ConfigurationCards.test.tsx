@@ -299,6 +299,28 @@ describe("sentinel card", () => {
       "inner/gate",
       ["gate"],
     ],
+    [
+      "the protocol under one of the same name, where only it has the name",
+      [
+        sentinelNode("concurrent", {
+          kind: "protocol",
+          children: [
+            {
+              param: "protocols",
+              nodes: [
+                sentinelNode("concurrent", {
+                  kind: "protocol",
+                  registry_name: "inner_concurrent",
+                  path: "concurrent",
+                }),
+              ],
+            },
+          ],
+        }),
+      ],
+      "concurrent",
+      ["concurrent"],
+    ],
     ["no protocol where none has the name", [inner], "missing", []],
     [
       "no protocol the server gave no name, whatever it is called",

@@ -41,6 +41,14 @@ const COLUMNS: ListColumn<Thing>[] = [
     cell: (thing) => (thing.size === null ? "none" : `${thing.size} units`),
     width: 100,
   },
+  {
+    header: "Took",
+    kind: "duration",
+    value: (thing) => thing.size,
+    cell: () => null,
+    filled: true,
+    width: 100,
+  },
 ];
 
 const THINGS: Thing[] = [
@@ -441,6 +449,20 @@ describe("a column of numbers", () => {
       "is blank",
       "is not blank",
     ]);
+  });
+
+  it("is asked the same of a column of durations, without blank ones where every row has one", () => {
+    render(list(THINGS));
+
+    fireEvent.click(
+      within(header("Took")).getByRole("button", { name: "Filter Took" })
+    );
+
+    expect(
+      [
+        ...screen.getByLabelText<HTMLSelectElement>("Filter operator").options,
+      ].map((option) => option.value)
+    ).toEqual(["=", "!=", "<", "<=", ">", ">=", "between", "not between"]);
   });
 });
 
