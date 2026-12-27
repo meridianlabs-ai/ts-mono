@@ -63,10 +63,10 @@ filter offers the same words:
 | `error` | sentinel error |
 | `provider_error` | provider error |
 | `cut_off` | connection cut off |
-| `replaced_attempt` | replaced by a new attempt |
-| `cancelled` | cancelled |
-| `result_under_review` | refused during review |
-| `expired` | expired |
+| `replaced_attempt` | eval started a new attempt |
+| `cancelled` | eval cancelled the request |
+| `result_under_review` | a person is reviewing a tool result |
+| `expired` | request waited too long |
 | `busy` | server busy |
 | `completed` | sample already ended |
 | `terminated` | run already stopped |

@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { createMemoryRouter } from "react-router";
+import { createHashRouter, createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiServer } from "../../api/api-server";
@@ -102,13 +108,16 @@ const serve = () => {
       HttpResponse.json({ ...ENDED_CALLS, since: since() })
     ),
     http.get("*/api/call", async () => {
+      // What the server running as the request arrived answers, however
+      // late the answer leaves.
+      const after = restarted;
       await wait("call");
       return HttpResponse.json({
         ...CALL,
-        since: since(),
+        since: after ? AFTER : BEFORE,
         call: sessionCall({
           number: 3,
-          call_id: restarted ? "after-restart" : "before-restart",
+          call_id: after ? "after-restart" : "before-restart",
         }),
       });
     }),
@@ -135,6 +144,21 @@ const serve = () => {
   };
 };
 
+// The app at an address in the browser's own address bar, as it is served:
+// the hash router, which a hand-typed address reaches with no word from the
+// app.
+const openAtHash = async (hash: string) => {
+  window.location.hash = hash;
+  const router = createHashRouter(routes);
+  render(<App router={router} />, { wrapper: withProviders(apiServer()) });
+  await settle();
+  return router;
+};
+const typeAddress = async (hash: string) => {
+  window.location.hash = hash;
+  await settle();
+};
+
 const open = async (path: string) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<App router={router} />, { wrapper: withProviders(apiServer()) });
@@ -148,6 +172,10 @@ const unavailable = () => within(main()).queryByText(/is no longer available/);
 // The rows of a session's samples, without the heading row.
 const sampleRows = () =>
   Math.max(within(main()).queryAllByRole("row").length - 1, 0);
+const columns = () =>
+  within(main())
+    .getAllByRole("columnheader")
+    .map((header) => header.getAttribute("aria-sort"));
 const rejectMarks = () =>
   screen
     .getByRole("region", { name: "Calls" })
@@ -163,6 +191,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.location.hash = "";
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -248,5 +277,50 @@ describe("a server that started again", () => {
 
     expect(unavailable()).toBeNull();
     expect(sampleRows()).toBe(2);
+  });
+
+  it("loads each numbered address typed in by hand after the restart was seen", async () => {
+    const the = serve();
+    await openAtHash("#/calls/3");
+    expect(name().textContent).toBe("Call before-restart");
+    the.restart();
+    await advance(POLL_MS);
+    expect(unavailable()).toBeTruthy();
+
+    await typeAddress("#/sessions/3");
+    expect(unavailable()).toBeNull();
+    expect(sampleRows()).toBe(2);
+
+    await typeAddress("#/calls/3");
+    expect(unavailable()).toBeNull();
+    expect(name().textContent).toBe("Call after-restart");
+  });
+
+  it("still has no record at a numbered page of the server before on coming back to it", async () => {
+    const the = serve();
+    const router = await open("/calls/3");
+    await router.navigate("/calls");
+    await settle();
+    the.restart();
+    await advance(POLL_MS);
+
+    await router.navigate(-1);
+    await settle();
+
+    expect(unavailable()).toBeTruthy();
+  });
+
+  it("keeps how a list was sorted", async () => {
+    const the = serve();
+    await open("/sessions");
+    fireEvent.click(within(main()).getByRole("button", { name: "Name" }));
+    await settle();
+    const sorted = columns();
+    expect(sorted).toContain("ascending");
+
+    the.restart();
+    await advance(POLL_MS);
+
+    expect(columns()).toEqual(sorted);
   });
 });

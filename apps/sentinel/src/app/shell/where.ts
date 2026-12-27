@@ -1,6 +1,7 @@
 import type {
   CallResponse,
   SampleResponse,
+  SessionInfo,
   SessionResponse,
   TaskResponse,
 } from "../../types/api-types";
@@ -89,23 +90,28 @@ export const fromOf = (state: unknown): From | null =>
  * One call's page. Opened from the Calls list, it is under that list.
  * Otherwise it is under its session, and its sample for an eval's, where the
  * server still holds the session; and under Calls where it doesn't, or the
- * call is nobody's.
+ * call is nobody's. The server keeps a call's session number after it lets
+ * the session go, so `held` (the sessions it lists, once read) says which.
  */
 export const callWhere = (
   data: CallResponse | undefined,
-  from: From | null
+  from: From | null,
+  held: readonly SessionInfo[] | undefined
 ): Where => {
   const call = data?.call ?? null;
   const last: Part = { label: "Call" };
-  if (from === "calls" || call === null || call.session_number === null) {
+  const session = call?.session_number ?? null;
+  if (
+    from === "calls" ||
+    call === null ||
+    session === null ||
+    held?.some((one) => one.number === session) === false
+  ) {
     return under(CALLS, last);
   }
   return under(
     SESSIONS,
-    {
-      label: sessionOfLabel(call),
-      to: sessionPath(call.session_number),
-    },
+    { label: sessionOfLabel(call), to: sessionPath(session) },
     ...(call.sample_number === null
       ? []
       : [{ label: sampleLabel(call), to: samplePath(call.sample_number) }]),

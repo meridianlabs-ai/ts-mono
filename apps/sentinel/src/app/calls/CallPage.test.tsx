@@ -215,6 +215,20 @@ describe("a call's page", () => {
     expect(currentTab()).toEqual(["Calls"]);
   });
 
+  it("is under Calls where the server has let its session go and still gives the session's number", async () => {
+    answer(CALL);
+    server.use(
+      http.get("*/api/sessions", () =>
+        HttpResponse.json({ ...SESSIONS, sessions: [] })
+      )
+    );
+    await renderPage("3");
+
+    expect(path()).toBeTruthy();
+    expect(trail().textContent).toBe("Sentinel›Calls›Call");
+    expect(currentTab()).toEqual(["Calls"]);
+  });
+
   it("is under Calls where it was opened from the Calls list, and nothing of that is in the address", async () => {
     answer({ ...CALL, call: sampleCall() });
     const router = createMemoryRouter(routes, { initialEntries: ["/calls"] });
@@ -650,7 +664,7 @@ describe("a call's page", () => {
     await renderPage("3");
     expect(
       within(summaryCard()).getByText(
-        "The server kept the first 3 of this call's 40 steps. The counts and scores here are of those alone."
+        "The server kept the first 3 of this call's 40 steps. The counts and scores cover only those steps."
       )
     ).toBeTruthy();
   });
@@ -837,6 +851,11 @@ describe("a call's page", () => {
         HttpResponse.json(
           lists++ === 0 ? ENDED_CALLS : { ...ENDED_CALLS, since: restarted }
         )
+      ),
+      http.get("*/api/sessions", () =>
+        HttpResponse.json(
+          lists === 0 ? SESSIONS : { ...SESSIONS, since: restarted }
+        )
       )
     );
     const router = createMemoryRouter(routes, {
@@ -855,43 +874,55 @@ describe("a call's page", () => {
     expect(name().textContent).toBe("Call exch-81");
   });
 
-  it("never shows the restarted server's call under a row the server before it listed, however the answers are ordered", async () => {
-    const restarted = "2026-06-01T11:00:00Z";
-    let lists = 0;
-    let listed = (): void => undefined;
-    let detailed = (): void => undefined;
-    const list = new Promise<void>((resolve) => (listed = resolve));
-    const detail = new Promise<void>((resolve) => (detailed = resolve));
-    answer(CALL);
-    server.use(
-      http.get("*/api/calls/recent", async () => {
-        if (lists++ === 0) return HttpResponse.json(ENDED_CALLS);
-        await list;
-        return HttpResponse.json({ ...ENDED_CALLS, since: restarted });
-      }),
-      http.get("*/api/call", async () => {
-        await detail;
-        return HttpResponse.json<CallResponse>({ ...CALL, since: restarted });
-      })
-    );
-    const router = createMemoryRouter(routes, { initialEntries: ["/calls"] });
-    render(<App router={router} />, { wrapper: withProviders(apiServer()) });
-    await settle();
+  it.each([
+    ["the list's answer comes first", true],
+    ["the call's answer comes first", false],
+  ])(
+    "never shows the restarted server's call under a row the server before it listed, when %s",
+    async (_, listFirst) => {
+      const noSteps = (): void =>
+        expect(
+          within(main()).queryByRole("region", { name: "Steps" })
+        ).toBeNull();
+      const restarted = "2026-06-01T11:00:00Z";
+      let lists = 0;
+      let listed = (): void => undefined;
+      let detailed = (): void => undefined;
+      const list = new Promise<void>((resolve) => (listed = resolve));
+      const detail = new Promise<void>((resolve) => (detailed = resolve));
+      answer(CALL);
+      server.use(
+        http.get("*/api/calls/recent", async () => {
+          if (lists++ === 0) return HttpResponse.json(ENDED_CALLS);
+          await list;
+          return HttpResponse.json({ ...ENDED_CALLS, since: restarted });
+        }),
+        http.get("*/api/call", async () => {
+          await detail;
+          return HttpResponse.json<CallResponse>({ ...CALL, since: restarted });
+        })
+      );
+      const router = createMemoryRouter(routes, { initialEntries: ["/calls"] });
+      render(<App router={router} />, { wrapper: withProviders(apiServer()) });
+      await settle();
 
-    // the list is being read again when a row of the first server is opened
-    await advance(POLL_MS);
-    await router.navigate("/calls/3");
-    await settle();
-    listed();
-    await settle();
-    detailed();
-    await settle();
+      // the list is being read again when a row of the first server is opened
+      await advance(POLL_MS);
+      await router.navigate("/calls/3");
+      await settle();
+      noSteps();
+      (listFirst ? listed : detailed)();
+      await settle();
+      noSteps();
+      (listFirst ? detailed : listed)();
+      await settle();
 
-    expect(
-      within(main()).getByText("This call is no longer available")
-    ).toBeTruthy();
-    expect(within(main()).queryByRole("region", { name: "Steps" })).toBeNull();
-  });
+      expect(
+        within(main()).getByText("This call is no longer available")
+      ).toBeTruthy();
+      noSteps();
+    }
+  );
 
   it("shows a call of the server that started again where the calls are listed for the first time after it did", async () => {
     const restarted = "2026-06-01T11:00:00Z";
@@ -908,6 +939,9 @@ describe("a call's page", () => {
     server.use(
       http.get("*/api/calls/recent", () =>
         HttpResponse.json({ ...ENDED_CALLS, since: restarted })
+      ),
+      http.get("*/api/sessions", () =>
+        HttpResponse.json({ ...SESSIONS, since: restarted })
       )
     );
     await router.navigate("/calls");

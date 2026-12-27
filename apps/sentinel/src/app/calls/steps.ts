@@ -273,12 +273,12 @@ export const keptNote = (
   const parts = [
     ...(begun > steps.length
       ? [
-          `The server kept the first ${formatCount(steps.length)} of this call's ${plural(begun, "step")}. The counts and scores here are of those alone.`,
+          `The server kept the first ${formatCount(steps.length)} of this call's ${plural(begun, "step")}. The counts and scores cover only those steps.`,
         ]
       : []),
     ...(steps.some((step) => step.monitors.length >= MONITORS_KEPT)
       ? [
-          `The server keeps at most ${formatCount(MONITORS_KEPT)} monitors of a step. A step here has ${formatCount(MONITORS_KEPT)}, so it may have run more, and the scores here leave those out.`,
+          `The server kept ${formatCount(MONITORS_KEPT)} monitor results for one step. It may have omitted others.`,
         ]
       : []),
   ];

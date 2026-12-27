@@ -46,20 +46,32 @@ old server's answer, or the new server's answer for an old number, on the
 page.
 
 **Numbered pages.** A session's, sample's, call's, task's or task sample's
-number means one of them on one server only. The app remembers which server
-was being read when each page in the browser's history was first shown. A
-numbered page first shown on a server that has since started again asks
-nothing and says the record is no longer available, as do the Back and
-Forward buttons returning to it: its number is another's now. A page first
-shown after the restart was seen loads what the server has at that number.
-That covers an address pasted in or bookmarked, and a row of a list read
-from the new server.
+number means one of them on one server only. Each place in the browser's
+history is marked with the server being read when the place was first
+shown. The mark is in what the router carries at that place (its `state`),
+never in the address and never in storage, and the app puts it there itself
+(`App.tsx`), so every place gets one however it was reached. A numbered
+page whose mark is of a server that has since started again asks nothing
+and says the record is no longer available. That is the page that was open
+when the restart was seen, and any earlier one the Back and Forward buttons
+return to: its number is another's now. A place first shown after the
+restart was seen is marked with the new server and loads what that server
+has at the number. That covers a row of a list read from the new server,
+and an address typed, pasted or bookmarked, including one typed over a page
+that says its record is no longer available. A mark also names the page
+load that made it. After a reload the app counts its servers from 1 again,
+so a mark from before the reload is ignored and the page loads from the
+server now read.
+
+A start time that doesn't read as a time is no sign of another server: two
+such answers, or one beside a time that does read, count as the same
+server.
 
 **What this doesn't catch.** A restart is seen only when an answer shows
 it. A numbered address opened in the moment after a restart, before any
-answer has shown it, is treated as opened on the old server and says the
-record is no longer available; opening it again loads it. A reload always
-starts clean.
+answer has shown it, is marked as opened on the old server and says the
+record is no longer available once the restart is seen; opening it again
+loads it. A reload always starts clean.
 
 ## The list
 
@@ -89,7 +101,7 @@ so a row doesn't move as the page updates.
 | Samples | How many samples the eval's task has; a dash for an agent, and where the server no longer knows | `samples` |
 | Calls | How many of its calls ended | `calls` |
 | Rejects | How many of those the sentinel rejected, or rejected a step of | `rejected` |
-| Terminates | How many of those ended with `terminate`: the call the sentinel ended the sample or session at, and every later call the sentinel refused because that sample or session had already ended. An agent the sentinel stopped that makes two more calls counts three | `terminated` |
+| Terminates | How many of those ended with `terminate`: the call the sentinel ended the sample or session at, every later call the sentinel refused because that sample or session had already ended, and a call still waiting for the model when the eval ended the sample. An agent the sentinel stopped that makes two more calls counts three | `terminated` |
 | Errors | How many of those the sentinel failed to judge | `errors` |
 | In progress | An eval: the samples it is running now. An agent, and an eval running a task from the tasks folder (whose samples the server doesn't count): its calls waiting for the model's reply now | `in_progress` |
 | Started | When the eval registered its task, or the agent's first call ended | `started` |

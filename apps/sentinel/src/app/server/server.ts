@@ -39,14 +39,31 @@ export interface Server {
   serving: () => Serving;
   subscribe: (onChange: () => void) => () => void;
   /**
-   * Which server the page at one place in the browser's history was opened
-   * on: the one serving as it is first asked, and that one from then on.
+   * What the router should carry at a place in the browser's history so that
+   * the place says which server it was opened on, given what it carries now.
+   * Null where it says so already.
    */
-  openedOn: (historyKey: string) => number;
+  marked: (carried: unknown) => unknown;
+  /**
+   * Which server a place in the browser's history was opened on, read from
+   * what the router carries there. Null where it doesn't say, as for an
+   * address typed, pasted or reloaded, which is read from the server now.
+   */
+  openedOn: (carried: unknown) => number | null;
 }
 
-const sameInstant = (one: string, other: string): boolean =>
-  Date.parse(one) === Date.parse(other);
+// Two answers give the same instant where they are written alike or read as
+// the same time. One that doesn't read as a time says nothing either way, so
+// it is no sign of another server.
+const sameInstant = (one: string, other: string): boolean => {
+  if (one === other) return true;
+  const first = Date.parse(one);
+  const second = Date.parse(other);
+  return Number.isNaN(first) || Number.isNaN(second) || first === second;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
 /**
  * The one place that knows which server the page reads. The first answer
@@ -54,6 +71,10 @@ const sameInstant = (one: string, other: string): boolean =>
  * that gives another instant is of a server that started again: everything
  * read so far is put aside with its query client, a new client begins, and
  * the answer itself is refused, as is every answer to a request made before.
+ *
+ * Each place in the browser's history is marked with the server it was
+ * opened on, in what the router carries there, so that a numbered page of an
+ * earlier server is known as one however it is come back to.
  */
 export const createServer = (
   api: SentinelUiApi,
@@ -61,7 +82,9 @@ export const createServer = (
 ): Server => {
   let serving: Serving = { visit: 1, client: newClient() };
   let began = new Map<Kind, string>();
-  const opened = new Map<string, number>();
+  // This page load, which a mark made before a reload doesn't share: the
+  // servers are counted from 1 again then.
+  const load = `${Date.now()}-${Math.random()}`;
   const listeners = new Set<() => void>();
 
   const startedAgain = (kind: Kind, at: string): void => {
@@ -93,6 +116,12 @@ export const createServer = (
     };
 
   const since = (answer: { since: string }): string => answer.since;
+
+  const openedOn = (carried: unknown): number | null => {
+    if (!isRecord(carried) || !isRecord(carried.opened)) return null;
+    const { load: markedIn, visit } = carried.opened;
+    return markedIn === load && typeof visit === "number" ? visit : null;
+  };
 
   return {
     api: {
@@ -137,11 +166,13 @@ export const createServer = (
         listeners.delete(onChange);
       };
     },
-    openedOn: (historyKey) => {
-      const known = opened.get(historyKey);
-      if (known !== undefined) return known;
-      opened.set(historyKey, serving.visit);
-      return serving.visit;
+    marked: (carried) => {
+      if (openedOn(carried) !== null) return null;
+      return {
+        ...(isRecord(carried) ? carried : {}),
+        opened: { load, visit: serving.visit },
+      };
     },
+    openedOn,
   };
 };

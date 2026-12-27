@@ -1028,19 +1028,28 @@ const TASK_ROUTE: Record<TaskSource, string> = {
 };
 
 /**
- * How long a request may go unanswered before it counts as failed. A server
- * that holds a connection open and says nothing would otherwise leave the
- * page showing its last answer as current.
+ * How long a request may take, from asking to the end of the answer's body,
+ * before it counts as failed. A server that holds a connection open and says
+ * nothing, or begins an answer and never finishes it, would otherwise leave
+ * the page showing its last answer as current.
  */
 export const REQUEST_TIMEOUT_MS = 10_000;
 
-const withinTheTimeout = async (
-  request: (signal: AbortSignal) => Promise<Response>
-): Promise<Response> => {
+// The race, and not the signal alone, ends the wait: a body that isn't read
+// from the network doesn't stop when the request is aborted.
+const withinTheTimeout = async <T>(
+  answer: (signal: AbortSignal) => Promise<T>
+): Promise<T> => {
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      abort.abort();
+      reject(new DOMException("The request timed out", "TimeoutError"));
+    }, REQUEST_TIMEOUT_MS);
+  });
   try {
-    return await request(abort.signal);
+    return await Promise.race([answer(abort.signal), late]);
   } finally {
     clearTimeout(timer);
   }
@@ -1054,17 +1063,20 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
     isT: (value: unknown) => value is T,
     tidy: (body: unknown) => unknown = (body) => body
   ): Promise<T> => {
-    const response = await withinTheTimeout((signal) =>
-      fetchFn(path, { credentials: "same-origin", signal })
-    );
-    if (!response.ok) {
-      throw new ApiError(
-        response.status,
-        response.statusText || `Request failed: ${response.status}`
-      );
-    }
-    const read: unknown = await response.json().catch(() => {
-      throw new UnexpectedResponseError(`Response from ${path} is not JSON`);
+    const read = await withinTheTimeout(async (signal): Promise<unknown> => {
+      const response = await fetchFn(path, {
+        credentials: "same-origin",
+        signal,
+      });
+      if (!response.ok) {
+        throw new ApiError(
+          response.status,
+          response.statusText || `Request failed: ${response.status}`
+        );
+      }
+      return response.json().catch(() => {
+        throw new UnexpectedResponseError(`Response from ${path} is not JSON`);
+      });
     });
     const body = tidy(read);
     if (!isT(body)) {

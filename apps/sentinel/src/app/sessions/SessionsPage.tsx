@@ -80,7 +80,7 @@ const COLUMNS: ListColumn<SessionInfo>[] = [
   ...countColumns<SessionInfo>({
     calls: "Calls that ended",
     terminates:
-      "Calls where the sentinel ended the sample or session, and every later call the sentinel refused because that sample or session had already ended",
+      "Calls where the sentinel ended the sample or session, later calls the sentinel refused because that sample or session had already ended, and calls still waiting for the model when the eval ended the sample",
   }),
   {
     header: "In progress",

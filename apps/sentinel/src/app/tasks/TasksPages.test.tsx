@@ -759,7 +759,7 @@ describe("one task's page", () => {
       ).toBeTruthy();
     });
 
-    it("keeps what it read of the open sample while its row is scrolled out of the list and back", async () => {
+    it("keeps what it read of the open sample while its row is long scrolled out of the list, and back", async () => {
       many();
       await renderAt("/tasks/file/1?sample=1");
       await advance(100);
@@ -772,6 +772,8 @@ describe("one task's page", () => {
       server.use(http.get("*/api/task/sample", () => HttpResponse.error()));
       await scrollTo(500 * 72);
       expect(listed().some((row) => /sample-1(?!\d)/.test(row))).toBe(false);
+      // longer than anything read is kept once nothing on the page reads it
+      await advance(10 * 60_000);
       await scrollTo(0);
 
       expect(listed()[0]).toContain("sample-1");
@@ -822,6 +824,8 @@ describe("one task's page", () => {
           samples: task.samples.map((sample) => ({
             ...sample,
             details: false,
+            description: null,
+            input: null,
           })),
         },
       },
@@ -840,6 +844,11 @@ describe("one task's page", () => {
     });
     await advance(POLL_MS);
 
+    expect(
+      screen.queryByText(
+        "Couldn't update the task. These samples may be out of date."
+      )
+    ).toBeNull();
     const row = samples()[0] ?? document.body;
     expect(within(row).getByRole("button").getAttribute("aria-expanded")).toBe(
       "true"

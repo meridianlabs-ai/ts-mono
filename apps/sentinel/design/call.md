@@ -121,12 +121,11 @@ a value. A row with nothing to say is left out.
 
 The server keeps a call's first 32 steps and a step's first 20 monitors.
 Where the call had more steps, the card says so under its rows ("The server
-kept the first 32 of this call's 40 steps. The counts and scores here are
-of those alone."), since Steps and Highest monitor scores count only what
+kept the first 32 of this call's 40 steps. The counts and scores cover
+only those steps."), since Steps and Highest monitor scores count only what
 was kept. The server doesn't say how many monitors a step ran, so where a
-step has 20 the card says what it can: "The server keeps at most 20
-monitors of a step. A step here has 20, so it may have run more, and the
-scores here leave those out."
+step has 20 the card says what it can: "The server kept 20 monitor results
+for one step. It may have omitted others."
 
 The judging time is in the title block alone.
 

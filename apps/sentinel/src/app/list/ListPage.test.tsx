@@ -462,8 +462,11 @@ describe("a list's filters", () => {
 
     filterSize("50");
 
+    // not the grid's announcement alone, which nobody sees
     expect(
-      within(grid()).getAllByText("No things pass the column filters.")
-    ).not.toHaveLength(0);
+      within(grid())
+        .getAllByText("No things pass the column filters.")
+        .filter((said) => said.closest('[role="status"]') === null)
+    ).toHaveLength(1);
   });
 });

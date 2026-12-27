@@ -9,6 +9,7 @@ import {
   refusedCall,
   SAMPLE,
   sampleCall,
+  SESSIONS,
 } from "../../test/fixtures";
 
 import {
@@ -21,6 +22,8 @@ import {
   tabWhere,
   Where,
 } from "./where";
+
+const HELD = SESSIONS.sessions;
 
 const said = (where: Where): string =>
   where.parts
@@ -62,21 +65,35 @@ describe("where a page is", () => {
     ["a sample not read yet", sampleWhere(undefined), "[Sessions] › Sample"],
     [
       "a sample's call",
-      callWhere({ ...CALL, call: sampleCall() }, null),
+      callWhere({ ...CALL, call: sampleCall() }, null, HELD),
       "[Sessions] › [weather_report] › [Sample 4] › Call",
     ],
     [
       "an agent's call",
-      callWhere(CALL, null),
+      callWhere(CALL, null, HELD),
       "[Sessions] › [opening:997d1260] › Call",
     ],
-    ["a call opened from Calls", callWhere(CALL, "calls"), "[Calls] › Call"],
     [
-      "nobody's call",
-      callWhere({ ...NO_CALL, call: refusedCall() }, null),
+      "a call whose session isn't known to be held yet",
+      callWhere(CALL, null, undefined),
+      "[Sessions] › [opening:997d1260] › Call",
+    ],
+    [
+      "a call whose session the server has let go",
+      callWhere(CALL, null, []),
       "[Calls] › Call",
     ],
-    ["a call not held", callWhere(NO_CALL, null), "[Calls] › Call"],
+    [
+      "a call opened from Calls",
+      callWhere(CALL, "calls", HELD),
+      "[Calls] › Call",
+    ],
+    [
+      "nobody's call",
+      callWhere({ ...NO_CALL, call: refusedCall() }, null, HELD),
+      "[Calls] › Call",
+    ],
+    ["a call not held", callWhere(NO_CALL, null, HELD), "[Calls] › Call"],
     ["an address that is no number", nowhere("sample"), "[Sessions] › Sample"],
   ])(
     "says the trail to %s, every part but the last a link",
@@ -86,8 +103,8 @@ describe("where a page is", () => {
   );
 
   it("lights the tab the trail starts at", () => {
-    expect(callWhere(CALL, null).tab).toBe("/sessions");
-    expect(callWhere(CALL, "calls").tab).toBe("/calls");
+    expect(callWhere(CALL, null, HELD).tab).toBe("/sessions");
+    expect(callWhere(CALL, "calls", HELD).tab).toBe("/calls");
   });
 });
 

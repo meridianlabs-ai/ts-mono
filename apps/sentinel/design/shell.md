@@ -36,7 +36,7 @@ call, a task) the lit tab is marked `aria-current="true"`, not "page". The word 
 | A sample | Sentinel › Sessions › weather_report › Sample 4 |
 | A call, opened from its session's or its sample's page, or at an address opened afresh | Sentinel › Sessions › weather_report › Sample 4 › Call (an agent's: Sentinel › Sessions › opening:997d1260 › Call) |
 | A call opened from the Calls list | Sentinel › Calls › Call |
-| A call whose session the server no longer holds, or that is nobody's | Sentinel › Calls › Call |
+| A call whose session the server no longer lists, or that is nobody's | Sentinel › Calls › Call |
 | A task, from the tasks folder or registered by an eval | Sentinel › Tasks › swe_fix |
 
 - The tab that is lit is the one the trail starts at, so a call opened from
@@ -49,8 +49,10 @@ call, a task) the lit tab is marked `aria-current="true"`, not "page". The word 
   history entry, keep it.
 - The names in a trail are the ones the pages already show: a session's task
   or "opening:997d1260", "Sample" and the sample's id. They come from the
-  same answer the page itself reads, so the trail asks the server nothing
-  more. Until that answer arrives, and where the server holds nothing of the
+  same answer the page itself reads. A call's trail also reads the list of
+  sessions: the server gives a call its session's number even after it has
+  let the session go, and a session the list doesn't have is not linked
+  (the call is then under Calls). Until that answer arrives, and where the server holds nothing of the
   number, the last part reads "Session", "Sample" or "Call". A task the
   server left out reads "task not shown".
 - A name too long for the window is cut with an ellipsis and shown whole in
@@ -134,7 +136,8 @@ A list is `list/ListPage.tsx`, top to bottom:
   it was. Two sessions' lists have different ids and share nothing. This is
   kept in memory for as long as the page is open: a reload starts every list
   again unsorted, unfiltered and at the top. A server that starts again
-  clears none of it. The place scrolled to is a distance from the top, so
+  clears none of it: the store sits above the part of the app that is drawn
+  again then (`server/ServerProvider.tsx`). The place scrolled to is a distance from the top, so
   rows that arrived meanwhile push it down by their height. It is put
   back once the rows have arrived, however long the server takes. The app keeps
   all of this in one store (`shell/componentState.ts`), given to the shared
@@ -235,9 +238,11 @@ is often on this machine, and a read that isn't tried can't fail, which
 would leave the chip green over a server that has stopped. An answer from a
 server that started at another time throws away everything read from the
 server before (`sessions.md`, "A server that starts again"). A request the
-server hasn't answered within 10 seconds counts as failed
-(`REQUEST_TIMEOUT_MS` in `api/api-server.ts`), so a server that takes
-requests and says nothing turns the chip red like one that refuses them. There is no
+server hasn't answered in full within 10 seconds counts as failed
+(`REQUEST_TIMEOUT_MS` in `api/api-server.ts`). The 10 seconds run from the
+request to the end of the answer's body, so a server that takes requests
+and says nothing, or begins an answer and never finishes it, turns the chip
+red like one that refuses them. There is no
 control to stop this and no "Updated Ns ago": the chip is the one signal of
 whether what is on screen is current.
 

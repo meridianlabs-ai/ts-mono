@@ -5,7 +5,13 @@ import { Link, useLocation, useMatches } from "react-router";
 import { Icon } from "@tsmono/react/icons";
 
 import type { TaskSource } from "../../types/api-types";
-import { useCall, useSample, useSession, useTask } from "../server/polled";
+import {
+  useCall,
+  useSample,
+  useSession,
+  useSessions,
+  useTask,
+} from "../server/polled";
 import { pageNumber } from "../sessions/sessions";
 import { taskOf } from "../tasks/tasks";
 
@@ -100,7 +106,8 @@ const SampleBar: FC<{ number: number }> = ({ number }) => (
 
 const CallBar: FC<{ number: number }> = ({ number }) => {
   const from = fromOf(useLocation().state);
-  return <Bar where={callWhere(useCall(number).data, from)} />;
+  const held = useSessions().data?.sessions;
+  return <Bar where={callWhere(useCall(number).data, from, held)} />;
 };
 
 const TaskBar: FC<{ registered: TaskSource; number: number }> = ({

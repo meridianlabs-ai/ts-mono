@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   AGENT_SESSION,
@@ -37,7 +37,11 @@ import {
 } from "../test/fixtures";
 import { server } from "../test/setup-msw";
 
-import { apiServer, UnexpectedResponseError } from "./api-server";
+import {
+  apiServer,
+  REQUEST_TIMEOUT_MS,
+  UnexpectedResponseError,
+} from "./api-server";
 
 type Counted = "calls" | "terminate" | "reject" | "errors" | "judged";
 
@@ -59,6 +63,35 @@ describe("apiServer", () => {
   it("rejects a body that is not a status", async () => {
     server.use(http.get("*/api/status", () => HttpResponse.json({ nope: 1 })));
     await expect(apiServer().getStatus()).rejects.toThrow();
+  });
+
+  it("fails a request whose answer begins and is never finished", async () => {
+    vi.useFakeTimers();
+    try {
+      // The headers arrive, and of the body only its first byte.
+      const begun: typeof fetch = () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({
+              start: (controller) => {
+                controller.enqueue(new TextEncoder().encode("{"));
+              },
+            })
+          )
+        );
+      let failed = false;
+      apiServer(begun)
+        .getStatus()
+        .catch(() => {
+          failed = true;
+        });
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1);
+      expect(failed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(failed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("asks with a relative path, so the app works under any base", async () => {

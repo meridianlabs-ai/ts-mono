@@ -232,19 +232,19 @@ describe("keptNote", () => {
       "that the steps are the first of more",
       40,
       [{}, {}],
-      "The server kept the first 2 of this call's 40 steps. The counts and scores here are of those alone.",
+      "The server kept the first 2 of this call's 40 steps. The counts and scores cover only those steps.",
     ],
     [
       "that a step has as many monitors as the server keeps",
       1,
       [{ monitors: twenty }],
-      "The server keeps at most 20 monitors of a step. A step here has 20, so it may have run more, and the scores here leave those out.",
+      "The server kept 20 monitor results for one step. It may have omitted others.",
     ],
     [
       "both",
       3,
       [{ monitors: twenty }],
-      "The server kept the first 1 of this call's 3 steps. The counts and scores here are of those alone. The server keeps at most 20 monitors of a step. A step here has 20, so it may have run more, and the scores here leave those out.",
+      "The server kept the first 1 of this call's 3 steps. The counts and scores cover only those steps. The server kept 20 monitor results for one step. It may have omitted others.",
     ],
   ])("says %s", (_, begun, steps, text) => {
     expect(
