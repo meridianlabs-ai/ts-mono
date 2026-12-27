@@ -806,6 +806,25 @@ describe("one task's page", () => {
       expect(tops.length).toBeGreaterThan(away);
       expect(last(tops)).toBe(0);
     });
+
+    it("scrolls to a sample clicked below the open one, which closes above it, and not to one clicked above", async () => {
+      const tops = many();
+      await renderAt("/tasks/file/1");
+      await advance(100);
+
+      fireEvent.click(sampleButtons()[0] ?? document.body);
+      await advance(100);
+      const opened = tops.length;
+      fireEvent.click(sampleButtons()[2] ?? document.body);
+      await advance(100);
+      expect(tops.length).toBeGreaterThan(opened);
+      expect(sampleButtons()[2]?.getAttribute("aria-expanded")).toBe("true");
+
+      const below = tops.length;
+      fireEvent.click(sampleButtons()[1] ?? document.body);
+      await advance(100);
+      expect(tops).toHaveLength(below);
+    });
   });
 
   it("keeps an eval's sample open once the eval has finished it, and says why its details are gone", async () => {

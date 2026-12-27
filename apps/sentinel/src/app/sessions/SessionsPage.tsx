@@ -23,7 +23,7 @@ const active = (session: SessionInfo): number | null =>
 const COLUMNS: ListColumn<SessionInfo>[] = [
   {
     header: "Name",
-    help: "The page names an eval's session by its task and an agent's session by a short id.",
+    help: 'The page names an eval\'s session by its task and an agent\'s session by a short id: "session:" where the agent\'s caller named the session, "opening:" where the server tells it apart by how its conversation opens.',
     kind: "text",
     value: sessionText,
     cell: (session) => (

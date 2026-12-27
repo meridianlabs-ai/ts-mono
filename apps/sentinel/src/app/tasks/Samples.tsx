@@ -229,24 +229,33 @@ export const Samples: FC<{
   // A sample the address names that is neither was arrived at by a link, and
   // is scrolled to. The click is forgotten as the address moves on: where it
   // came from once the address is where it led, and all of it once the
-  // address is anywhere else.
+  // address is anywhere else. A click that closes an open sample above the
+  // one it opens takes that sample's height from above the clicked row, so
+  // that one click is scrolled to after all (`follow`).
   const [clicked, setClicked] = useState<{
     from: number | null;
     to: number | null;
+    follow: boolean;
   } | null>(null);
   if (clicked !== null) {
     if (open === clicked.to) {
-      if (clicked.from !== clicked.to) setClicked({ from: open, to: open });
+      if (clicked.from !== clicked.to)
+        setClicked({ from: open, to: open, follow: clicked.follow });
     } else if (open !== clicked.from) {
       setClicked(null);
     }
   }
   const byClick =
     clicked !== null && (open === clicked.from || open === clicked.to);
-  const reveal = byClick ? null : open;
+  const reveal =
+    byClick && !(clicked.follow && open === clicked.to) ? null : open;
 
   const toggle = (number: number): void => {
-    setClicked({ from: open, to: open === number ? null : number });
+    setClicked({
+      from: open,
+      to: open === number ? null : number,
+      follow: open !== null && open < number,
+    });
     setParams(
       (now) => {
         const next = new URLSearchParams(now);

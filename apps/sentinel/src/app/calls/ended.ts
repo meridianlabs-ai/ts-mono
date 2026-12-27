@@ -73,7 +73,7 @@ const REASON: Record<
   string
 > = {
   unreadable: "request or reply unreadable",
-  unregistered: "server couldn't verify the request",
+  unregistered: "eval didn't register the sample",
   judging_timeout: "judging timed out",
   client_timeout: "client timed out",
   error: "sentinel error",

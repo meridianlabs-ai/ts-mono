@@ -153,7 +153,9 @@ export const emptyStage = (
   // stage after the last one shown can have steps that were left out.
   const later = steps.some((step) => place(step.stage) > place(stage));
   if (cut && !later)
-    return `The server kept only this call's first ${plural(steps.length, "step")}, and none of them is at this stage.`;
+    return steps.length === 1
+      ? "The server kept only this call's first step, and it isn't at this stage."
+      : `The server kept only this call's first ${formatCount(steps.length)} steps, and none of them is at this stage.`;
   if (
     call.outcome === "terminate" &&
     call.stopped_at !== null &&

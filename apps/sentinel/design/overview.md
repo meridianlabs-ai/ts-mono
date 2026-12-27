@@ -229,7 +229,7 @@ be out of date: the last update failed."
 
 ## The Monitors table
 
-A card titled "Monitors" under the Calls card, read from `GET /api/monitors`
+A card titled "Monitors" under the Decisions card, read from `GET /api/monitors`
 (`MonitorsResponse`): one row for each monitor instance and stage it watches, in
 the order the server sends, which is the sentinel's configuration order. A
 monitor that watches several stages has a row for each. The rows don't sort.

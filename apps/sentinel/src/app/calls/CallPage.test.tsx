@@ -560,6 +560,29 @@ describe("a call's page", () => {
     expect(count()?.textContent).toBe("5 steps");
   });
 
+  it("says where the sentinel stopped the run, for a call that ended as a terminate", async () => {
+    answer({
+      ...CALL,
+      call: sessionCall({
+        outcome: "terminate",
+        mark: "terminate",
+        stopped_at: "model_input",
+        decided_by: "gate",
+      }),
+      steps: [callStep({ action: "terminate", decided_by: "gate" })],
+    });
+    await renderPage("3");
+
+    expect(summary()).toEqual(
+      expect.arrayContaining([
+        ["Outcome", "terminate"],
+        ["Stopped at", "Model input"],
+        ["Protocol", "gate"],
+      ])
+    );
+    expect(summary().map(([label]) => label)).not.toContain("Rejected at");
+  });
+
   it.each<[string, Partial<EndedCall>, CallResponse["steps"], string[][]]>([
     [
       "the sentinel stopped the run at the request",

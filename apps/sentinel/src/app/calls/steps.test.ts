@@ -169,7 +169,7 @@ describe("emptyStage", () => {
       "tool_call",
       [{}],
       facts({}, { cut: true }),
-      "The server kept only this call's first 1 step, and none of them is at this stage.",
+      "The server kept only this call's first step, and it isn't at this stage.",
     ],
     [
       "a stage before a step shown, where more were started",

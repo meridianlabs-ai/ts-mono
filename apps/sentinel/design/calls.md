@@ -28,7 +28,7 @@ Overview's in-flight strip counts those.
 | Outcome | How the call ended, one of six (below), with the Calls chart's mark beside it and in bold where the chart marks the call; a hover tip explains it | `outcome`, `mark`, `rejected_steps` |
 | Stage | The stage of the step that ended the run, or, for a call that went on, of the first step rejected, in words ("Tool calls"); a dash for a `terminate` that no step of the call made; for an error or a call that was not judged, the stage of the last step started; a dash where there was none | `stopped_at`, `stage` |
 | Protocol | The protocol that ended the run or rejected that step; a dash where there was none, or no protocol returned the decision | `decided_by` |
-| Top score | The highest score a configured monitor (one the Monitors page lists) gave a step in the call, to two places, a replaced step's included; a dash where none gave one | `top_score` |
+| Top score | The highest score a configured monitor (one the Overview's Monitors table lists) gave a step in the call, to two places, a replaced step's included; a dash where none gave one | `top_score` |
 | Reason | Why a call was not judged, in words (below); a dash for a judged call, and where the server gives no particular reason | `outcome`, `reason` |
 | Judging time | How long the sentinel spent judging the call; a dash where the chart counts none | `judging_time` |
 | Call | The call's id in the record log; a dash where the server sent none | `call_id` |
@@ -57,7 +57,7 @@ filter offers the same words:
 | Server's `reason` | Shown |
 |---|---|
 | `unreadable` | request or reply unreadable |
-| `unregistered` | server couldn't verify the request |
+| `unregistered` | eval didn't register the sample |
 | `judging_timeout` | judging timed out |
 | `client_timeout` | client timed out |
 | `error` | sentinel error |

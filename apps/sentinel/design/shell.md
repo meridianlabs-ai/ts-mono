@@ -126,32 +126,12 @@ A list is `list/ListPage.tsx`, top to bottom:
   is among or is not among the ones named, with "is" offered first, and the
   value box lists the values to pick from. It is the shared filter's text
   box with its suggestions, as the shared grid has no list of its own to
-  pick from. The columns' filters and the page's own filter work together: a
-  row shows where it passes all of them. Where none does, the grid says so,
-  and names the filters that hide the rows: the page's own, the columns', or
-  both.
-- A sort and the filters stay as they are while the page updates.
-- **A list is as the reader left it.** Each list has an id that says what it
-  lists: `sessions`, `calls`, `tasks`, `session/8/samples`,
-  `session/8/calls`, `sample/5/calls`. Its sort, its column filters and how
-  far it was scrolled are kept under that id, so opening a row's page and
-  coming back, by the browser's Back, the trail or a tab, shows the list as
-  it was. Two sessions' lists have different ids and share nothing. This is
-  kept in memory for as long as the page is open: a reload starts every list
-  again unsorted, unfiltered and at the top. A server that starts again
-  clears none of it: the store sits above the part of the app that is drawn
-  again then (`server/ServerProvider.tsx`). The place scrolled to is a distance from the top, so
-  rows that arrived meanwhile push it down by their height. It is put
-  back once the rows have arrived, however long the server takes. The app keeps
-  all of this in one store (`shell/componentState.ts`), given to the shared
-  components at the root; the shared grid's scrolling is put back by the
-  shared `useStatefulScrollPosition`.
-- Columns can be made wider or narrower, down to 64 pixels, and dragged
-  into another order, as in the shared grid. Neither is remembered once the
-  page is left.
+  pick from. A row shows where it passes every column's filter. Where none
+  does, the grid says "No calls pass the column filters." (with the list's
+  own word for its rows).
 - **What a screen reader hears.** The grid says how many rows are showing,
   and the sort, when the rows first load and whenever the reader sorts,
-  filters or changes the page's own filter. It does not say it again as rows
+  or filters. It does not say it again as rows
   arrive with the page's updates, which would be every few seconds. The
   wrapper gives the shared grid these words through its `statusText`.
 - A row is one line of fixed height. Text too long for its cell is cut with
@@ -175,7 +155,7 @@ its own header ("5 steps", or "First 32 of 40 steps"; see `call.md`).
 | Case | Reads |
 |---|---|
 | Every row the server has is listed | "212 sessions", "1 call" |
-| A filter hides some | "Showing 40 of 500 calls", and a "Clear filters" link while a column is filtered. The link is never shown without the count beside it |
+| A filter hides some | "Showing 40 of 500 calls", and a "Clear filters" button while a column is filtered. The button is never shown without the count beside it |
 | The server has had more than it keeps | "Latest 500 of 1,912 calls" |
 | A session's or a sample's page, where the server has had more of its rows than it keeps | "Latest 50 of this session's 58 calls" |
 | An eval's session, where the server says how many runs it is to make | "6 of 40 sample runs" |
@@ -186,14 +166,14 @@ its own header ("5 steps", or "First 32 of 40 steps"; see `call.md`).
   are in the record log where the server writes one.
 - The count is never a row of figures: totals of rejects, terminates and
   errors are in the page's title block, and what is in progress is a column.
-- The count's side holds no control but the "Clear filters" link: what a
+- The count's side holds no control but the "Clear filters" button: what a
   list shows is chosen in its columns' filters.
 - The page renders the count through a portal into the footer (`PageCount`
   in `shell/pageCount.tsx`); the shell hands the footer's element to the
   pages through a context. A page with no rows puts nothing there.
 - Under 992px the host and address give way, and under 576px the uptime.
   Under 576px the count's side also wraps: the count keeps its whole width,
-  and the "Clear filters" link goes to a line of its own before the count is
+  and the "Clear filters" button goes to a line of its own before the count is
   cut.
 
 ## The title block

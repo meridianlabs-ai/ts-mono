@@ -122,10 +122,10 @@ One page holds everything about a task, its samples included. There is no
 separate page for a sample.
 
 A title block (see "The title block" in `shell.md`) with the task's name,
-then "Task · from /srv/sentinel/tasks/weather.yaml" (the file's path, with
+then "Task from /srv/sentinel/tasks/weather.yaml" (the file's path, with
 a button beside it that copies the whole path; a path too long for the line
 is cut with an ellipsis and whole in a hover tip, and the button stays in
-view after it) or "Task · from eval" and the
+view after it) or "Task from eval" and the
 eval's id. At the right: Samples, and Tools for a folder task or Epochs for
 an eval's. Under it, two cards, in the look of the Configuration page's:
 
@@ -165,7 +165,10 @@ one of 10 does.
 The address says which sample is open, `#/tasks/file/1?sample=3`, so a link
 opens the same one and scrolls the page to it, under the Samples header,
 also where the address changes while the task is open. A sample the reader
-opens or closes by a click is not scrolled to; the click is forgotten once
+opens or closes by a click is not scrolled to, but for one case: a click on
+a sample below the open one closes that one above it, which would carry the
+clicked row up and out of view, so the page scrolls the clicked sample to
+under the Samples header. The click is forgotten once
 the address moves on, so a link back to that sample scrolls to it again. A number that names no sample
 opens none. A sample's old address, `#/tasks/file/1/samples/3`, leads here.
 
