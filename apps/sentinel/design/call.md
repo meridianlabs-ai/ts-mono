@@ -51,7 +51,7 @@ sentinel checks them within one call:
 
 | Stage | Caption under its name | What it holds |
 |---|---|---|
-| Tool results | sent with this request, for the previous reply's tool calls | The results of the tools the client ran since the previous reply. They arrive in this call's request, so a tool call and its result are never in the same call |
+| Tool results | the request carries these, from the previous reply's tool calls | The results of the tools the client ran since the previous reply. They arrive in this call's request, so a tool call and its result are never in the same call |
 | Model input | the request | The request |
 | Model output | the reply | The reply |
 | Tool calls | tools this reply asked for | Each tool the reply asks for, which hasn't run yet |

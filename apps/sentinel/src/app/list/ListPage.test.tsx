@@ -417,6 +417,33 @@ describe("a column of a few fixed values", () => {
   });
 });
 
+describe("a column of numbers", () => {
+  it("is asked only what a number box can answer, and for blank ones where a row may have none", () => {
+    render(list(THINGS));
+
+    fireEvent.click(
+      within(header("Size")).getByRole("button", { name: "Filter Size" })
+    );
+
+    expect(
+      [
+        ...screen.getByLabelText<HTMLSelectElement>("Filter operator").options,
+      ].map((option) => option.value)
+    ).toEqual([
+      "=",
+      "!=",
+      "<",
+      "<=",
+      ">",
+      ">=",
+      "between",
+      "not between",
+      "is blank",
+      "is not blank",
+    ]);
+  });
+});
+
 describe("a list's filters", () => {
   it("says how many are showing in place of the tally where a filter hides some, and clears the filter", () => {
     render(list(THINGS, { tally: { text: "Latest 3 of 5 things" } }));

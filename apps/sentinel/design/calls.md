@@ -56,7 +56,7 @@ filter offers the same words:
 
 | Server's `reason` | Shown |
 |---|---|
-| `unreadable` | request unreadable |
+| `unreadable` | request or reply unreadable |
 | `unregistered` | server couldn't verify the request |
 | `judging_timeout` | judging timed out |
 | `client_timeout` | client timed out |
