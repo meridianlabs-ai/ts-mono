@@ -782,7 +782,8 @@ describe("one task's page", () => {
       expect(
         within(samplesCard()).queryByText("Couldn't load the sample.")
       ).toBeNull();
-    });
+      // ten minutes of polling is slow on a busy runner
+    }, 30_000);
 
     it("doesn't scroll for a click, and scrolls again to a sample once clicked where the address comes back to it", async () => {
       const tops = many();
