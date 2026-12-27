@@ -58,7 +58,7 @@ export const samplesTally = (
     ? undefined
     : {
         text: `${formatCount(seen)} of ${plural(session.sample_runs, "sample run")}`,
-        tip: "Sample runs with at least one finished call, out of all the eval will run: every sample once per epoch.",
+        tip: "Sample runs with at least one call that has ended, out of all the eval will run: every sample once per epoch.",
       };
 };
 

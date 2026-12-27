@@ -311,7 +311,7 @@ describe("the Sessions page", () => {
 
     expect(
       within(card()).getByText(
-        "No sessions yet. A session appears when an eval registers a task, or when the first call of an agent or of an eval running a task from the tasks folder finishes."
+        "No sessions yet. A session appears when an eval registers a task, or when the first call of an agent or of an eval running a task from the tasks folder ends."
       )
     ).toBeTruthy();
     expect(within(card()).queryByRole("grid")).toBeNull();

@@ -251,7 +251,7 @@ describe("a sample's page", () => {
       ];
     };
     expect(described()).toEqual([
-      "This sample's finished calls across every attempt. Click a row to open the call.",
+      "This sample's calls that have ended, across every attempt. Click a row to open the call.",
       "Calls, newest first",
     ]);
 

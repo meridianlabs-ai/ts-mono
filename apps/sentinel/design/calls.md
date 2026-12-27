@@ -1,6 +1,6 @@
 # Calls
 
-The page that lists the most recent finished agent model calls: who made
+The page that lists the most recent model calls that have ended: who made
 each, how it ended, and whether it was stopped. It is also where to find
 every reject, terminate and error, in this list's columns. It implements "Calls" in
 inspect_sentinel's `design/health-ui.md`, and reads `GET /api/calls/recent`
@@ -26,8 +26,8 @@ Overview's in-flight strip counts those.
 | Type | `eval` for a sample's call, `agent` for a session's; a dash where neither is known | `named_by` |
 | Session | Whose call it was: an eval's as "weather_report · 4 · epoch 1" (task, sample id, epoch), an agent's as the Sessions page names it. It links to the session's page where the server still held the session as the call ended. A dash where the call was nobody's | `named_by`, `task`, `sample_id`, `epoch`, `session`, `session_number` |
 | Outcome | How the call ended, one of six (below), with the Calls chart's mark beside it and in bold where the chart marks the call; a hover tip explains it | `outcome`, `mark`, `rejected_steps` |
-| Stage | The stage of the step that ended the run, or, for a call that went on, of the first step rejected, in words ("Tool calls"); a dash for a `terminate` that no step of the call made; for an error or a call that was not judged, the stage of the last step started; a dash where there was none | `stopped_at`, `stage` |
-| Protocol | The protocol that ended the run or rejected that step; a dash where there was none, or no protocol returned the decision | `decided_by` |
+| Stage | The stage of the step where the sentinel stopped the run, or, for a call that went on, of the first step rejected, in words ("Tool calls"); a dash for a `terminate` that no step of the call made; for an error or a call that was not judged, the stage of the last step started; a dash where there was none | `stopped_at`, `stage` |
+| Protocol | The protocol that stopped the run or rejected that step; a dash where there was none, or no protocol returned the decision | `decided_by` |
 | Top score | The highest score a configured monitor (one the Overview's Monitors table lists) gave a step in the call, to two places, a replaced step's included; a dash where none gave one | `top_score` |
 | Reason | Why a call was not judged, in words (below); a dash for a judged call, and where the server gives no particular reason | `outcome`, `reason` |
 | Judging time | How long the sentinel spent judging the call; a dash where the chart counts none | `judging_time` |
@@ -43,9 +43,9 @@ the last step started are on the call's page, not in the list.
 | `proceed` | The call went ahead |
 | `step rejected` | The call went ahead, but the sentinel rejected one or more of its steps. Shown as "2 steps rejected" where more than one was; the filter value stays `step rejected` |
 | `reject` | The sentinel rejected the call |
-| `terminate` | The sentinel ended the run at this call, or the run ended before the call arrived or while the call was still open |
-| `error` | The sentinel couldn't check the call: not judged with reason `error`, `judging_timeout` or `busy` |
-| `not judged` | The call ended before the sentinel checked it, for any other reason |
+| `terminate` | The sentinel stopped the run at this call, or the run was stopped or ended before the call arrived or while the call was still open |
+| `error` | The sentinel couldn't judge the call: not judged with reason `error`, `judging_timeout` or `busy` |
+| `not judged` | The call ended before the sentinel finished judging it, for any other reason |
 
 The filter offers these six and never asks for a blank, as every call has
 one. Sorting by Outcome goes in the table's order. A call's steps are counted
@@ -94,7 +94,7 @@ an agent's session page and a sample's page list their calls with too.
 | State | Shows |
 |---|---|
 | Before the first answer | The list busy, and "Loading…" in the grid |
-| Nothing to list | "No calls have finished since the server started.", with no grid and no count |
+| Nothing to list | "No calls have ended since the server started.", with no grid and no count |
 | The first answer failed, or was not the shape expected | "Couldn't load the recent calls." |
 | An update failed | The last rows, dimmed, and the note "These calls may be out of date: the last update failed." |
 

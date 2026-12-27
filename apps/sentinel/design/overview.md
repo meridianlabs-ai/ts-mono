@@ -205,7 +205,7 @@ answer the values are grey placeholders, and a dash if there never was one.
 ## The Decisions table
 
 Between the Calls card and the Monitors table: what the sentinel has
-decided at each stage it checks since the server started
+decided at each stage it judges since the server started
 (`/api/decisions`, `DecisionsCard.tsx`). A sentinel made of one rule has no
 monitors, and this table is where its work shows.
 
@@ -222,8 +222,8 @@ chart's window." Each header has a hover tip in plain words. A call has
 several steps, so the counts don't add up to the chart's calls, and the
 Steps tip says so.
 
-A sentinel that checks no stage says "This sentinel checks no stage, so it
-judges nothing." Before the first answer the card shows two placeholder
+A sentinel that judges no stage says "This sentinel judges no stage of a
+call." Before the first answer the card shows two placeholder
 rows. After a failed poll it keeps its rows, faded, under "These counts may
 be out of date: the last update failed."
 

@@ -49,7 +49,7 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
   },
   {
     header: "State",
-    help: "open: the eval hasn't reported that the sample finished. terminated: the sentinel ended the sample's latest attempt. finished: the eval ended the sample.",
+    help: "open: the eval hasn't ended the sample. terminated: the sentinel stopped the sample's latest attempt. finished: the eval ended the sample.",
     kind: "text",
     value: (sample) => sample.state,
     choices: STATES,
@@ -73,9 +73,9 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
     width: 90,
   },
   ...countColumns<SeenSample>({
-    calls: "Finished calls, across every attempt at the sample",
+    calls: "Calls that ended, across every attempt at the sample",
     terminates:
-      "Calls where the sentinel ended the sample, later calls the sentinel refused because the sample had already ended, and calls still open when the eval ended the sample",
+      "Calls where the sentinel stopped the sample, later calls the sentinel refused because the sample had already been stopped, and calls still open when the eval ended the sample",
   }),
   {
     header: "Judging time",
@@ -87,7 +87,7 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
   },
   {
     header: "Started",
-    help: "When the sample's first call finished",
+    help: "When the sample's first call ended",
     kind: "time",
     value: first,
     cell: (sample) => <Time at={first(sample)} />,
@@ -96,7 +96,7 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
   },
   {
     header: "Last call",
-    help: "When the sample's latest call finished",
+    help: "When the sample's latest call ended",
     kind: "time",
     value: last,
     cell: (sample) => <Time at={last(sample)} />,
@@ -141,7 +141,7 @@ const Samples: FC<{
     <ListPage
       id={`session/${session.number}/samples`}
       title="Samples of the session"
-      hint="This eval's samples with at least one finished call. Click a row to open the sample."
+      hint="This eval's samples with at least one call that has ended. Click a row to open the sample."
       caption="Samples"
       order="most recently started first"
       rows={data.samples}
@@ -152,7 +152,7 @@ const Samples: FC<{
       unread="Couldn't load the samples."
       none={
         session.samples_seen === 0
-          ? "None of this eval's calls have finished yet, so there are no samples to list."
+          ? "None of this eval's calls have ended yet, so there are no samples to list."
           : "The server no longer has this session's samples. It keeps only the most recent samples."
       }
       what="samples"
@@ -172,7 +172,7 @@ const Calls: FC<{
     <ListPage
       id={`session/${session.number}/calls`}
       title="Calls of the session"
-      hint="This agent's finished calls. Click a row to open the call."
+      hint="This agent's calls that have ended. Click a row to open the call."
       caption="Calls"
       order="newest first"
       className={marks.marks}
@@ -184,7 +184,7 @@ const Calls: FC<{
       unread="Couldn't load the calls."
       none={
         session.calls === 0
-          ? "None of this agent's calls have finished yet."
+          ? "None of this agent's calls have ended yet."
           : "The server no longer has this session's calls. It keeps only the most recent calls."
       }
       what="calls"

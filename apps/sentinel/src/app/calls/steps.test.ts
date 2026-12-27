@@ -104,7 +104,7 @@ describe("emptyStage", () => {
     [string, Stage, Parameters<typeof callStep>[0][], StageFacts, string]
   >([
     [
-      "a stage the sentinel doesn't check, whatever else is so",
+      "a stage the sentinel doesn't judge, whatever else is so",
       "model_output",
       [{}],
       facts(
@@ -113,35 +113,35 @@ describe("emptyStage", () => {
           checked: new Set<Stage>(["model_input"]),
         }
       ),
-      "The sentinel doesn't check replies.",
+      "The sentinel doesn't judge replies.",
     ],
     [
       "a stage after the one the run was stopped at",
       "tool_call",
       [{ action: "terminate" }],
       facts({ outcome: "terminate", stopped_at: "model_input" }),
-      "The sentinel stopped the run before it checked any tool call.",
+      "The sentinel stopped the run before it judged any tool call.",
     ],
     [
       "a stage before the one the run was stopped at",
       "tool_result",
       [{ action: "terminate" }],
       facts({ outcome: "terminate", stopped_at: "model_input" }),
-      "The sentinel found no new tool results to check in this request.",
+      "The sentinel found no new tool results to judge in this request.",
     ],
     [
       "a stage judging timed out before",
       "model_output",
       [{ judged: false, action: null }],
       facts({ outcome: null, reason, stage: "model_input" }),
-      "Judging timed out before the sentinel checked the reply.",
+      "Judging timed out before the sentinel judged the reply.",
     ],
     [
       "a stage the call ended before, for another reason",
       "model_output",
       [{}],
       facts({ outcome: null, reason: "cut_off", stage: "model_input" }),
-      "The call ended before the sentinel checked the reply.",
+      "The call ended before the sentinel judged the reply.",
     ],
     [
       "tool calls, where the call went ahead",
@@ -176,7 +176,7 @@ describe("emptyStage", () => {
       "tool_result",
       [{}],
       facts({}, { cut: true }),
-      "The sentinel found no new tool results to check in this request.",
+      "The sentinel found no new tool results to judge in this request.",
     ],
     [
       "any stage, where what the sentinel checks isn't known",

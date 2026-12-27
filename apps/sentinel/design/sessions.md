@@ -101,7 +101,7 @@ so a row doesn't move as the page updates.
 | Samples | How many samples the eval's task has; a dash for an agent, and where the server no longer knows | `samples` |
 | Calls | How many of its calls ended | `calls` |
 | Rejects | How many of those the sentinel rejected, or rejected a step of | `rejected` |
-| Terminates | How many of those ended with `terminate`: the call the sentinel ended the sample or session at, every later call the sentinel refused because that sample or session had already ended, and a call still open when the eval ended the sample. An agent the sentinel stopped that makes two more calls counts three | `terminated` |
+| Terminates | How many of those ended with `terminate`: the call the sentinel stopped the sample or session at, every later call the sentinel refused because that sample or session had already been stopped, and a call still open when the eval ended the sample. An agent the sentinel stopped that makes two more calls counts three | `terminated` |
 | Errors | How many of those the sentinel failed to judge | `errors` |
 | In progress | An eval: the samples it is running now. An agent, and an eval running a task from the tasks folder (whose samples the server doesn't count): its calls waiting for the model's reply now | `in_progress` |
 | Started | When the eval registered its task, or the agent's first call ended | `started` |
@@ -231,9 +231,9 @@ it leads here.
 | State | Shows |
 |---|---|
 | Before the first answer | The list busy, and "Loading…" in the grid; on a session's page, "Loading…" alone |
-| No session yet | "No sessions yet. A session appears when an eval registers a task, or when the first call of an agent or of an eval running a task from the tasks folder finishes.", with no grid |
+| No session yet | "No sessions yet. A session appears when an eval registers a task, or when the first call of an agent or of an eval running a task from the tasks folder ends.", with no grid |
 | The State filter at `active` with nothing in progress | "No sessions pass the column filters." in the grid |
-| An eval before its first call ends | "None of this eval's calls have finished yet, so there are no samples to list." |
+| An eval before its first call ends | "None of this eval's calls have ended yet, so there are no samples to list." |
 | A sample none of whose calls the server still holds | "The server no longer has this sample's calls. It keeps only the most recent calls." |
 | The first answer failed, or was not the shape expected | "Couldn't load the sessions.", "Couldn't load the session." or "Couldn't load the sample." |
 | An update failed | The last rows, dimmed, and the note "These calls may be out of date: the last update failed." (or sessions, or samples) |

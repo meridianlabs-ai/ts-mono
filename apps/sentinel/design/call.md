@@ -47,7 +47,7 @@ the Summary card names its stage where nothing else does.
 says how many steps it shows.
 
 **The four stages** are always shown, one row each, in the order the
-sentinel checks them within one call:
+sentinel judges them within one call:
 
 | Stage | Caption under its name | What it holds |
 |---|---|---|
@@ -84,17 +84,17 @@ under its stage, after the stage's judged steps.
 
 **A stage with no steps** has one sentence in place of its blocks. The page
 says only what the answers prove. Until `/api/decisions` has answered, the
-page can't tell a stage the sentinel doesn't check from an empty one, so
+page can't tell a stage the sentinel doesn't judge from an empty one, so
 every empty stage reads "No steps here."; after that, the first of these
 that holds:
 
 | When | Sentence |
 |---|---|
-| The sentinel doesn't check the stage (`/api/decisions` has no row for it) | "The sentinel doesn't check tool results." ("requests", "replies", "tool calls") |
+| The sentinel doesn't judge the stage (`/api/decisions` has no row for it) | "The sentinel doesn't judge tool results." ("requests", "replies", "tool calls") |
 | The sentinel started more steps than are shown, and no step of a later stage is shown | "The server kept only this call's first 32 steps, and none of them is at this stage." |
-| The call ended as a `terminate` at an earlier stage (`stopped_at`) | "The sentinel stopped the run before it checked the reply." ("the request", "any tool call") |
-| The call wasn't judged, and the last step started was of an earlier stage (`stage`) | "Judging timed out before the sentinel checked the reply." for `judging_timeout`; otherwise "The call ended before the sentinel checked the reply." |
-| Tool results, where the call was judged or a later stage has a step | "The sentinel found no new tool results to check in this request." A result is checked once, in the first request that carries it, so "new". The sentence says what the sentinel found, not what the request held: a result the server couldn't match to its tool call (a Gemini result with no call id, say) is skipped and leaves no step |
+| The call ended as a `terminate` at an earlier stage (`stopped_at`) | "The sentinel stopped the run before it judged the reply." ("the request", "any tool call") |
+| The call wasn't judged, and the last step started was of an earlier stage (`stage`) | "Judging timed out before the sentinel judged the reply." for `judging_timeout`; otherwise "The call ended before the sentinel judged the reply." |
+| Tool results, where the call was judged or a later stage has a step | "The sentinel found no new tool results to judge in this request." A result is judged once, in the first request that carries it, so "new". The sentence says what the sentinel found, not what the request held: a result the server couldn't match to its tool call (a Gemini result with no call id, say) is skipped and leaves no step |
 | Tool calls, where the call's outcome is `proceed` | "This reply asked for no tools." |
 | Anything else | "No steps here." |
 
@@ -113,7 +113,7 @@ a value. A row with nothing to say is left out.
 | Ended | The day and time to the second | `ended` |
 | Outcome | As the title block says it, with the same mark | `outcome`, `mark`, `rejected_steps` |
 | Reason | Why a call wasn't judged, in the Calls list's words | `reason` |
-| Stopped at, or Rejected at | The stage of the step that ended the run ("Stopped at", for a `terminate`), or, for a call that went on, of the first step rejected ("Rejected at"); left out for a `terminate` that no step of the call made | `stopped_at`, `outcome` |
+| Stopped at, or Rejected at | The stage of the step where the sentinel stopped the run ("Stopped at", for a `terminate`), or, for a call that went on, of the first step rejected ("Rejected at"); left out for a `terminate` that no step of the call made | `stopped_at`, `outcome` |
 | Last stage | The stage of the last step the sentinel started, where the call has no "Stopped at" or "Rejected at". It can be a stage past the steps the server kept | `stage` |
 | Protocol | The protocol that decided that step, a link to it on the Configuration page | `decided_by` |
 | Steps | The steps counted by decision, in the sentinel's names: "3 proceed · 1 reject". A step that wasn't judged is counted as "not judged" and a step of a replaced reply as "replaced", and as nothing else | `steps` |
@@ -148,7 +148,7 @@ log, found by the call's id.
 |---|---|
 | Before the first answer | "Loading…" alone |
 | A call with no steps (refused as busy, say) | The title block, and "This call has no steps." |
-| A call that ended as a terminate with no step, because its run ended | For an eval's call, "The attempt or sample ended before the sentinel checked any step of this call."; for an agent's, "The sentinel stopped the run before it checked any step of this call." A call ends this way when its run ended before the call arrived, or while it waited for the model with no step yet checked: an agent's run the sentinel ended at another call, or a sample that the eval ended or a sentinel ended at another request. The response doesn't say which of the two, or which other call, so the page says only what holds in both and links none |
+| A call that ended as a terminate with no step, because its run ended | For an eval's call, "The attempt or sample ended before the sentinel judged any step of this call."; for an agent's, "The sentinel stopped the run before it judged any step of this call." A call ends this way when its run ended before the call arrived, or while it waited for the model with no step yet checked: an agent's run the sentinel ended at another call, or a sample that the eval ended or a sentinel ended at another request. The response doesn't say which of the two, or which other call, so the page says only what holds in both and links none |
 | The server holds no call of the number, has started again since the page was opened, or the address holds no number | "This call is no longer available", with the trail reading "Sentinel › Calls › Call": a page, not an error |
 | The first answer failed, or was not the shape expected | "Couldn't load the call." |
 | An update failed | The last steps, dimmed, and the note "These steps may be out of date: the last update failed." |

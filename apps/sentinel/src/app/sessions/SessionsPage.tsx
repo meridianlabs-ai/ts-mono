@@ -80,7 +80,7 @@ const COLUMNS: ListColumn<SessionInfo>[] = [
   ...countColumns<SessionInfo>({
     calls: "Calls that ended",
     terminates:
-      "Calls where the sentinel ended the sample or session, later calls the sentinel refused because that sample or session had already ended, and calls still open when the eval ended the sample",
+      "Calls where the sentinel stopped the sample or session, later calls the sentinel refused because that sample or session had already been stopped, and calls still open when the eval ended the sample",
   }),
   {
     header: "In progress",
@@ -92,7 +92,7 @@ const COLUMNS: ListColumn<SessionInfo>[] = [
   },
   {
     header: "Started",
-    help: "When the eval registered its task. For an agent, or an eval running a task from the tasks folder, when its first call finished.",
+    help: "When the eval registered its task. For an agent, or an eval running a task from the tasks folder, when its first call ended.",
     kind: "time",
     value: started,
     cell: (session) => <Time at={started(session)} />,
@@ -101,7 +101,7 @@ const COLUMNS: ListColumn<SessionInfo>[] = [
   },
   {
     header: "Last call",
-    help: "When its latest call finished",
+    help: "When its latest call ended",
     kind: "time",
     value: active,
     cell: (session) => <Time at={active(session)} />,
@@ -135,7 +135,7 @@ export const SessionsPage: FC = () => {
       opens={{ href, open }}
       failing={failing}
       unread="Couldn't load the sessions."
-      none="No sessions yet. A session appears when an eval registers a task, or when the first call of an agent or of an eval running a task from the tasks folder finishes."
+      none="No sessions yet. A session appears when an eval registers a task, or when the first call of an agent or of an eval running a task from the tasks folder ends."
       what="sessions"
       one="session"
       tally={data && heldTally(data.sessions.length, data.total)}

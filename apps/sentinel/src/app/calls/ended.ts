@@ -20,9 +20,9 @@ const OUTCOME_HELP: Record<Outcome, string> = {
     "The call went ahead, but the sentinel rejected one or more of its steps",
   reject: "The sentinel rejected the call",
   terminate:
-    "The sentinel ended the run at this call, or the run ended before the call arrived or while the call was still open",
-  error: "The sentinel couldn't check the call",
-  "not judged": "The call ended before the sentinel finished checking it",
+    "The sentinel stopped the run at this call, or the run was stopped or ended before the call arrived or while the call was still open",
+  error: "The sentinel couldn't judge the call",
+  "not judged": "The call ended before the sentinel finished judging it",
 };
 
 /** The ways a call ends, to pick from in the column's filter. */
@@ -101,7 +101,7 @@ export const reasonText = (call: EndedCall): string | null =>
     : null;
 
 /**
- * The step a call's row names: the one that ended the run, or else the first
+ * The step a call's row names: the one where the sentinel stopped the run, or else the first
  * rejected,
  * or, for a call that wasn't judged, the last step started.
  */

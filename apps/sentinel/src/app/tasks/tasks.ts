@@ -55,7 +55,7 @@ export const sourceOf = (task: Sourced): string =>
 /** What a task's source means, for a hover tip. */
 export const sourceTip = (task: Sourced): string =>
   task.registered === "eval"
-    ? "An eval sent this task when it started."
+    ? "An eval registered this task when it started."
     : task.file === null
       ? "The server loaded this task from its tasks folder at startup."
       : `The server loaded this task from ${task.file} in its tasks folder at startup.`;

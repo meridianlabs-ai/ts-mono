@@ -301,7 +301,7 @@ describe("a call's page", () => {
     expect(shown()).toEqual([
       [
         "Tool results",
-        "The sentinel found no new tool results to check in this request.",
+        "The sentinel found no new tool results to judge in this request.",
       ],
       ["Model input", "proceed Judging time300ms"],
       ["Model output", "proceed Judging time50ms"],
@@ -451,12 +451,12 @@ describe("a call's page", () => {
     [
       "an eval's sample had ended",
       sampleCall(STOPPED),
-      "The attempt or sample ended before the sentinel checked any step of this call.",
+      "The attempt or sample ended before the sentinel judged any step of this call.",
     ],
     [
       "an agent's run was stopped",
       sessionCall(STOPPED),
-      "The sentinel stopped the run before it checked any step of this call.",
+      "The sentinel stopped the run before it judged any step of this call.",
     ],
     [
       "nothing says whose it was",
@@ -512,13 +512,13 @@ describe("a call's page", () => {
     expect(shown()).toEqual([
       [
         "Tool results",
-        "The sentinel found no new tool results to check in this request.",
+        "The sentinel found no new tool results to judge in this request.",
       ],
       ["Model input", "no decision"],
       ["Model output", "not judged"],
       [
         "Tool calls",
-        "Judging timed out before the sentinel checked any tool call.",
+        "Judging timed out before the sentinel judged any tool call.",
       ],
     ]);
   });
@@ -591,16 +591,16 @@ describe("a call's page", () => {
       [
         [
           "Tool results",
-          "The sentinel found no new tool results to check in this request.",
+          "The sentinel found no new tool results to judge in this request.",
         ],
         ["Model input", "terminate protocol gate Judging time300ms"],
         [
           "Model output",
-          "The sentinel stopped the run before it checked the reply.",
+          "The sentinel stopped the run before it judged the reply.",
         ],
         [
           "Tool calls",
-          "The sentinel stopped the run before it checked any tool call.",
+          "The sentinel stopped the run before it judged any tool call.",
         ],
       ],
     ],
@@ -617,7 +617,7 @@ describe("a call's page", () => {
       [
         [
           "Tool results",
-          "The sentinel found no new tool results to check in this request.",
+          "The sentinel found no new tool results to judge in this request.",
         ],
         ["Model input", "proceed Judging time300ms"],
         ["Model output", "proceed Judging time300ms"],
@@ -640,16 +640,16 @@ describe("a call's page", () => {
       [
         [
           "Tool results",
-          "The sentinel found no new tool results to check in this request.",
+          "The sentinel found no new tool results to judge in this request.",
         ],
         ["Model input", "proceed Judging time300ms"],
         [
           "Model output",
-          "The call ended before the sentinel checked the reply.",
+          "The call ended before the sentinel judged the reply.",
         ],
         [
           "Tool calls",
-          "The call ended before the sentinel checked any tool call.",
+          "The call ended before the sentinel judged any tool call.",
         ],
       ],
     ],
@@ -668,7 +668,7 @@ describe("a call's page", () => {
     }
   );
 
-  it("says which stages the sentinel doesn't check, and nothing of why until it knows", async () => {
+  it("says which stages the sentinel doesn't judge, and nothing of why until it knows", async () => {
     checks = {
       ...EVERY_STAGE,
       stages: [stageDecisions("model_input"), stageDecisions("tool_call")],
@@ -677,7 +677,7 @@ describe("a call's page", () => {
     await renderPage("3");
 
     expect(shown().map((row) => row[1])).toEqual([
-      "The sentinel doesn't check tool results.",
+      "The sentinel doesn't judge tool results.",
       "proceed Judging time300ms",
       // a step the server sent is shown whatever the stages are said to be
       "proceed Judging time50ms",

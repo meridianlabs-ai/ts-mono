@@ -8,7 +8,7 @@ import { callColumns, callId, useOpenCall } from "./columns";
 import { heldTally } from "./ended";
 
 const HINT =
-  "The most recent finished agent model calls since the server started. The server lists a call once it finishes. Click a row to open the call.";
+  "The most recent model calls that have ended since the server started. The server lists a call once it ends. Click a row to open the call.";
 
 const COLUMNS = callColumns("linked");
 
@@ -31,7 +31,7 @@ export const CallsPage: FC = () => {
       opens={opens}
       failing={failing}
       unread="Couldn't load the recent calls."
-      none="No calls have finished since the server started."
+      none="No calls have ended since the server started."
       what="calls"
       one="call"
       tally={data && heldTally(data.calls.length, data.total)}

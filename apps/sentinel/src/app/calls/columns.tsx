@@ -126,7 +126,7 @@ export const callColumns = (
   },
   {
     header: "Stage",
-    help: "The stage of the step that ended the run, or else of the first step the sentinel rejected. For an error or a call the sentinel didn't finish judging, the stage of the last step it started.",
+    help: "The stage of the step where the sentinel stopped the run, or else of the first step the sentinel rejected. For an error or a call the sentinel didn't finish judging, the stage of the last step it started.",
     kind: "text",
     value: (call) => stageText(stepOf(call)),
     cell: (call) => stageText(stepOf(call)) ?? <Missing />,
@@ -135,7 +135,7 @@ export const callColumns = (
   },
   {
     header: "Protocol",
-    help: "The protocol that ended the run or rejected that step, by its name in the sentinel configuration.",
+    help: "The protocol that stopped the run or rejected that step, by its name in the sentinel configuration.",
     kind: "text",
     value: (call) => call.decided_by,
     cell: (call) =>

@@ -135,7 +135,7 @@ export interface StageFacts {
 
 /**
  * What a stage with no steps says. It says only what the answer proves:
- * that the sentinel doesn't check the stage; that the run was stopped, or
+ * that the sentinel doesn't judge the stage; that the run was stopped, or
  * the call ended, at an earlier stage; or that the request or reply had
  * nothing of the kind. Otherwise it says only that there are no steps.
  */
@@ -145,11 +145,11 @@ export const emptyStage = (
   { call, checked, cut }: StageFacts
 ): string => {
   // Until the server has said which stages the sentinel checks, an empty
-  // stage can't be told from one it doesn't check.
+  // stage can't be told from one it doesn't judge.
   if (checked === null) return "No steps here.";
   if (!checked.has(stage))
-    return `The sentinel doesn't check ${CHECKS[stage]}.`;
-  // The steps are sent in the order the sentinel checked them, so only a
+    return `The sentinel doesn't judge ${CHECKS[stage]}.`;
+  // The steps are sent in the order the sentinel judged them, so only a
   // stage after the last one shown can have steps that were left out.
   const later = steps.some((step) => place(step.stage) > place(stage));
   if (cut && !later)
@@ -161,17 +161,17 @@ export const emptyStage = (
     call.stopped_at !== null &&
     place(call.stopped_at) < place(stage)
   )
-    return `The sentinel stopped the run before it checked ${BEFORE[stage]}.`;
+    return `The sentinel stopped the run before it judged ${BEFORE[stage]}.`;
   if (
     call.outcome === null &&
     call.stage !== null &&
     place(call.stage) < place(stage)
   )
     return call.reason === "judging_timeout"
-      ? `Judging timed out before the sentinel checked ${BEFORE[stage]}.`
-      : `The call ended before the sentinel checked ${BEFORE[stage]}.`;
+      ? `Judging timed out before the sentinel judged ${BEFORE[stage]}.`
+      : `The call ended before the sentinel judged ${BEFORE[stage]}.`;
   if (stage === "tool_result" && (later || call.outcome !== null))
-    return "The sentinel found no new tool results to check in this request.";
+    return "The sentinel found no new tool results to judge in this request.";
   if (stage === "tool_call" && call.outcome === "proceed")
     return "This reply asked for no tools.";
   return "No steps here.";

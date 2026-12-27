@@ -154,7 +154,8 @@ shown as text: nothing the server sends becomes a link or HTML.
   roles or no settings each say "none". For a host other than the server's
   own the card says "Not available for this host" and nothing else.
 - **Endpoints.** The header says how many ("12 endpoints"). A table with a
-  row for each endpoint: Endpoint, URL as written (`${NAME}` unreplaced), Timeout
+  row for each endpoint: Endpoint, URL as the server sends it (as written,
+  `${NAME}` unreplaced, and the values of its query hidden: `?key=…`), Timeout
   in units, Retries, and Headers as a count. A URL longer than its column is
   cut short. A row opens in place, from its button (`aria-expanded`) or a
   click anywhere on it, and shows the URL in full, Methods, Idempotent (yes /

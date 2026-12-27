@@ -24,7 +24,7 @@ const HELP = {
   proceed: "Steps the sentinel let continue unchanged",
   modify: "Steps the sentinel modified, then let continue",
   reject: "Steps the sentinel rejected",
-  terminate: "Steps where the sentinel ended the session or sample",
+  terminate: "Steps where the sentinel stopped the sample or session",
   p50: "Median time to judge a step",
   p95: "95th percentile time to judge a step",
 };
@@ -56,7 +56,7 @@ export const DecisionsCard: FC = () => {
           <p className={table.message}>Couldn&apos;t load the decisions.</p>
         ) : data?.stages.length === 0 ? (
           <p className={table.message}>
-            This sentinel checks no stage, so it judges nothing.
+            This sentinel judges no stage of a call.
           </p>
         ) : (
           <>

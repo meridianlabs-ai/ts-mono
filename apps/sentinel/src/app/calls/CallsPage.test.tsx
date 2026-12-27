@@ -447,9 +447,7 @@ describe("the Calls page", () => {
     await renderPage();
 
     expect(
-      within(card()).getByText(
-        "No calls have finished since the server started."
-      )
+      within(card()).getByText("No calls have ended since the server started.")
     ).toBeTruthy();
     expect(within(card()).queryByRole("grid")).toBeNull();
   });

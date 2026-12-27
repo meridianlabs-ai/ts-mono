@@ -18,7 +18,7 @@ import {
 } from "./tasks";
 
 const HINT =
-  "Every task the server has: tasks the server loaded from its tasks folder at startup, and tasks an eval sent when it started. The server lists an eval's task until the eval's registration expires. Click a row to open the task.";
+  "Every task the server has: tasks the server loaded from its tasks folder at startup, and tasks an eval registered when it started. The server lists an eval's task until the eval's registration expires. Click a row to open the task.";
 
 const described = (task: ListedTask): string | null =>
   task.description === null
@@ -40,7 +40,7 @@ const COLUMNS: ListColumn<ListedTask>[] = [
   },
   {
     header: "Source",
-    help: "The file the server loaded the task from, or 'eval' if an eval sent the task",
+    help: "The file the server loaded the task from, or 'eval' if an eval registered the task",
     kind: "text",
     value: sourceOf,
     cell: (task) => <span>{sourceOf(task)}</span>,
@@ -113,7 +113,7 @@ export const TasksPage: FC = () => {
       none={
         unread > 0
           ? unreadText(unread)
-          : "No tasks yet. Add a tasks file to the server's tasks folder and restart the server, or start an eval that sends its task."
+          : "No tasks yet. Add a tasks file to the server's tasks folder and restart the server, or start an eval that registers its task."
       }
       what="tasks"
       one="task"

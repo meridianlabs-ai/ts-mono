@@ -336,7 +336,7 @@ describe("a session's page", () => {
 
     expect(
       within(main()).getByText(
-        "None of this eval's calls have finished yet, so there are no samples to list."
+        "None of this eval's calls have ended yet, so there are no samples to list."
       )
     ).toBeTruthy();
     expect(about()).toBe("Eval session 7Hq2vN4mK · started Jun 1 15:30:00");

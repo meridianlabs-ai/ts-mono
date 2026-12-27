@@ -222,11 +222,11 @@ describe("what the tables count from", () => {
 });
 
 describe("with nothing to count", () => {
-  it("says so for a sentinel that checks no stage", async () => {
+  it("says so for a sentinel that judges no stage", async () => {
     answer(withStages());
     await renderOverview();
     expect(within(card()).queryByRole("table")).toBeNull();
-    expect(card().textContent).toMatch(/checks no stage/);
+    expect(card().textContent).toMatch(/judges no stage/);
   });
 });
 
