@@ -53,7 +53,7 @@ export const buildLogListRow = (item: LogListItem): LogListRow => {
     percentCompleted: derived?.percent_completed,
     sampleErrors: details?.sampleErrorCount,
     sampleLimits: derived?.sample_limits,
-    errorMessage: details?.error?.message,
+    errorMessage: (details ? details.error : log?.error)?.message,
   };
 
   // Individual scorer columns, keyed `score_<scorer>/<metric>`.
