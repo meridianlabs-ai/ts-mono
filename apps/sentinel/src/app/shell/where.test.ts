@@ -79,6 +79,11 @@ describe("where a page is", () => {
       "[Sessions] › [opening:997d1260] › Call",
     ],
     [
+      "a call whose sessions couldn't be read",
+      callWhere(CALL, null, null),
+      "[Calls] › Call",
+    ],
+    [
       "a call whose session the server has let go",
       callWhere(CALL, null, []),
       "[Calls] › Call",

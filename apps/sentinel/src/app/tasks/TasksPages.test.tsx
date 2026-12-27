@@ -962,8 +962,10 @@ describe("one task's page", () => {
               ["epsilon", 0.000001],
               ["ratio", 0.123456789],
               ["seed", 1234567],
+              ["tags", []],
+              ["limits", {}],
             ],
-            total: 3,
+            total: 5,
           },
         },
       },
@@ -974,6 +976,8 @@ describe("one task's page", () => {
     expect(metadata.getByText("0.000001")).toBeTruthy();
     expect(metadata.getByText("0.123456789")).toBeTruthy();
     expect(metadata.getByText("1234567")).toBeTruthy();
+    expect(metadata.getByText("[]")).toBeTruthy();
+    expect(metadata.getByText("{}")).toBeTruthy();
   });
 
   it("opens the sample a link names", async () => {

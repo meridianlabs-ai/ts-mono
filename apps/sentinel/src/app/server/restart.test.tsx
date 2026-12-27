@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiServer } from "../../api/api-server";
 import { App } from "../../App";
 import {
+  agentSession,
   CALL,
   calls,
   CONFIGURATION,
@@ -310,6 +311,30 @@ describe("a server that started again", () => {
     expect(unavailable()).toBeTruthy();
   });
 
+  it("says Serving again on a page of the earlier server, whatever a later read of its address did", async () => {
+    const the = serve();
+    const router = await open("/calls/3");
+    the.restart();
+    await advance(POLL_MS);
+    expect(unavailable()).toBeTruthy();
+
+    server.use(http.get("*/api/call", () => HttpResponse.error()));
+    await router.navigate("/calls/3");
+    await advance(POLL_MS);
+    await advance(POLL_MS);
+    expect(screen.getByRole("status", { name: "Server" }).textContent).toBe(
+      "Unreachable"
+    );
+
+    await router.navigate(-1);
+    await advance(POLL_MS);
+
+    expect(unavailable()).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Server" }).textContent).toBe(
+      "Serving"
+    );
+  });
+
   it("keeps how a list was sorted", async () => {
     const the = serve();
     await open("/sessions");
@@ -318,9 +343,26 @@ describe("a server that started again", () => {
     const sorted = columns();
     expect(sorted).toContain("ascending");
 
+    // The new server's own sessions, listed by it in the other order.
+    server.use(
+      http.get("*/api/sessions", () =>
+        HttpResponse.json({
+          ...SESSIONS,
+          since: AFTER,
+          total: 2,
+          sessions: [
+            agentSession({ number: 1, session: "ffff0001" }),
+            agentSession({ number: 2, session: "aaaa0002" }),
+          ],
+        })
+      )
+    );
     the.restart();
     await advance(POLL_MS);
 
     expect(columns()).toEqual(sorted);
+    const text = main().textContent;
+    expect(text.indexOf("aaaa0002")).toBeGreaterThan(-1);
+    expect(text.indexOf("aaaa0002")).toBeLessThan(text.indexOf("ffff0001"));
   });
 });

@@ -254,7 +254,7 @@ export const useOutOfTouch = (): boolean => {
     });
   return useSyncExternalStore(subscribe, () =>
     cache
-      .findAll({ predicate: (query) => query.getObserversCount() > 0 })
+      .findAll({ predicate: (query) => query.isActive() })
       .some(countsAsOutOfTouch)
   );
 };

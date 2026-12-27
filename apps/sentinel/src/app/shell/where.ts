@@ -91,12 +91,13 @@ export const fromOf = (state: unknown): From | null =>
  * Otherwise it is under its session, and its sample for an eval's, where the
  * server still holds the session; and under Calls where it doesn't, or the
  * call is nobody's. The server keeps a call's session number after it lets
- * the session go, so `held` (the sessions it lists, once read) says which.
+ * the session go, so `held` (the sessions it lists, once read) says which; it is null
+ * where that list couldn't be read, and the session is then not linked.
  */
 export const callWhere = (
   data: CallResponse | undefined,
   from: From | null,
-  held: readonly SessionInfo[] | undefined
+  held: readonly SessionInfo[] | null | undefined
 ): Where => {
   const call = data?.call ?? null;
   const last: Part = { label: "Call" };
@@ -105,6 +106,7 @@ export const callWhere = (
     from === "calls" ||
     call === null ||
     session === null ||
+    held === null ||
     held?.some((one) => one.number === session) === false
   ) {
     return under(CALLS, last);

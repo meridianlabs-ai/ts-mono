@@ -52,7 +52,8 @@ call, a task) the lit tab is marked `aria-current="true"`, not "page". The word 
   same answer the page itself reads. A call's trail also reads the list of
   sessions: the server gives a call its session's number even after it has
   let the session go, and a session the list doesn't have is not linked
-  (the call is then under Calls). Until that answer arrives, and where the server holds nothing of the
+  (the call is then under Calls); nor is any session while the list can't be
+  read. Until that answer arrives, and where the server holds nothing of the
   number, the last part reads "Session", "Sample" or "Call". A task the
   server left out reads "task not shown".
 - A name too long for the window is cut with an ellipsis and shown whole in

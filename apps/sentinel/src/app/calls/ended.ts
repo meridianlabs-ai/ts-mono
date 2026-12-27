@@ -73,7 +73,7 @@ const REASON: Record<
   string
 > = {
   unreadable: "request unreadable",
-  unregistered: "sample not registered",
+  unregistered: "server couldn't verify the request",
   judging_timeout: "judging timed out",
   client_timeout: "client timed out",
   error: "sentinel error",
@@ -84,7 +84,7 @@ const REASON: Record<
   result_under_review: "a person is reviewing a tool result",
   expired: "request waited too long",
   busy: "server busy",
-  completed: "sample already ended",
+  completed: "eval ended the attempt or sample",
   terminated: "run already stopped",
 };
 

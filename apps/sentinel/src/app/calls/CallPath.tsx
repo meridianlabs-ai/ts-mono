@@ -159,7 +159,7 @@ const Block: FC<{
         <span className={styles.decision}>{DECISION_LABEL[decision]}</span>
         {step.replaced && (
           <span className={styles.replacedNote} title={REPLACED_TIP}>
-            replaced by a later reply
+            A later reply replaced this one
           </span>
         )}
         {step.decided_by !== null && (

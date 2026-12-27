@@ -50,8 +50,14 @@ const asWritten = (value: unknown): Written => {
   if (typeof value === "string") {
     return { _html: <pre className={styles.value}>{value}</pre> };
   }
-  if (Array.isArray(value)) return value.map(asWritten);
+  // The grid draws an empty list or mapping as nothing at all.
+  if (Array.isArray(value)) {
+    return value.length === 0
+      ? { _html: <span>[]</span> }
+      : value.map(asWritten);
+  }
   if (typeof value === "object" && value !== null) {
+    if (Object.keys(value).length === 0) return { _html: <span>{"{}"}</span> };
     return Object.fromEntries(
       Object.entries(value).map(([key, inner]) => [key, asWritten(inner)])
     );

@@ -430,7 +430,7 @@ describe("a call's page", () => {
     [
       "an eval's sample had ended",
       sampleCall(STOPPED),
-      "The sample ended before the sentinel checked any step of this call.",
+      "The eval ended this attempt or the sample before the sentinel checked any step of this call.",
     ],
     [
       "an agent's run was stopped",
@@ -770,7 +770,7 @@ describe("a call's page", () => {
     await renderPage("3");
 
     expect(all().map((block) => head(block).slice(0, 3))).toEqual([
-      ["1", "reject", "replaced by a later reply"],
+      ["1", "reject", "A later reply replaced this one"],
       ["2", "proceed", "Judging time300ms"],
       ["3", "proceed", "Judging time300ms"],
     ]);

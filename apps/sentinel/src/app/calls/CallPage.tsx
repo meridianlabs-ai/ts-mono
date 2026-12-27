@@ -26,7 +26,7 @@ import { outcomeText, reasonText } from "./ended";
 /**
  * What a call's page says where the call has no steps. A call ends as a
  * terminate with no step only where what it belongs to ended first: an
- * eval's sample, or an agent's run the sentinel stopped at another call.
+ * eval's sample or the sample's attempt, or an agent's run the sentinel stopped at another call.
  * That may have been before the call arrived or while it waited for the
  * model, which the answer doesn't say. Any other call says only that it has
  * no steps.
@@ -35,7 +35,7 @@ export const noSteps = (call: EndedCall, begun: number): string =>
   call.outcome !== "terminate" || begun > 0 || call.named_by === null
     ? "This call has no steps."
     : call.named_by === "eval"
-      ? "The sample ended before the sentinel checked any step of this call."
+      ? "The eval ended this attempt or the sample before the sentinel checked any step of this call."
       : "The sentinel stopped the run before it checked any step of this call.";
 
 const Gone: FC = () => <NotHeld title="Call" what="call" whats="calls" />;

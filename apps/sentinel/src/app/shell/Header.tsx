@@ -106,7 +106,8 @@ const SampleBar: FC<{ number: number }> = ({ number }) => (
 
 const CallBar: FC<{ number: number }> = ({ number }) => {
   const from = fromOf(useLocation().state);
-  const held = useSessions().data?.sessions;
+  const sessions = useSessions();
+  const held = sessions.data?.sessions ?? (sessions.failing ? null : undefined);
   return <Bar where={callWhere(useCall(number).data, from, held)} />;
 };
 
