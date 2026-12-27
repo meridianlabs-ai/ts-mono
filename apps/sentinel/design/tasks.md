@@ -90,7 +90,8 @@ while the row is scrolled out of view and back.
 A folder task's number is its place among the folder's tasks by name. An
 eval task's number is given by the server when it first lists the task and
 kept while that registration stands: an eval that registers the task again
-with other samples gets a new number, and so does one whose registration
+with its samples in other places gets a new number (one that only adds
+samples after them keeps it), and so does one whose registration
 expired; the two are numbered separately, which
 is why the address says `file` or `eval`.
 

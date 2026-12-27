@@ -132,8 +132,8 @@ The judging time is in the title block alone.
 **A reply that was replaced.** Where the model's reply was judged and then
 replaced by a later one, the steps of the first reply stay on the page,
 faded and marked "A later reply replaced this one". They don't count toward the call's
-outcome, the Calls list doesn't count them, and a stage's mark leaves them
-out. They stay under their stage, before the steps of the reply that
+outcome, the Calls list doesn't count them among its rejected steps (its
+Top score does take their scores in), and a stage's mark leaves them out. They stay under their stage, before the steps of the reply that
 replaced them (`replaced`).
 
 The page shows what was decided and never what was said. The server sends no

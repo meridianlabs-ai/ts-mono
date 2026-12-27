@@ -146,7 +146,7 @@ export const callColumns = (
   },
   {
     header: "Top score",
-    help: "The highest score any monitor gave a step in this call",
+    help: "The highest score a configured monitor gave a step in this call",
     kind: "number",
     value: (call) => call.top_score,
     cell: (call) =>
