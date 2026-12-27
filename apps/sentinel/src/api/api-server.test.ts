@@ -883,6 +883,19 @@ describe("apiServer", () => {
           sampleCall({ number: 2, attempt: null }),
         ],
       },
+      // A call the eval ended while the sentinel judged it, after a step
+      // was rejected: no step ended the run, so none is named.
+      {
+        ...ENDED_CALLS,
+        total: 1,
+        calls: [
+          sampleCall({
+            outcome: "terminate",
+            mark: "terminate",
+            rejected_steps: 1,
+          }),
+        ],
+      },
       // An eval may number an epoch or an attempt below 1.
       {
         ...ENDED_CALLS,
@@ -937,8 +950,8 @@ describe("apiServer", () => {
       [{ ...sampleCall(), rejected_steps: -1 }],
     ],
     [
-      "a rejected step and nowhere it was stopped",
-      [sampleCall({ rejected_steps: 1 })],
+      "a rejected step and nowhere it was stopped, on a call that went on",
+      [sampleCall({ outcome: "reject", mark: "reject", rejected_steps: 1 })],
     ],
     [
       "a decider and nowhere it was stopped",

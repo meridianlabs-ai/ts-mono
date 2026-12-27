@@ -331,7 +331,7 @@ describe("sentinel card", () => {
     ["last", (nested: typeof inner, direct: typeof gate) => [nested, direct]],
     ["first", (nested: typeof inner, direct: typeof gate) => [direct, nested]],
   ])(
-    "marks only the protocol named as written where another has the name without the top one, and comes %s",
+    "marks neither protocol where one has the name as written and another without the top one, and comes %s",
     async (_, ordered) => {
       const scrolled: (string | null)[] = [];
       Element.prototype.scrollIntoView = function (this: Element) {
@@ -374,9 +374,8 @@ describe("sentinel card", () => {
       const current = card("Sentinel")
         .getAllByRole("listitem")
         .filter((item) => item.getAttribute("aria-current") === "true");
-      expect(current).toHaveLength(1);
-      expect(current[0]?.textContent).toContain("nested_gate");
-      expect(scrolled).toEqual(["true"]);
+      expect(current).toHaveLength(0);
+      expect(scrolled).toEqual([]);
     }
   );
 });

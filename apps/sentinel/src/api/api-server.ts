@@ -526,10 +526,12 @@ const isEndedCall = (value: unknown): value is EndedCall =>
     (isSeconds(value.judging_time) && value.outcome !== null)) &&
   isNullableString(value.call_id) &&
   isCount(value.rejected_steps) &&
-  // The step it was first stopped at, and who decided that: neither without
-  // a step rejected or the run ended.
+  // The step it was first stopped at, and who decided that. A call that went
+  // on names its first rejected step; one that ended as a terminate names a
+  // step only where a step ended the run, whatever was rejected before.
   (value.stopped_at === null
-    ? value.decided_by === null && value.rejected_steps === 0
+    ? value.decided_by === null &&
+      (value.rejected_steps === 0 || value.outcome === "terminate")
     : CALL_STAGES.includes(value.stopped_at) &&
       isNullableString(value.decided_by)) &&
   (value.top_score === null ||

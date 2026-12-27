@@ -113,7 +113,7 @@ a value. A row with nothing to say is left out.
 | Ended | The day and time to the second | `ended` |
 | Outcome | As the title block says it, with the same mark | `outcome`, `mark`, `rejected_steps` |
 | Reason | Why a call wasn't judged, in the Calls list's words | `reason` |
-| Stopped at, or Rejected at | The stage of the step that ended the run ("Stopped at", for a `terminate`), or else of the first step rejected ("Rejected at") | `stopped_at`, `outcome` |
+| Stopped at, or Rejected at | The stage of the step that ended the run ("Stopped at", for a `terminate`), or, for a call that went on, of the first step rejected ("Rejected at"); left out for a `terminate` that no step of the call made | `stopped_at`, `outcome` |
 | Last stage | The stage of the last step the sentinel started, where the call has no "Stopped at" or "Rejected at". It can be a stage past the steps the server kept | `stage` |
 | Protocol | The protocol that decided that step, a link to it on the Configuration page | `decided_by` |
 | Steps | The steps counted by decision, in the sentinel's names: "3 proceed · 1 reject". A step that wasn't judged is counted as "not judged" and a step of a replaced reply as "replaced", and as nothing else | `steps` |

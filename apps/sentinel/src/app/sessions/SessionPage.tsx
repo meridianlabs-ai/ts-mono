@@ -75,7 +75,7 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
   ...countColumns<SeenSample>({
     calls: "Finished calls, across every attempt at the sample",
     terminates:
-      "Calls where the sentinel ended the sample, later calls the sentinel refused because the sample had already ended, and calls still waiting for the model when the eval ended the sample",
+      "Calls where the sentinel ended the sample, later calls the sentinel refused because the sample had already ended, and calls still open when the eval ended the sample",
   }),
   {
     header: "Judging time",

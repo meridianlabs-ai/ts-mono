@@ -26,7 +26,7 @@ Overview's in-flight strip counts those.
 | Type | `eval` for a sample's call, `agent` for a session's; a dash where neither is known | `named_by` |
 | Session | Whose call it was: an eval's as "weather_report · 4 · epoch 1" (task, sample id, epoch), an agent's as the Sessions page names it. It links to the session's page where the server still held the session as the call ended. A dash where the call was nobody's | `named_by`, `task`, `sample_id`, `epoch`, `session`, `session_number` |
 | Outcome | How the call ended, one of six (below), with the Calls chart's mark beside it and in bold where the chart marks the call; a hover tip explains it | `outcome`, `mark`, `rejected_steps` |
-| Stage | The stage of the step that ended the run, or else of the first step rejected, in words ("Tool calls"); for an error or a call that was not judged, the stage of the last step started; a dash where there was none | `stopped_at`, `stage` |
+| Stage | The stage of the step that ended the run, or, for a call that went on, of the first step rejected, in words ("Tool calls"); a dash for a `terminate` that no step of the call made; for an error or a call that was not judged, the stage of the last step started; a dash where there was none | `stopped_at`, `stage` |
 | Protocol | The protocol that ended the run or rejected that step; a dash where there was none, or no protocol returned the decision | `decided_by` |
 | Top score | The highest score any monitor gave a step in the call, to two places; a dash where no monitor gave one | `top_score` |
 | Reason | Why a call was not judged, in words (below); a dash for a judged call, and where the server gives no particular reason | `outcome`, `reason` |
@@ -43,7 +43,7 @@ the last step started are on the call's page, not in the list.
 | `proceed` | The call went ahead |
 | `step rejected` | The call went ahead, but the sentinel rejected one or more of its steps. Shown as "2 steps rejected" where more than one was; the filter value stays `step rejected` |
 | `reject` | The sentinel rejected the call |
-| `terminate` | The sentinel ended the run at this call, or the run ended before the call arrived or while the call waited for the model |
+| `terminate` | The sentinel ended the run at this call, or the run ended before the call arrived or while the call was still open |
 | `error` | The sentinel couldn't check the call: not judged with reason `error`, `judging_timeout` or `busy` |
 | `not judged` | The call ended before the sentinel checked it, for any other reason |
 

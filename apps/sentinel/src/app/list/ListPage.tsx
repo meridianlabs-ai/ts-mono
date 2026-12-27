@@ -97,6 +97,8 @@ const FILTER_TYPE: Record<CellKind, FilterType> = {
 // What a column of a few fixed values is asked: the first is the one offered.
 const ONE_OF: UiOperator[] = ["=", "!=", "in", "not in"];
 const BLANK: UiOperator[] = ["is blank", "is not blank"];
+// A number is typed into a number box, which takes no list of them.
+const NUMBER: UiOperator[] = ["=", "!=", "<", "<=", ">", ">=", "between"];
 
 // The least a column can be dragged to: room for a few letters and the
 // header's sort and filter marks.
@@ -120,7 +122,9 @@ const gridColumn = <Row extends RowData>(
     filterType: FILTER_TYPE[column.kind],
     operators: column.choices
       ? [...ONE_OF, ...(column.filled ? [] : BLANK)]
-      : undefined,
+      : column.kind === "number"
+        ? NUMBER
+        : undefined,
   },
 });
 

@@ -17,32 +17,31 @@ const hasRoot = (nodes: SentinelNodeInfo[]): boolean =>
 const childName = (parent: string | null, name: string): string =>
   parent === null ? name : `${parent}/${name}`;
 
-// The first protocol the server calls by the name, looking down the tree in
-// the order it is drawn.
+// Every protocol the server calls by the name.
 const named = (
   wanted: string,
   nodes: SentinelNodeInfo[],
   own: (name: string) => string,
   under: (name: string) => string | null
-): SentinelNodeInfo | null => {
-  for (const node of nodes) {
-    if (node.kind === "protocol" && own(node.name) === wanted) return node;
+): SentinelNodeInfo[] =>
+  nodes.flatMap((node) => {
     const parent = under(node.name);
-    for (const group of node.children) {
-      const below = (name: string) => childName(parent, name);
-      const found = named(wanted, group.nodes, below, below);
-      if (found !== null) return found;
-    }
-  }
-  return null;
-};
+    const below = (name: string) => childName(parent, name);
+    return [
+      ...(node.kind === "protocol" && own(node.name) === wanted ? [node] : []),
+      ...node.children.flatMap((group) =>
+        named(wanted, group.nodes, below, below)
+      ),
+    ];
+  });
 
 /**
  * The one protocol a link names, or null where the tree has none of the
- * name. A sentinel given as one protocol leaves that protocol out of the
- * names under it, and one given as a list or a mapping of one protocol keeps
- * it in. The tree doesn't say which, so the name is looked for as written
- * first, and without the single top protocol only where that finds nothing.
+ * name or more than one. A sentinel given as one protocol leaves that
+ * protocol out of the names under it, and one given as a list or a mapping
+ * of one protocol keeps it in. The tree doesn't say which, so the name is
+ * looked for both ways, and a name that two protocols answer to marks
+ * neither.
  */
 export const linkedNode = (
   linked: string | null,
@@ -50,7 +49,7 @@ export const linkedNode = (
 ): SentinelNodeInfo | null => {
   if (linked === null) return null;
   const root = hasRoot(nodes);
-  const find = (wanted: string): SentinelNodeInfo | null =>
+  const find = (wanted: string): SentinelNodeInfo[] =>
     named(
       wanted,
       nodes,
@@ -59,10 +58,12 @@ export const linkedNode = (
     );
   const top = root ? nodes[0]?.name : undefined;
   const lead = `${top}/`;
-  return (
-    find(linked) ??
-    (top !== undefined && linked.startsWith(lead)
+  const found = new Set([
+    ...find(linked),
+    ...(top !== undefined && linked.startsWith(lead)
       ? find(linked.slice(lead.length))
-      : null)
-  );
+      : []),
+  ]);
+  const [only] = found;
+  return found.size === 1 && only !== undefined ? only : null;
 };
