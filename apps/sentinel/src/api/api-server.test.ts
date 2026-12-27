@@ -850,6 +850,15 @@ describe("apiServer", () => {
           sampleCall({ number: 2, attempt: null }),
         ],
       },
+      // An eval may number an epoch or an attempt below 1.
+      {
+        ...ENDED_CALLS,
+        total: 2,
+        calls: [
+          sampleCall({ number: 1, epoch: -1 }),
+          sampleCall({ number: 2, attempt: 0 }),
+        ],
+      },
     ]) {
       server.use(http.get("*/api/calls/recent", () => HttpResponse.json(body)));
       await expect(apiServer().getEndedCalls()).resolves.toEqual(body);

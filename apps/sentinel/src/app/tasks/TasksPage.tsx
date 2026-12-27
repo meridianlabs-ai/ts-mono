@@ -8,7 +8,14 @@ import { Missing } from "../overview/OverviewTable";
 import { useTasks } from "../server/polled";
 import { Unnamed } from "../sessions/RunName";
 
-import { sourceOf, sourceTip, taskPath, tasksTally } from "./tasks";
+import {
+  sourceOf,
+  sourceTip,
+  taskPath,
+  tasksTally,
+  unreadTasks,
+  unreadText,
+} from "./tasks";
 
 const HINT =
   "Every task the server has: tasks the server loaded from its tasks folder at startup, and tasks an eval sent when it started. The server lists an eval's task until the eval's registration expires. Click a row to open the task.";
@@ -33,7 +40,7 @@ const COLUMNS: ListColumn<ListedTask>[] = [
   },
   {
     header: "Source",
-    help: "The file in the tasks folder that the server loaded the task from at startup, or eval where an eval sent the task when it started.",
+    help: "The file the server loaded the task from, or 'eval' if an eval sent the task",
     kind: "text",
     value: sourceOf,
     cell: (task) => <span>{sourceOf(task)}</span>,
@@ -43,7 +50,7 @@ const COLUMNS: ListColumn<ListedTask>[] = [
   },
   {
     header: "Description",
-    help: "What agents are asked to do in the task",
+    help: "What the task asks the agent to do",
     kind: "text",
     value: described,
     cell: (task) => {
@@ -87,6 +94,9 @@ export const TasksPage: FC = () => {
   const open = (task: ListedTask): void => {
     navigate(pathOf(task));
   };
+  const unread = data
+    ? unreadTasks(data.tasks.length, data.total, data.eval_total)
+    : 0;
   return (
     <ListPage
       id="tasks"
@@ -100,12 +110,14 @@ export const TasksPage: FC = () => {
       opens={{ href, open }}
       failing={failing}
       unread="Couldn't load the tasks."
-      none="No tasks yet. Add a tasks file to the server's tasks folder and restart the server, or start an eval that sends its task."
+      none={
+        unread > 0
+          ? unreadText(unread)
+          : "No tasks yet. Add a tasks file to the server's tasks folder and restart the server, or start an eval that sends its task."
+      }
       what="tasks"
       one="task"
-      tally={
-        data && tasksTally(data.tasks.length, data.total + data.eval_total)
-      }
+      tally={data && tasksTally(data.tasks.length, data.total, data.eval_total)}
     />
   );
 };

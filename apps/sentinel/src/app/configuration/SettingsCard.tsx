@@ -5,6 +5,7 @@ import { FC, useId } from "react";
 import { PulsingDots } from "@tsmono/react/components";
 import { useProperty } from "@tsmono/react/hooks";
 
+import { UnexpectedResponseError } from "../../api/api-server";
 import { useApi } from "../../state/api";
 import type { ConfigurationResponse } from "../../types/api-types";
 import { Breakable, SidewaysScroll } from "../overview/OverviewTable";
@@ -78,7 +79,11 @@ export const SettingsCard: FC = () => {
       ) : query.error ? (
         <div role="alert" className={styles.message}>
           <span className={styles.error}>Couldn&apos;t load the settings</span>
-          <span>{query.error.message}</span>
+          <span>
+            {query.error instanceof UnexpectedResponseError
+              ? "The server returned settings the page couldn't read."
+              : query.error.message}
+          </span>
           <button
             type="button"
             className={clsx("btn", "btn-secondary", styles.retry)}

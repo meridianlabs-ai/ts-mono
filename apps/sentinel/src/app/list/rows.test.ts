@@ -135,7 +135,7 @@ describe("a list's column filters", () => {
     row("swe_fix", {
       took: 0.5,
       count: 10,
-      at: Date.parse("2026-06-01T10:00:00Z"),
+      at: Date.parse("2026-06-01T10:00:07.345Z"),
     }),
     row("web_research", {
       took: 2,
@@ -203,6 +203,25 @@ describe("a list's column filters", () => {
       "At",
       "datetime",
       { operator: ">=", value: "2026-06-02T00:00:00Z" },
+      "web_research SWE_bench",
+    ],
+    // the filter takes a time to the minute, and a call ends within one
+    [
+      "At",
+      "datetime",
+      { operator: "=", value: "2026-06-01T10:00:00Z" },
+      "swe_fix",
+    ],
+    [
+      "At",
+      "datetime",
+      { operator: "!=", value: "2026-06-01T10:00:00Z" },
+      "web_research SWE_bench",
+    ],
+    [
+      "At",
+      "datetime",
+      { operator: ">", value: "2026-06-01T10:00:00Z" },
       "web_research SWE_bench",
     ],
     [

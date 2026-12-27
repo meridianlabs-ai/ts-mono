@@ -87,7 +87,9 @@ A list is `list/ListPage.tsx`, top to bottom:
 - A list has no heading and no bar above the grid: the trail and the lit tab
   say which page it is. The page's region is
   named for screen readers, and described by a hidden sentence saying what
-  the list is; the grid has its own name.
+  the list is. That sentence states no order, which the reader can change;
+  the grid has its own name, which says the server's order only until the
+  reader sorts.
 - The grid is the shared `DataGrid` of `@tsmono/inspect-components`, as
   Inspect's and Scout's lists are, behind this one wrapper. A page gives the
   wrapper its columns: for each, the header and its hover tip, the value it
@@ -112,7 +114,9 @@ A list is `list/ListPage.tsx`, top to bottom:
   value in the column ("not shown", or a dash) comes last either way.
 - **Filtering.** Each header has a filter, with the conditions that suit the
   column's kind (text, number, time, duration). A row with no value passes
-  only "is blank". A column that holds one of a few fixed values (a type, a
+  only "is blank". The filter takes a time to the minute, so a time is
+  compared by its minute: "is 10:15" holds for a call that ended at
+  10:15:07, and "after 10:15" starts at 10:16. A column that holds one of a few fixed values (a type, a
   stage, an outcome) is asked differently: whether a row's value is, is not,
   is among or is not among the ones named, with "is" offered first, and the
   value box lists the values to pick from. It is the shared filter's text
@@ -131,7 +135,8 @@ A list is `list/ListPage.tsx`, top to bottom:
   kept in memory for as long as the page is open: a reload starts every list
   again unsorted, unfiltered and at the top. A server that starts again
   clears none of it. The place scrolled to is a distance from the top, so
-  rows that arrived meanwhile push it down by their height. The app keeps
+  rows that arrived meanwhile push it down by their height. It is put
+  back once the rows have arrived, however long the server takes. The app keeps
   all of this in one store (`shell/componentState.ts`), given to the shared
   components at the root; the shared grid's scrolling is put back by the
   shared `useStatefulScrollPosition`.
@@ -224,7 +229,12 @@ builds the trail and lights the tab from.
 ## Updating
 
 The status, and each page's own data, are read again every 5 seconds, and
-when the window is returned to or the network comes back. There is no
+when the window is returned to or the network comes back. The reads go on
+while the browser says it is offline (`networkMode: "always"`): the server
+is often on this machine, and a read that isn't tried can't fail, which
+would leave the chip green over a server that has stopped. A status from a
+server that started at another time drops what was read from the server
+before (`sessions.md`, on restarts). There is no
 control to stop this and no "Updated Ns ago": the chip is the one signal of
 whether what is on screen is current.
 

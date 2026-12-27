@@ -74,7 +74,8 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
   },
   ...countColumns<SeenSample>({
     calls: "Finished calls, across every attempt at the sample",
-    terminates: "Calls where the sentinel ended the sample",
+    terminates:
+      "Calls where the sentinel ended the sample, and every later call the sentinel refused because the sample had already ended",
   }),
   {
     header: "Judging time",
@@ -140,7 +141,7 @@ const Samples: FC<{
     <ListPage
       id={`session/${session.number}/samples`}
       title="Samples of the session"
-      hint="This eval's samples with at least one finished call, most recently started first. Click a row to open the sample."
+      hint="This eval's samples with at least one finished call. Click a row to open the sample."
       caption="Samples"
       order="most recently started first"
       rows={data.samples}
@@ -171,7 +172,7 @@ const Calls: FC<{
     <ListPage
       id={`session/${session.number}/calls`}
       title="Calls of the session"
-      hint="This agent's finished calls, newest first. Click a row to open the call."
+      hint="This agent's finished calls. Click a row to open the call."
       caption="Calls"
       order="newest first"
       className={marks.marks}

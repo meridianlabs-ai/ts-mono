@@ -62,11 +62,15 @@ export const compareValues = (
   return String(a).localeCompare(String(b), undefined, { numeric: true });
 };
 
+const MINUTE_MS = 60_000;
+
 // A value as a column's filter compares it: a time as the text the filter's
-// own times are written in, so that the two compare as text.
+// own times are written in, so that the two compare as text. The filter
+// takes a time to the minute, so a time is compared by its minute: "is" a
+// minute holds for every time within it.
 const filtered = (value: CellValue, kind: CellKind): ScalarValue =>
   kind === "time" && typeof value === "number"
-    ? new Date(value).toISOString()
+    ? new Date(Math.floor(value / MINUTE_MS) * MINUTE_MS).toISOString()
     : value;
 
 const compare = (cell: string | number, target: ScalarValue): number | null => {

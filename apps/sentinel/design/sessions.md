@@ -31,7 +31,15 @@ replaces it, the first time that list is read included.
   that came from for as long as it is open. Where a later answer is from a
   server that began at another time, the page says it is not held: a page
   left open across a restart never shows another's under its number.
-- A page opened from a list is checked against that list's server.
+- A page opened from a list holds to the server whose list was on screen as
+  it opened, noted before its first request goes out. A list read again
+  from a restarted server while that request waits changes nothing for the
+  page: the restarted server's answer is not shown under the row clicked.
+- The first answer from a server that began at another time, a list's or
+  the status's, also drops what was read from the server before that is
+  true of one server only: the configuration, and the Overview's counts.
+  The Configuration page a call's protocol links to is then the restarted
+  server's.
 - An answer for one number is dropped as its page is left, so a page
   arrived at never shows what an earlier visit read.
 - An address opened with no list read has nothing to compare with, and
@@ -66,7 +74,7 @@ so a row doesn't move as the page updates.
 | Samples | How many samples the eval's task has; a dash for an agent, and where the server no longer knows | `samples` |
 | Calls | How many of its calls ended | `calls` |
 | Rejects | How many of those the sentinel rejected, or rejected a step of | `rejected` |
-| Terminates | How many of those the sentinel ended its sample or session at | `terminated` |
+| Terminates | How many of those ended with `terminate`: the call the sentinel ended the sample or session at, and every later call the sentinel refused because that sample or session had already ended. An agent the sentinel stopped that makes two more calls counts three | `terminated` |
 | Errors | How many of those the sentinel failed to judge | `errors` |
 | In progress | An eval: the samples it is running now. An agent, and an eval running a task from the tasks folder (whose samples the server doesn't count): its calls waiting for the model's reply now | `in_progress` |
 | Started | When the eval registered its task, or the agent's first call ended | `started` |
@@ -88,8 +96,10 @@ an eval's id can be copied from the list.
 
 **How many.** The server holds 250 evals and 250 agents at most. Where there
 have been more, the footer reads "Latest 500 of 1,234 sessions", and a hover
-tip says what makes way: a session that has finished first, the one idle
-longest. Otherwise it reads "212 sessions".
+tip says what makes way: the limits are one for evals and one for agents,
+and when either is full the server removes a session of that kind, a
+finished one first and a running one only when every session is running.
+Otherwise it reads "212 sessions".
 
 The server sends counts and times and nothing a call held. An agent's name
 is never sent: the 8 digits are cut from a digest the server made. It leaves

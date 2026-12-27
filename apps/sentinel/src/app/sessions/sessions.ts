@@ -26,7 +26,7 @@ export const heldTally = (held: number, total: number): Tally | undefined =>
     held,
     total,
     "session",
-    "The server keeps the most recent sessions. When its list is full, it removes the finished session that has been idle longest."
+    "The server keeps a limited number of eval sessions and of agent sessions. When either is full, the server removes a session of that kind: a finished one first, and a running one only when every session is running."
   );
 
 /**

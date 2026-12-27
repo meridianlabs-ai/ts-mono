@@ -115,9 +115,12 @@ export const useTask = (
 export const useTaskSample = (
   registered: TaskSource,
   task: number,
-  number: number
+  number: number,
+  sampleId: string
 ): Polled<TaskSampleResponse> => {
-  const query = useQuery(taskSampleOptions(useApi(), registered, task, number));
+  const query = useQuery(
+    taskSampleOptions(useApi(), registered, task, number, sampleId)
+  );
   return { data: query.data, failing: isFailing(query) };
 };
 

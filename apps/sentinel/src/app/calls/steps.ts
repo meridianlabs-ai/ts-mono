@@ -159,7 +159,7 @@ export const emptyStage = (
     call.stopped_at !== null &&
     place(call.stopped_at) < place(stage)
   )
-    return `The sentinel stopped the run before ${BEFORE[stage]}.`;
+    return `The sentinel stopped the run before it checked ${BEFORE[stage]}.`;
   if (
     call.outcome === null &&
     call.stage !== null &&
@@ -260,9 +260,11 @@ export const decisionCounts = (steps: readonly CallStep[]): string | null => {
 export const MONITORS_KEPT = 20;
 
 /**
- * Said under a call's summary where the server kept only part of the call,
- * as the summary's counts and scores are of that part alone; null where it
- * kept all of it.
+ * Said under a call's summary where the server kept, or may have kept, only
+ * part of the call; null where it kept all of it. The answer says how many
+ * steps the sentinel started, so steps left out are known. It doesn't say
+ * how many monitors a step ran, so a step with the most the server keeps is
+ * said only to have possibly had more.
  */
 export const keptNote = (
   steps: readonly CallStep[],
@@ -271,16 +273,16 @@ export const keptNote = (
   const parts = [
     ...(begun > steps.length
       ? [
-          `the first ${formatCount(steps.length)} of this call's ${plural(begun, "step")}`,
+          `The server kept the first ${formatCount(steps.length)} of this call's ${plural(begun, "step")}. The counts and scores here are of those alone.`,
         ]
       : []),
     ...(steps.some((step) => step.monitors.length >= MONITORS_KEPT)
-      ? [`the first ${formatCount(MONITORS_KEPT)} monitors of a step`]
+      ? [
+          `The server keeps at most ${formatCount(MONITORS_KEPT)} monitors of a step. A step here has ${formatCount(MONITORS_KEPT)}, so it may have run more, and the scores here leave those out.`,
+        ]
       : []),
   ];
-  return parts.length === 0
-    ? null
-    : `The server kept ${parts.join(" and ")}. The counts and scores here are of those alone.`;
+  return parts.length === 0 ? null : parts.join(" ");
 };
 
 /** A monitor with the highest score it gave at any step of a call. */

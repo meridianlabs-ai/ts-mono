@@ -490,4 +490,23 @@ describe("refresh", () => {
     expect(calls.configuration).toBe(1);
     expect(card().getByRole("table")).toBeTruthy();
   });
+
+  it("reads the configuration again once the status is of a server that started later", async () => {
+    const calls = answer(
+      withGroups([setting("before_restart")]),
+      withGroups([setting("after_restart")])
+    );
+    await renderPage();
+    expect(settingKeys()).toEqual(["before_restart"]);
+
+    server.use(
+      http.get("*/api/status", () =>
+        HttpResponse.json({ ...STATUS, started: "2026-01-02T04:00:00Z" })
+      )
+    );
+    await advance(POLL_MS);
+
+    expect(calls.configuration).toBe(2);
+    expect(settingKeys()).toEqual(["after_restart"]);
+  });
 });

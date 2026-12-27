@@ -13,7 +13,7 @@ import { activity, heldTally, sessionPath } from "./sessions";
 import { Activity } from "./State";
 
 const HINT =
-  "Evals and agents whose calls the sentinel has judged since the server started, and evals that have registered a task, most recently started first. Click a row to open the session.";
+  "Evals and agents whose calls the sentinel has judged since the server started, and evals that have registered a task. Click a row to open the session.";
 
 const started = (session: SessionInfo): number => Date.parse(session.started);
 
@@ -23,7 +23,7 @@ const active = (session: SessionInfo): number | null =>
 const COLUMNS: ListColumn<SessionInfo>[] = [
   {
     header: "Name",
-    help: "An eval's session is named by its task. An agent's session is named by a short id.",
+    help: "The page names an eval's session by its task and an agent's session by a short id.",
     kind: "text",
     value: sessionText,
     cell: (session) => (
@@ -79,7 +79,8 @@ const COLUMNS: ListColumn<SessionInfo>[] = [
   },
   ...countColumns<SessionInfo>({
     calls: "Calls that ended",
-    terminates: "Calls where the sentinel ended the sample or session",
+    terminates:
+      "Calls where the sentinel ended the sample or session, and every later call the sentinel refused because that sample or session had already ended",
   }),
   {
     header: "In progress",

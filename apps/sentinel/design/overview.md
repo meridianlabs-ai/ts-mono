@@ -209,13 +209,16 @@ decided at each stage it checks since the server started
 (`/api/decisions`, `DecisionsCard.tsx`). A sentinel made of one rule has no
 monitors, and this table is where its work shows.
 
-A row for each stage the sentinel checks, in the order a call passes them,
-named as every page names a stage ("Tool results", "Model input", "Model
-output", "Tool calls"). The columns: Steps (how many steps the sentinel
-judged at the stage), then Proceed, Modify, Reject and Terminate, the
-sentinel's own names for what it decided, with the Calls chart's mark
-beside a reject or terminate count above zero, then p50 and p95 of the time
-to judge a step. Each header has a hover tip in plain words. A call has
+A row for each stage the sentinel checks, in the order a call passes them
+and a call's page lists them, whatever order the server sends: "Tool
+results", "Model input", "Model output", "Tool calls", as every page names
+a stage. The columns: Steps (how many steps the sentinel judged at the
+stage), then Proceed, Modify, Reject and Terminate, the sentinel's own
+names for what it decided, then p50 and p95 of the time to judge a step.
+The Reject and Terminate headers carry the Calls chart's marks, and a
+reject or terminate count above zero is bold. Pointing at the card's title
+says "Counted since the server started; these do not follow the Calls
+chart's window." Each header has a hover tip in plain words. A call has
 several steps, so the counts don't add up to the chart's calls, and the
 Steps tip says so.
 
@@ -231,16 +234,15 @@ A card titled "Monitors" under the Calls card, read from `GET /api/monitors`
 the order the server sends, which is the sentinel's configuration order. A
 monitor that watches several stages has a row for each. The rows don't sort.
 
-**Since the server started.** The header says "Since the server started at
-14:02", in local time as the chart says when the server started (with the
-day when that isn't today), and how long ago; pointing at the time gives it
-in UTC. These counts cover the server's whole run; they don't follow the
-Calls chart's window, and changing the window doesn't change them.
+**Since the server started.** These counts cover the server's whole run;
+they don't follow the Calls chart's window, and changing the window doesn't
+change them. Pointing at the card's title says so: "Counted since the
+server started; these do not follow the Calls chart's window."
 
 | Column      | Shows                                                                                                                                                 |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Monitor     | The instance name, and under it the registry name where that differs. Two instances with one name, in different places, each show their path too, as "at outer/suspicion". Pointing at each line says what it is; pointing at the name shows the path |
-| Stage       | The stage watched: `model_input`, `model_output`, `tool_call` or `tool_result`                                                                        |
+| Stage       | The stage watched, named as every page names a stage: "Model input", "Model output", "Tool calls" or "Tool results"                                   |
 | Runs        | Times it ran, however each run ended: the sum of the runs that reported, abstained, failed and were cancelled                                         |
 | Failed      | Runs that raised. Red and bold when not zero                                                                                                          |
 | Abstained   | Runs that returned no report                                                                                                                          |
@@ -296,8 +298,8 @@ scrolled with the arrow keys, with a focus outline.
 A card titled "Model roles" under the Monitors card, read from
 `GET /api/model-roles` (`ModelRolesResponse`): one row for each judge model role,
 in the order the Configuration page lists them, whether or not it has been
-called. Its header says "Since the server started at …", as the Monitors
-card's does, and the counts likewise ignore the Calls chart's window.
+called. Pointing at its title says what the Monitors card's says, and the
+counts likewise ignore the Calls chart's window.
 
 | Column      | Shows                                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------- |
@@ -361,9 +363,8 @@ from the Configuration page's `ModelRolesCard`.
 A card titled "Endpoints" beside the Model roles card, read from
 `GET /api/endpoints` (`EndpointsResponse`): one row for each endpoint monitors may
 call with `fetch`, in the order the Configuration page lists them, whether or
-not it has been called. Its header says "Since the server started at …", as
-the other tables' do; both cards keep it, though side by side they say the
-same, since either may stand alone when they stack.
+not it has been called. Pointing at its title says what the other tables'
+titles say.
 
 | Column   | Shows                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------------- |

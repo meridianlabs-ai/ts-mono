@@ -39,8 +39,9 @@ way-back link of its own.
 | Outcome, at the right | How the call ended, in the Calls page's words and with the same mark: `proceed`, "step rejected" ("2 steps rejected" where more than one was), `reject`, `terminate`, `error` or "not judged", with why beside it in words where it wasn't judged: "error · server busy" | `outcome`, `mark`, `rejected_steps`, `reason` |
 | Judging time | The sentinel's judging time for the whole call; a dash where it judged nothing | `judging_time` |
 
-The last step the sentinel started is not in the title block: it is among
-the steps below.
+The last step the sentinel started is not in the title block. It is among
+the steps below unless the call had more steps than the server kept, so
+the Summary card names its stage where nothing else does.
 
 **The Steps card** shows the call's steps under four stages, and its header
 says how many steps it shows.
@@ -91,7 +92,7 @@ that holds:
 |---|---|
 | The sentinel doesn't check the stage (`/api/decisions` has no row for it) | "The sentinel doesn't check tool results." ("requests", "replies", "tool calls") |
 | The sentinel started more steps than are shown, and no step of a later stage is shown | "The server kept only this call's first steps, and none of them is at this stage." |
-| The call ended as a `terminate` at an earlier stage (`stopped_at`) | "The sentinel stopped the run before the reply." ("the request", "any tool call") |
+| The call ended as a `terminate` at an earlier stage (`stopped_at`) | "The sentinel stopped the run before it checked the reply." ("the request", "any tool call") |
 | The call wasn't judged, and the last step started was of an earlier stage (`stage`) | "Judging timed out before the sentinel checked the reply." for `judging_timeout`; otherwise "The call ended before the sentinel checked the reply." |
 | Tool results, where the call was judged or a later stage has a step | "This request had no new tool results." A result is checked once, in the first request that carries it, so "new" |
 | Tool calls, where the call's outcome is `proceed` | "This reply asked for no tools." |
@@ -113,15 +114,19 @@ a value. A row with nothing to say is left out.
 | Outcome | As the title block says it, with the same mark | `outcome`, `mark`, `rejected_steps` |
 | Reason | Why a call wasn't judged, in the Calls list's words | `reason` |
 | Stopped at, or Rejected at | The stage of the step that ended the run ("Stopped at", for a `terminate`), or else of the first step rejected ("Rejected at") | `stopped_at`, `outcome` |
+| Last stage | The stage of the last step the sentinel started, where the call has no "Stopped at" or "Rejected at". It can be a stage past the steps the server kept | `stage` |
 | Protocol | The protocol that decided that step, a link to it on the Configuration page | `decided_by` |
 | Steps | The steps counted by decision, in the sentinel's names: "3 proceed · 1 reject". A step that wasn't judged is counted as "not judged" and a step of a replaced reply as "replaced", and as nothing else | `steps` |
 | Highest monitor scores | Each monitor's highest score at any step of the call that wasn't replaced: its name, a bar from 0 to 1 and the score, highest first | `steps[].monitors` |
 
 The server keeps a call's first 32 steps and a step's first 20 monitors.
-Where the call had more, the card says so under its rows ("The server kept
-the first 32 of this call's 40 steps. The counts and scores here are of
-those alone."), since Steps and Highest monitor scores count only what was
-kept.
+Where the call had more steps, the card says so under its rows ("The server
+kept the first 32 of this call's 40 steps. The counts and scores here are
+of those alone."), since Steps and Highest monitor scores count only what
+was kept. The server doesn't say how many monitors a step ran, so where a
+step has 20 the card says what it can: "The server keeps at most 20
+monitors of a step. A step here has 20, so it may have run more, and the
+scores here leave those out."
 
 The judging time is in the title block alone.
 

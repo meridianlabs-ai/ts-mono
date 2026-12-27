@@ -411,6 +411,7 @@ describe("a session's page", () => {
     // a session's page read from the server that began at 08:00
     const router = await renderPage("2");
     expect(rows()).toHaveLength(2);
+    const before = { name: name().textContent, headers: headers() };
 
     // the server starts again, and the calls are listed for the first time
     server.use(
@@ -426,7 +427,10 @@ describe("a session's page", () => {
     expect(
       within(main()).queryByText("This session is no longer available")
     ).toBeNull();
-    expect(within(main()).getByRole("grid")).toBeTruthy();
+    // the new server's session 2 is an eval's, not the agent's shown before
+    expect(name().textContent).toBe("weather_report");
+    expect(name().textContent).not.toBe(before.name);
+    expect(headers()).not.toEqual(before.headers);
   });
 
   it.each(["77", "0", "abc", "1e3", "9999999999999"])(

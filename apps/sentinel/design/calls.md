@@ -43,7 +43,7 @@ the last step started are on the call's page, not in the list.
 | `proceed` | The call went ahead |
 | `step rejected` | The call went ahead, but the sentinel rejected one or more of its steps. Shown as "2 steps rejected" where more than one was; the filter value stays `step rejected` |
 | `reject` | The sentinel rejected the call |
-| `terminate` | The sentinel ended the run |
+| `terminate` | The sentinel ended the run at this call, or the run ended before the call arrived or while the call waited for the model |
 | `error` | The sentinel couldn't check the call: not judged with reason `error`, `judging_timeout` or `busy` |
 | `not judged` | The call ended before the sentinel checked it, for any other reason |
 

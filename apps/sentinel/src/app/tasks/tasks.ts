@@ -74,14 +74,55 @@ const firstOf = (
     ? { text: `First ${formatCount(listed)} of ${plural(total, one)}`, tip }
     : undefined;
 
-/** How many tasks the list shows, where there are more than it lists. */
-export const tasksTally = (listed: number, total: number): Tally | undefined =>
-  firstOf(
+// The most tasks of each source the server lists.
+const TASKS_LISTED = 500;
+
+/**
+ * How many tasks the server sent that the page couldn't read. The server
+ * lists the first of each source's tasks, so fewer rows than that are rows
+ * the page left out.
+ */
+export const unreadTasks = (
+  listed: number,
+  fromFolder: number,
+  fromEvals: number
+): number =>
+  Math.max(
+    0,
+    Math.min(fromFolder, TASKS_LISTED) +
+      Math.min(fromEvals, TASKS_LISTED) -
+      listed
+  );
+
+/** Said where the server sent tasks the page couldn't read. */
+export const unreadText = (unread: number): string =>
+  `The server sent ${plural(unread, "task")} that this page couldn't read.`;
+
+/**
+ * How many tasks the list shows, where the server has more than it shows:
+ * because the server lists only the first of them, or because the page
+ * couldn't read some of those it sent.
+ */
+export const tasksTally = (
+  listed: number,
+  fromFolder: number,
+  fromEvals: number
+): Tally | undefined => {
+  const total = fromFolder + fromEvals;
+  const unread = unreadTasks(listed, fromFolder, fromEvals);
+  if (unread > 0) {
+    return {
+      text: `${formatCount(listed)} of ${plural(total, "task")}`,
+      tip: unreadText(unread),
+    };
+  }
+  return firstOf(
     listed,
     total,
     "task",
     "The server lists the first 500 tasks from the tasks folder and the first 500 that evals sent."
   );
+};
 
 /** How many samples a task's page shows, where the task has more. */
 export const samplesTally = (

@@ -326,6 +326,59 @@ describe("sentinel card", () => {
       expect(scrolled).toEqual(names.map(() => ["true", { block: "start" }]));
     }
   );
+
+  it.each([
+    ["last", (nested: typeof inner, direct: typeof gate) => [nested, direct]],
+    ["first", (nested: typeof inner, direct: typeof gate) => [direct, nested]],
+  ])(
+    "marks only the protocol named as written where another has the name without the top one, and comes %s",
+    async (_, ordered) => {
+      const scrolled: (string | null)[] = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push(this.getAttribute("aria-current"));
+      };
+      const nested = sentinelNode("outer", {
+        kind: "protocol",
+        children: [
+          {
+            param: "protocols",
+            nodes: [
+              sentinelNode("gate", {
+                kind: "protocol",
+                registry_name: "nested_gate",
+              }),
+            ],
+          },
+        ],
+      });
+      const direct = sentinelNode("gate", {
+        kind: "protocol",
+        registry_name: "direct_gate",
+      });
+      await show(
+        {
+          ...CONFIGURATION,
+          sentinel: [
+            sentinelNode("outer", {
+              kind: "protocol",
+              children: [
+                { param: "protocols", nodes: ordered(nested, direct) },
+              ],
+            }),
+          ],
+        },
+        200,
+        `/configuration?protocol=${encodeURIComponent("outer/gate")}`
+      );
+
+      const current = card("Sentinel")
+        .getAllByRole("listitem")
+        .filter((item) => item.getAttribute("aria-current") === "true");
+      expect(current).toHaveLength(1);
+      expect(current[0]?.textContent).toContain("nested_gate");
+      expect(scrolled).toEqual(["true"]);
+    }
+  );
 });
 
 describe("model roles card", () => {
@@ -622,6 +675,85 @@ describe("the page's sections", () => {
   });
 });
 
+describe("the section the list marks as the page scrolls", () => {
+  const TOPS: Record<string, number> = {
+    "configuration-sentinel": 0,
+    "configuration-model-roles": 300,
+    "configuration-endpoints": 600,
+    "configuration-settings": 900,
+    "configuration-process": 1384,
+  };
+  const HEIGHT = 700;
+  const LENGTH = 1734;
+
+  const sections = () =>
+    within(screen.getByRole("navigation", { name: "Configuration sections" }));
+  const current = () =>
+    sections()
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("aria-current") === "true")
+      .map((button) => button.textContent);
+
+  // Lays the sections out as a browser would, and returns how to scroll.
+  const laidOut = async () => {
+    let at = 0;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const top = TOPS[this.id];
+        if (top === undefined) return new DOMRect(0, 0, 1000, HEIGHT);
+        const next = Object.values(TOPS).find((other) => other > top);
+        return new DOMRect(0, top - at, 1000, (next ?? LENGTH) - top);
+      }
+    );
+    Element.prototype.scrollIntoView = () => undefined;
+    await show(CONFIGURATION);
+    const scroller = document.getElementById("configuration-sentinel")
+      ?.parentElement?.parentElement;
+    if (!scroller) throw new Error("no scroller");
+    Object.defineProperties(scroller, {
+      scrollTop: { get: () => at },
+      scrollHeight: { get: () => LENGTH },
+      clientHeight: { get: () => HEIGHT },
+    });
+    return async (to: number) => {
+      at = to;
+      fireEvent.scroll(scroller);
+      await advance(1100);
+    };
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("is the one at the top, and the last one only where the page can scroll no further", async () => {
+    const scroll = await laidOut();
+
+    // Settings is at the top, Process is in view and 150px are left to scroll
+    await scroll(884);
+    expect(current()).toEqual(["Settings"]);
+
+    await scroll(LENGTH - HEIGHT);
+    expect(current()).toEqual(["Process"]);
+
+    await scroll(310);
+    expect(current()).toEqual(["Model roles"]);
+  });
+
+  it("is the one a click chose until the page is scrolled from where the click left it", async () => {
+    const scroll = await laidOut();
+    await scroll(LENGTH - HEIGHT);
+
+    fireEvent.click(sections().getByRole("button", { name: "Settings" }));
+    expect(current()).toEqual(["Settings"]);
+    await scroll(LENGTH - HEIGHT);
+    expect(current()).toEqual(["Settings"]);
+
+    await scroll(310);
+    expect(current()).toEqual(["Model roles"]);
+  });
+});
+
 describe("loading and errors", () => {
   const RIGHT = ["Sentinel", "Process", "Model roles", "Endpoints"];
 
@@ -643,7 +775,9 @@ describe("loading and errors", () => {
     await show(older);
     const alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]?.textContent).toMatch(/Unexpected response shape/);
+    expect(alerts[0]?.textContent).toContain(
+      "The server returned settings the page couldn't read."
+    );
     expect(screen.queryByRole("region", { name: "Process" })).toBeNull();
   });
 });

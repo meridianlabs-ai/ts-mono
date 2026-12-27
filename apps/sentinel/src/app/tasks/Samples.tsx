@@ -52,7 +52,10 @@ const Full: FC<{
   number: number;
   sampleId: string;
 }> = ({ registered, task, number, sampleId }) => {
-  const { data, failing } = useTaskSample(registered, task, number);
+  // Read for this place and this id together. An eval can add samples,
+  // which moves the ones after them down the list, and an answer for the
+  // place that is another sample's is a failed read, never shown here.
+  const { data, failing } = useTaskSample(registered, task, number, sampleId);
   if (data === undefined) {
     return (
       <p className={styles.note} aria-busy={!failing}>
@@ -63,16 +66,6 @@ const Full: FC<{
   const sample = data.sample;
   if (sample === null || !sample.details) {
     return <p className={styles.note}>{UNAVAILABLE[registered]}</p>;
-  }
-  // An eval can add samples, which moves the ones after them down the list.
-  // An answer read for this place before that is another sample's, and is
-  // not shown under this one's id.
-  if (sample.sample_id !== sampleId) {
-    return (
-      <p className={styles.note} aria-busy={!failing}>
-        {failing ? "Couldn't load the sample." : "Loading…"}
-      </p>
-    );
   }
   return (
     <>
@@ -221,12 +214,26 @@ export const Samples: FC<{
   const open = pageNumber(params.get(SAMPLE_PARAM) ?? undefined);
   // What the reader's last click here changed the open sample from and to.
   // A sample the address names that is neither was arrived at by a link, and
-  // is scrolled to.
-  const [clicked, setClicked] = useState<readonly (number | null)[]>([]);
-  const reveal = clicked.includes(open) ? null : open;
+  // is scrolled to. The click is forgotten as the address moves on: where it
+  // came from once the address is where it led, and all of it once the
+  // address is anywhere else.
+  const [clicked, setClicked] = useState<{
+    from: number | null;
+    to: number | null;
+  } | null>(null);
+  if (clicked !== null) {
+    if (open === clicked.to) {
+      if (clicked.from !== clicked.to) setClicked({ from: open, to: open });
+    } else if (open !== clicked.from) {
+      setClicked(null);
+    }
+  }
+  const byClick =
+    clicked !== null && (open === clicked.from || open === clicked.to);
+  const reveal = byClick ? null : open;
 
   const toggle = (number: number): void => {
-    setClicked([open, open === number ? null : number]);
+    setClicked({ from: open, to: open === number ? null : number });
     setParams(
       (now) => {
         const next = new URLSearchParams(now);
@@ -239,7 +246,11 @@ export const Samples: FC<{
   };
 
   const all = task.samples;
-  const shown = all.filter((sample) => matchesSearch(sample, search));
+  // The open sample stays listed whatever the search: an eval's sample loses
+  // the text the search matched as the eval ends it, and the row says so.
+  const shown = all.filter(
+    (sample) => sample.number === open || matchesSearch(sample, search)
+  );
   const count =
     all.length === 0
       ? undefined

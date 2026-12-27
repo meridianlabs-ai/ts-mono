@@ -41,7 +41,6 @@ const CutNote: FC = () => (
 // what the file said, so every string reaches it already drawn.
 type Written =
   | { _html: ReactElement }
-  | number
   | boolean
   | null
   | Written[]
@@ -57,7 +56,10 @@ const asWritten = (value: unknown): Written => {
       Object.entries(value).map(([key, inner]) => [key, asWritten(inner)])
     );
   }
-  return typeof value === "number" || typeof value === "boolean" ? value : null;
+  // The grid rounds a number to five decimal places, so a number reaches it
+  // drawn too, with every digit the server sent.
+  if (typeof value === "number") return { _html: <span>{String(value)}</span> };
+  return typeof value === "boolean" ? value : null;
 };
 
 /**

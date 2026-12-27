@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { FC } from "react";
 
 import type { DecisionsResponse, StageDecisions } from "../../types/api-types";
-import { STAGE_NAME } from "../calls/steps";
+import { STAGE_NAME, STAGE_ORDER } from "../calls/steps";
 import { ConfigCard } from "../configuration/ConfigCard";
 import { useDecisions } from "../server/polled";
 
@@ -28,6 +28,13 @@ const HELP = {
   p50: "Median time to judge a step",
   p95: "95th percentile time to judge a step",
 };
+
+// The stages in the order the sentinel checks them within a call, as the
+// call's page lists them.
+const inCallOrder = (stages: StageDecisions[]): StageDecisions[] =>
+  stages.toSorted(
+    (a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage)
+  );
 
 // Rows drawn while the first answer loads, so the card doesn't jump far.
 const LOADING_ROWS = 2;
@@ -119,7 +126,9 @@ const DecisionsTable: FC<DecisionsTableProps> = ({ data, stale }) => (
     </thead>
     <tbody>
       {data
-        ? data.stages.map((row) => <StageRow key={row.stage} row={row} />)
+        ? inCallOrder(data.stages).map((row) => (
+            <StageRow key={row.stage} row={row} />
+          ))
         : Array.from({ length: LOADING_ROWS }, (_, i) => (
             <tr key={i} aria-hidden="true">
               {Array.from({ length: COLUMNS }, (_, j) => (

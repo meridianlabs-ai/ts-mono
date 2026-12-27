@@ -158,8 +158,8 @@ const NO_FILTERS: Record<string, ColumnFilter> = {};
 // How soon after the reader stops scrolling the place is remembered.
 const SCROLL_SETTLE_MS = 150;
 
-// Mounted with the grid, so that the grid's scrolling element exists when
-// the remembered place is put back.
+// Mounted once the grid has its rows, so that the grid's scrolling element
+// exists and is as tall as it will be when the remembered place is put back.
 const RememberScroll = ({
   id,
   scroller,
@@ -342,7 +342,9 @@ export const ListPage = <Row extends RowData>({
               }
               statusText={said.text}
             />
-            <RememberScroll id={id} scroller={scroller} />
+            {rows !== undefined && (
+              <RememberScroll id={id} scroller={scroller} />
+            )}
           </div>
         </>
       )}

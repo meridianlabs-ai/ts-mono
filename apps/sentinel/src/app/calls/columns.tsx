@@ -89,8 +89,8 @@ const whose = (linked: boolean): ListColumn<EndedCall>[] => [
   {
     header: "Session",
     help: linked
-      ? "Who made the call. An eval's call is shown by its task, sample id and epoch. An agent's call is shown by its session's short id. Click the name to open the session."
-      : "Who made the call: the agent's session, shown by its short id.",
+      ? "Who made the call. The page shows an eval's call by its task, sample id and epoch, and an agent's call by its session's short id. Where the server still has the session, click the name to open it."
+      : "Who made the call: the agent's session, by its short id.",
     kind: "text",
     value: runText,
     cell: (call) => <Whose call={call} linked={linked} />,

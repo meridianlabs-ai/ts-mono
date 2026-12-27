@@ -57,6 +57,9 @@ export const CallSummary: FC<{
   const ended = Date.parse(call.ended);
   const reason = reasonText(call);
   const stopped = stageText(call.stopped_at);
+  // The stage of the last step the sentinel started, which can be a step
+  // past those the server kept, so the steps shown may not include it.
+  const reached = stageText(call.stage);
   const counted = decisionCounts(steps);
   const scores = topScores(steps);
   const kept = keptNote(steps, begun);
@@ -116,6 +119,9 @@ export const CallSummary: FC<{
           >
             {stopped}
           </Row>
+        )}
+        {stopped === null && reached !== null && (
+          <Row label="Last stage">{reached}</Row>
         )}
         {call.decided_by !== null && (
           <Row label="Protocol">

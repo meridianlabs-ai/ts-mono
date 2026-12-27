@@ -147,7 +147,7 @@ describe("the decisions table", () => {
     expect(follows(card(), region("Monitors"))).toBeTruthy();
   });
 
-  it("keeps the server's order", async () => {
+  it("lists the stages in the order the sentinel checks them in a call", async () => {
     answer(
       withStages(
         stageDecisions("model_input"),
@@ -158,10 +158,10 @@ describe("the decisions table", () => {
     );
     await renderOverview();
     expect(rows().map((row) => cells(row).Stage)).toEqual([
+      "Tool results",
       "Model input",
       "Model output",
       "Tool calls",
-      "Tool results",
     ]);
   });
 

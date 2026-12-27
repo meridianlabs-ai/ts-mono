@@ -8,7 +8,7 @@ import { callColumns, callId, useOpenCall } from "./columns";
 import { heldTally } from "./ended";
 
 const HINT =
-  "The most recent finished agent model calls since the server started. A call is listed once it finishes. Click a row to open the call.";
+  "The most recent finished agent model calls since the server started. The server lists a call once it finishes. Click a row to open the call.";
 
 const COLUMNS = callColumns("linked");
 

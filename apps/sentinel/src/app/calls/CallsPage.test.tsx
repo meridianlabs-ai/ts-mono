@@ -183,9 +183,11 @@ describe("the Calls page", () => {
           row.querySelector("[data-mark]")?.getAttribute("data-mark") ?? null
       )
     ).toEqual([null, "reject", "terminate", "errors"]);
-    expect(rows().map((row) => row.querySelectorAll("svg").length)).toEqual([
-      0, 1, 1, 1,
-    ]);
+    expect(
+      rows().map((row) =>
+        [...row.querySelectorAll("svg > *")].map((shape) => shape.tagName)
+      )
+    ).toEqual([[], ["circle"], ["rect"], ["path"]]);
   });
 
   it("links a call's session to the session's page by its number, and a call with none to nothing", async () => {

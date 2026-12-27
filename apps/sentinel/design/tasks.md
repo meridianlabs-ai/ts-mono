@@ -43,7 +43,8 @@ from the eval's side.
   read a string that looks like JSON as JSON, and trim one, so the page
   hands it every string already drawn, in a `<pre>`: `"42"`, `"true"`,
   `'{"a": 1}'` and a string with spaces around it are each shown exactly as
-  written. The server sends the first entries that fit in 64,000
+  written. A number is handed over drawn too, as the server sent it:
+  the grid would round `0.000001` to `0`. The server sends the first entries that fit in 64,000
   characters; where it left some out the page says "The server lists the
   first 3 of 9 metadata entries."
 - **Plain text only.** Every other text is a React text node in a `<pre>` that
@@ -97,14 +98,18 @@ those registered by evals. A row opens its task.
 | Column | Shows |
 |---|---|
 | Task | The task's name, or "task not shown" |
-| Source | For a folder task, the name of the file it was loaded from, such as "weather.yaml"; "eval" for an eval's. Hovering a value says what it means |
-| Description | The first 300 characters of what agents are asked to do; a dash where none was given |
+| Source | For a folder task, the name of the file the server loaded it from, such as "weather.yaml"; "eval" for an eval's. Hovering a value says what it means |
+| Description | The first 300 characters of what the task asks the agent to do; a dash where none was given |
 | Samples | How many samples the task has, or how many of them the eval runs |
 | Tools | How many of its own tools a folder task names; a dash for an eval's |
 
 The server lists the first 500 of each kind. Where there are more, the
 footer reads "First 1,000 of 1,400 tasks". With no task the page says "No
-tasks yet." and how to add one.
+tasks yet." and how to add one. A task the page can't read is left out of
+the rows, and the footer then counts what it shows of what the server sent,
+"499 of 500 tasks", with "The server sent 1 task that this page couldn't
+read." in a hover tip; where it could read none, the page says that in
+place of "No tasks yet."
 
 ## One task
 
@@ -155,7 +160,8 @@ one of 10 does.
 The address says which sample is open, `#/tasks/file/1?sample=3`, so a link
 opens the same one and scrolls the page to it, under the Samples header,
 also where the address changes while the task is open. A sample the reader
-opens by a click is not scrolled to. A number that names no sample
+opens or closes by a click is not scrolled to; the click is forgotten once
+the address moves on, so a link back to that sample scrolls to it again. A number that names no sample
 opens none. A sample's old address, `#/tasks/file/1/samples/3`, leads here.
 
 The input is a text, or chat messages. Each message is a bordered block with
@@ -172,8 +178,10 @@ opened. Where the eval finishes a sample that is open, its row stays open
 and says "The server has this sample's description, input and metadata only
 while the eval runs the sample." A folder task's sample the server has no
 details for says "The server doesn't have this sample's description, input
-and metadata." An eval can add samples, which moves the later ones down the
-list: an answer for another sample's id is never shown under this one's.
+and metadata." A sample is asked for by its position, and an answer for
+another sample's id is never shown under this one's: it is a failed read,
+"Couldn't load the sample.", and the page asks again as it does after any
+failed read.
 Where a later read of an open sample fails, what was read stays, under
 "Couldn't update the sample. It may be out of date."
 
@@ -182,7 +190,9 @@ Where a later read of an open sample fails, what was read stays, under
 The search box narrows the list to the samples whose id, description
 preview or input preview holds the text typed, whatever its case. There is
 no sorting: the samples stay in the task's order. With nothing matching the
-page says "No samples match the search." The text typed is kept for the
+page says "No samples match the search." The open sample stays listed
+whatever the search: an eval's sample loses the text a search matched as
+the eval finishes it, and its row is where the page says so. The text typed is kept for the
 task while the page is open, so it is still there on coming back to the task
 from another page; a reload clears it.
 

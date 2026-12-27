@@ -6,7 +6,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse, type JsonBodyType } from "msw";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,16 +28,13 @@ import { withProviders } from "../../test/providers";
 import { ImmediateResizeObserver, stubLayout } from "../../test/resize";
 import { server } from "../../test/setup-msw";
 import { advance, settle } from "../../test/timers";
-import type {
-  TaskResponse,
-  TaskSampleResponse,
-  TasksResponse,
-} from "../../types/api-types";
+import type { TaskResponse, TaskSampleResponse } from "../../types/api-types";
 import { routes } from "../routes";
 import { POLL_MS } from "../server/queries";
 
 interface Answers {
-  tasks?: TasksResponse | "down";
+  // Anything, as the server may send a task the page can't read.
+  tasks?: JsonBodyType;
   task?: TaskResponse;
   sample?: TaskSampleResponse;
   evalTask?: TaskResponse;
@@ -235,15 +232,59 @@ describe("the Tasks page", () => {
         ...TASKS,
         total: 900,
         eval_total: 0,
-        tasks: [{ ...first, description: { text: "Fix the", cut: true } }],
+        // The server lists the first 500 of a source's tasks.
+        tasks: Array.from({ length: 500 }, (_, i) => ({
+          ...first,
+          number: i + 1,
+          description: { text: "Fix the", cut: true },
+        })),
       },
     });
     await renderAt("/tasks");
 
     expect(cells(rows()[0] ?? grid())[2]).toBe("Fix the…");
     expect(screen.getByRole("contentinfo").textContent).toContain(
-      "First 1 of 900 tasks"
+      "First 500 of 900 tasks"
     );
+  });
+
+  it("says the server sent tasks it couldn't read, where it left rows out", async () => {
+    const first = TASKS.tasks[0];
+    if (first === undefined) throw new Error("no task");
+    answer({
+      tasks: {
+        ...TASKS,
+        total: 2,
+        eval_total: 0,
+        tasks: [first, { ...first, number: "two" }],
+      },
+    });
+    await renderAt("/tasks");
+
+    const count = screen.getByText("1 of 2 tasks");
+    expect(count.title).toBe(
+      "The server sent 1 task that this page couldn't read."
+    );
+    expect(screen.queryByText(/^First/)).toBeNull();
+  });
+
+  it("doesn't say there are no tasks where it could read none of those sent", async () => {
+    const first = TASKS.tasks[0];
+    if (first === undefined) throw new Error("no task");
+    answer({
+      tasks: {
+        ...TASKS,
+        total: 1,
+        eval_total: 0,
+        tasks: [{ ...first, number: "one" }],
+      },
+    });
+    await renderAt("/tasks");
+
+    expect(
+      screen.getByText("The server sent 1 task that this page couldn't read.")
+    ).toBeTruthy();
+    expect(screen.queryByText(/^No tasks yet\./)).toBeNull();
   });
 
   it("says so where there are no tasks", async () => {
@@ -597,25 +638,117 @@ describe("one task's page", () => {
     await renderAt("/tasks/file/1?sample=1");
 
     const open = within(samples()[0] ?? document.body);
-    expect(open.getByText("Loading…")).toBeTruthy();
+    expect(open.getByText("Couldn't load the sample.")).toBeTruthy();
+    expect(open.queryByText("Loading…")).toBeNull();
     expect(open.queryByRole("region", { name: "Input" })).toBeNull();
+
+    // The read is made again, and the sample is shown once the answer is its own.
+    const before = asked.sample;
+    answer();
+    await advance(POLL_MS);
+    expect(asked.sample).toBeGreaterThan(before);
+    expect(
+      within(samples()[0] ?? document.body).getByRole("region", {
+        name: "Input",
+      })
+    ).toBeTruthy();
   });
 
-  it("scrolls to the sample the address changes to on a task already open", async () => {
-    answer();
-    const scrolled = vi.fn();
-    Element.prototype.scrollTo = scrolled;
-    const router = await renderAt("/tasks/file/1?sample=1");
-    await advance(100);
-    const before = scrolled.mock.calls.length;
-    expect(before).toBeGreaterThan(0);
+  describe("with many samples", () => {
+    const fileTask = ONE_TASK.task;
+    const fileSample = ONE_TASK_SAMPLE.sample;
+    if (fileTask === null || fileSample === null) throw new Error("no task");
+    const MANY: TaskResponse = {
+      ...ONE_TASK,
+      task: {
+        ...fileTask,
+        samples: Array.from({ length: 1000 }, (_, index) => ({
+          number: index + 1,
+          sample_id: `sample-${index + 1}`,
+          description: null,
+          input: { text: `Input ${index + 1}`, cut: false },
+          details: true,
+        })),
+        samples_total: 1000,
+      },
+    };
 
-    await router.navigate("/tasks/file/1?sample=2");
-    await advance(100);
-    expect(scrolled.mock.calls.length).toBeGreaterThan(before);
-    expect(
-      sampleButtons().map((button) => button.getAttribute("aria-expanded"))
-    ).toEqual(["false", "true"]);
+    // Answers for the sample the request names, and keeps where the list
+    // was last scrolled to.
+    const many = () => {
+      const tops: number[] = [];
+      answer({ task: MANY });
+      server.use(
+        http.get("*/api/task/sample", ({ request }) => {
+          const number = Number(
+            new URL(request.url).searchParams.get("number")
+          );
+          return HttpResponse.json<TaskSampleResponse>({
+            ...ONE_TASK_SAMPLE,
+            sample: {
+              ...fileSample,
+              number,
+              sample_id: `sample-${number}`,
+            },
+          });
+        })
+      );
+      Element.prototype.scrollTo = (to?: ScrollToOptions | number) => {
+        if (typeof to === "object") tops.push(to.top ?? 0);
+      };
+      // jsdom lays nothing out, and a list scrolls no further than its length.
+      vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(
+        1_000_000
+      );
+      return tops;
+    };
+
+    const last = (tops: number[]) => tops.at(-1);
+
+    it("scrolls to the sample the address names, and to the next one it changes to", async () => {
+      const tops = many();
+      const router = await renderAt("/tasks/file/1?sample=900");
+      await advance(100);
+      // about 899 rows down, by the height a row is taken to have
+      expect(last(tops)).toBeGreaterThan(890 * 72);
+      expect(last(tops)).toBeLessThan(950 * 72);
+
+      const before = tops.length;
+      await router.navigate("/tasks/file/1?sample=1");
+      await advance(100);
+
+      expect(tops.length).toBeGreaterThan(before);
+      expect(last(tops)).toBe(0);
+      expect(sampleButtons()[0]?.getAttribute("aria-expanded")).toBe("true");
+      expect(
+        within(samples()[0] ?? document.body).getByRole("region", {
+          name: "Input",
+        })
+      ).toBeTruthy();
+    });
+
+    it("doesn't scroll for a click, and scrolls again to a sample once clicked where the address comes back to it", async () => {
+      const tops = many();
+      const router = await renderAt("/tasks/file/1");
+      await advance(100);
+      const mounted = tops.length;
+
+      fireEvent.click(sampleButtons()[0] ?? document.body);
+      await advance(100);
+      fireEvent.click(sampleButtons()[0] ?? document.body);
+      await advance(100);
+      expect(tops).toHaveLength(mounted);
+
+      await router.navigate("/tasks/file/1?sample=900");
+      await advance(100);
+      const away = tops.length;
+      expect(away).toBeGreaterThan(mounted);
+
+      await router.navigate("/tasks/file/1?sample=1");
+      await advance(100);
+      expect(tops.length).toBeGreaterThan(away);
+      expect(last(tops)).toBe(0);
+    });
   });
 
   it("keeps an eval's sample open once the eval has finished it, and says why its details are gone", async () => {
@@ -665,6 +798,55 @@ describe("one task's page", () => {
     ).toBeTruthy();
   });
 
+  it("keeps the open sample listed under a search that matched what the eval has since taken away", async () => {
+    const task = ONE_EVAL_TASK.task;
+    if (task === null) throw new Error("no task");
+    answer({ evalSample: RUNNING_SAMPLE });
+    await renderAt("/tasks/eval/1?sample=1");
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Search samples" }),
+      { target: { value: "full inbox" } }
+    );
+    expect(samples()).toHaveLength(1);
+
+    answer({
+      evalTask: {
+        ...ONE_EVAL_TASK,
+        task: {
+          ...task,
+          samples: task.samples.map((sample) => ({
+            ...sample,
+            description: null,
+            input: null,
+            details: false,
+          })),
+        },
+      },
+      evalSample: {
+        ...RUNNING_SAMPLE,
+        sample:
+          RUNNING_SAMPLE.sample === null
+            ? null
+            : {
+                ...RUNNING_SAMPLE.sample,
+                details: false,
+                description: null,
+                input: null,
+              },
+      },
+    });
+    await advance(POLL_MS);
+
+    expect(samples()).toHaveLength(1);
+    const row = within(samples()[0] ?? document.body);
+    expect(row.getByRole("button").getAttribute("aria-expanded")).toBe("true");
+    expect(
+      row.getByText(
+        "The server has this sample's description, input and metadata only while the eval runs the sample."
+      )
+    ).toBeTruthy();
+  });
+
   it("says an open sample may be out of date where the server stops answering for it", async () => {
     answer({ evalSample: RUNNING_SAMPLE });
     await renderAt("/tasks/eval/1?sample=1");
@@ -702,6 +884,33 @@ describe("one task's page", () => {
     expect(
       [...region.querySelectorAll("pre")].map((pre) => pre.textContent)
     ).toEqual(written);
+  });
+
+  it("shows a metadata number as written, however small or long", async () => {
+    const task = ONE_TASK.task;
+    if (task === null) throw new Error("no task");
+    answer({
+      task: {
+        ...ONE_TASK,
+        task: {
+          ...task,
+          metadata: {
+            entries: [
+              ["epsilon", 0.000001],
+              ["ratio", 0.123456789],
+              ["seed", 1234567],
+            ],
+            total: 3,
+          },
+        },
+      },
+    });
+    await renderAt("/tasks/file/1");
+
+    const metadata = within(screen.getByRole("region", { name: "Metadata" }));
+    expect(metadata.getByText("0.000001")).toBeTruthy();
+    expect(metadata.getByText("0.123456789")).toBeTruthy();
+    expect(metadata.getByText("1234567")).toBeTruthy();
   });
 
   it("opens the sample a link names", async () => {

@@ -13,8 +13,12 @@ A bar above the cards lists the five sections as buttons
 (`nav`, "Configuration sections"). The bar does not scroll: the page fills
 the window (the route's `fill` handle) and the cards scroll in a box of their
 own beneath it. The section at the top of that box is the current one
-(`aria-current`), found with `useScrollTrack`; at the very bottom it is the
-last section. Clicking a name scrolls its card to the top of the box. Until
+(`aria-current`), found with `useScrollTrack`, wherever the box is
+scrolled: a later section in view lower down is not the current one. The
+last section can't reach the top, so it is the current one only where the
+box is scrolled as far as it goes. Clicking a name scrolls its card to the
+top of the box and makes it the current one until the reader scrolls from
+there, as a section near the end can't reach the top either. Until
 the configuration has arrived only the Settings card exists, so the other
 four buttons are disabled.
 
@@ -117,7 +121,11 @@ shown as text: nothing the server sends becomes a link or HTML.
   the server doesn't know shows none, rather than a guess.
   A link from a call's step (`#/configuration?protocol=gate`) marks that
   protocol in the tree and scrolls it into view; a name the tree doesn't
-  have marks nothing. The marked protocol lands below the section bar.
+  have marks nothing. Exactly one protocol is marked. A sentinel given as
+  one protocol leaves that protocol out of the names under it, and the tree
+  doesn't say whether it was, so the name is looked for as written first
+  and without the single top protocol only where that finds none; of
+  several with one name, the first in the tree is marked. The marked protocol lands below the section bar.
 - **Process.** Started (UTC, with how long ago), host, the versions of
   inspect_sentinel, inspect_ai and Python, the record log id ("none" without
   a record log), and the command line with a copy button. The command line is

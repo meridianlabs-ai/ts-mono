@@ -20,7 +20,7 @@ const OUTCOME_HELP: Record<Outcome, string> = {
     "The call went ahead, but the sentinel rejected one or more of its steps",
   reject: "The sentinel rejected the call",
   terminate:
-    "The sentinel ended the run, or the run had already ended when the call arrived",
+    "The sentinel ended the run at this call, or the run ended before the call arrived or while the call waited for the model",
   error: "The sentinel couldn't check the call",
   "not judged": "The call ended before the sentinel finished checking it",
 };

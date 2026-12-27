@@ -530,8 +530,14 @@ describe("a call's page", () => {
       [
         ["Tool results", "This request had no new tool results."],
         ["Model input", "terminate protocol gate Judging time300ms"],
-        ["Model output", "The sentinel stopped the run before the reply."],
-        ["Tool calls", "The sentinel stopped the run before any tool call."],
+        [
+          "Model output",
+          "The sentinel stopped the run before it checked the reply.",
+        ],
+        [
+          "Tool calls",
+          "The sentinel stopped the run before it checked any tool call.",
+        ],
       ],
     ],
     [
@@ -659,6 +665,7 @@ describe("a call's page", () => {
             { path: "b", score: 1.5 },
             { path: "c", score: -2 },
             { path: "d", score: null },
+            { path: "e", score: 0 },
           ],
         }),
       ],
@@ -672,13 +679,41 @@ describe("a call's page", () => {
       "b1.50",
       "c-2.00",
       "d—none",
+      "e0.00",
     ]);
     expect(
       items.map(
         (item) =>
           item.querySelector<HTMLElement>("[aria-hidden] > span")?.style.width
       )
-    ).toEqual(["25%", "100%", undefined, undefined]);
+    ).toEqual(["25%", "100%", undefined, undefined, undefined]);
+    // a score of zero or less keeps the bar's empty track, and no score has none
+    const [track, , negative, none, zero] = items.map(
+      (item) => item.querySelector("[aria-hidden]")?.className
+    );
+    expect(negative).toBe(track);
+    expect(zero).toBe(track);
+    expect(none).not.toBe(track);
+  });
+
+  it("says the last stage the sentinel reached, which may be past the steps the server kept", async () => {
+    answer({
+      ...CALL,
+      call: sessionCall({
+        outcome: "proceed",
+        mark: null,
+        stage: "tool_call",
+        stopped_at: null,
+        decided_by: null,
+        rejected_steps: 0,
+      }),
+      steps: [callStep()],
+      steps_begun: 40,
+    });
+    await renderPage("3");
+
+    expect(summary()).toContainEqual(["Last stage", "Tool calls"]);
+    expect(blocksOf(stageOf("Tool calls"))).toHaveLength(0);
   });
 
   it("sizes each step's judging time against the longest of the call", async () => {
@@ -818,6 +853,44 @@ describe("a call's page", () => {
     await settle();
 
     expect(name().textContent).toBe("Call exch-81");
+  });
+
+  it("never shows the restarted server's call under a row the server before it listed, however the answers are ordered", async () => {
+    const restarted = "2026-06-01T11:00:00Z";
+    let lists = 0;
+    let listed = (): void => undefined;
+    let detailed = (): void => undefined;
+    const list = new Promise<void>((resolve) => (listed = resolve));
+    const detail = new Promise<void>((resolve) => (detailed = resolve));
+    answer(CALL);
+    server.use(
+      http.get("*/api/calls/recent", async () => {
+        if (lists++ === 0) return HttpResponse.json(ENDED_CALLS);
+        await list;
+        return HttpResponse.json({ ...ENDED_CALLS, since: restarted });
+      }),
+      http.get("*/api/call", async () => {
+        await detail;
+        return HttpResponse.json<CallResponse>({ ...CALL, since: restarted });
+      })
+    );
+    const router = createMemoryRouter(routes, { initialEntries: ["/calls"] });
+    render(<App router={router} />, { wrapper: withProviders(apiServer()) });
+    await settle();
+
+    // the list is being read again when a row of the first server is opened
+    await advance(POLL_MS);
+    await router.navigate("/calls/3");
+    await settle();
+    listed();
+    await settle();
+    detailed();
+    await settle();
+
+    expect(
+      within(main()).getByText("This call is no longer available")
+    ).toBeTruthy();
+    expect(within(main()).queryByRole("region", { name: "Steps" })).toBeNull();
   });
 
   it("shows a call of the server that started again where the calls are listed for the first time after it did", async () => {

@@ -239,6 +239,32 @@ describe("a sample's page", () => {
     expect(count()?.textContent).toBe("Latest 2 of this sample's 12 calls");
   });
 
+  it("tells a screen reader no order of its calls once the reader has sorted them", async () => {
+    answer(SAMPLE);
+    await renderPage("5");
+    const described = () => {
+      const page = table().closest("section");
+      return [
+        document.getElementById(page?.getAttribute("aria-describedby") ?? "")
+          ?.textContent,
+        table().getAttribute("aria-label"),
+      ];
+    };
+    expect(described()).toEqual([
+      "This sample's finished calls across every attempt. Click a row to open the call.",
+      "Calls, newest first",
+    ]);
+
+    const ended = within(table())
+      .getAllByRole("columnheader")
+      .find((cell) => cell.textContent.trim() === "Ended");
+    fireEvent.click(
+      within(ended ?? document.body).getByRole("button", { name: "Ended" })
+    );
+
+    expect(described().join(" ")).not.toMatch(/first/);
+  });
+
   it("counts its calls plainly where the server holds them all", async () => {
     answer({ ...SAMPLE, sample: seenSample({ calls: 2 }) });
     await renderPage("5");

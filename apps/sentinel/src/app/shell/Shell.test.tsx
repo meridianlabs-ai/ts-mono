@@ -152,6 +152,27 @@ describe("the server, in the footer", () => {
     await settle();
     expect(calls()).toBe(2);
   });
+
+  it("goes on reading the server while the browser says it is offline, as the server may be on this machine", async () => {
+    const calls = answer(STATUS, "down");
+    await renderApp();
+    expect(chip().textContent).toBe("Serving");
+
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    try {
+      await nextPoll();
+      await nextPoll();
+      await nextPoll();
+      expect(calls()).toBeGreaterThan(3);
+      expect(chip().textContent).not.toBe("Serving");
+    } finally {
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+    }
+  });
 });
 
 describe("header", () => {

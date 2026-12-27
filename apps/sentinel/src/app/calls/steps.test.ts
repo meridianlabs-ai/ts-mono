@@ -120,7 +120,7 @@ describe("emptyStage", () => {
       "tool_call",
       [{ action: "terminate" }],
       facts({ outcome: "terminate", stopped_at: "model_input" }),
-      "The sentinel stopped the run before any tool call.",
+      "The sentinel stopped the run before it checked any tool call.",
     ],
     [
       "a stage before the one the run was stopped at",
@@ -238,13 +238,13 @@ describe("keptNote", () => {
       "that a step has as many monitors as the server keeps",
       1,
       [{ monitors: twenty }],
-      "The server kept the first 20 monitors of a step. The counts and scores here are of those alone.",
+      "The server keeps at most 20 monitors of a step. A step here has 20, so it may have run more, and the scores here leave those out.",
     ],
     [
       "both",
       3,
       [{ monitors: twenty }],
-      "The server kept the first 1 of this call's 3 steps and the first 20 monitors of a step. The counts and scores here are of those alone.",
+      "The server kept the first 1 of this call's 3 steps. The counts and scores here are of those alone. The server keeps at most 20 monitors of a step. A step here has 20, so it may have run more, and the scores here leave those out.",
     ],
   ])("says %s", (_, begun, steps, text) => {
     expect(

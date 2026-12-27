@@ -205,6 +205,11 @@ const isConfigurationResponse = (
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
 
+// An epoch or an attempt is the eval's own number, which the server sends
+// as given: any whole number a browser reads exactly, below zero too.
+const isWhole = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value);
+
 // The limit is at least 1 (the server has no setting for no limit), so the
 // strip can always divide by it.
 const isInFlightResponse = (value: unknown): value is InFlightResponse =>
@@ -427,8 +432,8 @@ const isSeenSample = (value: unknown): value is SeenSample =>
   isCount(value.number) &&
   value.number >= 1 &&
   isNullableString(value.sample_id) &&
-  isCount(value.epoch) &&
-  isCount(value.attempt) &&
+  isWhole(value.epoch) &&
+  isWhole(value.attempt) &&
   isCounted(value) &&
   isCount(value.calls) &&
   value.calls >= 1 &&
@@ -482,8 +487,8 @@ const isNamed = (value: Record<string, unknown>): boolean => {
       isNullableString(value.task) &&
       isNullableString(value.sample_id) &&
       // Null where the number is larger than a browser can hold exactly.
-      (value.epoch === null || isCount(value.epoch)) &&
-      (value.attempt === null || isCount(value.attempt))
+      (value.epoch === null || isWhole(value.epoch)) &&
+      (value.attempt === null || isWhole(value.attempt))
     );
   }
   return (

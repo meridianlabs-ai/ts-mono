@@ -300,6 +300,25 @@ describe("the chart", () => {
     expect(marks("errors").map((mark) => mark.dataset.start)).toEqual([at(20)]);
   });
 
+  it("draws each lane's mark in its own shape, and every reject at one size", async () => {
+    serve(() => BUSY);
+    await renderOverview();
+    const shapes = (series: Series) =>
+      marks(series).map((mark) =>
+        [...mark.querySelectorAll("rect, circle, path")].map((shape) => [
+          shape.tagName,
+          shape.getAttribute("r"),
+        ])
+      );
+
+    expect(shapes("reject")).toEqual([
+      [["circle", "3.5"]],
+      [["circle", "3.5"]],
+    ]);
+    expect(shapes("terminate")).toEqual([[["rect", null]]]);
+    expect(shapes("errors")).toEqual([[["path", null]]]);
+  });
+
   it("says what the window holds in its text alternative", async () => {
     serve(() => BUSY);
     await renderOverview();

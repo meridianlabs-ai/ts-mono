@@ -15,7 +15,13 @@ export const POLL_MS = 5000;
 
 // What every query read again every few seconds shares. The footer's chip
 // tells these queries by their meta.
+// The page is served from the machine it reads, so a browser that says it
+// is offline can still reach it: nothing waits for the browser to say
+// otherwise.
+const ALWAYS = { networkMode: "always", refetchOnReconnect: true } as const;
+
 const POLLED = {
+  ...ALWAYS,
   meta: { polled: true },
   // The interval is the retry: a failed poll is simply followed by the next.
   retry: false,
@@ -29,10 +35,40 @@ const STATUS_KEY = ["status"] as const;
 export const isStatus = (query: Query): boolean =>
   query.queryKey.length === 1 && query.queryKey[0] === STATUS_KEY[0];
 
+// What the server says of itself as a whole, which holds for as long as it
+// runs and no longer. None of these answers says when its server began, so
+// each is dropped when another answer shows the server started again.
+const OF_ONE_SERVER: ReadonlySet<unknown> = new Set([
+  "configuration",
+  "decisions",
+  "monitors",
+  "model-roles",
+  "endpoints",
+  "in-flight",
+]);
+
+const dropTheOldServers = (client: QueryClient): void => {
+  client
+    .resetQueries({
+      predicate: (query) => OF_ONE_SERVER.has(query.queryKey[0]),
+    })
+    .catch(() => undefined);
+};
+
 export const statusOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: STATUS_KEY,
-    queryFn: () => api.getStatus(),
+    queryFn: async ({ client }) => {
+      const before = client.getQueryData<{ started: string }>(STATUS_KEY);
+      const status = await api.getStatus();
+      if (
+        before !== undefined &&
+        !sameInstant(before.started, status.started)
+      ) {
+        dropTheOldServers(client);
+      }
+      return status;
+    },
     ...POLLED,
   });
 
@@ -94,6 +130,9 @@ const fromAList = <Answer extends { since: string }>(
   if (known === undefined || !sameInstant(known, answer.since)) {
     client.setQueryData(NUMBERS_SINCE, answer.since);
   }
+  if (known !== undefined && !sameInstant(known, answer.since)) {
+    dropTheOldServers(client);
+  }
   dropOtherServers(client, own, answer.since);
   return answer;
 };
@@ -103,27 +142,47 @@ const fromAList = <Answer extends { since: string }>(
 // restart would be another's under the same number.
 const numbered = { gcTime: 0 } as const;
 
+// The server whose lists were on screen when each page for one number began
+// reading, by the cache's own query, which goes when the page is left. A
+// list read while the page waits can be another server's, so the page holds
+// to what it began with, however its reads end.
+const BEGAN_WITH = new WeakMap<object, { since: string | undefined }>();
+
+const beganWith = (
+  client: QueryClient,
+  key: readonly unknown[]
+): { since: string | undefined } => {
+  const fresh = { since: client.getQueryData<string>(NUMBERS_SINCE) };
+  const query = client.getQueryCache().find({ queryKey: key, exact: true });
+  if (query === undefined) return fresh;
+  const held = BEGAN_WITH.get(query);
+  if (held !== undefined) return held;
+  BEGAN_WITH.set(query, fresh);
+  return fresh;
+};
+
 // An answer for one number is of the server that gave the number only if it
-// began when that one did. A page that has shown an answer holds to the
-// server of that answer for as long as it is open; one that hasn't takes the
-// server of the lists last read. An answer from a server that began at
-// another time is another's under the same number, and `none` is given in
-// its place. An address opened with no list read has nothing to compare
-// with, and takes the server it finds.
-const ofTheSameServer = <Answer extends { since: string }>(
+// began when that one did: the server of the lists on screen as the page
+// opened, read before the request is made. An answer from a server that
+// began at another time is another's under the same number, and `none` is
+// given in its place. An address opened with no list read has nothing to
+// compare with, and holds to the server it first finds.
+const ofTheSameServer = async <Answer extends { since: string }>(
   client: QueryClient,
   key: readonly unknown[],
-  answer: Answer,
+  request: () => Promise<Answer>,
   none: (since: string) => Answer
-): Answer => {
-  const issued =
-    client.getQueryData<{ since: string }>(key)?.since ??
-    client.getQueryData<string>(NUMBERS_SINCE);
-  if (issued === undefined) {
-    client.setQueryData(NUMBERS_SINCE, answer.since);
+): Promise<Answer> => {
+  const began = beganWith(client, key);
+  const answer = await request();
+  if (began.since === undefined) {
+    began.since = answer.since;
+    if (client.getQueryData<string>(NUMBERS_SINCE) === undefined) {
+      client.setQueryData(NUMBERS_SINCE, answer.since);
+    }
     return answer;
   }
-  return sameInstant(issued, answer.since) ? answer : none(issued);
+  return sameInstant(began.since, answer.since) ? answer : none(began.since);
 };
 
 export const sessionsOptions = (api: SentinelUiApi) =>
@@ -138,11 +197,11 @@ export const sessionsOptions = (api: SentinelUiApi) =>
 export const sessionOptions = (api: SentinelUiApi, number: number) =>
   queryOptions({
     queryKey: ["sessions", number] as const,
-    queryFn: async ({ client, queryKey }) =>
+    queryFn: ({ client, queryKey }) =>
       ofTheSameServer(
         client,
         queryKey,
-        await api.getSession(number),
+        () => api.getSession(number),
         (since) => ({ since, session: null, samples: [], calls: [] })
       ),
     ...POLLED,
@@ -153,11 +212,11 @@ export const sessionOptions = (api: SentinelUiApi, number: number) =>
 export const sampleOptions = (api: SentinelUiApi, number: number) =>
   queryOptions({
     queryKey: ["samples", number] as const,
-    queryFn: async ({ client, queryKey }) =>
+    queryFn: ({ client, queryKey }) =>
       ofTheSameServer(
         client,
         queryKey,
-        await api.getSample(number),
+        () => api.getSample(number),
         (since) => ({ since, sample: null, session: null, calls: [] })
       ),
     ...POLLED,
@@ -169,13 +228,18 @@ export const sampleOptions = (api: SentinelUiApi, number: number) =>
 export const callOptions = (api: SentinelUiApi, number: number) =>
   queryOptions({
     queryKey: ["calls", "one", number] as const,
-    queryFn: async ({ client, queryKey }) =>
-      ofTheSameServer(client, queryKey, await api.getCall(number), (since) => ({
-        since,
-        call: null,
-        steps: [],
-        steps_begun: 0,
-      })),
+    queryFn: ({ client, queryKey }) =>
+      ofTheSameServer(
+        client,
+        queryKey,
+        () => api.getCall(number),
+        (since) => ({
+          since,
+          call: null,
+          steps: [],
+          steps_begun: 0,
+        })
+      ),
     ...POLLED,
     ...numbered,
   });
@@ -235,6 +299,7 @@ export const configurationOptions = (api: SentinelUiApi) =>
   queryOptions({
     queryKey: ["configuration"] as const,
     queryFn: () => api.getConfiguration(),
+    ...ALWAYS,
     retry: retryOnce,
     staleTime: Infinity,
     gcTime: Infinity,
@@ -245,6 +310,7 @@ export const configurationOptions = (api: SentinelUiApi) =>
 // again every few seconds, as a failed poll is. A task an eval registered
 // comes and goes, and its samples' details with it, so its pages are polled.
 const READ_ONCE = {
+  ...ALWAYS,
   // Read again every few seconds until it answers, so the footer's chip
   // counts its failures as it does a poll's.
   meta: { polled: true },
@@ -277,30 +343,42 @@ export const taskOptions = (
 ) =>
   queryOptions({
     queryKey: ["tasks", registered, number] as const,
-    queryFn: async ({ client, queryKey }) =>
+    queryFn: ({ client, queryKey }) =>
       ofTheSameServer(
         client,
         queryKey,
-        await api.getTask(registered, number),
+        () => api.getTask(registered, number),
         (since) => ({ since, task: null })
       ),
     ...read(registered),
     ...numbered,
   });
 
+/** The server's answer for a place in a task's samples was another sample's. */
+export class AnotherSampleError extends Error {
+  constructor() {
+    super("The server answered with another sample");
+    this.name = "AnotherSampleError";
+  }
+}
+
+// Keyed by the sample's place and its id, as the row asking has them. An
+// answer for the place that holds another sample's details is a failed read:
+// the row says it couldn't load, and the read is made again.
 export const taskSampleOptions = (
   api: SentinelUiApi,
   registered: TaskSource,
   task: number,
-  number: number
+  number: number,
+  sampleId: string
 ) =>
   queryOptions({
-    queryKey: ["tasks", registered, task, "samples", number] as const,
-    queryFn: async ({ client, queryKey }) =>
-      ofTheSameServer(
+    queryKey: ["tasks", registered, task, "samples", number, sampleId] as const,
+    queryFn: async ({ client, queryKey }) => {
+      const answer = await ofTheSameServer(
         client,
         queryKey,
-        await api.getTaskSample(registered, task, number),
+        () => api.getTaskSample(registered, task, number),
         (since) => ({
           since,
           registered,
@@ -309,7 +387,12 @@ export const taskSampleOptions = (
           task: null,
           sample: null,
         })
-      ),
+      );
+      if (answer.sample !== null && answer.sample.sample_id !== sampleId) {
+        throw new AnotherSampleError();
+      }
+      return answer;
+    },
     ...read(registered),
     ...numbered,
   });

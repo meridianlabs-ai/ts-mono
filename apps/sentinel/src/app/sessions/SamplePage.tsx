@@ -30,7 +30,7 @@ const Calls: FC<{
     <ListPage
       id={`sample/${sample.number}/calls`}
       title="Calls of the sample"
-      hint="This sample's finished calls across every attempt, newest first. Click a row to open the call."
+      hint="This sample's finished calls across every attempt. Click a row to open the call."
       caption="Calls"
       order="newest first"
       className={marks.marks}
