@@ -11,7 +11,7 @@ import { http, HttpResponse } from "msw";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiServer } from "../../api/api-server";
+import { apiServer, REQUEST_TIMEOUT_MS } from "../../api/api-server";
 import { App } from "../../App";
 import {
   calls as callsAnswer,
@@ -372,6 +372,19 @@ describe("when the server can't be read", () => {
     await nextPoll();
     expect(chip().textContent).toBe("Unreachable");
     expect(within(footer()).getByText("Up 3d 4h")).toBeTruthy();
+
+    await nextPoll();
+    expect(chip().textContent).toBe("Serving");
+  });
+
+  it("turns the chip red where the server takes a request and never answers it", async () => {
+    answer(STATUS, "hang", STATUS);
+    await renderApp();
+    await nextPoll();
+    expect(chip().textContent).toBe("Serving");
+
+    await advance(REQUEST_TIMEOUT_MS);
+    expect(chip().textContent).toBe("Unreachable");
 
     await nextPoll();
     expect(chip().textContent).toBe("Serving");

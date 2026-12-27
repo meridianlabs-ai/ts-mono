@@ -232,9 +232,12 @@ The status, and each page's own data, are read again every 5 seconds, and
 when the window is returned to or the network comes back. The reads go on
 while the browser says it is offline (`networkMode: "always"`): the server
 is often on this machine, and a read that isn't tried can't fail, which
-would leave the chip green over a server that has stopped. A status from a
-server that started at another time drops what was read from the server
-before (`sessions.md`, on restarts). There is no
+would leave the chip green over a server that has stopped. An answer from a
+server that started at another time throws away everything read from the
+server before (`sessions.md`, "A server that starts again"). A request the
+server hasn't answered within 10 seconds counts as failed
+(`REQUEST_TIMEOUT_MS` in `api/api-server.ts`), so a server that takes
+requests and says nothing turns the chip red like one that refuses them. There is no
 control to stop this and no "Updated Ns ago": the chip is the one signal of
 whether what is on screen is current.
 
@@ -247,7 +250,7 @@ is.
 |---|---|
 | "Serving", green | The server says it is serving, and the page can read it |
 | "Out of service", red | The server says it is not serving |
-| "Unreachable", red | The page can't read the server: the latest read of the status failed; or of anything else on screen that is read again every few seconds, and the read before it too; or of something read once, as the settings are, after its one retry. That is a network failure, an error answer, or an answer of the wrong shape alike |
+| "Unreachable", red | The page can't read the server: the latest read of the status failed; or of anything else on screen that is read again every few seconds, and the read before it too; or of something read once, as the settings are, after its one retry. That is a network failure, an error answer, no answer within 10 seconds, or an answer of the wrong shape alike |
 | none | Before the first answer |
 
 - "Unreachable" takes the place of the other two for as long as that

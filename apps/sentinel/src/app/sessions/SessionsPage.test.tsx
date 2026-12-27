@@ -302,9 +302,7 @@ describe("the Sessions page", () => {
     answer(holding([evalSession(), agentSession()], 1_234));
     await renderPage();
 
-    expect(
-      within(footer()).getByText("Latest 2 of 1,234 sessions")
-    ).toBeTruthy();
+    expect(within(footer()).getByText("2 of 1,234 sessions")).toBeTruthy();
   });
 
   it("says there is no session yet where there is none to list, with no grid", async () => {

@@ -19,32 +19,47 @@ one the server gave the session or the sample: a plain count, never used
 twice while the server runs. An address never holds a name, a digest, an id
 or a token. One call's page, `#/calls/7`, is in `call.md`.
 
-A server that starts again counts from 1 again. Every answer that gives or
-reads a number sends `since`, when the server began keeping them, and it is
-the same instant in all of them: the sessions, the calls that ended, and
-one session, one sample or one call. The app keeps the `since` of the list it
-last read (`NUMBERS_SINCE` in `server/queries.ts`), which is where a number
-on screen came from; a list read from a server that began at another time
-replaces it, the first time that list is read included.
+## A server that starts again
 
-- A page that has shown a session, a sample or a call holds to the server
-  that came from for as long as it is open. Where a later answer is from a
-  server that began at another time, the page says it is not held: a page
-  left open across a restart never shows another's under its number.
-- A page opened from a list holds to the server whose list was on screen as
-  it opened, noted before its first request goes out. A list read again
-  from a restarted server while that request waits changes nothing for the
-  page: the restarted server's answer is not shown under the row clicked.
-- The first answer from a server that began at another time, a list's or
-  the status's, also drops what was read from the server before that is
-  true of one server only: the configuration, and the Overview's counts.
-  The Configuration page a call's protocol links to is then the restarted
-  server's.
-- An answer for one number is dropped as its page is left, so a page
-  arrived at never shows what an earlier visit read.
-- An address opened with no list read has nothing to compare with, and
-  shows what the server gave that number. The same holds for a page gone
-  back to once a list of the new server has been read.
+A server that starts again counts from 1 again, and nothing read from the
+server before it is true of it. One place in the app knows which server the
+page is reading (`server/server.ts`), and every request goes through it.
+
+**How a restart is seen.** Almost every answer says when its server began:
+the status and the configuration give when the process started; the
+sessions, the calls that ended, the tasks, and one session, sample, call,
+task or task's sample all give the one instant the server began numbering
+(`since`); and each of the Overview's counts gives when its counting began.
+The first instant read of each kind is believed. An answer that gives
+another instant for the same kind is from a server that started again,
+whichever route it came by, so a restart is seen even where the status
+has never been read.
+
+**What happens then.** Everything read so far is thrown away together: the
+app begins a new, empty query cache and draws the page again from it
+(`ServerProvider.tsx`). Nothing is picked out to drop or keep, so no list,
+chart, configuration, task or record of the server before can stay on
+screen. The answer that showed the restart is not used either: the request
+is made again. An answer to a request made before the restart was seen is
+refused when it arrives, whatever it says, so a slow request can't put the
+old server's answer, or the new server's answer for an old number, on the
+page.
+
+**Numbered pages.** A session's, sample's, call's, task's or task sample's
+number means one of them on one server only. The app remembers which server
+was being read when each page in the browser's history was first shown. A
+numbered page first shown on a server that has since started again asks
+nothing and says the record is no longer available, as do the Back and
+Forward buttons returning to it: its number is another's now. A page first
+shown after the restart was seen loads what the server has at that number.
+That covers an address pasted in or bookmarked, and a row of a list read
+from the new server.
+
+**What this doesn't catch.** A restart is seen only when an answer shows
+it. A numbered address opened in the moment after a restart, before any
+answer has shown it, is treated as opened on the old server and says the
+record is no longer available; opening it again loads it. A reload always
+starts clean.
 
 ## The list
 
@@ -95,7 +110,8 @@ link does. The click that ends a drag across a row's text opens nothing, so
 an eval's id can be copied from the list.
 
 **How many.** The server holds 250 evals and 250 agents at most. Where there
-have been more, the footer reads "Latest 500 of 1,234 sessions", and a hover
+have been more, the footer reads "500 of 1,234 sessions" (not "Latest": the
+server may hold an old eval and not a newer agent), and a hover
 tip says what makes way: the limits are one for evals and one for agents,
 and when either is full the server removes a session of that kind, a
 finished one first and a running one only when every session is running.
@@ -164,7 +180,7 @@ with a hover tip that earlier ones may no longer be listed.
 
 **A session no longer available.** Where the server holds no session of the
 number in the address (it made way for newer ones), where the server has
-started again since the number was read, and where the address holds no
+started again since the page was opened, and where the address holds no
 number at all, the page says
 "This session is no longer available", with the trail reading "Sentinel ›
 Sessions › Session". It is a page, not

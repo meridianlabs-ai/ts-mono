@@ -46,6 +46,7 @@ import {
   taskSampleOptions,
   tasksOptions,
 } from "./queries";
+import { useOpenedOnThisServer } from "./ServerProvider";
 
 export interface Polled<T> {
   data: T | undefined;
@@ -83,19 +84,58 @@ export const useSessions = (): Polled<SessionsResponse> => {
   return { data: query.data, failing: isFailing(query) };
 };
 
+// A page opened on a server that has since started again asks nothing: its
+// number is another's on the server now read. It is given the answer the
+// server gives for a number it doesn't have, so the page says the record is
+// no longer available. No page reads the instant.
+const GONE_SINCE = new Date(0).toISOString();
+const GONE_SESSION: SessionResponse = {
+  since: GONE_SINCE,
+  session: null,
+  samples: [],
+  calls: [],
+};
+const GONE_SAMPLE: SampleResponse = {
+  since: GONE_SINCE,
+  sample: null,
+  session: null,
+  calls: [],
+};
+const GONE_CALL: CallResponse = {
+  since: GONE_SINCE,
+  call: null,
+  steps: [],
+  steps_begun: 0,
+};
+const GONE_TASK: TaskResponse = { since: GONE_SINCE, task: null };
+
+const gone = <T>(data: T): Polled<T> => ({ data, failing: false });
+
 export const useSession = (number: number): Polled<SessionResponse> => {
-  const query = useQuery(sessionOptions(useApi(), number));
-  return { data: query.data, failing: isFailing(query) };
+  const here = useOpenedOnThisServer();
+  const query = useQuery({
+    ...sessionOptions(useApi(), number),
+    enabled: here,
+  });
+  return here
+    ? { data: query.data, failing: isFailing(query) }
+    : gone(GONE_SESSION);
 };
 
 export const useSample = (number: number): Polled<SampleResponse> => {
-  const query = useQuery(sampleOptions(useApi(), number));
-  return { data: query.data, failing: isFailing(query) };
+  const here = useOpenedOnThisServer();
+  const query = useQuery({ ...sampleOptions(useApi(), number), enabled: here });
+  return here
+    ? { data: query.data, failing: isFailing(query) }
+    : gone(GONE_SAMPLE);
 };
 
 export const useCall = (number: number): Polled<CallResponse> => {
-  const query = useQuery(callOptions(useApi(), number));
-  return { data: query.data, failing: isFailing(query) };
+  const here = useOpenedOnThisServer();
+  const query = useQuery({ ...callOptions(useApi(), number), enabled: here });
+  return here
+    ? { data: query.data, failing: isFailing(query) }
+    : gone(GONE_CALL);
 };
 
 /** The tasks the server has: the tasks folder's, and those evals registered. */
@@ -108,8 +148,14 @@ export const useTask = (
   registered: TaskSource,
   number: number
 ): Polled<TaskResponse> => {
-  const query = useQuery(taskOptions(useApi(), registered, number));
-  return { data: query.data, failing: isFailing(query) };
+  const here = useOpenedOnThisServer();
+  const query = useQuery({
+    ...taskOptions(useApi(), registered, number),
+    enabled: here,
+  });
+  return here
+    ? { data: query.data, failing: isFailing(query) }
+    : gone(GONE_TASK);
 };
 
 export const useTaskSample = (
@@ -118,10 +164,21 @@ export const useTaskSample = (
   number: number,
   sampleId: string
 ): Polled<TaskSampleResponse> => {
-  const query = useQuery(
-    taskSampleOptions(useApi(), registered, task, number, sampleId)
-  );
-  return { data: query.data, failing: isFailing(query) };
+  const here = useOpenedOnThisServer();
+  const query = useQuery({
+    ...taskSampleOptions(useApi(), registered, task, number, sampleId),
+    enabled: here,
+  });
+  return here
+    ? { data: query.data, failing: isFailing(query) }
+    : gone({
+        since: GONE_SINCE,
+        registered,
+        task_number: task,
+        task_found: false,
+        task: null,
+        sample: null,
+      });
 };
 
 export const useEndedCalls = (): Polled<EndedCallsResponse> => {

@@ -945,21 +945,6 @@ describe("a call's page", () => {
     ).toBeTruthy();
   });
 
-  it("never shows what an earlier visit to a call's page read, on coming back to it", async () => {
-    answer(CALL, "down");
-    const router = await renderPage("3");
-    expect(all()).toHaveLength(3);
-
-    await router.navigate("/calls");
-    await settle();
-    await router.navigate("/calls/3");
-    await settle();
-    await advance(POLL_MS);
-
-    expect(within(main()).queryByRole("list")).toBeNull();
-    expect(within(main()).getByText("Couldn't load the call.")).toBeTruthy();
-  });
-
   it.each<[string, Answer]>([
     ["fails", "down"],
     [

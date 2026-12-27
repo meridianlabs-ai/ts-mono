@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -111,6 +112,11 @@ const chip = () =>
   within(screen.getByRole("contentinfo")).getByRole("status", {
     name: "Server",
   });
+
+// Text that would be a link, bold text and an image if anything read it as
+// Markdown or HTML.
+const HOSTILE =
+  '**bold** [open](https://example.com) <img src="x" id="planted">';
 
 /** The eval's first sample while it runs, so with its details. */
 const RUNNING_SAMPLE: TaskSampleResponse = {
@@ -673,6 +679,9 @@ describe("one task's page", () => {
       },
     };
 
+    // The element the list scrolls, known once the list has scrolled it.
+    const scrolled: Element[] = [];
+
     // Answers for the sample the request names, and keeps where the list
     // was last scrolled to.
     const many = () => {
@@ -693,15 +702,31 @@ describe("one task's page", () => {
           });
         })
       );
-      Element.prototype.scrollTo = (to?: ScrollToOptions | number) => {
-        if (typeof to === "object") tops.push(to.top ?? 0);
+      // jsdom lays nothing out and scrolls nothing: the list is as long as
+      // its rows need, and is wherever it was last scrolled to.
+      Element.prototype.scrollTo = function (to?: ScrollToOptions | number) {
+        if (typeof to !== "object") return;
+        tops.push(to.top ?? 0);
+        scrolled.push(this);
+        fireEvent.scroll(this);
       };
-      // jsdom lays nothing out, and a list scrolls no further than its length.
+      vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(
+        () => tops.at(-1) ?? 0
+      );
       vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(
         1_000_000
       );
       return tops;
     };
+
+    const scrollTo = async (top: number) => {
+      act(() => {
+        scrolled.at(-1)?.scrollTo({ top });
+      });
+      await advance(100);
+    };
+    const listed = () =>
+      samples().map((sample) => within(sample).getByRole("button").textContent);
 
     const last = (tops: number[]) => tops.at(-1);
 
@@ -709,9 +734,16 @@ describe("one task's page", () => {
       const tops = many();
       const router = await renderAt("/tasks/file/1?sample=900");
       await advance(100);
-      // about 899 rows down, by the height a row is taken to have
-      expect(last(tops)).toBeGreaterThan(890 * 72);
-      expect(last(tops)).toBeLessThan(950 * 72);
+      const asked = samples().find((sample) =>
+        within(sample).queryByText("sample-900")
+      );
+      if (asked === undefined) throw new Error("sample 900 isn't drawn");
+      expect(
+        within(asked).getByRole("button").getAttribute("aria-expanded")
+      ).toBe("true");
+      expect(
+        within(asked).getByRole("region", { name: "Input" }).textContent
+      ).toContain("Make test_dates pass.");
 
       const before = tops.length;
       await router.navigate("/tasks/file/1?sample=1");
@@ -725,6 +757,28 @@ describe("one task's page", () => {
           name: "Input",
         })
       ).toBeTruthy();
+    });
+
+    it("keeps what it read of the open sample while its row is scrolled out of the list and back", async () => {
+      many();
+      await renderAt("/tasks/file/1?sample=1");
+      await advance(100);
+      const input = () =>
+        within(samples()[0] ?? document.body).getByRole("region", {
+          name: "Input",
+        }).textContent;
+      expect(input()).toContain("Make test_dates pass.");
+
+      server.use(http.get("*/api/task/sample", () => HttpResponse.error()));
+      await scrollTo(500 * 72);
+      expect(listed().some((row) => /sample-1(?!\d)/.test(row))).toBe(false);
+      await scrollTo(0);
+
+      expect(listed()[0]).toContain("sample-1");
+      expect(input()).toContain("Make test_dates pass.");
+      expect(
+        within(samplesCard()).queryByText("Couldn't load the sample.")
+      ).toBeNull();
     });
 
     it("doesn't scroll for a click, and scrolls again to a sample once clicked where the address comes back to it", async () => {
@@ -938,6 +992,35 @@ describe("one task's page", () => {
 
       expect(router.state.location.pathname).toBe(to);
       expect(router.state.location.search).toBe(search);
+    }
+  );
+
+  it.each<[string, Partial<NonNullable<TaskSampleResponse["sample"]>>]>([
+    ["input", { input: { text: HOSTILE, cut: false } }],
+    [
+      "chat messages",
+      {
+        input: null,
+        messages: [{ role: "user", text: HOSTILE }],
+        messages_total: 1,
+      },
+    ],
+  ])(
+    "shows a sample's %s as written: no markdown, link or image is made of it",
+    async (_what, fields) => {
+      const sample = ONE_TASK_SAMPLE.sample;
+      if (sample === null) throw new Error("no sample");
+      answer({
+        sample: { ...ONE_TASK_SAMPLE, sample: { ...sample, ...fields } },
+      });
+      await renderAt("/tasks/file/1?sample=1");
+
+      const input = within(samples()[0] ?? document.body).getByRole("region", {
+        name: "Input",
+      });
+      expect(input.textContent).toContain(HOSTILE);
+      expect(input.querySelector("a, img, strong")).toBeNull();
+      expect(document.getElementById("planted")).toBeNull();
     }
   );
 

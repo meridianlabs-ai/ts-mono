@@ -1,0 +1,58 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  createContext,
+  FC,
+  Fragment,
+  ReactNode,
+  useContext,
+  useSyncExternalStore,
+} from "react";
+import { useLocation } from "react-router";
+
+import { ApiProvider } from "../../state/api";
+
+import type { Server } from "./server";
+
+const ServerContext = createContext<Server | undefined>(undefined);
+
+const useServer = (): Server => {
+  const server = useContext(ServerContext);
+  if (!server) {
+    throw new Error("The page must be inside a <ServerProvider>.");
+  }
+  return server;
+};
+
+/**
+ * Gives the pages the server's API and the query client of the server now
+ * read. When the server starts again everything beneath is mounted afresh
+ * on a new client, so nothing on the page is from the server before.
+ */
+export const ServerProvider: FC<{ server: Server; children: ReactNode }> = ({
+  server,
+  children,
+}) => {
+  const serving = useSyncExternalStore(server.subscribe, server.serving);
+  return (
+    <ServerContext.Provider value={server}>
+      <QueryClientProvider client={serving.client}>
+        <ApiProvider api={server.api}>
+          <Fragment key={serving.visit}>{children}</Fragment>
+        </ApiProvider>
+      </QueryClientProvider>
+    </ServerContext.Provider>
+  );
+};
+
+/**
+ * Whether the page at this place in the browser's history was opened on the
+ * server now read. A session's, sample's, call's or task's number means one
+ * of them on one server only, so a page opened on a server that has since
+ * started again has no record to show: the number is another's now.
+ */
+export const useOpenedOnThisServer = (): boolean => {
+  const server = useServer();
+  const { key } = useLocation();
+  const serving = useSyncExternalStore(server.subscribe, server.serving);
+  return server.openedOn(key) === serving.visit;
+};

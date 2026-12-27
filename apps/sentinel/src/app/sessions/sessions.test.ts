@@ -28,7 +28,7 @@ describe("judging time added up", () => {
 
 describe("the count in the footer", () => {
   it("says how many sessions are listed of how many there have been", () => {
-    expect(heldTally(500, 1234)?.text).toBe("Latest 500 of 1,234 sessions");
+    expect(heldTally(500, 1234)?.text).toBe("500 of 1,234 sessions");
     expect(heldTally(3, 3)).toBeUndefined();
   });
 

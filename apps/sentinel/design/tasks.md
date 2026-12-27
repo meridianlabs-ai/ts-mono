@@ -75,15 +75,17 @@ A row of the list the app can't read is left out, and the rest are shown
 eval's epochs larger than that are sent as none, and such a number in
 metadata as text.
 
-Every answer carries `since`, when the server started its UI. A task's
+Every answer carries `since`, when the server began numbering. A task's
 number means one task only together with it: a server that starts again
 numbers from 1 again, and with other files in its tasks folder the same
-number can be another task. So the list tells the app whose numbers it
-holds, and an answer for one task or sample from a server that began at
-another time is shown as "no longer available" in place of another task
-under the same number (`ofTheSameServer` in `server/queries.ts`, as for
-sessions and calls). An answer for one task or sample is also dropped as its
-page is left.
+number can be another task. A restart is handled as everywhere else
+(`sessions.md`, "A server that starts again"): everything read is thrown
+away, folder tasks read once included, and a task's page that was open says
+"no longer available" in place of another task under the same number.
+
+The open sample's details are read by the Samples card, not by the sample's
+row alone: the list draws only the rows in view, and what was read stays
+while the row is scrolled out of view and back.
 
 A folder task's number is its place among the folder's tasks by name. An
 eval task's number is given by the server when it first lists the task and
@@ -204,7 +206,7 @@ samples". The page's footer shows no count.
 ## A task the server doesn't have
 
 A number the server has no task for, an eval's task whose registration
-expired, an answer from a server that has started again, or an address that
+expired, a server that has started again since the page was opened, or an address that
 names neither kind of task, says "This task is no longer available." and
 that the Tasks page lists the tasks the server has now. The trail still
 leads back.

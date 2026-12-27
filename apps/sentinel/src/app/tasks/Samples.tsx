@@ -95,6 +95,19 @@ const Full: FC<{
   );
 };
 
+// The open sample's details are read from the card, not from its row alone:
+// the list draws only the rows in view, and a row scrolled out of view would
+// otherwise let go of what it read.
+const HoldOpen: FC<{
+  registered: TaskSource;
+  task: number;
+  number: number;
+  sampleId: string;
+}> = ({ registered, task, number, sampleId }) => {
+  useTaskSample(registered, task, number, sampleId);
+  return null;
+};
+
 const Row: FC<{
   task: TaskDetail;
   sample: TaskSampleInfo;
@@ -246,6 +259,7 @@ export const Samples: FC<{
   };
 
   const all = task.samples;
+  const opened = all.find((sample) => sample.number === open);
   // The open sample stays listed whatever the search: an eval's sample loses
   // the text the search matched as the eval ends it, and the row says so.
   const shown = all.filter(
@@ -314,6 +328,15 @@ export const Samples: FC<{
           Couldn&apos;t update the task. These samples may be out of date.
         </p>
       )}
+      {opened?.details && (
+        <HoldOpen
+          key={`${opened.number} ${opened.sample_id}`}
+          registered={task.registered}
+          task={task.number}
+          number={opened.number}
+          sampleId={opened.sample_id}
+        />
+      )}
       {all.length === 0 ? (
         <p className={clsx(styles.note, styles.banner)}>
           This task has no samples.
@@ -332,6 +355,10 @@ export const Samples: FC<{
               scroller={scroller}
               renderRow={(_, sample) => (
                 <Row
+                  // A row is one sample's, wherever the search leaves it in
+                  // the list: the focus on its button never becomes another
+                  // sample's.
+                  key={`${sample.number} ${sample.sample_id}`}
                   task={task}
                   sample={sample}
                   open={open === sample.number}

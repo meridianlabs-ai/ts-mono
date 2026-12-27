@@ -22,8 +22,8 @@ export const Instead: FC<{
 );
 
 /**
- * Said where the server holds nothing of the number in the address: it has
- * made way for newer ones, or the server has started again since.
+ * Said where the server has nothing for the number in the address: it
+ * removed the record, or it has started again since the number was given.
  */
 export const NotHeld: FC<{
   title: string;
@@ -33,7 +33,10 @@ export const NotHeld: FC<{
 }> = ({ title, what, whats }) => (
   <Instead title={title}>
     <h2 className={styles.gone}>This {what} is no longer available</h2>
-    <p>The server keeps only the most recent {whats}.</p>
+    <p>
+      The server keeps a limited number of {whats}, and numbers them from 1
+      again each time it starts.
+    </p>
   </Instead>
 );
 

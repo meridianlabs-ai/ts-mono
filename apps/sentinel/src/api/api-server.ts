@@ -1027,6 +1027,25 @@ const TASK_ROUTE: Record<TaskSource, string> = {
   eval: "api/eval-task",
 };
 
+/**
+ * How long a request may go unanswered before it counts as failed. A server
+ * that holds a connection open and says nothing would otherwise leave the
+ * page showing its last answer as current.
+ */
+export const REQUEST_TIMEOUT_MS = 10_000;
+
+const withinTheTimeout = async (
+  request: (signal: AbortSignal) => Promise<Response>
+): Promise<Response> => {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await request(abort.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
   const fetchFn = customFetch ?? fetch;
 
@@ -1035,7 +1054,9 @@ export const apiServer = (customFetch?: typeof fetch): SentinelUiApi => {
     isT: (value: unknown) => value is T,
     tidy: (body: unknown) => unknown = (body) => body
   ): Promise<T> => {
-    const response = await fetchFn(path, { credentials: "same-origin" });
+    const response = await withinTheTimeout((signal) =>
+      fetchFn(path, { credentials: "same-origin", signal })
+    );
     if (!response.ok) {
       throw new ApiError(
         response.status,

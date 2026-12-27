@@ -93,7 +93,8 @@ no settings at all, the card says "The server sent no settings."
 The configuration cannot change while the server runs, so it is fetched once
 per page load: the query never goes stale (so focus, reconnect and returning
 to the tab do not refetch it), has no interval, and is never dropped from the
-cache while the page is open. A 401 goes to login through
+cache while the page is open and the server is the same one. A server that
+starts again is read afresh (`sessions.md`, "A server that starts again"). A 401 goes to login through
 the query client, as for the status.
 
 Loading and errors show inside the card: "Loading settings…" first, then

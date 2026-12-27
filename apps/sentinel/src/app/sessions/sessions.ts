@@ -1,6 +1,6 @@
 import type { SessionInfo } from "../../types/api-types";
 import type { Tally } from "../list/ListPage";
-import { latestOf, latestOfOwn } from "../list/tally";
+import { latestOfOwn } from "../list/tally";
 import { formatCount, formatDuration, plural } from "../overview/calls";
 
 const MINUTE = 60;
@@ -20,14 +20,18 @@ export const judgingTotal = (seconds: number): string => {
   return `${formatCount(Math.floor(whole / HOUR))}h ${Math.floor((whole % HOUR) / MINUTE)}m`;
 };
 
-/** Said where older sessions have made way: "Latest 500 of 1,234 sessions". */
+/**
+ * Said where the server has removed sessions: "500 of 1,234 sessions". Not
+ * "latest": the server keeps eval sessions and agent sessions apart, so an
+ * older session of one kind can outlast a newer one of the other.
+ */
 export const heldTally = (held: number, total: number): Tally | undefined =>
-  latestOf(
-    held,
-    total,
-    "session",
-    "The server keeps a limited number of eval sessions and of agent sessions. When either is full, the server removes a session of that kind: a finished one first, and a running one only when every session is running."
-  );
+  total > held
+    ? {
+        text: `${formatCount(held)} of ${plural(total, "session")}`,
+        tip: "The server keeps a limited number of eval sessions and of agent sessions. When either is full, the server removes a session of that kind: a finished one first, and a running one only when every session is running.",
+      }
+    : undefined;
 
 /**
  * How many samples an eval's session page lists. Where the server holds

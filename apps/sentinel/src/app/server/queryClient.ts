@@ -3,10 +3,8 @@ import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { defaultRetry } from "@tsmono/react";
 import { ApiError } from "@tsmono/util";
 
-import { NUMBERS_SINCE } from "./queries";
-
 export const createQueryClient = (onUnauthorized: () => void): QueryClient => {
-  const client = new QueryClient({
+  return new QueryClient({
     queryCache: new QueryCache({
       onError: (error) => {
         if (error instanceof ApiError && error.status === 401) {
@@ -16,7 +14,4 @@ export const createQueryClient = (onUnauthorized: () => void): QueryClient => {
     }),
     defaultOptions: { queries: { retry: defaultRetry } },
   });
-  // Nothing observes it, and it must outlast every page that reads it.
-  client.setQueryDefaults(NUMBERS_SINCE, { gcTime: Infinity });
-  return client;
 };
