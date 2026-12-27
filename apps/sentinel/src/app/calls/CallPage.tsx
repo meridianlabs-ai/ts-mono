@@ -35,7 +35,7 @@ export const noSteps = (call: EndedCall, begun: number): string =>
   call.outcome !== "terminate" || begun > 0 || call.named_by === null
     ? "This call has no steps."
     : call.named_by === "eval"
-      ? "The eval ended this attempt or the sample before the sentinel checked any step of this call."
+      ? "The attempt or sample ended before the sentinel checked any step of this call."
       : "The sentinel stopped the run before it checked any step of this call.";
 
 const Gone: FC = () => <NotHeld title="Call" what="call" whats="calls" />;

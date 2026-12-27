@@ -13,7 +13,7 @@ import { activity, heldTally, sessionPath } from "./sessions";
 import { Activity } from "./State";
 
 const HINT =
-  "Evals and agents whose calls the sentinel has judged since the server started, and evals that have registered a task. Click a row to open the session.";
+  "Evals and agents that have made calls since the server started, and evals that have registered a task. Click a row to open the session.";
 
 const started = (session: SessionInfo): number => Date.parse(session.started);
 

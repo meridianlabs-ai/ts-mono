@@ -430,7 +430,7 @@ describe("a call's page", () => {
     [
       "an eval's sample had ended",
       sampleCall(STOPPED),
-      "The eval ended this attempt or the sample before the sentinel checked any step of this call.",
+      "The attempt or sample ended before the sentinel checked any step of this call.",
     ],
     [
       "an agent's run was stopped",

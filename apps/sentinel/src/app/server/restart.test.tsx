@@ -91,7 +91,8 @@ const serve = () => {
       return HttpResponse.json(
         calls("1h", {
           since: since(),
-          counts: (i) => (restarted || i !== 10 ? {} : { calls: 7, reject: 2 }),
+          counts: (i) =>
+            i !== (restarted ? 11 : 10) ? {} : { calls: 7, reject: 2 },
         })
       );
     }),
@@ -247,11 +248,14 @@ describe("a server that started again", () => {
     await settle();
     the.restart();
     await advance(POLL_MS);
-    the.holdNext("calls");
+    const letTheNewCallsAnswer = the.holdNext("calls");
     await router.navigate("/overview");
     await settle();
-
     expect(rejectMarks()).toBe(0);
+
+    letTheNewCallsAnswer();
+    await settle();
+    expect(rejectMarks()).toBe(1);
   });
 
   it("takes away a folder task's page and its open sample once the status is the new server's", async () => {

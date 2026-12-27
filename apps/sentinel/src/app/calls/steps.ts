@@ -153,7 +153,7 @@ export const emptyStage = (
   // stage after the last one shown can have steps that were left out.
   const later = steps.some((step) => place(step.stage) > place(stage));
   if (cut && !later)
-    return "The server kept only this call's first steps, and none of them is at this stage.";
+    return `The server kept only this call's first ${plural(steps.length, "step")}, and none of them is at this stage.`;
   if (
     call.outcome === "terminate" &&
     call.stopped_at !== null &&
@@ -219,7 +219,7 @@ export const keptTally = (kept: number, begun: number): Tally | undefined =>
     ? undefined
     : {
         text: `First ${formatCount(kept)} of ${plural(begun, "step")}`,
-        tip: "The server keeps only the first steps of a call.",
+        tip: `The server keeps only the first ${plural(kept, "step")} of a call.`,
       };
 
 // The order the summary counts decisions in: mildest first.

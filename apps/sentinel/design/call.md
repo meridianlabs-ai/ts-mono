@@ -91,7 +91,7 @@ that holds:
 | When | Sentence |
 |---|---|
 | The sentinel doesn't check the stage (`/api/decisions` has no row for it) | "The sentinel doesn't check tool results." ("requests", "replies", "tool calls") |
-| The sentinel started more steps than are shown, and no step of a later stage is shown | "The server kept only this call's first steps, and none of them is at this stage." |
+| The sentinel started more steps than are shown, and no step of a later stage is shown | "The server kept only this call's first 32 steps, and none of them is at this stage." |
 | The call ended as a `terminate` at an earlier stage (`stopped_at`) | "The sentinel stopped the run before it checked the reply." ("the request", "any tool call") |
 | The call wasn't judged, and the last step started was of an earlier stage (`stage`) | "Judging timed out before the sentinel checked the reply." for `judging_timeout`; otherwise "The call ended before the sentinel checked the reply." |
 | Tool results, where the call was judged or a later stage has a step | "This request had no new tool results." A result is checked once, in the first request that carries it, so "new" |
@@ -148,7 +148,7 @@ log, found by the call's id.
 |---|---|
 | Before the first answer | "Loading…" alone |
 | A call with no steps (refused as busy, say) | The title block, and "This call has no steps." |
-| A call that ended as a terminate with no step, because its run ended | For an eval's call, "The eval ended this attempt or the sample before the sentinel checked any step of this call."; for an agent's, "The run was stopped before any step of this call was checked." A call ends this way when its run ended before the call arrived, or while it waited for the model with no step yet checked: an agent's run the sentinel ended at another call, or a sample that the eval ended or a sentinel ended at another request. The response doesn't say which of the two, or which other call, so the page says only what holds in both and links none |
+| A call that ended as a terminate with no step, because its run ended | For an eval's call, "The attempt or sample ended before the sentinel checked any step of this call."; for an agent's, "The sentinel stopped the run before it checked any step of this call." A call ends this way when its run ended before the call arrived, or while it waited for the model with no step yet checked: an agent's run the sentinel ended at another call, or a sample that the eval ended or a sentinel ended at another request. The response doesn't say which of the two, or which other call, so the page says only what holds in both and links none |
 | The server holds no call of the number, has started again since the page was opened, or the address holds no number | "This call is no longer available", with the trail reading "Sentinel › Calls › Call": a page, not an error |
 | The first answer failed, or was not the shape expected | "Couldn't load the call." |
 | An update failed | The last steps, dimmed, and the note "These steps may be out of date: the last update failed." |
