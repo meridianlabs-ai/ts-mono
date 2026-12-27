@@ -127,7 +127,7 @@ describe("emptyStage", () => {
       "tool_result",
       [{ action: "terminate" }],
       facts({ outcome: "terminate", stopped_at: "model_input" }),
-      "This request had no new tool results.",
+      "The sentinel found no new tool results to check in this request.",
     ],
     [
       "a stage judging timed out before",
@@ -176,7 +176,7 @@ describe("emptyStage", () => {
       "tool_result",
       [{}],
       facts({}, { cut: true }),
-      "This request had no new tool results.",
+      "The sentinel found no new tool results to check in this request.",
     ],
     [
       "any stage, where what the sentinel checks isn't known",

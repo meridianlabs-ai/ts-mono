@@ -24,7 +24,7 @@ import { Block, Messages, Metadata, Section } from "./Text";
 
 // Why a sample's row has nothing to open, by where its task came from.
 const UNAVAILABLE: Record<TaskSource, string> = {
-  eval: "The server has this sample's description, input and metadata only while the eval runs the sample.",
+  eval: "The server usually has this sample's description, input and metadata only while the eval runs the sample.",
   file: "The server doesn't have this sample's description, input and metadata.",
 };
 
@@ -319,8 +319,8 @@ export const Samples: FC<{
     >
       {task.registered === "eval" && all.length > 0 && (
         <p className={clsx(styles.note, styles.banner)}>
-          The server has a sample&apos;s description, input and metadata only
-          while the eval runs the sample.
+          The server usually has a sample&apos;s description, input and metadata
+          only while the eval runs the sample.
         </p>
       )}
       {failing && (

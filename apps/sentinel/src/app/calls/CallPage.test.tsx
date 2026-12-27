@@ -281,7 +281,10 @@ describe("a call's page", () => {
     ]);
     expect(count()?.textContent).toBe("3 steps");
     expect(shown()).toEqual([
-      ["Tool results", "This request had no new tool results."],
+      [
+        "Tool results",
+        "The sentinel found no new tool results to check in this request.",
+      ],
       ["Model input", "proceed Judging time300ms"],
       ["Model output", "proceed Judging time50ms"],
       ["Tool calls", "reject protocol gate Judging time100ms"],
@@ -489,7 +492,10 @@ describe("a call's page", () => {
     await renderPage("3");
 
     expect(shown()).toEqual([
-      ["Tool results", "This request had no new tool results."],
+      [
+        "Tool results",
+        "The sentinel found no new tool results to check in this request.",
+      ],
       ["Model input", "no decision"],
       ["Model output", "not judged"],
       [
@@ -542,7 +548,10 @@ describe("a call's page", () => {
       { outcome: "terminate", mark: "terminate", stopped_at: "model_input" },
       [callStep({ action: "terminate", decided_by: "gate" })],
       [
-        ["Tool results", "This request had no new tool results."],
+        [
+          "Tool results",
+          "The sentinel found no new tool results to check in this request.",
+        ],
         ["Model input", "terminate protocol gate Judging time300ms"],
         [
           "Model output",
@@ -565,7 +574,10 @@ describe("a call's page", () => {
       },
       [callStep(), callStep({ stage: "model_output" })],
       [
-        ["Tool results", "This request had no new tool results."],
+        [
+          "Tool results",
+          "The sentinel found no new tool results to check in this request.",
+        ],
         ["Model input", "proceed Judging time300ms"],
         ["Model output", "proceed Judging time300ms"],
         ["Tool calls", "This reply asked for no tools."],
@@ -585,7 +597,10 @@ describe("a call's page", () => {
       },
       [callStep()],
       [
-        ["Tool results", "This request had no new tool results."],
+        [
+          "Tool results",
+          "The sentinel found no new tool results to check in this request.",
+        ],
         ["Model input", "proceed Judging time300ms"],
         [
           "Model output",

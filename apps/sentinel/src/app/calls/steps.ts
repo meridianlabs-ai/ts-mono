@@ -169,7 +169,7 @@ export const emptyStage = (
       ? `Judging timed out before the sentinel checked ${BEFORE[stage]}.`
       : `The call ended before the sentinel checked ${BEFORE[stage]}.`;
   if (stage === "tool_result" && (later || call.outcome !== null))
-    return "This request had no new tool results.";
+    return "The sentinel found no new tool results to check in this request.";
   if (stage === "tool_call" && call.outcome === "proceed")
     return "This reply asked for no tools.";
   return "No steps here.";

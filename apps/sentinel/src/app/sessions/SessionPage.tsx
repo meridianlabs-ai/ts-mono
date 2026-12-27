@@ -49,7 +49,7 @@ const SAMPLE_COLUMNS: ListColumn<SeenSample>[] = [
   },
   {
     header: "State",
-    help: "open: the eval hasn't reported that the sample finished. terminated: the sentinel ended the sample. finished: the eval ended the sample.",
+    help: "open: the eval hasn't reported that the sample finished. terminated: the sentinel ended the sample's latest attempt. finished: the eval ended the sample.",
     kind: "text",
     value: (sample) => sample.state,
     choices: STATES,

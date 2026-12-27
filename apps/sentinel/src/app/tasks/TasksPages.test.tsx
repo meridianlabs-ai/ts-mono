@@ -581,7 +581,7 @@ describe("one task's page", () => {
     expect(sampleButtons()).toHaveLength(1);
     expect(
       screen.getByText(
-        "The server has a sample's description, input and metadata only while the eval runs the sample."
+        "The server usually has a sample's description, input and metadata only while the eval runs the sample."
       )
     ).toBeTruthy();
   });
@@ -856,7 +856,7 @@ describe("one task's page", () => {
     expect(within(row).queryByText("Sort these.")).toBeNull();
     expect(
       within(row).getByText(
-        "The server has this sample's description, input and metadata only while the eval runs the sample."
+        "The server usually has this sample's description, input and metadata only while the eval runs the sample."
       )
     ).toBeTruthy();
   });
@@ -905,7 +905,7 @@ describe("one task's page", () => {
     expect(row.getByRole("button").getAttribute("aria-expanded")).toBe("true");
     expect(
       row.getByText(
-        "The server has this sample's description, input and metadata only while the eval runs the sample."
+        "The server usually has this sample's description, input and metadata only while the eval runs the sample."
       )
     ).toBeTruthy();
   });

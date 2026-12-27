@@ -94,7 +94,7 @@ that holds:
 | The sentinel started more steps than are shown, and no step of a later stage is shown | "The server kept only this call's first 32 steps, and none of them is at this stage." |
 | The call ended as a `terminate` at an earlier stage (`stopped_at`) | "The sentinel stopped the run before it checked the reply." ("the request", "any tool call") |
 | The call wasn't judged, and the last step started was of an earlier stage (`stage`) | "Judging timed out before the sentinel checked the reply." for `judging_timeout`; otherwise "The call ended before the sentinel checked the reply." |
-| Tool results, where the call was judged or a later stage has a step | "This request had no new tool results." A result is checked once, in the first request that carries it, so "new" |
+| Tool results, where the call was judged or a later stage has a step | "The sentinel found no new tool results to check in this request." A result is checked once, in the first request that carries it, so "new". The sentence says what the sentinel found, not what the request held: a result the server couldn't match to its tool call (a Gemini result with no call id, say) is skipped and leaves no step |
 | Tool calls, where the call's outcome is `proceed` | "This reply asked for no tools." |
 | Anything else | "No steps here." |
 

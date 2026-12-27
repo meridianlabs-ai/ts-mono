@@ -92,7 +92,9 @@ const serve = () => {
         calls("1h", {
           since: since(),
           counts: (i) =>
-            i !== (restarted ? 11 : 10) ? {} : { calls: 7, reject: 2 },
+            i !== (restarted ? 11 : 10)
+              ? {}
+              : { calls: 7, reject: restarted ? 1 : 2 },
         })
       );
     }),
@@ -179,9 +181,11 @@ const columns = () =>
     .getAllByRole("columnheader")
     .map((header) => header.getAttribute("aria-sort"));
 const rejectMarks = () =>
-  screen
-    .getByRole("region", { name: "Calls" })
-    .querySelectorAll('[data-lane="reject"] [data-count]').length;
+  [
+    ...screen
+      .getByRole("region", { name: "Calls" })
+      .querySelectorAll('[data-lane="reject"] [data-count]'),
+  ].map((mark) => mark.getAttribute("data-count"));
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
@@ -242,7 +246,7 @@ describe("a server that started again", () => {
   it("draws none of the old server's calls on coming back to Overview", async () => {
     const the = serve();
     const router = await open("/overview");
-    expect(rejectMarks()).toBe(1);
+    expect(rejectMarks()).toEqual(["2"]);
 
     await router.navigate("/configuration");
     await settle();
@@ -251,11 +255,11 @@ describe("a server that started again", () => {
     const letTheNewCallsAnswer = the.holdNext("calls");
     await router.navigate("/overview");
     await settle();
-    expect(rejectMarks()).toBe(0);
+    expect(rejectMarks()).toEqual([]);
 
     letTheNewCallsAnswer();
     await settle();
-    expect(rejectMarks()).toBe(1);
+    expect(rejectMarks()).toEqual(["1"]);
   });
 
   it("takes away a folder task's page and its open sample once the status is the new server's", async () => {
