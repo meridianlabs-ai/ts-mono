@@ -267,18 +267,20 @@ describe("sentinel card", () => {
       .filter((item) => item.getAttribute("aria-current") === "true")
       .map((item) => item.querySelector("span")?.textContent);
 
-  const gate = sentinelNode("gate", { kind: "protocol" });
+  const gate = sentinelNode("gate", { kind: "protocol", path: "inner/gate" });
   const inner = sentinelNode("inner", {
     kind: "protocol",
+    path: "inner",
     children: [{ param: "protocols", nodes: [gate] }],
   });
 
   it.each([
     [
-      "a protocol under the one at the top, named without it",
+      "the protocol the server gives the name, under the one at the top",
       [
         sentinelNode("sequential", {
           kind: "protocol",
+          path: "sequential",
           children: [{ param: "protocols", nodes: [inner] }],
         }),
       ],
@@ -287,26 +289,35 @@ describe("sentinel card", () => {
     ],
     [
       "the protocol at the top, by its own name",
-      [sentinelNode("sequential", { kind: "protocol" })],
+      [sentinelNode("sequential", { kind: "protocol", path: "sequential" })],
       "sequential",
       ["sequential"],
     ],
     [
-      "a protocol under one of several at the top, named with it",
-      [inner, sentinelNode("other", { kind: "protocol" })],
-      "inner/gate",
-      ["gate"],
-    ],
-    [
-      "a protocol under the one at the top, named with it",
-      [inner],
+      "a protocol under one of several at the top",
+      [inner, sentinelNode("other", { kind: "protocol", path: "other" })],
       "inner/gate",
       ["gate"],
     ],
     ["no protocol where none has the name", [inner], "missing", []],
     [
+      "no protocol the server gave no name, whatever it is called",
+      [sentinelNode("gate", { kind: "protocol" })],
+      "gate",
+      [],
+    ],
+    [
       "no monitor of the name",
-      [sentinelNode("gate"), sentinelNode("other")],
+      [sentinelNode("gate", { path: "gate" }), sentinelNode("other")],
+      "gate",
+      [],
+    ],
+    [
+      "neither of two protocols given one name",
+      [
+        sentinelNode("gate", { kind: "protocol", path: "gate" }),
+        sentinelNode("gate", { kind: "protocol", path: "gate" }),
+      ],
       "gate",
       [],
     ],
@@ -324,58 +335,6 @@ describe("sentinel card", () => {
       );
       expect(marked()).toEqual(names);
       expect(scrolled).toEqual(names.map(() => ["true", { block: "start" }]));
-    }
-  );
-
-  it.each([
-    ["last", (nested: typeof inner, direct: typeof gate) => [nested, direct]],
-    ["first", (nested: typeof inner, direct: typeof gate) => [direct, nested]],
-  ])(
-    "marks neither protocol where one has the name as written and another without the top one, and comes %s",
-    async (_, ordered) => {
-      const scrolled: (string | null)[] = [];
-      Element.prototype.scrollIntoView = function (this: Element) {
-        scrolled.push(this.getAttribute("aria-current"));
-      };
-      const nested = sentinelNode("outer", {
-        kind: "protocol",
-        children: [
-          {
-            param: "protocols",
-            nodes: [
-              sentinelNode("gate", {
-                kind: "protocol",
-                registry_name: "nested_gate",
-              }),
-            ],
-          },
-        ],
-      });
-      const direct = sentinelNode("gate", {
-        kind: "protocol",
-        registry_name: "direct_gate",
-      });
-      await show(
-        {
-          ...CONFIGURATION,
-          sentinel: [
-            sentinelNode("outer", {
-              kind: "protocol",
-              children: [
-                { param: "protocols", nodes: ordered(nested, direct) },
-              ],
-            }),
-          ],
-        },
-        200,
-        `/configuration?protocol=${encodeURIComponent("outer/gate")}`
-      );
-
-      const current = card("Sentinel")
-        .getAllByRole("listitem")
-        .filter((item) => item.getAttribute("aria-current") === "true");
-      expect(current).toHaveLength(0);
-      expect(scrolled).toEqual([]);
     }
   );
 });

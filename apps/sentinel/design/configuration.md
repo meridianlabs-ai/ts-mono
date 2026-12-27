@@ -122,11 +122,9 @@ shown as text: nothing the server sends becomes a link or HTML.
   the server doesn't know shows none, rather than a guess.
   A link from a call's step (`#/configuration?protocol=gate`) marks that
   protocol in the tree and scrolls it into view; a name the tree doesn't
-  have marks nothing. At most one protocol is marked, and never one the
-  link might not mean. A sentinel given as one protocol leaves that protocol
-  out of the names under it, and the tree doesn't say whether it was, so the
-  name is looked for both as written and without the single top protocol;
-  where two protocols answer to it, neither is marked. The marked protocol lands below the section bar.
+  have marks nothing. At most one protocol is marked: the server gives each
+  protocol it can name the very name a call's step carries (`path`), and
+  the link marks the one protocol whose name that is. The marked protocol lands below the section bar.
 - **Process.** Started (UTC, with how long ago), host, the versions of
   inspect_sentinel, inspect_ai and Python, the record log id ("none" without
   a record log), and the command line with a copy button. The command line is

@@ -883,6 +883,8 @@ export interface components {
       name: string;
       /** Registry Name */
       registry_name: string;
+      /** Path */
+      path: string | null;
       /** Kind */
       kind: ("monitor" | "protocol") | null;
       /** Stages */

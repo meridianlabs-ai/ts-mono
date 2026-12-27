@@ -135,6 +135,7 @@ const isSentinelNodeInfo = (value: unknown): value is SentinelNodeInfo =>
   isRecord(value) &&
   typeof value.name === "string" &&
   typeof value.registry_name === "string" &&
+  isNullableString(value.path) &&
   (value.kind === null ||
     value.kind === "monitor" ||
     value.kind === "protocol") &&

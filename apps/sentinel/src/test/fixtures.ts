@@ -296,6 +296,7 @@ export const sentinelNode = (
 ): SentinelNodeInfo => ({
   name,
   registry_name: name,
+  path: null,
   kind: "monitor",
   stages: ["model_output"],
   version: null,
