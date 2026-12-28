@@ -170,17 +170,17 @@ describe("a call's page", () => {
     answer(CALL);
     const router = await renderPage("3");
 
-    expect(trail().textContent).toBe("Sentinel›Sessions›opening:997d1260›Call");
+    expect(trail().textContent).toBe("Sentinel›Sessions›agent 997d1260›Call");
     expect(currentTab()).toEqual(["Sessions"]);
     expect(trailLinks()).toEqual([
       ["Sentinel", "/overview"],
       ["Sessions", "/sessions"],
-      ["opening:997d1260", "/sessions/2"],
+      ["agent 997d1260", "/sessions/2"],
     ]);
     expect(within(main()).queryByRole("link", { name: /←/ })).toBeNull();
 
     fireEvent.click(
-      within(trail()).getByRole("link", { name: "opening:997d1260" })
+      within(trail()).getByRole("link", { name: "agent 997d1260" })
     );
     await settle();
 
@@ -238,7 +238,7 @@ describe("a call's page", () => {
       )
     );
     await renderPage("3");
-    expect(trail().textContent).toBe("Sentinel›Sessions›opening:997d1260›Call");
+    expect(trail().textContent).toBe("Sentinel›Sessions›agent 997d1260›Call");
 
     down = true;
     await advance(POLL_MS);
@@ -289,9 +289,11 @@ describe("a call's page", () => {
     answer(CALL);
     await renderPage("3");
 
-    expect(name().textContent).toBe("Call exch-81");
+    expect(name().textContent).toBe("Call 3");
+    // the id the caller gave it, for whoever hovers the number
+    expect(name().getAttribute("title")).toBe("Call exch-81");
     expect(about().textContent).toBe(
-      "Agent call of opening:997d1260 · ended Jun 1 15:44:30"
+      "Agent call of agent 997d1260 · ended Jun 1 15:44:30"
     );
     expect(figures()).toEqual([
       ["Outcome", "reject"],
@@ -311,7 +313,8 @@ describe("a call's page", () => {
       within(path()).getByRole("link", { name: "gate" }).getAttribute("href")
     ).toContain("/configuration?protocol=gate");
     expect(summary()).toEqual([
-      ["Session", "opening:997d1260"],
+      ["Session", "agent 997d1260"],
+      ["Call id", "exch-81"],
       ["Ended", "Jun 1 15:44:30"],
       ["Outcome", "reject"],
       ["Rejected at", "Tool calls"],
@@ -324,7 +327,7 @@ describe("a call's page", () => {
         .getAllByRole("link")
         .map((link) => [link.textContent, link.getAttribute("href")])
     ).toEqual([
-      ["opening:997d1260", "/sessions/2"],
+      ["agent 997d1260", "/sessions/2"],
       ["gate", "/configuration?protocol=gate"],
     ]);
     expect(all().map(scores)).toEqual([
@@ -341,7 +344,7 @@ describe("a call's page", () => {
       within(about())
         .getAllByRole("link")
         .map((link) => [link.textContent, link.getAttribute("href")])
-    ).toEqual([["opening:997d1260", "/sessions/2"]]);
+    ).toEqual([["agent 997d1260", "/sessions/2"]]);
     cleanup();
 
     answer({ ...CALL, call: sampleCall() });
@@ -387,14 +390,16 @@ describe("a call's page", () => {
     });
     await renderPage("4");
 
-    expect(name().textContent).toBe("Call");
+    expect(name().textContent).toBe("Call 4");
+    expect(name().getAttribute("title")).toBeNull();
+    expect(within(summaryCard()).queryByText("Call id")).toBeNull();
     expect(within(about()).queryByRole("link")).toBeNull();
     expect(about().textContent).toContain(
-      "Eval call of weather_report · id not shown · epoch 1"
+      "Eval call of weather_report · id hidden · epoch 1"
     );
     // and why, for whoever hovers
     expect(
-      within(about()).getByText("id not shown").getAttribute("title")
+      within(about()).getByText("id hidden").getAttribute("title")
     ).toBeTruthy();
   });
 
@@ -403,9 +408,9 @@ describe("a call's page", () => {
     await renderPage("4");
 
     const [link] = within(about()).getAllByRole("link");
-    expect(link?.textContent).toBe("task not shown");
+    expect(link?.textContent).toBe("task name hidden");
     expect(trail().textContent).toBe(
-      "Sentinel›Sessions›task not shown›Sample 4›Call"
+      "Sentinel›Sessions›task name hidden›Sample 4›Call"
     );
   });
 
@@ -433,15 +438,16 @@ describe("a call's page", () => {
 
     expect(about().textContent).toBe("Call · ended May 30 13:30:00");
     expect(figures()).toEqual([
-      ["Outcome", "error · server busy"],
+      ["Outcome", "refused · server busy"],
       ["Judging time", "—none"],
     ]);
     expect(count()).toBeNull();
     expect(within(path()).getByText("This call has no steps.")).toBeTruthy();
     // rows with nothing to say are left out
     expect(summary()).toEqual([
+      ["Call id", "exch-12"],
       ["Ended", "May 30 13:30:00"],
-      ["Outcome", "error"],
+      ["Outcome", "refused"],
       ["Reason", "server busy"],
     ]);
     expect(within(main()).queryByRole("list")).toBeNull();
@@ -574,9 +580,6 @@ describe("a call's page", () => {
     ]);
     expect(within(stageOf("Tool calls")).getByTitle("3 steps")).toBeTruthy();
     expect(within(stageOf("Tool results")).queryByTitle(/steps$/)).toBeNull();
-    expect(
-      within(stageOf("Tool calls")).getByText("tools this reply asked for")
-    ).toBeTruthy();
     expect(count()?.textContent).toBe("5 steps");
   });
 
@@ -688,7 +691,7 @@ describe("a call's page", () => {
     }
   );
 
-  it("says which stages the sentinel doesn't judge, and nothing of why until it knows", async () => {
+  it("says which stages the sentinel isn't set up to check, and nothing of why until it knows", async () => {
     checks = {
       ...EVERY_STAGE,
       stages: [stageDecisions("model_input"), stageDecisions("tool_call")],
@@ -697,7 +700,7 @@ describe("a call's page", () => {
     await renderPage("3");
 
     expect(shown().map((row) => row[1])).toEqual([
-      "The sentinel doesn't judge tool results.",
+      "The sentinel isn't set up to check this stage.",
       "proceed Judging time300ms",
       // a step the server sent is shown whatever the stages are said to be
       "proceed Judging time50ms",
@@ -947,7 +950,7 @@ describe("a call's page", () => {
     await router.navigate("/calls/3");
     await settle();
 
-    expect(name().textContent).toBe("Call exch-81");
+    expect(name().textContent).toBe("Call 3");
   });
 
   it.each([
@@ -1025,7 +1028,7 @@ describe("a call's page", () => {
     await router.navigate("/calls/3");
     await settle();
 
-    expect(name().textContent).toBe("Call exch-81");
+    expect(name().textContent).toBe("Call 3");
   });
 
   it("drops the sessions it listed from the server before, once the calls are listed from the one that started again", async () => {

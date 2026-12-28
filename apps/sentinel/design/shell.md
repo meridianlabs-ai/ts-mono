@@ -34,7 +34,7 @@ call, a task) the lit tab is marked `aria-current="true"`, not "page". The word 
 | A tab's own page | Sentinel › Sessions |
 | A session | Sentinel › Sessions › weather_report |
 | A sample | Sentinel › Sessions › weather_report › Sample 4 |
-| A call, opened from its session's or its sample's page, or at an address opened afresh | Sentinel › Sessions › weather_report › Sample 4 › Call (an agent's: Sentinel › Sessions › opening:997d1260 › Call) |
+| A call, opened from its session's or its sample's page, or at an address opened afresh | Sentinel › Sessions › weather_report › Sample 4 › Call (an agent's: Sentinel › Sessions › agent 997d1260 › Call) |
 | A call opened from the Calls list | Sentinel › Calls › Call |
 | A call whose session the server no longer lists, or that is nobody's | Sentinel › Calls › Call |
 | A task, from the tasks folder or registered by an eval | Sentinel › Tasks › swe_fix |
@@ -48,7 +48,7 @@ call, a task) the lit tab is marked `aria-current="true"`, not "page". The word 
   shown under its session. Going back and forward, and reloading the same
   history entry, keep it.
 - The names in a trail are the ones the pages already show: a session's task
-  or "opening:997d1260", "Sample" and the sample's id. They come from the
+  or "agent 997d1260", "Sample" and the sample's id. They come from the
   same answer the page itself reads. A call's trail also reads the list of
   sessions: the server gives a call its session's number even after it has
   let the session go, and a session the list doesn't have is not linked
@@ -57,7 +57,7 @@ call, a task) the lit tab is marked `aria-current="true"`, not "page". The word 
   trail doesn't change under the reader; a link to a session the server has
   let go opens "no longer available". Until a page's own answer arrives, and where the server holds nothing of the
   number, the last part reads "Session", "Sample" or "Call". A task the
-  server left out reads "task not shown".
+  server left out reads "task name hidden".
 - A name too long for the window is cut with an ellipsis and shown whole in
   a hover tip. The parts in the middle give way first, down to "…", so
   "Sentinel" and the page in view stay readable longest.
@@ -116,7 +116,7 @@ A list is `list/ListPage.tsx`, top to bottom:
   server's order, so they don't move as the page updates. A column sorts by
   its real value: a time by the time, a duration or a count by the number,
   text by its letters with numbers inside it in number order. A row with no
-  value in the column ("not shown", or a dash) comes last either way.
+  value in the column ("hidden", or a dash) comes last either way.
 - **Filtering.** Each header has a filter, with the conditions that suit the
   column's kind (text, number, time, duration). A row with no value passes
   only "is blank". The filter takes a time to the minute, so a time is
@@ -203,8 +203,8 @@ The page of one session, sample or call starts with one row
 (`list/Detail.tsx`), about 65px tall, over its grid:
 
 - **Left:** the name, large and flush left ("weather_report", "Sample 4",
-  "Call exch-81"), cut with an ellipsis and whole in a hover tip where it is
-  too long. Directly beneath it, one tight line: what it is and its id
+  "Call 143"), cut with an ellipsis and whole in a hover tip where it is
+  too long (a call's tip gives its record-log id instead). Directly beneath it, one tight line: what it is and its id
   ("Eval session 7Hq2vN4mK", "Agent session", "Epoch 1", "Eval call of
   weather_report · 4 · epoch 1" with the session and sample as links), then
   in a muted colour "· started … · last call …" (a sample: "· attempt 1 ·
@@ -214,7 +214,7 @@ The page of one session, sample or call starts with one row
   A session: Calls, Rejects, Terminates, Errors. A sample: State first, then
   the same four. A call: Outcome, in the Calls page's words and with the
   same mark ("2 steps rejected"; with the reason beside it where the call
-  was not judged, "error · server busy"), and Judging time. A count of
+  was not judged, "refused · server busy"), and Judging time. A count of
   rejects, terminates or errors has the Calls chart's mark and colour only
   where it is not zero; a zero is muted.
 - There is no way-back link in the page: the trail leads back.

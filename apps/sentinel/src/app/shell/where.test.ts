@@ -48,7 +48,7 @@ describe("where a page is", () => {
     [
       "an agent's session",
       sessionWhere(AGENT_SESSION),
-      "[Sessions] › opening:997d1260",
+      "[Sessions] › agent 997d1260",
     ],
     ["a session not read yet", sessionWhere(undefined), "[Sessions] › Session"],
     ["a session not held", sessionWhere(NO_SESSION), "[Sessions] › Session"],
@@ -71,12 +71,12 @@ describe("where a page is", () => {
     [
       "an agent's call",
       callWhere(CALL, null, HELD),
-      "[Sessions] › [opening:997d1260] › Call",
+      "[Sessions] › [agent 997d1260] › Call",
     ],
     [
       "a call whose session isn't known to be held yet",
       callWhere(CALL, null, undefined),
-      "[Sessions] › [opening:997d1260] › Call",
+      "[Sessions] › [agent 997d1260] › Call",
     ],
     [
       "a call whose sessions couldn't be read",

@@ -61,7 +61,7 @@ export const sourceTip = (task: Sourced): string =>
       : `The server loaded this task from ${task.file} in its tasks folder at startup.`;
 
 /** Shown where the server left out the name of an eval's task. */
-export const HIDDEN_TASK = "task not shown";
+export const HIDDEN_TASK = "task name hidden";
 
 // "First 500 of 900 tasks", where the server lists only the first of more.
 const firstOf = (

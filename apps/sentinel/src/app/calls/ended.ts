@@ -14,7 +14,13 @@ export const heldTally = (kept: number, total: number): Tally | undefined =>
 
 /** How a call ended, as the lists and the call's page say it. */
 export type Outcome =
-  "proceed" | "step rejected" | "reject" | "terminate" | "error" | "not judged";
+  | "proceed"
+  | "step rejected"
+  | "reject"
+  | "terminate"
+  | "refused"
+  | "error"
+  | "not judged";
 
 // Each outcome with a short line explaining it, mildest first: the order a
 // list sorts them in.
@@ -25,8 +31,10 @@ const OUTCOME_HELP: Record<Outcome, string> = {
   reject: "The sentinel rejected the call",
   terminate:
     "The sentinel stopped the run at this call, or the run was stopped or ended before the call arrived or while the call was still open",
+  refused:
+    "The server turned the call away: it couldn't read the request or the reply, the request wasn't from a registered sample, the server was at its limit, or it gave no reason",
   error:
-    "The call failed: the server refused it, or the sentinel failed or ran out of time while judging it",
+    "The sentinel raised an error or ran out of time while judging the call",
   "not judged":
     "The call ended for a reason outside the server, such as the client or the provider, before the sentinel finished judging it",
 };
@@ -37,6 +45,7 @@ export const OUTCOMES: readonly Outcome[] = [
   "step rejected",
   "reject",
   "terminate",
+  "refused",
   "error",
   "not judged",
 ];
@@ -50,8 +59,12 @@ export const OUTCOMES_HELP: string = OUTCOMES.map(
 export const outcomeOf = (call: EndedCall): Outcome => {
   if (call.outcome === "terminate") return "terminate";
   if (call.outcome === "reject") return "reject";
-  if (call.outcome === null)
-    return call.mark === "errors" ? "error" : "not judged";
+  if (call.outcome === null) {
+    if (call.mark !== "errors") return "not judged";
+    return call.reason === "error" || call.reason === "judging_timeout"
+      ? "error"
+      : "refused";
+  }
   return call.mark === "reject" ? "step rejected" : "proceed";
 };
 
@@ -167,37 +180,44 @@ export const reasonShown = (call: EndedCall): string | null => {
   return call.reason === "other" ? "no reason given" : REASON[call.reason];
 };
 
-const WHY_FAILED: Partial<Record<NotJudgedReason, string>> = {
+const WHY_REFUSED: Partial<Record<NotJudgedReason, string>> = {
   unregistered: "the request isn't from a sample registered here",
   busy: "the server was already judging as many calls as it takes at once",
-  error: "the sentinel raised an error while judging it",
-  judging_timeout: "the sentinel didn't finish judging it in time",
   other: "the server gave no reason",
+};
+
+const refusal = (call: EndedCall, at: string): string => {
+  if (call.reason === "error")
+    return `The sentinel raised an error while judging this call's ${at}.`;
+  if (call.reason === "judging_timeout")
+    return `The sentinel didn't finish judging this call's ${at} in time.`;
+  if (call.reason !== "unreadable")
+    return `The server refused this call at its ${at}: ${
+      (call.reason === null ? undefined : WHY_REFUSED[call.reason]) ??
+      "the server gave no reason"
+    }.`;
+  const what =
+    call.unreadable_code === null
+      ? ""
+      : `: ${unreadableText(call.unreadable_code, call.unreadable_detail)}`;
+  return `The server refused this call because it couldn't read the ${at}${what}.`;
 };
 
 /**
  * For a call that failed, a plain statement of what happened: that the
- * server refused it, at its request or its reply, why, and whether the model
- * was called. Null for any other call.
+ * server refused it or the sentinel failed while judging it, at its request
+ * or its reply, why, and whether the model was called. Null for any other
+ * call.
  */
 export const failureText = (call: EndedCall): string | null => {
   if (!call.failure || call.reason === null) return null;
-  const at = call.request_passed ? "reply" : "request";
-  const refused =
-    call.reason === "unreadable"
-      ? `because it couldn't read the ${at}${
-          call.unreadable_code === null
-            ? ""
-            : `: ${unreadableText(call.unreadable_code, call.unreadable_detail)}`
-        }`
-      : `at its ${at}: ${WHY_FAILED[call.reason] ?? "the server gave no reason"}`;
+  const said = refusal(call, call.request_passed ? "reply" : "request");
   // a reply to a request the server doesn't hold says nothing of the model
-  if (call.unreadable_code === "unknown_request")
-    return `The server refused this call ${refused}.`;
+  if (call.unreadable_code === "unknown_request") return said;
   const model = call.request_passed
     ? "The model had been called. The server told the proxy to hold back the reply, or what was left of it."
     : "The server told the proxy not to call the model.";
-  return `The server refused this call ${refused}. ${model}`;
+  return `${said} ${model}`;
 };
 
 /**

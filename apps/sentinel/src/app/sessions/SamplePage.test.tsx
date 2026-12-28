@@ -193,7 +193,7 @@ describe("a sample's page", () => {
     answer({ ...SAMPLE, sample: seenSample({ sample_id: null }) });
     await renderPage("5");
 
-    expect(name().textContent).toBe("Sample id not shown");
+    expect(name().textContent).toBe("Sample id hidden");
     expect(trail().textContent).toBe("Sentinel›Sessions›weather_report›Sample");
   });
 
@@ -210,7 +210,7 @@ describe("a sample's page", () => {
     await settle();
 
     expect(router.state.location.pathname).toBe("/calls/4");
-    expect(name().textContent).toBe("Call Jx3mT9");
+    expect(name().textContent).toBe("Call 4");
     // opened from its sample's page, the call is under that sample
     expect(trail().textContent).toBe(
       "Sentinel›Sessions›weather_report›Sample 4›Call"

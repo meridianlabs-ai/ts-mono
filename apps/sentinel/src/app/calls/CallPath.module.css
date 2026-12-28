@@ -52,13 +52,6 @@
   min-width: 0;
 }
 
-.caption {
-  margin: 0.1rem 0 0;
-  color: var(--bs-secondary-color);
-  font-size: 0.75rem;
-  line-height: 1.35;
-}
-
 .titled {
   display: flex;
   flex-wrap: wrap;
@@ -92,6 +85,23 @@
   color: var(--bs-secondary-color);
   font-size: 0.85rem;
   line-height: 1.5;
+}
+
+/* A stage the sentinel checks nothing at: set back, so the stages it does
+   check stand out. */
+.unchecked .stage {
+  color: var(--bs-secondary-color);
+  font-weight: 400;
+}
+
+.unchecked .node.nothing {
+  stroke: var(--bs-secondary-color);
+  stroke-dasharray: 2 2.5;
+  stroke-width: 1.5;
+}
+
+.unchecked .empty {
+  font-style: italic;
 }
 
 /* In a narrow window a stage's name sits over its steps. */

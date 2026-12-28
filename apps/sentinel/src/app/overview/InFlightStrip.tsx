@@ -8,7 +8,7 @@ import styles from "./InFlightStrip.module.css";
 const HELP = {
   judging:
     "judging: places taken by calls being judged, against the max_agent_calls limit. Up to three tries of one call share a place.",
-  running:
+  generating:
     "awaiting_reply: tries sent to the model provider whose reply hasn't finished coming back",
   humanReview: "awaiting_review: calls waiting for a person to decide",
 };
@@ -74,7 +74,7 @@ const JudgingBar: FC<{ judging: number; max: number }> = ({ judging, max }) => {
   );
 };
 
-/** Calls in flight now: judging against the limit, running, and human review. */
+/** Calls in flight now: judging against the limit, generating, and human review. */
 export const InFlightStrip: FC = () => {
   const { data, failing } = useInFlight();
   const loading = data === undefined && !failing;
@@ -113,7 +113,7 @@ export const InFlightStrip: FC = () => {
             </span>
           </dd>
         </Cell>
-        <Cell label="Running" help={HELP.running}>
+        <Cell label="Generating" help={HELP.generating}>
           <dd className={styles.count}>
             <Count value={data?.running} loading={loading} />
           </dd>

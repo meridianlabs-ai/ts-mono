@@ -50,15 +50,6 @@ export const STAGE_ORDER: readonly Stage[] = [
 /** Each stage as the Steps card heads it. */
 export const STAGE_TITLE: Record<Stage, string> = STAGE_NAME;
 
-/** What each stage is of the call, under its name. */
-export const STAGE_CAPTION: Record<Stage, string> = {
-  tool_result:
-    "the request carries these, from the previous reply's tool calls",
-  model_input: "the request",
-  model_output: "the reply",
-  tool_call: "tools this reply asked for",
-};
-
 /** A step with where it comes among those the server sent, from 1. */
 export interface PathStep {
   order: number;
@@ -76,6 +67,8 @@ export interface StageRow {
   strongest: Decision | null;
   /** Said in place of the steps where the stage has none. */
   empty: string | null;
+  /** The sentinel checks nothing at this stage, so it is drawn set back. */
+  unchecked: boolean;
 }
 
 /** A call's steps as its page draws them. */
@@ -105,13 +98,8 @@ const strongestOf = (steps: readonly PathStep[]): Decision | null => {
   return STRENGTH.find((decision) => decided.includes(decision)) ?? null;
 };
 
-// What the sentinel checks at each stage, as a sentence's object.
-const CHECKS: Record<Stage, string> = {
-  tool_result: "tool results",
-  model_input: "requests",
-  model_output: "replies",
-  tool_call: "tool calls",
-};
+/** Said at a stage the sentinel's configuration checks nothing at. */
+export const UNCHECKED = "The sentinel isn't set up to check this stage.";
 
 // What a call didn't reach, after "before".
 const BEFORE: Record<Stage, string> = {
@@ -147,8 +135,7 @@ export const emptyStage = (
   // Until the server has said which stages the sentinel checks, an empty
   // stage can't be told from one it doesn't judge.
   if (checked === null) return "No steps here.";
-  if (!checked.has(stage))
-    return `The sentinel doesn't judge ${CHECKS[stage]}.`;
+  if (!checked.has(stage)) return UNCHECKED;
   // The steps are sent in the order the sentinel judged them, so only a
   // stage after the last one shown can have steps that were left out.
   const later = steps.some((step) => place(step.stage) > place(stage));
@@ -198,6 +185,10 @@ export const callStages = (
         steps: own,
         strongest: strongestOf(own),
         empty: own.length === 0 ? emptyStage(stage, steps, facts) : null,
+        unchecked:
+          own.length === 0 &&
+          facts.checked !== null &&
+          !facts.checked.has(stage),
       };
     }),
     // One time has nothing to be compared with, and its bar would always

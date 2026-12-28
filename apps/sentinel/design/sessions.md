@@ -94,10 +94,10 @@ so a row doesn't move as the page updates.
 
 | Column | Shows | From |
 |---|---|---|
-| Name | An eval: its task, or "task not shown" where the server sent none. An agent: "opening:997d1260" where it is known by how its conversation opens, "session:4be19c02" where its caller named it | `kind`, `task`, `named_by`, `session` |
+| Name | An eval: its task, or "task name hidden" where the server sent none. An agent: "agent 997d1260", a short id made from the session name its caller gave or, without one, from how its conversation opens | `kind`, `task`, `named_by`, `session` |
 | State | `active`, after a green dot, where something of it is in progress now; `idle`, muted, otherwise | `in_progress` above zero |
 | Type | `eval` or `agent` | `kind` |
-| Eval | The eval's id; "id not shown" where the server sent none; a dash for an agent | `eval_id` |
+| Eval | The eval's id; "id hidden" where the server sent none; a dash for an agent | `eval_id` |
 | Samples | How many samples the eval's task has; a dash for an agent, and where the server no longer knows | `samples` |
 | Calls | How many of its calls ended | `calls` |
 | Rejects | How many of those the sentinel rejected, or rejected a step of | `rejected` |
@@ -164,7 +164,7 @@ the server's order: the one that started latest first.
 
 | Column | Shows | From |
 |---|---|---|
-| Sample | The sample's id, or "id not shown" | `sample_id` |
+| Sample | The sample's id, or "id hidden" | `sample_id` |
 | State | `open` (with a green dot, so a running sample is easy to spot), `terminated` (bold) or `finished` (grey). It stands second, so it is seen without scrolling | `state` |
 | Epoch | Its epoch | `epoch` |
 | Attempt | The number of the latest attempt at it | `attempt` |
@@ -206,7 +206,7 @@ session's page is. The trail reads "Sentinel › Sessions › weather_report ›
 Sample 4"; the session's name leads to its page, and is left out where the
 server no longer holds the session.
 
-**The title block:** "Sample" and the sample's id, or "id not shown";
+**The title block:** "Sample" and the sample's id, or "id hidden";
 beneath it "Epoch 1 · attempt 1 · started … · last call …". At the right:
 State, then Calls, Rejects, Terminates and Errors, each as the sample's row
 on the session's page has it. The sample's judging time added up is on that

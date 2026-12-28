@@ -24,7 +24,7 @@ import { Block, Messages, Metadata, Section } from "./Text";
 
 // Why a sample's row has nothing to open, by where its task came from.
 const UNAVAILABLE: Record<TaskSource, string> = {
-  eval: "The server usually has this sample's description, input and metadata only while the eval runs the sample.",
+  eval: "The server has this sample's description, input and metadata only while the eval runs the sample.",
   file: "The server doesn't have this sample's description, input and metadata.",
 };
 
@@ -111,9 +111,10 @@ const HoldOpen: FC<{
 const Row: FC<{
   task: TaskDetail;
   sample: TaskSampleInfo;
+  described: boolean;
   open: boolean;
   onToggle: () => void;
-}> = ({ task, sample, open, onToggle }) => {
+}> = ({ task, sample, described, open, onToggle }) => {
   const id = useId();
   const label = `Sample ${sample.sample_id}`;
   const cells = (
@@ -125,7 +126,13 @@ const Row: FC<{
   if (!sample.details && !open) {
     return (
       <article className={styles.row} aria-label={label}>
-        <div className={clsx(styles.summary, styles.plain)}>
+        <div
+          className={clsx(
+            styles.summary,
+            styles.plain,
+            !described && styles.undescribed
+          )}
+        >
           <span />
           {cells}
         </div>
@@ -139,7 +146,7 @@ const Row: FC<{
     >
       <button
         type="button"
-        className={styles.summary}
+        className={clsx(styles.summary, !described && styles.undescribed)}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={onToggle}
@@ -149,7 +156,7 @@ const Row: FC<{
           className={styles.chevron}
         />
         {cells}
-        {!open && <Preview text={sample.description} />}
+        {!open && described && <Preview text={sample.description} />}
         {!open && <Preview text={sample.input} />}
       </button>
       {open && (
@@ -272,6 +279,10 @@ export const Samples: FC<{
   };
 
   const all = task.samples;
+  const detailed = all.filter((sample) => sample.details).length;
+  // A column no sample has anything for is left out, and the other takes
+  // its room.
+  const described = all.some((sample) => sample.description);
   const opened = all.find((sample) => sample.number === open);
   // The open sample stays listed whatever the search: an eval's sample loses
   // the text the search matched as the eval ends it, and the row says so.
@@ -285,9 +296,13 @@ export const Samples: FC<{
         ? {
             text: `Showing ${formatCount(shown.length)} of ${plural(all.length, "sample")}`,
           }
-        : (samplesTally(all.length, task.samples_total) ?? {
-            text: plural(all.length, "sample"),
-          });
+        : (samplesTally(all.length, task.samples_total) ??
+          (task.registered === "eval"
+            ? {
+                text: `${plural(all.length, "sample")} · details for ${formatCount(detailed)}`,
+                tip: "The server has a sample's description, input and metadata while the eval runs the sample.",
+              }
+            : { text: plural(all.length, "sample") }));
   const tally = count && (
     <span
       className={styles.count}
@@ -305,11 +320,18 @@ export const Samples: FC<{
       headClassName={styles.head}
       underHeader={
         shown.length > 0 && (
-          <div className={clsx(styles.summary, styles.headings)} aria-hidden>
+          <div
+            className={clsx(
+              styles.summary,
+              styles.headings,
+              !described && styles.undescribed
+            )}
+            aria-hidden
+          >
             <span />
             <span>#</span>
             <span>Sample</span>
-            <span>Description</span>
+            {described && <span>Description</span>}
             <span>Input</span>
           </div>
         )
@@ -330,12 +352,6 @@ export const Samples: FC<{
         )
       }
     >
-      {task.registered === "eval" && all.length > 0 && (
-        <p className={clsx(styles.note, styles.banner)}>
-          The server usually has a sample&apos;s description, input and metadata
-          only while the eval runs the sample.
-        </p>
-      )}
       {failing && (
         <p className={clsx(styles.note, styles.banner)}>
           Couldn&apos;t update the task. These samples may be out of date.
@@ -374,6 +390,7 @@ export const Samples: FC<{
                   key={`${sample.number} ${sample.sample_id}`}
                   task={task}
                   sample={sample}
+                  described={described}
                   open={open === sample.number}
                   onToggle={() => toggle(sample.number)}
                 />

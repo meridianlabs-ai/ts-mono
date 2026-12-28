@@ -33,10 +33,10 @@ way-back link of its own.
 
 | Part | Shows | From |
 |---|---|---|
-| Name | "Call" and the id the record log names the call by, where the server sent one | `call_id` |
-| Beneath it | "Eval call" or "Agent call" ("Call" where it was nobody's), then "of" and whose it was: an eval's task ("task not shown" where the server left it out) and "4 · epoch 1" ("id not shown", with why in a hover tip), or an agent's name as the Sessions page writes it. The session and the sample each link to their page where the server held them as the call ended | `named_by`, `task`, `session`, `sample_id`, `epoch`, `session_number`, `sample_number` |
+| Name | "Call" and the call's number ("Call 143"). Its hover tip gives the id the record log names the call by, where the server sent one | `number`, `call_id` |
+| Beneath it | "Eval call" or "Agent call" ("Call" where it was nobody's), then "of" and whose it was: an eval's task ("task name hidden" where the server left it out) and "4 · epoch 1" ("id hidden", with why in a hover tip), or an agent's name as the Sessions page writes it. The session and the sample each link to their page where the server held them as the call ended | `named_by`, `task`, `session`, `sample_id`, `epoch`, `session_number`, `sample_number` |
 | | "· attempt 2", for a sample's call; "· ended" and the day and time to the second | `attempt`, `ended` |
-| Outcome, at the right | How the call ended, in the Calls page's words and with the same mark: `proceed`, "step rejected" ("2 steps rejected" where more than one was), `reject`, `terminate`, `error` or "not judged", with why beside it in words where it wasn't judged: "error · server busy" | `outcome`, `mark`, `rejected_steps`, `reason` |
+| Outcome, at the right | How the call ended, in the Calls page's words and with the same mark: `proceed`, "step rejected" ("2 steps rejected" where more than one was), `reject`, `terminate`, `refused`, `error` or "not judged", with why beside it in words where it wasn't judged and the server gave a reason: "refused · server busy" | `outcome`, `mark`, `rejected_steps`, `reason` |
 | Judging time | The sentinel's judging time for the whole call; a dash where it judged nothing | `judging_time` |
 
 The last step the sentinel started is not in the title block. It is among
@@ -49,18 +49,17 @@ says how many steps it shows.
 **The four stages** are always shown, one row each, in the order the
 sentinel judges them within one call:
 
-| Stage | Caption under its name | What it holds |
-|---|---|---|
-| Tool results | the request carries these, from the previous reply's tool calls | The results of the tools the client ran since the previous reply. They arrive in this call's request, so a tool call and its result are never in the same call |
-| Model input | the request | The request |
-| Model output | the reply | The reply |
-| Tool calls | tools this reply asked for | Each tool the reply asks for, which hasn't run yet |
+| Stage | What it holds |
+|---|---|
+| Tool results | The results of the tools the client ran since the previous reply. They arrive in this call's request, so a tool call and its result are never in the same call |
+| Model input | The request |
+| Model output | The reply |
+| Tool calls | Each tool the reply asks for, which hasn't run yet |
 
 A call has a handful of steps at most times, often one, so they are drawn
 and not listed in a grid: there is nothing to sort or filter.
 
-At the left of a row are the stage's mark, its name and its caption. The
-mark is a shape for the strongest decision made at the stage (`terminate`,
+At the left of a row are the stage's mark and its name. The mark is a shape for the strongest decision made at the stage (`terminate`,
 then `reject`, `modify`, `proceed`), so colour is never the only sign: a
 ticked ring for `proceed`, a diamond for `modify`, the Calls chart's reject
 circle and terminate square, a plain ring for "no decision", a dashed ring
@@ -84,19 +83,23 @@ under its stage, after the stage's judged steps.
 
 **A stage with no steps** has one sentence in place of its blocks. The page
 says only what the answers prove. Until `/api/decisions` has answered, the
-page can't tell a stage the sentinel doesn't judge from an empty one, so
+page can't tell a stage the sentinel doesn't check from an empty one, so
 every empty stage reads "No steps here."; after that, the first of these
 that holds:
 
 | When | Sentence |
 |---|---|
-| The sentinel doesn't judge the stage (`/api/decisions` has no row for it) | "The sentinel doesn't judge tool results." ("requests", "replies", "tool calls") |
+| The sentinel's configuration checks nothing at the stage (`/api/decisions` has no row for it) | "The sentinel isn't set up to check this stage." |
 | The sentinel started more steps than are shown, and no step of a later stage is shown | "The server kept only this call's first 32 steps, and none of them is at this stage." |
 | The call ended as a `terminate` at an earlier stage (`stopped_at`) | "The sentinel stopped the run before it judged the reply." ("the request", "any tool call") |
 | The call wasn't judged, and the last step started was of an earlier stage (`stage`) | "Judging timed out before the sentinel judged the reply." for `judging_timeout`; otherwise "The call ended before the sentinel judged the reply." |
-| Tool results, where the call was judged or a later stage has a step | "The sentinel found no new tool results to judge in this request." A result is judged once, in the first request that carries it, so "new". The sentence says what the sentinel found, not what the request held: a result the server couldn't match to its tool call (a Gemini result with no call id, say) is skipped and leaves no step |
+| Tool results, where the call was judged or a later stage has a step | "The sentinel found no new tool results to judge in this request." A result is judged once, in the first request that carries it, so "new". The sentence says what the sentinel found, not what the request held: the server skips a result it can't match to its tool call |
 | Tool calls, where the call's outcome is `proceed` | "This reply asked for no tools." |
 | Anything else | "No steps here." |
+
+A stage the sentinel isn't set up to check is drawn set back, so the stages
+it does check stand out: its name is grey and not bold, its mark is a
+dotted ring, and its sentence is in italics.
 
 **How many.** The server keeps the first 32 steps of a call and the first
 20 monitors of a step. The Steps card's header says how many steps are
@@ -107,8 +110,9 @@ A call with no steps has no count, and the card says why in a sentence.
 a value. A row with nothing to say is left out.
 
 For a call that failed (`failure`), the card starts with a note in red, over
-the rows. It says that the server refused the call, at its request or its
-reply (`request_passed`), why, and what it told the proxy to do. That is
+the rows. It says that the server refused the call, or that the sentinel
+failed while judging it, at its request or its reply (`request_passed`),
+why, and what the server told the proxy to do. That is
 all the server knows: a LiteLLM guardrail set to `fail_open` sends on a
 request the server refused, and a reply released early has already reached
 the client in part.
@@ -119,6 +123,13 @@ the client in part.
 - A reply it couldn't read: "The server refused this call because it couldn't
   read the reply: the reply's stream ended early. The model had been called.
   The server told the proxy to hold back the reply, or what was left of it."
+- An error the sentinel raised: "The sentinel raised an error while judging
+  this call's request. The server told the proxy not to call the model."
+  ("this call's reply" where the request had passed.)
+- Judging that ran out of time: "The sentinel didn't finish judging this
+  call's reply in time. The model had been called. The server told the
+  proxy to hold back the reply, or what was left of it." ("this call's
+  request" where the request hadn't passed.)
 - Any other failure names where the call was refused and gives the reason:
   "The server refused this call at its request: the server was already
   judging as many calls as it takes at once. The server told the proxy not
@@ -128,19 +139,22 @@ A reply to a request the server doesn't hold (`unknown_request`) gets the
 first sentence only: the server can't say what became of a request it never
 saw.
 
-| `reason` | The note says |
+| `reason` | The note's first sentence |
 |---|---|
-| `unreadable` | what couldn't be read, in the Calls list's words for its `unreadable_code` and `unreadable_detail` |
-| `unregistered` | the request isn't from a sample registered here |
-| `busy` | the server was already judging as many calls as it takes at once |
-| `error` | the sentinel raised an error while judging it |
-| `judging_timeout` | the sentinel didn't finish judging it in time |
-| `other` | the server gave no reason |
+| `unreadable` | "The server refused this call because it couldn't read the request" ("the reply"), then, where the server says, a colon and what couldn't be read, in the Calls list's words for its `unreadable_code` and `unreadable_detail` |
+| `unregistered` | "The server refused this call at its request: the request isn't from a sample registered here." |
+| `busy` | "The server refused this call at its request: the server was already judging as many calls as it takes at once." |
+| `error` | "The sentinel raised an error while judging this call's request." ("reply") |
+| `judging_timeout` | "The sentinel didn't finish judging this call's reply in time." ("request") |
+| `other` | "The server refused this call at its request: the server gave no reason." |
+
+Each says "request" or "reply" by where the call failed.
 
 | Row | Shows | From |
 |---|---|---|
 | Session | An agent's session by name, a link to its page | `session`, `session_number` |
 | Task, Sample, Epoch, Attempt | For an eval's call: its task (a link to the session), the sample's id (a link to the sample), and the epoch and attempt | `task`, `sample_id`, `sample_number`, `epoch`, `attempt` |
+| Call id | The id the record log names the call by; left out where the server sent none | `call_id` |
 | Ended | The day and time to the second | `ended` |
 | Outcome | As the title block says it, with the same mark | `outcome`, `mark`, `rejected_steps` |
 | Reason | Why a call wasn't judged, as the Calls list shows it: for a call the server couldn't read, what it couldn't read. In red for a call that failed | `reason`, `unreadable_code`, `unreadable_detail`, `failure` |
