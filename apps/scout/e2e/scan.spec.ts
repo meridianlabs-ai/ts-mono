@@ -209,13 +209,61 @@ test("a scanner switched in the sidebar or the URL shows the picked result, or e
   await page.goBack();
   await expect(selected).toContainText("a01 explanation");
 
-  // Only the list's own buttons keep Enter; this one opens the result, as on main.
+  // Enter on a keyboard-focused scanner switches to it rather than opening the result.
+  await page.getByRole("button", { name: "beta" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(selected).toContainText("b02 explanation");
+  await expect(page).toHaveURL(/scanner=beta/);
+
+  // An arrow step hands Enter back to the list.
+  await page.keyboard.press("ArrowUp");
+  await expect(selected).toContainText("b01 explanation");
   await page.keyboard.press("Enter");
   await expect(selected).toHaveCount(0);
-  await expect(page).toHaveURL(/a01/);
+  await expect(page).toHaveURL(/b01/);
+  // Let the mocked result page load before the mocks go away.
+  await expect(page.getByText("b01 explanation")).toBeVisible();
 });
 
-test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter after a mouse sort or a step, opens the result", async ({
+test("Enter on a keyboard-focused tab or row acts on it alone; after Back, the keys drive the list again", async ({
+  page,
+  network,
+}) => {
+  mockScanResults(network, "alpha", resultRows("a"), messageInput);
+  await page.goto(scanResultsRoute("alpha"));
+  const selected = page.locator("[role=button][aria-current=true]");
+  await expect(selected).toContainText("a01 explanation");
+
+  const infoTab = page.getByRole("tab", { name: "Info" });
+  await infoTab.focus();
+  await page.keyboard.press("Enter");
+  await expect(infoTab).toHaveAttribute("aria-selected", "true");
+  await expect(page).not.toHaveURL(/a01/);
+
+  const resultsTab = page.getByRole("tab", { name: "Results" });
+  await resultsTab.click();
+  await expect(selected).toContainText("a01 explanation");
+
+  // A focused row opens itself, once: Back returns straight to the list.
+  const listUrl = page.url();
+  await page.getByRole("button", { name: /a03 explanation/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/a03/);
+  await expect(page.getByText("a03 explanation")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(listUrl);
+  await expect(selected).toContainText("a03 explanation");
+
+  // Back leaves focus on the row; an arrow step hands Enter to the list.
+  await page.keyboard.press("ArrowUp");
+  await expect(selected).toContainText("a02 explanation");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/a02/);
+  // Let the mocked result page load before the mocks go away.
+  await expect(page.getByText("a02 explanation")).toBeVisible();
+});
+
+test("Enter on a keyboard-focused column header sorts; Enter after a mouse sort or a step opens the result", async ({
   page,
   network,
 }) => {
@@ -240,8 +288,8 @@ test("Enter on a keyboard-focused column header sorts; Cmd/Ctrl+Enter, or Enter 
   await expect(page).toHaveURL(/a01/);
   await page.goBack();
 
-  // With the header focused, Cmd/Ctrl+Enter still opens it in a new tab.
-  await header.focus();
+  // Cmd/Ctrl+Enter opens the result in a new tab.
+  await expect(selected).toContainText("a01 explanation");
   const newTab = page.context().waitForEvent("page");
   await page.keyboard.press("ControlOrMeta+Enter");
   const opened = await newTab;

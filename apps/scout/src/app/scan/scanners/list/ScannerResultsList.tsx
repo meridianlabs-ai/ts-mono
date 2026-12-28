@@ -152,18 +152,19 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           activeElement.tagName === "SELECT");
 
       if (!isInputFocused) {
-        // A button in the list itself: a column header's sort.
-        const listButton =
-          e.target instanceof HTMLButtonElement && scroller?.contains(e.target)
-            ? e.target
-            : null;
+        // Enter belongs to whatever has focus; the selection owns it only
+        // when the pane does, or nothing does.
+        const listOwnsEnter =
+          !activeElement ||
+          activeElement === document.body ||
+          activeElement === scroller;
         const step = (identifier: string | undefined) => {
           if (!identifier) return;
           e.preventDefault();
+          // A step hands focus to the pane, so Enter opens what it selected.
+          if (!listOwnsEnter) scroller?.focus({ preventScroll: true });
           // Against the stored pick, so a key that picks the fallback keeps it.
           if (identifier === selectedScanResult) return;
-          // Stepping off a header hands focus to the pane, so Enter opens the result.
-          if (listButton) scroller?.focus({ preventScroll: true });
           setSelectedScanResult(identifier);
         };
         const jump = e.metaKey || e.ctrlKey;
@@ -185,9 +186,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
                 ? filteredSummaries[currentIndex + 1]?.identifier
                 : undefined
           );
-        } else if (e.key === "Enter") {
-          // Cmd/Ctrl+Enter still opens the result in a new tab.
-          if (listButton && !(e.metaKey || e.ctrlKey)) return;
+        } else if (e.key === "Enter" && listOwnsEnter) {
           e.preventDefault();
           handleEnter(e.metaKey || e.ctrlKey);
         }
@@ -262,7 +261,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   return (
     <div
       ref={setScroller}
-      // Focusable, to take focus from a sort header after a mouse sort or a step.
+      // Focusable, to take focus after a mouse sort or an arrow step.
       tabIndex={-1}
       className={clsx(styles.container)}
       // Find reads this to keep matches out from under the sticky header.
