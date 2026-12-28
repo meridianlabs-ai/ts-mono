@@ -17,6 +17,11 @@
   color: var(--bs-secondary-color);
 }
 
+/* Why a call failed: said as plainly as the error it is. */
+.failed {
+  color: var(--bs-danger-text-emphasis);
+}
+
 /* Why a call was not judged, after that it wasn't. */
 .why {
   color: var(--bs-secondary-color);

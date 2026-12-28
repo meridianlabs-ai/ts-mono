@@ -107,6 +107,33 @@ readout says "Counted from 14:02:10".
 **A quiet window** shows a flat line at zero and empty lanes. An empty
 terminate or errors lane is the normal, healthy state.
 
+**What an error is.** The errors series counts the calls that failed: the
+server refused the call, or the sentinel failed or ran out of time while
+judging it. Those are the calls not judged with the reason `unreadable`, `unregistered`, `error`, `judging_timeout`, `busy` or `other`.
+A call not judged for any other reason ended for a reason outside the server,
+as where the client stopped waiting (`client_timeout`), the provider failed
+(`provider_error`) or the eval replaced or cancelled the attempt. It is a
+call and not an error.
+
+**Failed calls.** Under the chart and the judging-time strip, a block says
+which calls of the window failed and why, from the answer's `not_judged`
+(`overview/NotJudged.tsx`).
+
+- **The heading** reads "23 of 412 calls failed (6%)", after the errors
+  mark, counting every call of the window. The block has a red border, tint
+  and heading while any call failed. With none it reads "No failed calls",
+  with no red and nothing under it.
+- **One line for each reason**, the most calls first: the reason in the
+  Calls page's words, its count, and its share of all the window's calls,
+  to a whole percent ("<1%" for a sliver). An unreadable call is counted by
+  what couldn't be read, so its line reads "unreadable: the body is not
+  a JSON object". A reason of `other` reads "no reason given".
+- **Calls that ended for a reason outside the server** are in a second block
+  beside the first, never red: "7 ended for a reason outside the server",
+  with a line for each reason as above. It is left out when there are none.
+- The two blocks sit side by side where there is room and stack where there
+  is not. While the chart is faded for a new window, they are faded too.
+
 **Reading a bucket.** Hovering anywhere over the chart or the lanes draws a
 dashed line at that bucket and a small box with its time span, its calls, and
 any terminate, reject or error counts (only the series shown). A finger

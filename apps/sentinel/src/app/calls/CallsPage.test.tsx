@@ -413,18 +413,18 @@ describe("the Calls page", () => {
     expect(outcome()!.getAttribute("aria-sort")).toBe("ascending");
   });
 
-  it("says why a call was not judged in words, and nothing where the server gives no reason", async () => {
+  it("says why a call was not judged in words, and that the server gave no reason where it gave none", async () => {
     answer(
       holding([
         refusedCall({ reason: "judging_timeout" }),
-        refusedCall({ number: 8, reason: "other", mark: null }),
+        refusedCall({ number: 8, reason: "other" }),
       ])
     );
     await renderPage();
 
     expect(rows().map((row) => [cells(row)[3], cells(row)[7]])).toEqual([
       ["error", "judging timed out"],
-      ["not judged", "—none"],
+      ["error", "no reason given"],
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Filter Reason" }));

@@ -17,6 +17,7 @@ import {
 } from "./calls";
 import styles from "./CallsCard.module.css";
 import { CallsChart, Mark } from "./CallsChart";
+import { NotJudged } from "./NotJudged";
 
 /** A count, a placeholder while loading, or a dash when it could not be read. */
 const Count: FC<{ value: number | undefined; loading: boolean }> = ({
@@ -124,6 +125,13 @@ export const CallsCard: FC = () => {
             muted={muted}
             shown={shown}
           />
+          {data !== undefined && (
+            <NotJudged
+              counts={data.not_judged}
+              calls={data.calls}
+              muted={muted}
+            />
+          )}
         </div>
       </Card>
     </section>

@@ -392,6 +392,8 @@ export interface components {
             judging_p95: number | null;
             /** Buckets */
             buckets: components["schemas"]["CallsBucket"][];
+            /** Not Judged */
+            not_judged: components["schemas"]["NotJudgedCount"][];
         };
         /**
          * ConfigurationResponse
@@ -473,6 +475,26 @@ export interface components {
             outcome: ("proceed" | "reject" | "terminate") | null;
             /** Reason */
             reason: ("unreadable" | "unregistered" | "judging_timeout" | "client_timeout" | "error" | "provider_error" | "cut_off" | "replaced_attempt" | "cancelled" | "result_under_review" | "expired" | "busy" | "completed" | "terminated" | "other") | null;
+            /**
+             * Unreadable Code
+             * @default null
+             */
+            unreadable_code: ("body_not_json" | "nested_too_deep" | "no_reader" | "malformed" | "unparseable" | "content_kind" | "system_content_kind" | "unread_field" | "would_misread" | "duplicate_field" | "unsupported_feature" | "tool_unreadable" | "provider_kept_content" | "multiple_choices" | "call_arguments" | "inspect_header" | "history_mismatch" | "unknown_request" | "mode_mismatch" | "provider_stream_error" | "stream_malformed" | "stream_incomplete" | "edit_failed" | "reply_too_large") | null;
+            /**
+             * Unreadable Detail
+             * @default null
+             */
+            unreadable_detail: string | null;
+            /**
+             * Request Passed
+             * @default false
+             */
+            request_passed: boolean;
+            /**
+             * Failure
+             * @default false
+             */
+            failure: boolean;
             /** Mark */
             mark: ("terminate" | "errors" | "reject") | null;
             /** Judging Time */
@@ -769,6 +791,23 @@ export interface components {
             since: string;
             /** Monitors */
             monitors: components["schemas"]["MonitorInfo"][];
+        };
+        /**
+         * NotJudgedCount
+         * @description How many calls were not judged for one reason. It holds the server's own words and a count, and nothing of any call.
+         */
+        NotJudgedCount: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "unreadable" | "unregistered" | "judging_timeout" | "client_timeout" | "error" | "provider_error" | "cut_off" | "replaced_attempt" | "cancelled" | "result_under_review" | "expired" | "busy" | "completed" | "terminated" | "other";
+            /** Unreadable Code */
+            unreadable_code: ("body_not_json" | "nested_too_deep" | "no_reader" | "malformed" | "unparseable" | "content_kind" | "system_content_kind" | "unread_field" | "would_misread" | "duplicate_field" | "unsupported_feature" | "tool_unreadable" | "provider_kept_content" | "multiple_choices" | "call_arguments" | "inspect_header" | "history_mismatch" | "unknown_request" | "mode_mismatch" | "provider_stream_error" | "stream_malformed" | "stream_incomplete" | "edit_failed" | "reply_too_large") | null;
+            /** Count */
+            count: number;
+            /** Failure */
+            failure: boolean;
         };
         /**
          * ProcessInfo

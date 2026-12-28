@@ -260,6 +260,18 @@ export const calls = (
     window,
     bucket_seconds: seconds,
     since,
+    // the server gives a reason for every call it counts as an error
+    not_judged:
+      total("errors") > 0
+        ? [
+            {
+              reason: "error",
+              unreadable_code: null,
+              count: total("errors"),
+              failure: true,
+            },
+          ]
+        : [],
     calls: total("calls"),
     terminate: total("terminate"),
     reject: total("reject"),
@@ -522,83 +534,118 @@ export const seenSample = (fields: Partial<SeenSample> = {}): SeenSample => ({
   ...fields,
 });
 
-/** A call of an eval's sample that went on. */
-export const sampleCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
-  number: 4,
-  ended: "2026-06-01T10:15:07Z",
-  named_by: "eval",
-  session: null,
-  eval_id: "7Hq2vN4mK",
-  task: "weather_report",
-  sample_id: "4",
-  epoch: 1,
-  attempt: 2,
-  session_number: 3,
-  sample_number: 5,
-  stage: "tool_call",
-  outcome: "proceed",
-  reason: null,
-  mark: null,
-  judging_time: 2.4,
-  call_id: "Jx3mT9",
-  rejected_steps: 0,
-  stopped_at: null,
-  decided_by: null,
-  top_score: 0.12,
-  ...fields,
+const FAILURES: readonly unknown[] = [
+  "unreadable",
+  "unregistered",
+  "error",
+  "judging_timeout",
+  "busy",
+  "other",
+];
+
+// A call whose `failure` follows from how it ended, as the server's does,
+// unless a test says otherwise.
+const consistent = (
+  fields: Partial<EndedCall>,
+  call: EndedCall
+): EndedCall => ({
+  ...call,
+  failure:
+    fields.failure ?? (call.outcome === null && FAILURES.includes(call.reason)),
 });
+
+/** A call of an eval's sample that went on. */
+export const sampleCall = (fields: Partial<EndedCall> = {}): EndedCall =>
+  consistent(fields, {
+    number: 4,
+    ended: "2026-06-01T10:15:07Z",
+    named_by: "eval",
+    session: null,
+    eval_id: "7Hq2vN4mK",
+    task: "weather_report",
+    sample_id: "4",
+    epoch: 1,
+    attempt: 2,
+    session_number: 3,
+    sample_number: 5,
+    stage: "tool_call",
+    outcome: "proceed",
+    reason: null,
+    unreadable_code: null,
+    unreadable_detail: null,
+    failure: false,
+    request_passed: true,
+    mark: null,
+    judging_time: 2.4,
+    call_id: "Jx3mT9",
+    rejected_steps: 0,
+    stopped_at: null,
+    decided_by: null,
+    top_score: 0.12,
+    ...fields,
+  });
 
 /** A call of a session no eval names, which the sentinel rejected. */
-export const sessionCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
-  number: 3,
-  ended: "2026-06-01T10:14:30Z",
-  named_by: "opening",
-  session: "997d1260",
-  eval_id: null,
-  task: null,
-  sample_id: null,
-  epoch: null,
-  attempt: null,
-  session_number: 2,
-  sample_number: null,
-  stage: "tool_call",
-  outcome: "reject",
-  reason: null,
-  mark: "reject",
-  judging_time: 0.45,
-  call_id: "exch-81",
-  rejected_steps: 1,
-  stopped_at: "tool_call",
-  decided_by: "gate",
-  top_score: 0.9,
-  ...fields,
-});
+export const sessionCall = (fields: Partial<EndedCall> = {}): EndedCall =>
+  consistent(fields, {
+    number: 3,
+    ended: "2026-06-01T10:14:30Z",
+    named_by: "opening",
+    session: "997d1260",
+    eval_id: null,
+    task: null,
+    sample_id: null,
+    epoch: null,
+    attempt: null,
+    session_number: 2,
+    sample_number: null,
+    stage: "tool_call",
+    outcome: "reject",
+    reason: null,
+    unreadable_code: null,
+    unreadable_detail: null,
+    failure: false,
+    request_passed: true,
+    mark: "reject",
+    judging_time: 0.45,
+    call_id: "exch-81",
+    rejected_steps: 1,
+    stopped_at: "tool_call",
+    decided_by: "gate",
+    top_score: 0.9,
+    ...fields,
+  });
 
 /** A call refused before the server could tell whose it was. */
-export const refusedCall = (fields: Partial<EndedCall> = {}): EndedCall => ({
-  number: 1,
-  ended: "2026-05-30T08:00:00Z",
-  named_by: null,
-  session: null,
-  eval_id: null,
-  task: null,
-  sample_id: null,
-  epoch: null,
-  attempt: null,
-  session_number: null,
-  sample_number: null,
-  stage: null,
-  outcome: null,
-  reason: "busy",
-  mark: "errors",
-  judging_time: null,
-  call_id: "exch-12",
-  rejected_steps: 0,
-  stopped_at: null,
-  decided_by: null,
-  top_score: null,
-  ...fields,
-});
+export const refusedCall = (fields: Partial<EndedCall> = {}): EndedCall =>
+  consistent(fields, {
+    number: 1,
+    ended: "2026-05-30T08:00:00Z",
+    named_by: null,
+    session: null,
+    eval_id: null,
+    task: null,
+    sample_id: null,
+    epoch: null,
+    attempt: null,
+    session_number: null,
+    sample_number: null,
+    stage: null,
+    outcome: null,
+    reason: "busy",
+    unreadable_code: null,
+    unreadable_detail: null,
+    failure: true,
+    request_passed: false,
+    mark: "errors",
+    judging_time: null,
+    call_id: "exch-12",
+    rejected_steps: 0,
+    stopped_at: null,
+    decided_by: null,
+    top_score: null,
+    ...fields,
+  });
 
 export const ENDED_CALLS = {
   since: "2026-06-01T08:00:00Z",

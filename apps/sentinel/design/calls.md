@@ -29,7 +29,7 @@ Overview's in-flight strip counts those.
 | Stage | The stage of the step where the sentinel stopped the run, or, for a call that went on, of the first step rejected, in words ("Tool calls"); a dash for a `terminate` that no step of the call made; for an error or a call that was not judged, the stage of the last step started; a dash where there was none | `stopped_at`, `stage` |
 | Protocol | The protocol that stopped the run or rejected that step; a dash where there was none, or no protocol returned the decision | `decided_by` |
 | Top score | The highest score a configured monitor (one the Overview's Monitors table lists) gave a step in the call, to two places, a replaced step's included; a dash where none gave one | `top_score` |
-| Reason | Why a call was not judged, in words (below); a dash for a judged call, and where the server gives no particular reason | `outcome`, `reason` |
+| Reason | Why a call was not judged, in words (below), and for a call the server couldn't read, what it couldn't read; in red for a call that failed; a dash for a judged call. A hover tip gives the whole text | `outcome`, `reason`, `unreadable_code`, `unreadable_detail`, `failure` |
 | Judging time | How long the sentinel spent judging the call; a dash where the chart counts none | `judging_time` |
 | Call | The call's id in the record log; a dash where the server sent none | `call_id` |
 
@@ -44,15 +44,16 @@ the last step started are on the call's page, not in the list.
 | `step rejected` | The call went ahead, but the sentinel rejected one or more of its steps. Shown as "2 steps rejected" where more than one was; the filter value stays `step rejected` |
 | `reject` | The sentinel rejected the call |
 | `terminate` | The sentinel stopped the run at this call, or the run was stopped or ended before the call arrived or while the call was still open |
-| `error` | The sentinel couldn't judge the call: not judged with reason `error`, `judging_timeout` or `busy` |
-| `not judged` | The call ended before the sentinel finished judging it, for any other reason |
+| `error` | The call failed: the server refused it, or the sentinel failed or ran out of time while judging it. Not judged with reason `unreadable`, `unregistered`, `error`, `judging_timeout`, `busy` or `other`. It has the errors mark |
+| `not judged` | The call ended for a reason outside the server, such as the client or the provider, before the sentinel finished judging it |
 
 The filter offers these six and never asks for a blank, as every call has
 one. Sorting by Outcome goes in the table's order. A call's steps are counted
 over all of them, including any past the 32 the call's page shows.
 
-**Reason.** The server's fixed word is shown in ordinary words, and the
-filter offers the same words:
+**Reason.** The server's fixed word is shown in ordinary words. The filter
+offers the same words and picks by the kind of reason, so "request or reply
+unreadable" finds every unreadable call, whatever it couldn't read:
 
 | Server's `reason` | Shown |
 |---|---|
@@ -70,7 +71,41 @@ filter offers the same words:
 | `busy` | server busy |
 | `completed` | eval ended the attempt or sample |
 | `terminated` | run already stopped |
-| `other` | nothing: a dash |
+| `other` | no reason given; the filter has no entry for it |
+
+A call the server couldn't read says what it couldn't read, from
+`unreadable_code`: "unreadable: the body is not a JSON object". Where the server
+gives an `unreadable_detail`, it follows in brackets: "unreadable: system
+prompt content of a kind the server doesn't read (image)". The detail is a
+name from a list the server holds, or `unknown`, and never text from the
+request or the reply. The words are in `calls/ended.ts`:
+
+| `unreadable_code` | Shown |
+|---|---|
+| `body_not_json` | the body is not a JSON object |
+| `nested_too_deep` | nested deeper than the server reads |
+| `no_reader` | no reader for this provider or API |
+| `malformed` | a part is missing, of the wrong type or not valid |
+| `unparseable` | the provider's format reader couldn't read the content |
+| `content_kind` | content of a kind the server doesn't read |
+| `system_content_kind` | system prompt content of a kind the server doesn't read |
+| `unread_field` | a field the server doesn't read |
+| `would_misread` | content the server would read differently from the model |
+| `duplicate_field` | a setting given twice, or two that can't go together |
+| `unsupported_feature` | an API feature the server doesn't read |
+| `tool_unreadable` | a tool the server can't read |
+| `provider_kept_content` | content the provider keeps and the server isn't shown |
+| `multiple_choices` | more than one choice in the reply |
+| `call_arguments` | a tool call's arguments can't be read |
+| `inspect_header` | Inspect's headers are missing a part or can't be read |
+| `history_mismatch` | the conversation's tool calls, results or tools don't fit together |
+| `unknown_request` | a reply to a request the server doesn't hold |
+| `mode_mismatch` | the reply isn't the kind the request asked for |
+| `provider_stream_error` | the reply ended in an error from the provider |
+| `stream_malformed` | the reply's stream doesn't follow the API |
+| `stream_incomplete` | the reply's stream ended early |
+| `edit_failed` | the sentinel's change couldn't be written into the reply |
+| `reply_too_large` | the reply is larger than the server holds |
 
 A stage is named in words here ("Tool results", "Model input", "Model
 output", "Tool calls"), as every page names it. Type, Outcome, Stage and Reason offer their values to pick
@@ -82,7 +117,8 @@ footer reads "Latest 500 of 1,912 calls"; otherwise "212 calls", and
 "Showing 40 of 500 calls" while a filter hides some.
 
 The server sends nothing a call held: no message, model name, tool call or
-its id, explanation or exception. It leaves out a sample's task, id or eval,
+its id, explanation or exception. Why a call couldn't be read is a code and
+a detail from the server's own fixed lists. It leaves out a sample's task, id or eval,
 or the call's id, where that doesn't look like what it should be.
 
 ## States

@@ -102,7 +102,7 @@ so a row doesn't move as the page updates.
 | Calls | How many of its calls ended | `calls` |
 | Rejects | How many of those the sentinel rejected, or rejected a step of | `rejected` |
 | Terminates | How many of those ended with `terminate`: the call the sentinel stopped the sample or session at, every later call the sentinel refused because that sample or session had already been stopped, and a call still open when the eval ended the sample. An agent the sentinel stopped that makes two more calls counts three | `terminated` |
-| Errors | How many of those the sentinel failed to judge | `errors` |
+| Errors | How many of those failed: the server refused the call, or the sentinel failed or ran out of time while judging it | `errors` |
 | In progress | An eval: the samples it is running now. An agent, and an eval running a task from the tasks folder (whose samples the server doesn't count): its calls waiting for the model's reply now | `in_progress` |
 | Started | When the eval registered its task, or the agent's first call ended | `started` |
 | Last call | When a call of it last ended; a dash before the first | `last_call` |

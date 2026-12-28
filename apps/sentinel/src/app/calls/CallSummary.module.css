@@ -44,3 +44,13 @@
     grid-template-columns: minmax(3rem, 1fr) auto;
   }
 }
+
+/* Said first for a call that failed: that the server refused it, and why. */
+.failure {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--bs-danger-border-subtle);
+  background-color: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+  font-size: 0.8rem;
+}

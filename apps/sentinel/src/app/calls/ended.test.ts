@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest";
 import { refusedCall, sampleCall, sessionCall } from "../../test/fixtures";
 
 import {
+  failureText,
   outcomeOf,
   outcomeOrder,
   outcomeText,
   REASONS,
+  reasonShown,
   reasonText,
+  reasonWords,
   stageText,
   stepOf,
 } from "./ended";
@@ -93,5 +96,76 @@ describe("the step a call's row names", () => {
     expect(stageText("tool_call")).toBe("Tool calls");
     expect(stageText("model_input")).toBe("Model input");
     expect(stageText(null)).toBeNull();
+  });
+});
+
+describe("a call that failed", () => {
+  const unreadable = refusedCall({
+    reason: "unreadable",
+    unreadable_code: "system_content_kind",
+    unreadable_detail: "tool_addition",
+  });
+
+  it("is shown with what exactly the server couldn't read, and filtered by the kind of reason", () => {
+    expect(reasonShown(unreadable)).toBe(
+      "unreadable: system prompt content of a kind the server doesn't read (tool_addition)"
+    );
+    expect(reasonText(unreadable)).toBe("request or reply unreadable");
+    expect(
+      reasonShown(refusedCall({ reason: "unreadable", unreadable_code: null }))
+    ).toBe("request or reply unreadable");
+    expect(reasonShown(refusedCall())).toBe("server busy");
+    expect(reasonShown(sampleCall())).toBeNull();
+  });
+
+  it.each([
+    [
+      unreadable,
+      "The server refused this call because it couldn't read the request: system prompt content of a kind the server doesn't read (tool_addition). The server told the proxy not to call the model.",
+    ],
+    [
+      refusedCall({
+        reason: "unreadable",
+        unreadable_code: "stream_incomplete",
+        request_passed: true,
+      }),
+      "The server refused this call because it couldn't read the reply: the reply's stream ended early. The model had been called. The server told the proxy to hold back the reply, or what was left of it.",
+    ],
+    [
+      refusedCall({
+        reason: "unreadable",
+        unreadable_code: "unknown_request",
+        request_passed: true,
+      }),
+      "The server refused this call because it couldn't read the reply: a reply to a request the server doesn't hold.",
+    ],
+    [
+      refusedCall(),
+      "The server refused this call at its request: the server was already judging as many calls as it takes at once. The server told the proxy not to call the model.",
+    ],
+    [
+      refusedCall({ reason: "judging_timeout", request_passed: true }),
+      "The server refused this call at its reply: the sentinel didn't finish judging it in time. The model had been called. The server told the proxy to hold back the reply, or what was left of it.",
+    ],
+  ])("says plainly what happened to it", (call, said) => {
+    expect(failureText(call)).toBe(said);
+  });
+
+  it("says nothing of a call that went on or ended elsewhere", () => {
+    expect(failureText(sampleCall())).toBeNull();
+    expect(
+      failureText(
+        refusedCall({ reason: "provider_error", mark: null, failure: false })
+      )
+    ).toBeNull();
+  });
+
+  it("names each reason the Overview counts", () => {
+    expect(reasonWords("unreadable", "body_not_json")).toBe(
+      "unreadable: the body is not a JSON object"
+    );
+    expect(reasonWords("unreadable", null)).toBe("request or reply unreadable");
+    expect(reasonWords("client_timeout", null)).toBe("client timed out");
+    expect(reasonWords("other", null)).toBe("no reason given");
   });
 });

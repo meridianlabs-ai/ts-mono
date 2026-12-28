@@ -447,6 +447,26 @@ describe("a call's page", () => {
     expect(within(main()).queryByRole("list")).toBeNull();
   });
 
+  it("says first that the server refused a call it couldn't read, and what it couldn't read", async () => {
+    answer({
+      ...NO_CALL,
+      call: refusedCall({
+        reason: "unreadable",
+        unreadable_code: "system_content_kind",
+        unreadable_detail: "tool_addition",
+      }),
+    });
+    await renderPage("1");
+
+    expect(within(summaryCard()).getByRole("note").textContent).toBe(
+      "The server refused this call because it couldn't read the request: system prompt content of a kind the server doesn't read (tool_addition). The server told the proxy not to call the model."
+    );
+    expect(summary()).toContainEqual([
+      "Reason",
+      "unreadable: system prompt content of a kind the server doesn't read (tool_addition)",
+    ]);
+  });
+
   it.each([
     [
       "an eval's sample had ended",

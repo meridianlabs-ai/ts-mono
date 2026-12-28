@@ -43,7 +43,7 @@ export const countColumns = <Row extends Counted>(help: {
   },
   {
     header: "Errors",
-    help: "Calls the sentinel couldn't judge: it hit an error, ran out of time or was busy",
+    help: "Calls that failed: the server refused them, or the sentinel hit an error or ran out of time",
     kind: "number",
     value: (row) => row.errors,
     cell: (row) => <Figure value={row.errors} />,

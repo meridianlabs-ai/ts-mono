@@ -211,9 +211,9 @@ describe("the window", () => {
     await settle();
     expect(bucketCount()).toBe(60);
     expect(card().getAttribute("aria-busy")).toBe("true");
-    // The total, the three legend counts and the two judging times are the
-    // last window's.
-    expect(mutedCounts()).toBe(6);
+    // The total, the three legend counts, the two judging times and the
+    // failed calls under the chart are the last window's.
+    expect(mutedCounts()).toBe(7);
     expect(inFlight()).toBe(before);
 
     release(calls("24h"));
@@ -727,5 +727,64 @@ describe("the judging-time strip", () => {
     await settle();
     expect(runs("p50")).toEqual([]);
     expect(judgingValues()).toEqual(["none", "none"]);
+  });
+});
+
+describe("the calls that were not judged", () => {
+  const group = (name: RegExp) =>
+    screen.getByRole("heading", { level: 3, name }).parentElement;
+  const rows = (name: RegExp) =>
+    within(screen.getByRole("list", { name }))
+      .getAllByRole("listitem")
+      .map((item) => Array.from(item.children, (part) => part.textContent));
+
+  it("says that no call failed where none did", async () => {
+    serve();
+    await renderOverview();
+
+    expect(group(/No failed calls/)?.hasAttribute("data-failing")).toBe(false);
+    expect(screen.queryByRole("list", { name: /failed/ })).toBeNull();
+  });
+
+  it("counts the failed calls by why, with each one's share of all calls, apart from those that ended elsewhere", async () => {
+    serve((window) => ({
+      ...calls(window, {
+        counts: (index) => (index === 0 ? { calls: 161, errors: 91 } : {}),
+      }),
+      not_judged: [
+        {
+          reason: "unreadable",
+          unreadable_code: "system_content_kind",
+          count: 90,
+          failure: true,
+        },
+        { reason: "busy", unreadable_code: null, count: 1, failure: true },
+        {
+          reason: "provider_error",
+          unreadable_code: null,
+          count: 4,
+          failure: false,
+        },
+      ],
+    }));
+    await renderOverview();
+
+    expect(
+      group(/91 of 161 calls failed \(57%\)/)?.hasAttribute("data-failing")
+    ).toBe(true);
+    expect(rows(/calls failed/)).toEqual([
+      [
+        "unreadable: system prompt content of a kind the server doesn't read",
+        "90",
+        "56%",
+      ],
+      ["server busy", "1", "<1%"],
+    ]);
+    expect(
+      group(/4 ended for a reason outside the server/)?.hasAttribute(
+        "data-failing"
+      )
+    ).toBe(false);
+    expect(rows(/outside the server/)).toEqual([["provider error", "4", "2%"]]);
   });
 });
