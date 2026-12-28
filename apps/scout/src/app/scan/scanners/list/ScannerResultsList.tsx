@@ -161,7 +161,9 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
         const step = (identifier: string | undefined) => {
           // An arrow hands focus to the pane, even at an edge, so Enter opens
           // the selection.
-          if (!listOwnsEnter) scroller?.focus({ preventScroll: true });
+          if (!listOwnsEnter && selectedId) {
+            scroller?.focus({ preventScroll: true });
+          }
           if (!identifier) return;
           e.preventDefault();
           // Against the stored pick, so a key that picks the fallback keeps it.

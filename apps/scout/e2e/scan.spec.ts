@@ -338,6 +338,14 @@ test("while a search hides the selection, the first shown result is selected and
   await expect(page.getByText("a01 explanation")).toBeVisible();
   await expect(selected).toContainText("a03 explanation");
 
+  // With nothing shown, an arrow leaves a focused header its Enter.
+  await search.fill("zzz");
+  await expect(page.getByText("No scan results match")).toBeVisible();
+  const header = page.getByRole("button", { name: "Result", exact: true });
+  await header.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(header).toBeFocused();
+
   await search.fill("a01");
   await search.blur();
   await expect(selected).toContainText("a01 explanation");
