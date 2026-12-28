@@ -260,7 +260,18 @@ export const calls = (
     window,
     bucket_seconds: seconds,
     since,
-    not_judged: [],
+    // the server gives a reason for every call it counts as an error
+    not_judged:
+      total("errors") > 0
+        ? [
+            {
+              reason: "error",
+              unreadable_code: null,
+              count: total("errors"),
+              failure: true,
+            },
+          ]
+        : [],
     calls: total("calls"),
     terminate: total("terminate"),
     reject: total("reject"),

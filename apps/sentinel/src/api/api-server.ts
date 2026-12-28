@@ -311,7 +311,7 @@ const isCallsResponse = (
     // judged than there were.
     isCount(value.errors) &&
     isCount(value.calls) &&
-    failed <= value.errors &&
+    failed === value.errors &&
     ended <= value.calls
   );
 };

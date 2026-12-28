@@ -85,13 +85,13 @@ request or the reply. The words are in `calls/ended.ts`:
 | `body_not_json` | the body is not a JSON object |
 | `nested_too_deep` | nested deeper than the server reads |
 | `no_reader` | no reader for this provider or API |
-| `malformed` | a required part is missing or has the wrong type |
+| `malformed` | a part is missing, of the wrong type or not valid |
 | `unparseable` | the provider's format reader couldn't read the content |
 | `content_kind` | content of a kind the server doesn't read |
 | `system_content_kind` | system prompt content of a kind the server doesn't read |
 | `unread_field` | a field the server doesn't read |
 | `would_misread` | content the server would read differently from the model |
-| `duplicate_field` | a field given twice, under two names |
+| `duplicate_field` | a setting given twice, or two that can't go together |
 | `unsupported_feature` | an API feature the server doesn't read |
 | `tool_unreadable` | a tool the server can't read |
 | `provider_kept_content` | content the provider keeps and the server isn't shown |

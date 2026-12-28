@@ -127,7 +127,7 @@ which calls of the window failed and why, from the answer's `not_judged`
   Calls page's words, its count, and its share of all the window's calls,
   to a whole percent ("<1%" for a sliver). An unreadable call is counted by
   what couldn't be read, so its line reads "unreadable: the body is not
-  JSON". A reason of `other` reads "no reason given".
+  a JSON object". A reason of `other` reads "no reason given".
 - **Calls that ended for a reason outside the server** are in a second block
   beside the first, never red: "7 ended for a reason outside the server",
   with a line for each reason as above. It is left out when there are none.

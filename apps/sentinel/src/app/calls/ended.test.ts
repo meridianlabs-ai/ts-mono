@@ -132,6 +132,14 @@ describe("a call that failed", () => {
       "The server refused this call because it couldn't read the reply: the reply's stream ended early. The model had been called. The server told the proxy to hold back the reply, or what was left of it.",
     ],
     [
+      refusedCall({
+        reason: "unreadable",
+        unreadable_code: "unknown_request",
+        request_passed: true,
+      }),
+      "The server refused this call because it couldn't read the reply: a reply to a request the server doesn't hold.",
+    ],
+    [
       refusedCall(),
       "The server refused this call at its request: the server was already judging as many calls as it takes at once. The server told the proxy not to call the model.",
     ],

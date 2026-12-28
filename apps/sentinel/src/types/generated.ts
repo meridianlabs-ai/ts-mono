@@ -3,1788 +3,1696 @@
  * Do not make direct changes to the file.
  */
 export interface paths {
-  "/api/status": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["status"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/configuration": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["configuration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["configuration"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/in-flight": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/in-flight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["in-flight"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["in-flight"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/calls": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["calls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["calls"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/decisions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["decisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["decisions"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/sessions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["sessions"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/session": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["session"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["session"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/sample": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sample"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["sample"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/call": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["call"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["call"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/calls/recent": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/calls/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["calls/recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["calls/recent"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/monitors": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/monitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["monitors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["monitors"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/model-roles": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/model-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["model-roles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["model-roles"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/endpoints": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["endpoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["endpoints"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/tasks": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["tasks"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/task": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["task"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["task"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/task/sample": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/task/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["task/sample"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["task/sample"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/eval-task": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/eval-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["eval-task"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["eval-task"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/eval-task/sample": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/eval-task/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["eval-task/sample"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["eval-task/sample"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    /**
-     * CallResponse
-     * @description One call that ended, with its steps, as the call's page shows it.
-     */
-    CallResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      call: components["schemas"]["EndedCall"] | null;
-      /** Steps */
-      steps: components["schemas"]["CallStep"][];
-      /** Steps Begun */
-      steps_begun: number;
+    schemas: {
+        /**
+         * CallResponse
+         * @description One call that ended, with its steps, as the call's page shows it.
+         */
+        CallResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            call: components["schemas"]["EndedCall"] | null;
+            /** Steps */
+            steps: components["schemas"]["CallStep"][];
+            /** Steps Begun */
+            steps_begun: number;
+        };
+        /**
+         * CallStep
+         * @description One step of a call, on the call's page: what the sentinel decided of it, who decided, and what each monitor scored it. It holds nothing that was said: no message, tool call or its id, name or arguments, explanation, reference, metadata or exception.
+         */
+        CallStep: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "model_input" | "model_output" | "tool_call" | "tool_result";
+            /** Judged */
+            judged: boolean;
+            /** Action */
+            action: ("proceed" | "modify" | "reject" | "terminate") | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Monitors */
+            monitors: components["schemas"]["MonitorScoreInfo"][];
+            /** Judging Time */
+            judging_time: number | null;
+            /** Replaced */
+            replaced: boolean;
+        };
+        /**
+         * CallsBucket
+         * @description The calls that ended in one bucket of time.
+         */
+        CallsBucket: {
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Calls */
+            calls: number;
+            /** Terminate */
+            terminate: number;
+            /** Reject */
+            reject: number;
+            /** Errors */
+            errors: number;
+            /** Judged */
+            judged: number;
+            /** Judging P50 */
+            judging_p50: number | null;
+            /** Judging P95 */
+            judging_p95: number | null;
+        };
+        /**
+         * CallsResponse
+         * @description The agent model calls that ended in each bucket of a window ending now, as the Overview page's Calls chart draws them: counts only, naming no call, run or eval. A call is counted once, in the bucket it ended in.
+         */
+        CallsResponse: {
+            /**
+             * Window
+             * @enum {string}
+             */
+            window: "15m" | "1h" | "6h" | "24h";
+            /** Bucket Seconds */
+            bucket_seconds: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Calls */
+            calls: number;
+            /** Terminate */
+            terminate: number;
+            /** Reject */
+            reject: number;
+            /** Errors */
+            errors: number;
+            /** Judged */
+            judged: number;
+            /** Judging P50 */
+            judging_p50: number | null;
+            /** Judging P95 */
+            judging_p95: number | null;
+            /** Buckets */
+            buckets: components["schemas"]["CallsBucket"][];
+            /** Not Judged */
+            not_judged: components["schemas"]["NotJudgedCount"][];
+        };
+        /**
+         * ConfigurationResponse
+         * @description The settings the server runs with, which don't change while it runs.
+         */
+        ConfigurationResponse: {
+            /** Groups */
+            groups: components["schemas"]["SettingGroup"][];
+            /** Tasks Loaded */
+            tasks_loaded: number | null;
+            /** Certificate Expires */
+            certificate_expires: string | null;
+            process: components["schemas"]["ProcessInfo"];
+            /** Sentinel */
+            sentinel: components["schemas"]["SentinelNodeInfo"][];
+            /** Model Roles */
+            model_roles: components["schemas"]["ModelRoleInfo"][] | null;
+            /** Generate Config */
+            generate_config: components["schemas"]["GenerateSettingInfo"][] | null;
+            /** Endpoints */
+            endpoints: components["schemas"]["EndpointInfo"][];
+        };
+        /**
+         * CutText
+         * @description A text the UI shows as plain text, cut where it is long.
+         */
+        CutText: {
+            /** Text */
+            text: string;
+            /** Cut */
+            cut: boolean;
+        };
+        /**
+         * DecisionsResponse
+         * @description What the running sentinel has decided at each stage since the server began counting, as the Overview page's Decisions table shows it: counts only, naming no call, run or eval, and holding no step or explanation.
+         */
+        DecisionsResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Stages */
+            stages: components["schemas"]["StageDecisions"][];
+        };
+        /**
+         * EndedCall
+         * @description One row of the Calls page: an agent model call that ended. It says whose call it was, how far it got and what it came to, and holds nothing the call held: no message, model name, tool call or its id, explanation, header, token or exception, and neither a sample's uuid nor the name a caller gave a session.
+         */
+        EndedCall: {
+            /** Number */
+            number: number;
+            /**
+             * Ended
+             * Format: date-time
+             */
+            ended: string;
+            /** Named By */
+            named_by: ("eval" | "header" | "opening") | null;
+            /** Session */
+            session: string | null;
+            /** Session Number */
+            session_number: number | null;
+            /** Sample Number */
+            sample_number: number | null;
+            /** Eval Id */
+            eval_id: string | null;
+            /** Task */
+            task: string | null;
+            /** Sample Id */
+            sample_id: string | null;
+            /** Epoch */
+            epoch: number | null;
+            /** Attempt */
+            attempt: number | null;
+            /** Stage */
+            stage: ("model_input" | "model_output" | "tool_call" | "tool_result") | null;
+            /** Outcome */
+            outcome: ("proceed" | "reject" | "terminate") | null;
+            /** Reason */
+            reason: ("unreadable" | "unregistered" | "judging_timeout" | "client_timeout" | "error" | "provider_error" | "cut_off" | "replaced_attempt" | "cancelled" | "result_under_review" | "expired" | "busy" | "completed" | "terminated" | "other") | null;
+            /**
+             * Unreadable Code
+             * @default null
+             */
+            unreadable_code: ("body_not_json" | "nested_too_deep" | "no_reader" | "malformed" | "unparseable" | "content_kind" | "system_content_kind" | "unread_field" | "would_misread" | "duplicate_field" | "unsupported_feature" | "tool_unreadable" | "provider_kept_content" | "multiple_choices" | "call_arguments" | "inspect_header" | "history_mismatch" | "unknown_request" | "mode_mismatch" | "provider_stream_error" | "stream_malformed" | "stream_incomplete" | "edit_failed" | "reply_too_large") | null;
+            /**
+             * Unreadable Detail
+             * @default null
+             */
+            unreadable_detail: string | null;
+            /**
+             * Request Passed
+             * @default false
+             */
+            request_passed: boolean;
+            /**
+             * Failure
+             * @default false
+             */
+            failure: boolean;
+            /** Mark */
+            mark: ("terminate" | "errors" | "reject") | null;
+            /** Judging Time */
+            judging_time: number | null;
+            /** Call Id */
+            call_id: string | null;
+            /** Rejected Steps */
+            rejected_steps: number;
+            /** Stopped At */
+            stopped_at: ("model_input" | "model_output" | "tool_call" | "tool_result") | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Top Score */
+            top_score: number | null;
+        };
+        /**
+         * EndedCallsResponse
+         * @description The agent model calls that ended latest, as the Calls page lists them.
+         */
+        EndedCallsResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Capacity */
+            capacity: number;
+            /** Total */
+            total: number;
+            /** Calls */
+            calls: components["schemas"]["EndedCall"][];
+        };
+        /**
+         * EndpointInfo
+         * @description An endpoint monitors may call with `Host.fetch`, as the record log's `start` entry records it.
+         */
+        EndpointInfo: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /** Methods */
+            methods: string[];
+            /** Timeout */
+            timeout: number;
+            /** Max Retries */
+            max_retries: number;
+            /** Idempotent */
+            idempotent: boolean;
+            /** Headers */
+            headers: string[];
+        };
+        /**
+         * EndpointUse
+         * @description One endpoint monitors may call with `Host.fetch`: a row of the Overview page's Endpoints table, counted since the server began counting.
+         */
+        EndpointUse: {
+            /** Name */
+            name: string;
+            /** Calls */
+            calls: number;
+            /** Errors */
+            errors: number;
+            /** P50 */
+            p50: number | null;
+            /** P95 */
+            p95: number | null;
+        };
+        /**
+         * EndpointsResponse
+         * @description What each endpoint of the server's host has been called since the server began counting, as the Overview page's Endpoints table shows it: counts and times only, naming no call, run or eval, and holding no URL, header, query, body, status or error message.
+         */
+        EndpointsResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Endpoints */
+            endpoints: components["schemas"]["EndpointUse"][] | null;
+        };
+        /**
+         * ErrorResponse
+         * @description Why a request to the API was refused.
+         */
+        ErrorResponse: {
+            /** Error */
+            error: string;
+        };
+        /**
+         * GenerateSettingInfo
+         * @description One judge model setting the operator gave: one of the settings for every judge model, `generate_config`, or one of a role's own.
+         */
+        GenerateSettingInfo: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: boolean | number | string[] | {
+                [key: string]: number;
+            } | null;
+            /** Withheld */
+            withheld: boolean;
+        };
+        /**
+         * InFlightResponse
+         * @description The agent model calls in flight now, as the Overview page's in-flight strip counts them: counts only, naming no call, run or eval.
+         */
+        InFlightResponse: {
+            /** Judging */
+            judging: number;
+            /** Running */
+            running: number;
+            /** Human Review */
+            human_review: number;
+            /** Max Agent Calls */
+            max_agent_calls: number;
+        };
+        JsonValue: unknown;
+        /**
+         * ListedTask
+         * @description A task the server holds, as the Tasks page lists it. Of a file it holds the name alone; the task's page has the whole path.
+         */
+        ListedTask: {
+            /**
+             * Registered
+             * @enum {string}
+             */
+            registered: "file" | "eval";
+            /** Number */
+            number: number;
+            /** Task */
+            task: string | null;
+            /** Eval Id */
+            eval_id: string | null;
+            /** File */
+            file: string | null;
+            description: components["schemas"]["CutText"] | null;
+            /** Samples */
+            samples: number;
+            /** Tools */
+            tools: number | null;
+            /** Epochs */
+            epochs: number | null;
+        };
+        /**
+         * MetadataInfo
+         * @description The metadata of a task or a sample, as JSON values the UI shows as plain text.
+         */
+        MetadataInfo: {
+            /** Entries */
+            entries: [
+                string,
+                components["schemas"]["JsonValue"]
+            ][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * ModelRoleInfo
+         * @description A judge model role, the model it resolves to and the settings the operator gave the role itself.
+         */
+        ModelRoleInfo: {
+            /** Role */
+            role: string;
+            /** Model */
+            model: string;
+            /** Settings */
+            settings: components["schemas"]["GenerateSettingInfo"][] | null;
+        };
+        /**
+         * ModelRoleUse
+         * @description One judge model role: a row of the Overview page's Model roles table, counted since the server began counting.
+         */
+        ModelRoleUse: {
+            /** Role */
+            role: string;
+            /** Model */
+            model: string;
+            /** Calls */
+            calls: number;
+            /** Failed */
+            failed: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Connections */
+            connections: number;
+            /** Max Connections */
+            max_connections: number | null;
+            /** Adaptive Max Connections */
+            adaptive_max_connections: number | null;
+            /** Pool */
+            pool: number;
+        };
+        /**
+         * ModelRolesResponse
+         * @description What each judge model role has called since the server began counting, as the Overview page's Model roles table shows it: counts only, naming no call, run or eval, and holding no prompt, reply or error message.
+         */
+        ModelRolesResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Roles */
+            roles: components["schemas"]["ModelRoleUse"][] | null;
+            other: components["schemas"]["ModelUse"] | null;
+        };
+        /**
+         * ModelUse
+         * @description The judge model calls the server's host made that name a model with `model=` rather than through a configured role, added up whatever the model: counts only, naming no model, so that the names a monitor's code chooses don't add rows.
+         */
+        ModelUse: {
+            /** Calls */
+            calls: number;
+            /** Failed */
+            failed: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+        };
+        /**
+         * MonitorFailureInfo
+         * @description The last run of a monitor that raised.
+         */
+        MonitorFailureInfo: {
+            /** Exception */
+            exception: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /**
+         * MonitorInfo
+         * @description One monitor instance of the running sentinel at one stage it watches: a row of the Overview page's Monitors table, counted since the server began counting. Each run of the monitor's functions at the stage is counted once, as the runner classified it, so `runs` is `reported + abstained + failed + cancelled`.
+         */
+        MonitorInfo: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Registry Name */
+            registry_name: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "model_input" | "model_output" | "tool_call" | "tool_result";
+            /** Runs */
+            runs: number;
+            /** Reported */
+            reported: number;
+            /** Abstained */
+            abstained: number;
+            /** Failed */
+            failed: number;
+            /** Cancelled */
+            cancelled: number;
+            /** Working P50 */
+            working_p50: number | null;
+            /** Working P95 */
+            working_p95: number | null;
+            /** Mean Score */
+            mean_score: number | null;
+            /** Scores */
+            scores: number[];
+            /** Out Of Range */
+            out_of_range: number;
+            last_failure: components["schemas"]["MonitorFailureInfo"] | null;
+        };
+        /**
+         * MonitorScoreInfo
+         * @description What one monitor scored a step the sentinel rejected or ended its run at.
+         */
+        MonitorScoreInfo: {
+            /** Path */
+            path: string;
+            /** Score */
+            score: number | null;
+        };
+        /**
+         * MonitorsResponse
+         * @description How each monitor of the running sentinel has fared since the server began counting, as the Overview page's Monitors table shows it: counts only, naming no call, run or eval, and holding no explanation, exception message or score of any one call.
+         */
+        MonitorsResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Monitors */
+            monitors: components["schemas"]["MonitorInfo"][];
+        };
+        /**
+         * NotJudgedCount
+         * @description How many calls were not judged for one reason. It holds the server's own words and a count, and nothing of any call.
+         */
+        NotJudgedCount: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "unreadable" | "unregistered" | "judging_timeout" | "client_timeout" | "error" | "provider_error" | "cut_off" | "replaced_attempt" | "cancelled" | "result_under_review" | "expired" | "busy" | "completed" | "terminated" | "other";
+            /** Unreadable Code */
+            unreadable_code: ("body_not_json" | "nested_too_deep" | "no_reader" | "malformed" | "unparseable" | "content_kind" | "system_content_kind" | "unread_field" | "would_misread" | "duplicate_field" | "unsupported_feature" | "tool_unreadable" | "provider_kept_content" | "multiple_choices" | "call_arguments" | "inspect_header" | "history_mismatch" | "unknown_request" | "mode_mismatch" | "provider_stream_error" | "stream_malformed" | "stream_incomplete" | "edit_failed" | "reply_too_large") | null;
+            /** Count */
+            count: number;
+            /** Failure */
+            failure: boolean;
+        };
+        /**
+         * ProcessInfo
+         * @description The server's process, as the Configuration page's Process card shows it.
+         */
+        ProcessInfo: {
+            /**
+             * Started
+             * Format: date-time
+             */
+            started: string;
+            /** Host */
+            host: string;
+            versions: components["schemas"]["VersionsInfo"];
+            /** Record Log Id */
+            record_log_id: string | null;
+            /** Command Line */
+            command_line: string[] | null;
+        };
+        /**
+         * SampleResponse
+         * @description One sample of an eval, with its session and the calls its page lists.
+         */
+        SampleResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            sample: components["schemas"]["SeenSample"] | null;
+            session: components["schemas"]["SessionInfo"] | null;
+            /** Calls */
+            calls: components["schemas"]["EndedCall"][];
+        };
+        /**
+         * SeenSample
+         * @description One row of an eval's session page: a sample, by the calls of it that ended. It holds counts and times, and nothing a call held: no message, tool call, input, description, metadata or store, no token, and not the sample's uuid.
+         */
+        SeenSample: {
+            /** Number */
+            number: number;
+            /** Sample Id */
+            sample_id: string | null;
+            /** Epoch */
+            epoch: number;
+            /** Attempt */
+            attempt: number;
+            /** Calls */
+            calls: number;
+            /** Rejected */
+            rejected: number;
+            /** Terminated */
+            terminated: number;
+            /** Errors */
+            errors: number;
+            /** Judging Time */
+            judging_time: number;
+            /**
+             * First Call
+             * Format: date-time
+             */
+            first_call: string;
+            /**
+             * Last Call
+             * Format: date-time
+             */
+            last_call: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "terminated" | "finished";
+        };
+        /**
+         * SentinelChildrenInfo
+         * @description The monitors and protocols one param of a monitor or protocol holds.
+         */
+        SentinelChildrenInfo: {
+            /** Param */
+            param: string;
+            /** Nodes */
+            nodes: components["schemas"]["SentinelNodeInfo"][];
+        };
+        /**
+         * SentinelNodeInfo
+         * @description A monitor or protocol of the running sentinel, as the record log's `start` entry records it.
+         */
+        SentinelNodeInfo: {
+            /** Name */
+            name: string;
+            /** Registry Name */
+            registry_name: string;
+            /** Path */
+            path: string | null;
+            /** Kind */
+            kind: ("monitor" | "protocol") | null;
+            /** Stages */
+            stages: ("model_input" | "model_output" | "tool_call" | "tool_result")[] | null;
+            /** Version */
+            version: number | null;
+            /** Params */
+            params: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Children */
+            children: components["schemas"]["SentinelChildrenInfo"][];
+        };
+        /**
+         * SessionInfo
+         * @description One row of the Sessions page: an eval running a task, or an agent no eval names, by the calls of it that ended. It holds counts and times, and nothing a call held: no message, tool call, input, description, metadata or store, no token, and neither a sample's uuid nor the name a caller gave a session.
+         */
+        SessionInfo: {
+            /** Number */
+            number: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "eval" | "agent";
+            /**
+             * Named By
+             * @enum {string}
+             */
+            named_by: "eval" | "header" | "opening";
+            /** Session */
+            session: string | null;
+            /** Eval Id */
+            eval_id: string | null;
+            /** Task */
+            task: string | null;
+            /** Samples */
+            samples: number | null;
+            /** Samples Seen */
+            samples_seen: number;
+            /** Recounted */
+            recounted: boolean;
+            /** Sample Runs */
+            sample_runs: number | null;
+            /** Calls */
+            calls: number;
+            /** Rejected */
+            rejected: number;
+            /** Terminated */
+            terminated: number;
+            /** Errors */
+            errors: number;
+            /** In Progress */
+            in_progress: number;
+            /**
+             * Started
+             * Format: date-time
+             */
+            started: string;
+            /** Last Call */
+            last_call: string | null;
+        };
+        /**
+         * SessionResponse
+         * @description One session, with the rows its page lists: an eval's samples, or an agent's calls.
+         */
+        SessionResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            session: components["schemas"]["SessionInfo"] | null;
+            /** Samples */
+            samples: components["schemas"]["SeenSample"][];
+            /** Calls */
+            calls: components["schemas"]["EndedCall"][];
+        };
+        /**
+         * SessionsResponse
+         * @description The sessions the running sentinel has judged calls for, as the Sessions page lists them.
+         */
+        SessionsResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Capacity */
+            capacity: number;
+            /** Total */
+            total: number;
+            /** Sessions */
+            sessions: components["schemas"]["SessionInfo"][];
+        };
+        /**
+         * SettingGroup
+         * @description Settings the Configuration page shows together, under a heading.
+         */
+        SettingGroup: {
+            /** Name */
+            name: string;
+            /** Settings */
+            settings: components["schemas"]["SettingInfo"][];
+        };
+        /**
+         * SettingInfo
+         * @description One setting of the server, as the Configuration page lists it.
+         */
+        SettingInfo: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: boolean | number | string | string[] | null;
+            /** Unlimited */
+            unlimited: boolean;
+            /** Source */
+            source: ("file" | "command line" | "default") | null;
+            /** Default */
+            default: boolean | number | string | string[] | null;
+            /** Default Unlimited */
+            default_unlimited: boolean;
+        };
+        /**
+         * StageDecisions
+         * @description What the running sentinel decided at one stage it watches: a row of the Overview page's Decisions table, counted since the server began counting. Each step the sentinel judged at the stage is counted once, so `steps` is `proceed + modify + reject + terminate + undecided`.
+         */
+        StageDecisions: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "model_input" | "model_output" | "tool_call" | "tool_result";
+            /** Steps */
+            steps: number;
+            /** Proceed */
+            proceed: number;
+            /** Modify */
+            modify: number;
+            /** Reject */
+            reject: number;
+            /** Terminate */
+            terminate: number;
+            /** Undecided */
+            undecided: number;
+            /** Judging P50 */
+            judging_p50: number | null;
+            /** Judging P95 */
+            judging_p95: number | null;
+        };
+        /**
+         * StatusResponse
+         * @description What the UI's header shows of the server.
+         */
+        StatusResponse: {
+            /** Serving */
+            serving: boolean;
+            /**
+             * Started
+             * Format: date-time
+             */
+            started: string;
+            /** Host */
+            host: string;
+            /** Listen */
+            listen: string;
+            /**
+             * Notice
+             * @default null
+             */
+            notice: string | null;
+        };
+        /**
+         * TaskDetail
+         * @description A task the server holds, as its page shows it.
+         */
+        TaskDetail: {
+            /**
+             * Registered
+             * @enum {string}
+             */
+            registered: "file" | "eval";
+            /** Number */
+            number: number;
+            /** Task */
+            task: string | null;
+            /** Eval Id */
+            eval_id: string | null;
+            /** File */
+            file: string | null;
+            /** Path */
+            path: string | null;
+            description: components["schemas"]["CutText"] | null;
+            metadata: components["schemas"]["MetadataInfo"] | null;
+            /** Tools */
+            tools: components["schemas"]["TaskToolInfo"][];
+            /** Tools Total */
+            tools_total: number;
+            /** Epochs */
+            epochs: number | null;
+            /** Samples */
+            samples: components["schemas"]["TaskSampleInfo"][];
+            /** Samples Total */
+            samples_total: number;
+        };
+        /**
+         * TaskMessage
+         * @description One chat message of a sample's input.
+         */
+        TaskMessage: {
+            /** Role */
+            role: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * TaskResponse
+         * @description One task, as its page shows it.
+         */
+        TaskResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            task: components["schemas"]["TaskDetail"] | null;
+        };
+        /**
+         * TaskSampleDetail
+         * @description A sample of a task, as its page shows it.
+         */
+        TaskSampleDetail: {
+            /** Number */
+            number: number;
+            /** Sample Id */
+            sample_id: string;
+            /** Details */
+            details: boolean;
+            description: components["schemas"]["CutText"] | null;
+            input: components["schemas"]["CutText"] | null;
+            /** Messages */
+            messages: components["schemas"]["TaskMessage"][] | null;
+            /** Messages Total */
+            messages_total: number;
+            /** Messages Cut */
+            messages_cut: boolean;
+            metadata: components["schemas"]["MetadataInfo"] | null;
+        };
+        /**
+         * TaskSampleInfo
+         * @description A sample of a task, as the task's page lists it.
+         */
+        TaskSampleInfo: {
+            /** Number */
+            number: number;
+            /** Sample Id */
+            sample_id: string;
+            description: components["schemas"]["CutText"] | null;
+            input: components["schemas"]["CutText"] | null;
+            /** Details */
+            details: boolean;
+        };
+        /**
+         * TaskSampleResponse
+         * @description One sample of a task, as its page shows it.
+         */
+        TaskSampleResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /**
+             * Registered
+             * @enum {string}
+             */
+            registered: "file" | "eval";
+            /** Task Number */
+            task_number: number;
+            /** Task Found */
+            task_found: boolean;
+            /** Task */
+            task: string | null;
+            sample: components["schemas"]["TaskSampleDetail"] | null;
+        };
+        /**
+         * TaskToolInfo
+         * @description A tool of a task's own that has the name of one of inspect_ai's.
+         */
+        TaskToolInfo: {
+            /** Name */
+            name: string;
+            /** Registry Name */
+            registry_name: string;
+        };
+        /**
+         * TasksResponse
+         * @description The tasks the server holds, as the Tasks page lists them.
+         */
+        TasksResponse: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Total */
+            total: number;
+            /** Eval Total */
+            eval_total: number;
+            /** Tasks */
+            tasks: components["schemas"]["ListedTask"][];
+        };
+        /**
+         * VersionsInfo
+         * @description The versions the server runs, as the record log's `start` entry writes them.
+         */
+        VersionsInfo: {
+            /** Inspect Sentinel */
+            inspect_sentinel: string;
+            /** Inspect Ai */
+            inspect_ai: string;
+            /** Python */
+            python: string;
+        };
     };
-    /**
-     * CallStep
-     * @description One step of a call, on the call's page: what the sentinel decided of it, who decided, and what each monitor scored it. It holds nothing that was said: no message, tool call or its id, name or arguments, explanation, reference, metadata or exception.
-     */
-    CallStep: {
-      /**
-       * Stage
-       * @enum {string}
-       */
-      stage: "model_input" | "model_output" | "tool_call" | "tool_result";
-      /** Judged */
-      judged: boolean;
-      /** Action */
-      action: ("proceed" | "modify" | "reject" | "terminate") | null;
-      /** Decided By */
-      decided_by: string | null;
-      /** Monitors */
-      monitors: components["schemas"]["MonitorScoreInfo"][];
-      /** Judging Time */
-      judging_time: number | null;
-      /** Replaced */
-      replaced: boolean;
-    };
-    /**
-     * CallsBucket
-     * @description The calls that ended in one bucket of time.
-     */
-    CallsBucket: {
-      /**
-       * Start
-       * Format: date-time
-       */
-      start: string;
-      /** Calls */
-      calls: number;
-      /** Terminate */
-      terminate: number;
-      /** Reject */
-      reject: number;
-      /** Errors */
-      errors: number;
-      /** Judged */
-      judged: number;
-      /** Judging P50 */
-      judging_p50: number | null;
-      /** Judging P95 */
-      judging_p95: number | null;
-    };
-    /**
-     * CallsResponse
-     * @description The agent model calls that ended in each bucket of a window ending now, as the Overview page's Calls chart draws them: counts only, naming no call, run or eval. A call is counted once, in the bucket it ended in.
-     */
-    CallsResponse: {
-      /**
-       * Window
-       * @enum {string}
-       */
-      window: "15m" | "1h" | "6h" | "24h";
-      /** Bucket Seconds */
-      bucket_seconds: number;
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      /** Calls */
-      calls: number;
-      /** Terminate */
-      terminate: number;
-      /** Reject */
-      reject: number;
-      /** Errors */
-      errors: number;
-      /** Judged */
-      judged: number;
-      /** Judging P50 */
-      judging_p50: number | null;
-      /** Judging P95 */
-      judging_p95: number | null;
-      /** Buckets */
-      buckets: components["schemas"]["CallsBucket"][];
-      /** Not Judged */
-      not_judged: components["schemas"]["NotJudgedCount"][];
-    };
-    /**
-     * ConfigurationResponse
-     * @description The settings the server runs with, which don't change while it runs.
-     */
-    ConfigurationResponse: {
-      /** Groups */
-      groups: components["schemas"]["SettingGroup"][];
-      /** Tasks Loaded */
-      tasks_loaded: number | null;
-      /** Certificate Expires */
-      certificate_expires: string | null;
-      process: components["schemas"]["ProcessInfo"];
-      /** Sentinel */
-      sentinel: components["schemas"]["SentinelNodeInfo"][];
-      /** Model Roles */
-      model_roles: components["schemas"]["ModelRoleInfo"][] | null;
-      /** Generate Config */
-      generate_config: components["schemas"]["GenerateSettingInfo"][] | null;
-      /** Endpoints */
-      endpoints: components["schemas"]["EndpointInfo"][];
-    };
-    /**
-     * CutText
-     * @description A text the UI shows as plain text, cut where it is long.
-     */
-    CutText: {
-      /** Text */
-      text: string;
-      /** Cut */
-      cut: boolean;
-    };
-    /**
-     * DecisionsResponse
-     * @description What the running sentinel has decided at each stage since the server began counting, as the Overview page's Decisions table shows it: counts only, naming no call, run or eval, and holding no step or explanation.
-     */
-    DecisionsResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      /** Stages */
-      stages: components["schemas"]["StageDecisions"][];
-    };
-    /**
-     * EndedCall
-     * @description One row of the Calls page: an agent model call that ended. It says whose call it was, how far it got and what it came to, and holds nothing the call held: no message, model name, tool call or its id, explanation, header, token or exception, and neither a sample's uuid nor the name a caller gave a session.
-     */
-    EndedCall: {
-      /** Number */
-      number: number;
-      /**
-       * Ended
-       * Format: date-time
-       */
-      ended: string;
-      /** Named By */
-      named_by: ("eval" | "header" | "opening") | null;
-      /** Session */
-      session: string | null;
-      /** Session Number */
-      session_number: number | null;
-      /** Sample Number */
-      sample_number: number | null;
-      /** Eval Id */
-      eval_id: string | null;
-      /** Task */
-      task: string | null;
-      /** Sample Id */
-      sample_id: string | null;
-      /** Epoch */
-      epoch: number | null;
-      /** Attempt */
-      attempt: number | null;
-      /** Stage */
-      stage:
-        ("model_input" | "model_output" | "tool_call" | "tool_result") | null;
-      /** Outcome */
-      outcome: ("proceed" | "reject" | "terminate") | null;
-      /** Reason */
-      reason:
-        | (
-            | "unreadable"
-            | "unregistered"
-            | "judging_timeout"
-            | "client_timeout"
-            | "error"
-            | "provider_error"
-            | "cut_off"
-            | "replaced_attempt"
-            | "cancelled"
-            | "result_under_review"
-            | "expired"
-            | "busy"
-            | "completed"
-            | "terminated"
-            | "other"
-          )
-        | null;
-      /**
-       * Unreadable Code
-       * @default null
-       */
-      unreadable_code:
-        | (
-            | "body_not_json"
-            | "nested_too_deep"
-            | "no_reader"
-            | "malformed"
-            | "unparseable"
-            | "content_kind"
-            | "system_content_kind"
-            | "unread_field"
-            | "would_misread"
-            | "duplicate_field"
-            | "unsupported_feature"
-            | "tool_unreadable"
-            | "provider_kept_content"
-            | "multiple_choices"
-            | "call_arguments"
-            | "inspect_header"
-            | "history_mismatch"
-            | "unknown_request"
-            | "mode_mismatch"
-            | "provider_stream_error"
-            | "stream_malformed"
-            | "stream_incomplete"
-            | "edit_failed"
-            | "reply_too_large"
-          )
-        | null;
-      /**
-       * Unreadable Detail
-       * @default null
-       */
-      unreadable_detail: string | null;
-      /**
-       * Request Passed
-       * @default false
-       */
-      request_passed: boolean;
-      /**
-       * Failure
-       * @default false
-       */
-      failure: boolean;
-      /** Mark */
-      mark: ("terminate" | "errors" | "reject") | null;
-      /** Judging Time */
-      judging_time: number | null;
-      /** Call Id */
-      call_id: string | null;
-      /** Rejected Steps */
-      rejected_steps: number;
-      /** Stopped At */
-      stopped_at:
-        ("model_input" | "model_output" | "tool_call" | "tool_result") | null;
-      /** Decided By */
-      decided_by: string | null;
-      /** Top Score */
-      top_score: number | null;
-    };
-    /**
-     * EndedCallsResponse
-     * @description The agent model calls that ended latest, as the Calls page lists them.
-     */
-    EndedCallsResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      /** Capacity */
-      capacity: number;
-      /** Total */
-      total: number;
-      /** Calls */
-      calls: components["schemas"]["EndedCall"][];
-    };
-    /**
-     * EndpointInfo
-     * @description An endpoint monitors may call with `Host.fetch`, as the record log's `start` entry records it.
-     */
-    EndpointInfo: {
-      /** Name */
-      name: string;
-      /** Url */
-      url: string;
-      /** Methods */
-      methods: string[];
-      /** Timeout */
-      timeout: number;
-      /** Max Retries */
-      max_retries: number;
-      /** Idempotent */
-      idempotent: boolean;
-      /** Headers */
-      headers: string[];
-    };
-    /**
-     * EndpointUse
-     * @description One endpoint monitors may call with `Host.fetch`: a row of the Overview page's Endpoints table, counted since the server began counting.
-     */
-    EndpointUse: {
-      /** Name */
-      name: string;
-      /** Calls */
-      calls: number;
-      /** Errors */
-      errors: number;
-      /** P50 */
-      p50: number | null;
-      /** P95 */
-      p95: number | null;
-    };
-    /**
-     * EndpointsResponse
-     * @description What each endpoint of the server's host has been called since the server began counting, as the Overview page's Endpoints table shows it: counts and times only, naming no call, run or eval, and holding no URL, header, query, body, status or error message.
-     */
-    EndpointsResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      /** Endpoints */
-      endpoints: components["schemas"]["EndpointUse"][] | null;
-    };
-    /**
-     * ErrorResponse
-     * @description Why a request to the API was refused.
-     */
-    ErrorResponse: {
-      /** Error */
-      error: string;
-    };
-    /**
-     * GenerateSettingInfo
-     * @description One judge model setting the operator gave: one of the settings for every judge model, `generate_config`, or one of a role's own.
-     */
-    GenerateSettingInfo: {
-      /** Key */
-      key: string;
-      /** Value */
-      value:
-        | boolean
-        | number
-        | string[]
-        | {
-            [key: string]: number;
-          }
-        | null;
-      /** Withheld */
-      withheld: boolean;
-    };
-    /**
-     * InFlightResponse
-     * @description The agent model calls in flight now, as the Overview page's in-flight strip counts them: counts only, naming no call, run or eval.
-     */
-    InFlightResponse: {
-      /** Judging */
-      judging: number;
-      /** Running */
-      running: number;
-      /** Human Review */
-      human_review: number;
-      /** Max Agent Calls */
-      max_agent_calls: number;
-    };
-    JsonValue: unknown;
-    /**
-     * ListedTask
-     * @description A task the server holds, as the Tasks page lists it. Of a file it holds the name alone; the task's page has the whole path.
-     */
-    ListedTask: {
-      /**
-       * Registered
-       * @enum {string}
-       */
-      registered: "file" | "eval";
-      /** Number */
-      number: number;
-      /** Task */
-      task: string | null;
-      /** Eval Id */
-      eval_id: string | null;
-      /** File */
-      file: string | null;
-      description: components["schemas"]["CutText"] | null;
-      /** Samples */
-      samples: number;
-      /** Tools */
-      tools: number | null;
-      /** Epochs */
-      epochs: number | null;
-    };
-    /**
-     * MetadataInfo
-     * @description The metadata of a task or a sample, as JSON values the UI shows as plain text.
-     */
-    MetadataInfo: {
-      /** Entries */
-      entries: [string, components["schemas"]["JsonValue"]][];
-      /** Total */
-      total: number;
-    };
-    /**
-     * ModelRoleInfo
-     * @description A judge model role, the model it resolves to and the settings the operator gave the role itself.
-     */
-    ModelRoleInfo: {
-      /** Role */
-      role: string;
-      /** Model */
-      model: string;
-      /** Settings */
-      settings: components["schemas"]["GenerateSettingInfo"][] | null;
-    };
-    /**
-     * ModelRoleUse
-     * @description One judge model role: a row of the Overview page's Model roles table, counted since the server began counting.
-     */
-    ModelRoleUse: {
-      /** Role */
-      role: string;
-      /** Model */
-      model: string;
-      /** Calls */
-      calls: number;
-      /** Failed */
-      failed: number;
-      /** Input Tokens */
-      input_tokens: number;
-      /** Output Tokens */
-      output_tokens: number;
-      /** Connections */
-      connections: number;
-      /** Max Connections */
-      max_connections: number | null;
-      /** Adaptive Max Connections */
-      adaptive_max_connections: number | null;
-      /** Pool */
-      pool: number;
-    };
-    /**
-     * ModelRolesResponse
-     * @description What each judge model role has called since the server began counting, as the Overview page's Model roles table shows it: counts only, naming no call, run or eval, and holding no prompt, reply or error message.
-     */
-    ModelRolesResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      /** Roles */
-      roles: components["schemas"]["ModelRoleUse"][] | null;
-      other: components["schemas"]["ModelUse"] | null;
-    };
-    /**
-     * ModelUse
-     * @description The judge model calls the server's host made that name a model with `model=` rather than through a configured role, added up whatever the model: counts only, naming no model, so that the names a monitor's code chooses don't add rows.
-     */
-    ModelUse: {
-      /** Calls */
-      calls: number;
-      /** Failed */
-      failed: number;
-      /** Input Tokens */
-      input_tokens: number;
-      /** Output Tokens */
-      output_tokens: number;
-    };
-    /**
-     * MonitorFailureInfo
-     * @description The last run of a monitor that raised.
-     */
-    MonitorFailureInfo: {
-      /** Exception */
-      exception: string;
-      /**
-       * At
-       * Format: date-time
-       */
-      at: string;
-    };
-    /**
-     * MonitorInfo
-     * @description One monitor instance of the running sentinel at one stage it watches: a row of the Overview page's Monitors table, counted since the server began counting. Each run of the monitor's functions at the stage is counted once, as the runner classified it, so `runs` is `reported + abstained + failed + cancelled`.
-     */
-    MonitorInfo: {
-      /** Name */
-      name: string;
-      /** Path */
-      path: string;
-      /** Registry Name */
-      registry_name: string;
-      /**
-       * Stage
-       * @enum {string}
-       */
-      stage: "model_input" | "model_output" | "tool_call" | "tool_result";
-      /** Runs */
-      runs: number;
-      /** Reported */
-      reported: number;
-      /** Abstained */
-      abstained: number;
-      /** Failed */
-      failed: number;
-      /** Cancelled */
-      cancelled: number;
-      /** Working P50 */
-      working_p50: number | null;
-      /** Working P95 */
-      working_p95: number | null;
-      /** Mean Score */
-      mean_score: number | null;
-      /** Scores */
-      scores: number[];
-      /** Out Of Range */
-      out_of_range: number;
-      last_failure: components["schemas"]["MonitorFailureInfo"] | null;
-    };
-    /**
-     * MonitorScoreInfo
-     * @description What one monitor scored a step the sentinel rejected or ended its run at.
-     */
-    MonitorScoreInfo: {
-      /** Path */
-      path: string;
-      /** Score */
-      score: number | null;
-    };
-    /**
-     * MonitorsResponse
-     * @description How each monitor of the running sentinel has fared since the server began counting, as the Overview page's Monitors table shows it: counts only, naming no call, run or eval, and holding no explanation, exception message or score of any one call.
-     */
-    MonitorsResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      /** Monitors */
-      monitors: components["schemas"]["MonitorInfo"][];
-    };
-    /**
-     * NotJudgedCount
-     * @description How many calls were not judged for one reason. It holds the server's own words and a count, and nothing of any call.
-     */
-    NotJudgedCount: {
-      /**
-       * Reason
-       * @enum {string}
-       */
-      reason:
-        | "unreadable"
-        | "unregistered"
-        | "judging_timeout"
-        | "client_timeout"
-        | "error"
-        | "provider_error"
-        | "cut_off"
-        | "replaced_attempt"
-        | "cancelled"
-        | "result_under_review"
-        | "expired"
-        | "busy"
-        | "completed"
-        | "terminated"
-        | "other";
-      /** Unreadable Code */
-      unreadable_code:
-        | (
-            | "body_not_json"
-            | "nested_too_deep"
-            | "no_reader"
-            | "malformed"
-            | "unparseable"
-            | "content_kind"
-            | "system_content_kind"
-            | "unread_field"
-            | "would_misread"
-            | "duplicate_field"
-            | "unsupported_feature"
-            | "tool_unreadable"
-            | "provider_kept_content"
-            | "multiple_choices"
-            | "call_arguments"
-            | "inspect_header"
-            | "history_mismatch"
-            | "unknown_request"
-            | "mode_mismatch"
-            | "provider_stream_error"
-            | "stream_malformed"
-            | "stream_incomplete"
-            | "edit_failed"
-            | "reply_too_large"
-          )
-        | null;
-      /** Count */
-      count: number;
-      /** Failure */
-      failure: boolean;
-    };
-    /**
-     * ProcessInfo
-     * @description The server's process, as the Configuration page's Process card shows it.
-     */
-    ProcessInfo: {
-      /**
-       * Started
-       * Format: date-time
-       */
-      started: string;
-      /** Host */
-      host: string;
-      versions: components["schemas"]["VersionsInfo"];
-      /** Record Log Id */
-      record_log_id: string | null;
-      /** Command Line */
-      command_line: string[] | null;
-    };
-    /**
-     * SampleResponse
-     * @description One sample of an eval, with its session and the calls its page lists.
-     */
-    SampleResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      sample: components["schemas"]["SeenSample"] | null;
-      session: components["schemas"]["SessionInfo"] | null;
-      /** Calls */
-      calls: components["schemas"]["EndedCall"][];
-    };
-    /**
-     * SeenSample
-     * @description One row of an eval's session page: a sample, by the calls of it that ended. It holds counts and times, and nothing a call held: no message, tool call, input, description, metadata or store, no token, and not the sample's uuid.
-     */
-    SeenSample: {
-      /** Number */
-      number: number;
-      /** Sample Id */
-      sample_id: string | null;
-      /** Epoch */
-      epoch: number;
-      /** Attempt */
-      attempt: number;
-      /** Calls */
-      calls: number;
-      /** Rejected */
-      rejected: number;
-      /** Terminated */
-      terminated: number;
-      /** Errors */
-      errors: number;
-      /** Judging Time */
-      judging_time: number;
-      /**
-       * First Call
-       * Format: date-time
-       */
-      first_call: string;
-      /**
-       * Last Call
-       * Format: date-time
-       */
-      last_call: string;
-      /**
-       * State
-       * @enum {string}
-       */
-      state: "open" | "terminated" | "finished";
-    };
-    /**
-     * SentinelChildrenInfo
-     * @description The monitors and protocols one param of a monitor or protocol holds.
-     */
-    SentinelChildrenInfo: {
-      /** Param */
-      param: string;
-      /** Nodes */
-      nodes: components["schemas"]["SentinelNodeInfo"][];
-    };
-    /**
-     * SentinelNodeInfo
-     * @description A monitor or protocol of the running sentinel, as the record log's `start` entry records it.
-     */
-    SentinelNodeInfo: {
-      /** Name */
-      name: string;
-      /** Registry Name */
-      registry_name: string;
-      /** Path */
-      path: string | null;
-      /** Kind */
-      kind: ("monitor" | "protocol") | null;
-      /** Stages */
-      stages:
-        ("model_input" | "model_output" | "tool_call" | "tool_result")[] | null;
-      /** Version */
-      version: number | null;
-      /** Params */
-      params: {
-        [key: string]: components["schemas"]["JsonValue"];
-      };
-      /** Children */
-      children: components["schemas"]["SentinelChildrenInfo"][];
-    };
-    /**
-     * SessionInfo
-     * @description One row of the Sessions page: an eval running a task, or an agent no eval names, by the calls of it that ended. It holds counts and times, and nothing a call held: no message, tool call, input, description, metadata or store, no token, and neither a sample's uuid nor the name a caller gave a session.
-     */
-    SessionInfo: {
-      /** Number */
-      number: number;
-      /**
-       * Kind
-       * @enum {string}
-       */
-      kind: "eval" | "agent";
-      /**
-       * Named By
-       * @enum {string}
-       */
-      named_by: "eval" | "header" | "opening";
-      /** Session */
-      session: string | null;
-      /** Eval Id */
-      eval_id: string | null;
-      /** Task */
-      task: string | null;
-      /** Samples */
-      samples: number | null;
-      /** Samples Seen */
-      samples_seen: number;
-      /** Recounted */
-      recounted: boolean;
-      /** Sample Runs */
-      sample_runs: number | null;
-      /** Calls */
-      calls: number;
-      /** Rejected */
-      rejected: number;
-      /** Terminated */
-      terminated: number;
-      /** Errors */
-      errors: number;
-      /** In Progress */
-      in_progress: number;
-      /**
-       * Started
-       * Format: date-time
-       */
-      started: string;
-      /** Last Call */
-      last_call: string | null;
-    };
-    /**
-     * SessionResponse
-     * @description One session, with the rows its page lists: an eval's samples, or an agent's calls.
-     */
-    SessionResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      session: components["schemas"]["SessionInfo"] | null;
-      /** Samples */
-      samples: components["schemas"]["SeenSample"][];
-      /** Calls */
-      calls: components["schemas"]["EndedCall"][];
-    };
-    /**
-     * SessionsResponse
-     * @description The sessions the running sentinel has judged calls for, as the Sessions page lists them.
-     */
-    SessionsResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      /** Capacity */
-      capacity: number;
-      /** Total */
-      total: number;
-      /** Sessions */
-      sessions: components["schemas"]["SessionInfo"][];
-    };
-    /**
-     * SettingGroup
-     * @description Settings the Configuration page shows together, under a heading.
-     */
-    SettingGroup: {
-      /** Name */
-      name: string;
-      /** Settings */
-      settings: components["schemas"]["SettingInfo"][];
-    };
-    /**
-     * SettingInfo
-     * @description One setting of the server, as the Configuration page lists it.
-     */
-    SettingInfo: {
-      /** Key */
-      key: string;
-      /** Value */
-      value: boolean | number | string | string[] | null;
-      /** Unlimited */
-      unlimited: boolean;
-      /** Source */
-      source: ("file" | "command line" | "default") | null;
-      /** Default */
-      default: boolean | number | string | string[] | null;
-      /** Default Unlimited */
-      default_unlimited: boolean;
-    };
-    /**
-     * StageDecisions
-     * @description What the running sentinel decided at one stage it watches: a row of the Overview page's Decisions table, counted since the server began counting. Each step the sentinel judged at the stage is counted once, so `steps` is `proceed + modify + reject + terminate + undecided`.
-     */
-    StageDecisions: {
-      /**
-       * Stage
-       * @enum {string}
-       */
-      stage: "model_input" | "model_output" | "tool_call" | "tool_result";
-      /** Steps */
-      steps: number;
-      /** Proceed */
-      proceed: number;
-      /** Modify */
-      modify: number;
-      /** Reject */
-      reject: number;
-      /** Terminate */
-      terminate: number;
-      /** Undecided */
-      undecided: number;
-      /** Judging P50 */
-      judging_p50: number | null;
-      /** Judging P95 */
-      judging_p95: number | null;
-    };
-    /**
-     * StatusResponse
-     * @description What the UI's header shows of the server.
-     */
-    StatusResponse: {
-      /** Serving */
-      serving: boolean;
-      /**
-       * Started
-       * Format: date-time
-       */
-      started: string;
-      /** Host */
-      host: string;
-      /** Listen */
-      listen: string;
-      /**
-       * Notice
-       * @default null
-       */
-      notice: string | null;
-    };
-    /**
-     * TaskDetail
-     * @description A task the server holds, as its page shows it.
-     */
-    TaskDetail: {
-      /**
-       * Registered
-       * @enum {string}
-       */
-      registered: "file" | "eval";
-      /** Number */
-      number: number;
-      /** Task */
-      task: string | null;
-      /** Eval Id */
-      eval_id: string | null;
-      /** File */
-      file: string | null;
-      /** Path */
-      path: string | null;
-      description: components["schemas"]["CutText"] | null;
-      metadata: components["schemas"]["MetadataInfo"] | null;
-      /** Tools */
-      tools: components["schemas"]["TaskToolInfo"][];
-      /** Tools Total */
-      tools_total: number;
-      /** Epochs */
-      epochs: number | null;
-      /** Samples */
-      samples: components["schemas"]["TaskSampleInfo"][];
-      /** Samples Total */
-      samples_total: number;
-    };
-    /**
-     * TaskMessage
-     * @description One chat message of a sample's input.
-     */
-    TaskMessage: {
-      /** Role */
-      role: string;
-      /** Text */
-      text: string;
-    };
-    /**
-     * TaskResponse
-     * @description One task, as its page shows it.
-     */
-    TaskResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      task: components["schemas"]["TaskDetail"] | null;
-    };
-    /**
-     * TaskSampleDetail
-     * @description A sample of a task, as its page shows it.
-     */
-    TaskSampleDetail: {
-      /** Number */
-      number: number;
-      /** Sample Id */
-      sample_id: string;
-      /** Details */
-      details: boolean;
-      description: components["schemas"]["CutText"] | null;
-      input: components["schemas"]["CutText"] | null;
-      /** Messages */
-      messages: components["schemas"]["TaskMessage"][] | null;
-      /** Messages Total */
-      messages_total: number;
-      /** Messages Cut */
-      messages_cut: boolean;
-      metadata: components["schemas"]["MetadataInfo"] | null;
-    };
-    /**
-     * TaskSampleInfo
-     * @description A sample of a task, as the task's page lists it.
-     */
-    TaskSampleInfo: {
-      /** Number */
-      number: number;
-      /** Sample Id */
-      sample_id: string;
-      description: components["schemas"]["CutText"] | null;
-      input: components["schemas"]["CutText"] | null;
-      /** Details */
-      details: boolean;
-    };
-    /**
-     * TaskSampleResponse
-     * @description One sample of a task, as its page shows it.
-     */
-    TaskSampleResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      /**
-       * Registered
-       * @enum {string}
-       */
-      registered: "file" | "eval";
-      /** Task Number */
-      task_number: number;
-      /** Task Found */
-      task_found: boolean;
-      /** Task */
-      task: string | null;
-      sample: components["schemas"]["TaskSampleDetail"] | null;
-    };
-    /**
-     * TaskToolInfo
-     * @description A tool of a task's own that has the name of one of inspect_ai's.
-     */
-    TaskToolInfo: {
-      /** Name */
-      name: string;
-      /** Registry Name */
-      registry_name: string;
-    };
-    /**
-     * TasksResponse
-     * @description The tasks the server holds, as the Tasks page lists them.
-     */
-    TasksResponse: {
-      /**
-       * Since
-       * Format: date-time
-       */
-      since: string;
-      /** Total */
-      total: number;
-      /** Eval Total */
-      eval_total: number;
-      /** Tasks */
-      tasks: components["schemas"]["ListedTask"][];
-    };
-    /**
-     * VersionsInfo
-     * @description The versions the server runs, as the record log's `start` entry writes them.
-     */
-    VersionsInfo: {
-      /** Inspect Sentinel */
-      inspect_sentinel: string;
-      /** Inspect Ai */
-      inspect_ai: string;
-      /** Python */
-      python: string;
-    };
-  };
-  responses: never;
-  parameters: never;
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  status: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusResponse"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    configuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["StatusResponse"];
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigurationResponse"];
+                };
+            };
         };
-      };
     };
-  };
-  configuration: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "in-flight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InFlightResponse"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    calls: {
+        parameters: {
+            query?: {
+                /** @description The window, ending now. Anything else, or the window given more than once, is refused with a 400. */
+                window?: "15m" | "1h" | "6h" | "24h";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["ConfigurationResponse"];
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallsResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
-      };
     };
-  };
-  "in-flight": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    decisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionsResponse"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    sessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["InFlightResponse"];
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionsResponse"];
+                };
+            };
         };
-      };
     };
-  };
-  calls: {
-    parameters: {
-      query?: {
-        /** @description The window, ending now. Anything else, or the window given more than once, is refused with a 400. */
-        window?: "15m" | "1h" | "6h" | "24h";
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
+    session: {
+        parameters: {
+            query: {
+                /** @description The session's number, as `/sessions` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                number: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    sample: {
+        parameters: {
+            query: {
+                /** @description The sample's number, as `/session` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                number: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["CallsResponse"];
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampleResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
-      };
-      /** @description A query parameter is not one taken */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
     };
-  };
-  decisions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    call: {
+        parameters: {
+            query: {
+                /** @description The call's number, as `/calls/recent` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                number: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    "calls/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["DecisionsResponse"];
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndedCallsResponse"];
+                };
+            };
         };
-      };
     };
-  };
-  sessions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    monitors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorsResponse"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    "model-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["SessionsResponse"];
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelRolesResponse"];
+                };
+            };
         };
-      };
     };
-  };
-  session: {
-    parameters: {
-      query: {
-        /** @description The session's number, as `/sessions` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
-        number: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
+    endpoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointsResponse"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["SessionResponse"];
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasksResponse"];
+                };
+            };
         };
-      };
-      /** @description A query parameter is not one taken */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
     };
-  };
-  sample: {
-    parameters: {
-      query: {
-        /** @description The sample's number, as `/session` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
-        number: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
+    task: {
+        parameters: {
+            query: {
+                /** @description The task's number, as `/tasks` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                number: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    "task/sample": {
+        parameters: {
+            query: {
+                /** @description The task's number, as `/tasks` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                task: number;
+                /** @description The sample's number, as `/task` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                number: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["SampleResponse"];
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSampleResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
-      };
-      /** @description A query parameter is not one taken */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
     };
-  };
-  call: {
-    parameters: {
-      query: {
-        /** @description The call's number, as `/calls/recent` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
-        number: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "eval-task": {
+        parameters: {
+            query: {
+                /** @description The task's number, as `/tasks` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                number: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    "eval-task/sample": {
+        parameters: {
+            query: {
+                /** @description The task's number, as `/tasks` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                task: number;
+                /** @description The sample's number, as `/task` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
+                number: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["CallResponse"];
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSampleResponse"];
+                };
+            };
+            /** @description A query parameter is not one taken */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
-      };
-      /** @description A query parameter is not one taken */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
     };
-  };
-  "calls/recent": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EndedCallsResponse"];
-        };
-      };
-    };
-  };
-  monitors: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MonitorsResponse"];
-        };
-      };
-    };
-  };
-  "model-roles": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ModelRolesResponse"];
-        };
-      };
-    };
-  };
-  endpoints: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EndpointsResponse"];
-        };
-      };
-    };
-  };
-  tasks: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TasksResponse"];
-        };
-      };
-    };
-  };
-  task: {
-    parameters: {
-      query: {
-        /** @description The task's number, as `/tasks` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
-        number: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TaskResponse"];
-        };
-      };
-      /** @description A query parameter is not one taken */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  "task/sample": {
-    parameters: {
-      query: {
-        /** @description The task's number, as `/tasks` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
-        task: number;
-        /** @description The sample's number, as `/task` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
-        number: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TaskSampleResponse"];
-        };
-      };
-      /** @description A query parameter is not one taken */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  "eval-task": {
-    parameters: {
-      query: {
-        /** @description The task's number, as `/tasks` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
-        number: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TaskResponse"];
-        };
-      };
-      /** @description A query parameter is not one taken */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  "eval-task/sample": {
-    parameters: {
-      query: {
-        /** @description The task's number, as `/tasks` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
-        task: number;
-        /** @description The sample's number, as `/task` gives it. Left out, given more than once, or anything but a whole number from 1, it is refused with a 400. */
-        number: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TaskSampleResponse"];
-        };
-      };
-      /** @description A query parameter is not one taken */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
 }

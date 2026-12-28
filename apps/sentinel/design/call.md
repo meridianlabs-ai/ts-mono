@@ -124,6 +124,10 @@ the client in part.
   judging as many calls as it takes at once. The server told the proxy not
   to call the model."
 
+A reply to a request the server doesn't hold (`unknown_request`) gets the
+first sentence only: the server can't say what became of a request it never
+saw.
+
 | `reason` | The note says |
 |---|---|
 | `unreadable` | what couldn't be read, in the Calls list's words for its `unreadable_code` and `unreadable_detail` |

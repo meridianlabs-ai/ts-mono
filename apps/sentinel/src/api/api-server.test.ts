@@ -341,6 +341,10 @@ describe("apiServer", () => {
     ["no window percentile", { ...busy, judging_p95: null }],
     ["no count of calls not judged", { ...busy, not_judged: undefined }],
     [
+      "an error with no reason counted for it",
+      { ...withBucket(2, { errors: 1 }), not_judged: [] },
+    ],
+    [
       "more failed calls than errors",
       {
         ...busy,
