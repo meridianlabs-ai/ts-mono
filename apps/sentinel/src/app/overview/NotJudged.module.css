@@ -1,0 +1,70 @@
+/* Under the Calls chart: the calls that failed, and those that ended elsewhere. */
+.notJudged {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+}
+
+.muted {
+  opacity: 0.55;
+}
+
+.group {
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+}
+
+/* Failed calls stand out when there are any. */
+.failing {
+  border-color: var(--bs-danger-border-subtle);
+  background-color: var(--bs-danger-bg-subtle);
+}
+
+.heading {
+  margin: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.failing .heading {
+  color: var(--bs-danger-text-emphasis);
+}
+
+.key {
+  margin-right: 6px;
+  overflow: visible;
+  vertical-align: -1px;
+}
+
+.reasons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 2px 0.75rem;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reason {
+  display: contents;
+}
+
+.words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.count,
+.share {
+  font-family: var(--bs-font-monospace);
+  text-align: right;
+}
+
+.share {
+  color: var(--bs-secondary-color);
+}

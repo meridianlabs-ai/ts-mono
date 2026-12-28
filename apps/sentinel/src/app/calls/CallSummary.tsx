@@ -14,7 +14,7 @@ import { samplePath, sessionPath } from "../sessions/sessions";
 
 import { ProtocolLink, ScoreBar } from "./CallPath";
 import styles from "./CallSummary.module.css";
-import { outcomeText, reasonText, stageText } from "./ended";
+import { failureText, outcomeText, reasonShown, stageText } from "./ended";
 import { decisionCounts, keptNote, topScores } from "./steps";
 
 // The call's session, opening its page where the server still has it.
@@ -55,7 +55,8 @@ export const CallSummary: FC<{
   begun: number;
 }> = ({ call, steps, begun }) => {
   const ended = Date.parse(call.ended);
-  const reason = reasonText(call);
+  const reason = reasonShown(call);
+  const failure = failureText(call);
   const stopped = stageText(call.stopped_at);
   // The stage of the last step the sentinel started, which can be a step
   // past those the server kept, so the steps shown may not include it.
@@ -65,6 +66,11 @@ export const CallSummary: FC<{
   const kept = keptNote(steps, begun);
   return (
     <ConfigCard title="Summary" heading="h3" className={styles.card}>
+      {failure !== null && (
+        <p role="note" className={styles.failure}>
+          {failure}
+        </p>
+      )}
       <Rows className={styles.rows}>
         {call.named_by === "eval" ? (
           <>
@@ -112,7 +118,13 @@ export const CallSummary: FC<{
           )}
           {outcomeText(call)}
         </Row>
-        {reason !== null && <Row label="Reason">{reason}</Row>}
+        {reason !== null && (
+          <Row label="Reason">
+            <span className={call.failure ? marked.failed : undefined}>
+              {reason}
+            </span>
+          </Row>
+        )}
         {stopped !== null && (
           <Row
             label={call.outcome === "terminate" ? "Stopped at" : "Rejected at"}

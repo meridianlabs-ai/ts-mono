@@ -291,12 +291,28 @@ const isCallsResponse = (
       Date.parse(bucket.start) - Date.parse(buckets[i - 1]?.start ?? "") ===
         step
   );
+  if (!Array.isArray(value.not_judged)) return false;
+  const notJudged: unknown[] = value.not_judged;
+  let failed = 0;
+  let ended = 0;
+  for (const counted of notJudged) {
+    if (!isRecord(counted) || !isNotJudgedCount(counted)) return false;
+    if (!isCount(counted.count)) return false;
+    ended += counted.count;
+    if (counted.failure === true) failed += counted.count;
+  }
   return (
     contiguous &&
     COUNTED.every(
       (key) =>
         value[key] === buckets.reduce((sum, bucket) => sum + bucket[key], 0)
-    )
+    ) &&
+    // The failed calls are the chart's errors, and no more calls were not
+    // judged than there were.
+    isCount(value.errors) &&
+    isCount(value.calls) &&
+    failed <= value.errors &&
+    ended <= value.calls
   );
 };
 
@@ -468,6 +484,67 @@ const REASONS: readonly unknown[] = [
   "other",
 ];
 const CALL_MARKS: readonly unknown[] = ["terminate", "errors", "reject"];
+// The reasons that are failures: the server refused the call, or failed
+// while handling it.
+const FAILURES: readonly unknown[] = [
+  "unreadable",
+  "unregistered",
+  "error",
+  "judging_timeout",
+  "busy",
+  "other",
+];
+const UNREADABLE_CODES: readonly unknown[] = [
+  "body_not_json",
+  "nested_too_deep",
+  "no_reader",
+  "malformed",
+  "unparseable",
+  "content_kind",
+  "system_content_kind",
+  "unread_field",
+  "would_misread",
+  "duplicate_field",
+  "unsupported_feature",
+  "tool_unreadable",
+  "provider_kept_content",
+  "multiple_choices",
+  "call_arguments",
+  "inspect_header",
+  "history_mismatch",
+  "unknown_request",
+  "mode_mismatch",
+  "provider_stream_error",
+  "stream_malformed",
+  "stream_incomplete",
+  "edit_failed",
+  "reply_too_large",
+];
+// What an unreadable call's code is about: a short name from a list the
+// server holds, so nothing longer or stranger is shown.
+const DETAIL = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+
+// Why a call couldn't be read is said only of an unreadable call, and what
+// it was about only with a code.
+const hasUnreadable = (value: Record<string, unknown>): boolean =>
+  (value.unreadable_code === null ||
+    (value.reason === "unreadable" &&
+      UNREADABLE_CODES.includes(value.unreadable_code))) &&
+  (value.unreadable_detail === undefined ||
+    value.unreadable_detail === null ||
+    (value.unreadable_code !== null &&
+      typeof value.unreadable_detail === "string" &&
+      DETAIL.test(value.unreadable_detail)));
+
+// How many calls were not judged for one reason, and whether it is a failure,
+// which follows from the reason.
+const isNotJudgedCount = (value: unknown): boolean =>
+  isRecord(value) &&
+  REASONS.includes(value.reason) &&
+  hasUnreadable(value) &&
+  isCount(value.count) &&
+  value.count >= 1 &&
+  value.failure === FAILURES.includes(value.reason);
 
 // Whose a call was: a sample's, an agent's session's, or no one's, where
 // every part is null. The session's number is null too where the server no
@@ -522,6 +599,13 @@ const isEndedCall = (value: unknown): value is EndedCall =>
   (value.mark === null || CALL_MARKS.includes(value.mark)) &&
   (value.outcome === "terminate") === (value.mark === "terminate") &&
   (value.mark !== "errors" || value.outcome === null) &&
+  hasUnreadable(value) &&
+  typeof value.request_passed === "boolean" &&
+  // A call failed where it was not judged for a reason that is a failure,
+  // which is what the chart counts as an error.
+  value.failure ===
+    (value.outcome === null && FAILURES.includes(value.reason)) &&
+  (value.mark === "errors") === value.failure &&
   (value.outcome !== "reject" || value.mark === "reject") &&
   (value.judging_time === null ||
     (isSeconds(value.judging_time) && value.outcome !== null)) &&

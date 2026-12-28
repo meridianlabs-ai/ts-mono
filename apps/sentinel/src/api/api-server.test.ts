@@ -339,6 +339,39 @@ describe("apiServer", () => {
     ["a p50 above the p95", withBucket(6, { judging_p50: 3 })],
     ["a window p50 above its p95", { ...busy, judging_p50: 3 }],
     ["no window percentile", { ...busy, judging_p95: null }],
+    ["no count of calls not judged", { ...busy, not_judged: undefined }],
+    [
+      "more failed calls than errors",
+      {
+        ...busy,
+        not_judged: [
+          { reason: "busy", unreadable_code: null, count: 1, failure: true },
+        ],
+      },
+    ],
+    [
+      "a reason outside the server counted as a failure",
+      {
+        ...withBucket(2, { errors: 1 }),
+        not_judged: [
+          { reason: "cut_off", unreadable_code: null, count: 1, failure: true },
+        ],
+      },
+    ],
+    [
+      "a reason that is none of the server's",
+      {
+        ...busy,
+        not_judged: [
+          {
+            reason: "because",
+            unreadable_code: null,
+            count: 1,
+            failure: false,
+          },
+        ],
+      },
+    ],
     [
       "an answer from a server without judging time",
       {
@@ -860,6 +893,31 @@ describe("apiServer", () => {
   it.each([
     ["a sample's number on an agent's call", sessionCall({ sample_number: 5 })],
     ["a sample's number that is no number", sampleCall({ sample_number: 0 })],
+    ["a failure that went on", sampleCall({ failure: true })],
+    [
+      "a failure for a reason outside the server",
+      refusedCall({ reason: "cut_off", mark: null, failure: true }),
+    ],
+    [
+      "a refusal that is not said to be a failure",
+      refusedCall({ failure: false }),
+    ],
+    [
+      "why it couldn't be read where it could",
+      refusedCall({ unreadable_code: "malformed" }),
+    ],
+    [
+      "what it couldn't read without why",
+      refusedCall({ reason: "unreadable", unreadable_detail: "image" }),
+    ],
+    [
+      "a detail that is no short name",
+      refusedCall({
+        reason: "unreadable",
+        unreadable_code: "content_kind",
+        unreadable_detail: "sk-ant-api03 with spaces <b>",
+      }),
+    ],
   ])("rejects a call that ended with %s", async (_, call) => {
     server.use(
       http.get("*/api/calls/recent", () =>
@@ -886,7 +944,7 @@ describe("apiServer", () => {
           sampleCall({ task: null, sample_id: null, eval_id: null }),
           sessionCall({ call_id: null, stage: null, session_number: null }),
           sampleCall({ number: 9, mark: "reject" }),
-          refusedCall({ reason: "other", mark: null }),
+          refusedCall({ reason: "cut_off", mark: null }),
         ],
       },
       { ...ENDED_CALLS, total: 0, calls: [] },

@@ -106,13 +106,36 @@ A call with no steps has no count, and the card says why in a sentence.
 **The Summary card** says what is known of the call in rows of a label and
 a value. A row with nothing to say is left out.
 
+For a call that failed (`failure`), the card starts with a note in red, over
+the rows. It says that the server refused the call, at its request or its
+reply (`request_passed`), why, and whether the model was called:
+
+- A request the server couldn't read: "The server refused this call because
+  it couldn't read the request: system prompt content of a kind the server
+  doesn't read (image). The model was never called."
+- A reply it couldn't read: "The server refused this call because it couldn't
+  read the reply: the reply's stream ended early. The model was called, and
+  its reply was not passed on."
+- Any other failure names where the call was refused and gives the reason:
+  "The server refused this call at its request: the server was already
+  judging as many calls as it takes at once. The model was never called."
+
+| `reason` | The note says |
+|---|---|
+| `unreadable` | what couldn't be read, in the Calls list's words for its `unreadable_code` and `unreadable_detail` |
+| `unregistered` | the request named a sample that isn't registered here |
+| `busy` | the server was already judging as many calls as it takes at once |
+| `error` | the sentinel raised an error while judging it |
+| `judging_timeout` | the sentinel didn't finish judging it in time |
+| `other` | the server gave no reason |
+
 | Row | Shows | From |
 |---|---|---|
 | Session | An agent's session by name, a link to its page | `session`, `session_number` |
 | Task, Sample, Epoch, Attempt | For an eval's call: its task (a link to the session), the sample's id (a link to the sample), and the epoch and attempt | `task`, `sample_id`, `sample_number`, `epoch`, `attempt` |
 | Ended | The day and time to the second | `ended` |
 | Outcome | As the title block says it, with the same mark | `outcome`, `mark`, `rejected_steps` |
-| Reason | Why a call wasn't judged, in the Calls list's words | `reason` |
+| Reason | Why a call wasn't judged, as the Calls list shows it: for a call the server couldn't read, what it couldn't read. In red for a call that failed | `reason`, `unreadable_code`, `unreadable_detail`, `failure` |
 | Stopped at, or Rejected at | The stage of the step where the sentinel stopped the run ("Stopped at", for a `terminate`), or, for a call that went on, of the first step rejected ("Rejected at"); left out for a `terminate` that no step of the call made | `stopped_at`, `outcome` |
 | Last stage | The stage of the last step the sentinel started, where the call has no "Stopped at" or "Rejected at". It can be a stage past the steps the server kept | `stage` |
 | Protocol | The protocol that decided that step, a link to it on the Configuration page | `decided_by` |

@@ -23,6 +23,7 @@ import {
   outcomeText,
   outcomeTip,
   REASONS,
+  reasonShown,
   reasonText,
   STAGE_NAMES,
   stageText,
@@ -43,11 +44,13 @@ const Outcome: FC<{ call: EndedCall }> = ({ call }) =>
   );
 
 const Reason: FC<{ call: EndedCall }> = ({ call }) => {
-  const reason = reasonText(call);
+  const reason = reasonShown(call);
   return reason === null ? (
     <Missing />
   ) : (
-    <span className={marked.reason}>{reason}</span>
+    <span className={call.failure ? marked.failed : marked.reason}>
+      {reason}
+    </span>
   );
 };
 
@@ -95,8 +98,8 @@ const whose = (linked: boolean): ListColumn<EndedCall>[] => [
     value: runText,
     cell: (call) => <Whose call={call} linked={linked} />,
     tip: (call) => runText(call) ?? undefined,
-    width: 200,
-    grow: 3,
+    width: 170,
+    grow: 2,
   },
 ];
 
@@ -141,7 +144,7 @@ export const callColumns = (
     cell: (call) =>
       call.decided_by === null ? <Missing /> : <Name>{call.decided_by}</Name>,
     tip: (call) => call.decided_by ?? undefined,
-    width: 140,
+    width: 120,
     grow: 1,
   },
   {
@@ -159,14 +162,14 @@ export const callColumns = (
   },
   {
     header: "Reason",
-    help: "Why the sentinel didn't judge the call, when the server gives a reason",
+    help: "Why the sentinel didn't judge the call, when the server gives a reason. For a call the server couldn't read, what it couldn't read. The filter picks by the kind of reason.",
     kind: "text",
     value: reasonText,
     cell: (call) => <Reason call={call} />,
-    tip: (call) => reasonText(call) ?? undefined,
+    tip: (call) => reasonShown(call) ?? undefined,
     choices: REASONS,
-    width: 150,
-    grow: 1,
+    width: 220,
+    grow: 4,
   },
   {
     header: "Judging time",
@@ -179,7 +182,7 @@ export const callColumns = (
       ) : (
         <span>{formatDuration(call.judging_time)}</span>
       ),
-    width: 130,
+    width: 110,
   },
   {
     header: "Call",
