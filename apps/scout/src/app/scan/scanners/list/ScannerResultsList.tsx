@@ -159,10 +159,11 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           activeElement === document.body ||
           activeElement === scroller;
         const step = (identifier: string | undefined) => {
+          // An arrow hands focus to the pane, even at an edge, so Enter opens
+          // the selection.
+          if (!listOwnsEnter) scroller?.focus({ preventScroll: true });
           if (!identifier) return;
           e.preventDefault();
-          // A step hands focus to the pane, so Enter opens what it selected.
-          if (!listOwnsEnter) scroller?.focus({ preventScroll: true });
           // Against the stored pick, so a key that picks the fallback keeps it.
           if (identifier === selectedScanResult) return;
           setSelectedScanResult(identifier);
@@ -186,9 +187,10 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
                 ? filteredSummaries[currentIndex + 1]?.identifier
                 : undefined
           );
-        } else if (e.key === "Enter" && listOwnsEnter) {
+        } else if (e.key === "Enter" && (listOwnsEnter || jump)) {
+          // Cmd/Ctrl+Enter opens the selection in a new tab from anywhere.
           e.preventDefault();
-          handleEnter(e.metaKey || e.ctrlKey);
+          handleEnter(jump);
         }
       }
     },
