@@ -10,7 +10,7 @@
     "./playwright": "./playwright.js"
   },
   "dependencies": {
-    "@css-modules-kit/eslint-plugin": "^1.4.2",
+    "@css-modules-kit/eslint-plugin": "^2.0.0",
     "@eslint/compat": "^2.1.1",
     "@eslint/css": "^2.0.1",
     "@eslint/js": "^10.0.1",
