@@ -954,8 +954,8 @@ importers:
   tooling/eslint-config:
     dependencies:
       '@css-modules-kit/eslint-plugin':
-        specifier: ^1.4.2
-        version: 1.4.2(@eslint/css@2.0.1)(eslint@10.8.1(supports-color@10.2.2))(postcss@8.5.35)
+        specifier: ^2.0.0
+        version: 2.0.0(@eslint/css@2.0.1)(eslint@10.8.1(supports-color@10.2.2))(postcss@8.5.35)
       '@eslint/compat':
         specifier: ^2.1.1
         version: 2.1.1(eslint@10.8.1(supports-color@10.2.2))
@@ -1183,17 +1183,13 @@ packages:
     peerDependencies:
       typescript: ^5.7.3 || ^6.0.0
 
-  '@css-modules-kit/core@1.4.2':
-    resolution: {integrity: sha512-S+PUmpByTIR2QQrGa9SEBMd1d4rFLux9vkbWZdO/d46zFsWdM41Idut1nexxWpG43YC/7Z6P8h6lF+TL2Ezm9w==}
-    engines: {node: '>=22.12.0'}
-
   '@css-modules-kit/core@2.0.0':
     resolution: {integrity: sha512-AH+vq8hmJv+qbzwq6ZNZ7SKDCWtm/7s4mj16X4szZo3OwpjFffhjAHX3tqM5zIRSY/a+ioUdgPpfq4IGqlwK3A==}
     engines: {node: '>=22.22.0'}
 
-  '@css-modules-kit/eslint-plugin@1.4.2':
-    resolution: {integrity: sha512-Sl7vs+TLL0rwc2BNR+1Vxv5fuoPnFpRyG98brqWsPw0iSNiSLvtHhJCt96trTZ0xB5rUIQcMaoCN3zd1BClzJQ==}
-    engines: {node: '>=22.12.0'}
+  '@css-modules-kit/eslint-plugin@2.0.0':
+    resolution: {integrity: sha512-63Awq0oo9JmtbgSSNau75eQbdJ8L2xFC+Fu7Stbn/g8x6oEiS1Z4ba+LknnhHCm0GpFD9UqBJIW78h8q7+o2XA==}
+    engines: {node: '>=22.22.0'}
     peerDependencies:
       '@eslint/css': '>=0.4.0'
       eslint: '>=9.0.0'
@@ -5242,13 +5238,6 @@ snapshots:
       '@css-modules-kit/core': 2.0.0
       typescript: '@typescript/typescript6@6.0.2'
 
-  '@css-modules-kit/core@1.4.2':
-    dependencies:
-      postcss: 8.5.35
-      postcss-safe-parser: 7.1.0(postcss@8.5.35)
-      postcss-selector-parser: 7.2.1
-      postcss-value-parser: 4.2.0
-
   '@css-modules-kit/core@2.0.0':
     dependencies:
       postcss: 8.5.35
@@ -5256,9 +5245,9 @@ snapshots:
       postcss-selector-parser: 7.2.1
       postcss-value-parser: 4.2.0
 
-  '@css-modules-kit/eslint-plugin@1.4.2(@eslint/css@2.0.1)(eslint@10.8.1(supports-color@10.2.2))(postcss@8.5.35)':
+  '@css-modules-kit/eslint-plugin@2.0.0(@eslint/css@2.0.1)(eslint@10.8.1(supports-color@10.2.2))(postcss@8.5.35)':
     dependencies:
-      '@css-modules-kit/core': 1.4.2
+      '@css-modules-kit/core': 2.0.0
       '@eslint/css': 2.0.1
       eslint: 10.8.1(supports-color@10.2.2)
       postcss-safe-parser: 7.1.0(postcss@8.5.35)
