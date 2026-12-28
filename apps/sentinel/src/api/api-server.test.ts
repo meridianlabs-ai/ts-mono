@@ -903,6 +903,26 @@ describe("apiServer", () => {
       refusedCall({ failure: false }),
     ],
     [
+      "a busy refusal that is not said to be a failure, with no mark",
+      refusedCall({
+        reason: "busy",
+        unreadable_code: null,
+        unreadable_detail: null,
+        failure: false,
+        mark: null,
+      }),
+    ],
+    [
+      "a reply cut off that is said to be a failure, with the errors mark",
+      refusedCall({
+        reason: "cut_off",
+        unreadable_code: null,
+        unreadable_detail: null,
+        failure: true,
+        mark: "errors",
+      }),
+    ],
+    [
       "why it couldn't be read where it could",
       refusedCall({ unreadable_code: "malformed" }),
     ],

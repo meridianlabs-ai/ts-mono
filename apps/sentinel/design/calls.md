@@ -74,7 +74,7 @@ unreadable" finds every unreadable call, whatever it couldn't read:
 | `other` | no reason given; the filter has no entry for it |
 
 A call the server couldn't read says what it couldn't read, from
-`unreadable_code`: "unreadable: the body is not JSON". Where the server
+`unreadable_code`: "unreadable: the body is not a JSON object". Where the server
 gives an `unreadable_detail`, it follows in brackets: "unreadable: system
 prompt content of a kind the server doesn't read (image)". The detail is a
 name from a list the server holds, or `unknown`, and never text from the
@@ -82,7 +82,7 @@ request or the reply. The words are in `calls/ended.ts`:
 
 | `unreadable_code` | Shown |
 |---|---|
-| `body_not_json` | the body is not JSON |
+| `body_not_json` | the body is not a JSON object |
 | `nested_too_deep` | nested deeper than the server reads |
 | `no_reader` | no reader for this provider or API |
 | `malformed` | a required part is missing or has the wrong type |
@@ -90,15 +90,15 @@ request or the reply. The words are in `calls/ended.ts`:
 | `content_kind` | content of a kind the server doesn't read |
 | `system_content_kind` | system prompt content of a kind the server doesn't read |
 | `unread_field` | a field the server doesn't read |
-| `would_misread` | content the server would read as less than the model gets |
+| `would_misread` | content the server would read differently from the model |
 | `duplicate_field` | a field given twice, under two names |
 | `unsupported_feature` | an API feature the server doesn't read |
 | `tool_unreadable` | a tool the server can't read |
 | `provider_kept_content` | content the provider keeps and the server isn't shown |
 | `multiple_choices` | more than one choice in the reply |
 | `call_arguments` | a tool call's arguments can't be read |
-| `inspect_header` | the Inspect header can't be read |
-| `history_mismatch` | the conversation doesn't match what the server did to an earlier turn |
+| `inspect_header` | Inspect's headers are missing a part or can't be read |
+| `history_mismatch` | the conversation's tool calls, results or tools don't fit together |
 | `unknown_request` | a reply to a request the server doesn't hold |
 | `mode_mismatch` | the reply isn't the kind the request asked for |
 | `provider_stream_error` | the reply ended in an error from the provider |

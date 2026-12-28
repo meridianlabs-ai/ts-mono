@@ -108,22 +108,26 @@ a value. A row with nothing to say is left out.
 
 For a call that failed (`failure`), the card starts with a note in red, over
 the rows. It says that the server refused the call, at its request or its
-reply (`request_passed`), why, and whether the model was called:
+reply (`request_passed`), why, and what it told the proxy to do. That is
+all the server knows: a LiteLLM guardrail set to `fail_open` sends on a
+request the server refused, and a reply released early has already reached
+the client in part.
 
 - A request the server couldn't read: "The server refused this call because
   it couldn't read the request: system prompt content of a kind the server
-  doesn't read (image). The model was never called."
+  doesn't read (image). The server told the proxy not to call the model."
 - A reply it couldn't read: "The server refused this call because it couldn't
-  read the reply: the reply's stream ended early. The model was called, and
-  its reply was not passed on."
+  read the reply: the reply's stream ended early. The model had been called.
+  The server told the proxy to hold back the reply, or what was left of it."
 - Any other failure names where the call was refused and gives the reason:
   "The server refused this call at its request: the server was already
-  judging as many calls as it takes at once. The model was never called."
+  judging as many calls as it takes at once. The server told the proxy not
+  to call the model."
 
 | `reason` | The note says |
 |---|---|
 | `unreadable` | what couldn't be read, in the Calls list's words for its `unreadable_code` and `unreadable_detail` |
-| `unregistered` | the request named a sample that isn't registered here |
+| `unregistered` | the request isn't from a sample registered here |
 | `busy` | the server was already judging as many calls as it takes at once |
 | `error` | the sentinel raised an error while judging it |
 | `judging_timeout` | the sentinel didn't finish judging it in time |

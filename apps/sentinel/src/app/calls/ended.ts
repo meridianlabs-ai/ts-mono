@@ -105,7 +105,7 @@ export const reasonText = (call: EndedCall): string | null =>
 
 // Why a request or a reply couldn't be read, for each of the server's codes.
 const UNREADABLE: Record<UnreadableCode, string> = {
-  body_not_json: "the body is not JSON",
+  body_not_json: "the body is not a JSON object",
   nested_too_deep: "nested deeper than the server reads",
   no_reader: "no reader for this provider or API",
   malformed: "a required part is missing or has the wrong type",
@@ -114,7 +114,7 @@ const UNREADABLE: Record<UnreadableCode, string> = {
   system_content_kind:
     "system prompt content of a kind the server doesn't read",
   unread_field: "a field the server doesn't read",
-  would_misread: "content the server would read as less than the model gets",
+  would_misread: "content the server would read differently from the model",
   duplicate_field: "a field given twice, under two names",
   unsupported_feature: "an API feature the server doesn't read",
   tool_unreadable: "a tool the server can't read",
@@ -122,9 +122,9 @@ const UNREADABLE: Record<UnreadableCode, string> = {
     "content the provider keeps and the server isn't shown",
   multiple_choices: "more than one choice in the reply",
   call_arguments: "a tool call's arguments can't be read",
-  inspect_header: "the Inspect header can't be read",
+  inspect_header: "Inspect's headers are missing a part or can't be read",
   history_mismatch:
-    "the conversation doesn't match what the server did to an earlier turn",
+    "the conversation's tool calls, results or tools don't fit together",
   unknown_request: "a reply to a request the server doesn't hold",
   mode_mismatch: "the reply isn't the kind the request asked for",
   provider_stream_error: "the reply ended in an error from the provider",
@@ -168,7 +168,7 @@ export const reasonShown = (call: EndedCall): string | null => {
 };
 
 const WHY_FAILED: Partial<Record<NotJudgedReason, string>> = {
-  unregistered: "the request named a sample that isn't registered here",
+  unregistered: "the request isn't from a sample registered here",
   busy: "the server was already judging as many calls as it takes at once",
   error: "the sentinel raised an error while judging it",
   judging_timeout: "the sentinel didn't finish judging it in time",
@@ -192,8 +192,8 @@ export const failureText = (call: EndedCall): string | null => {
         }`
       : `at its ${at}: ${WHY_FAILED[call.reason] ?? "the server gave no reason"}`;
   const model = call.request_passed
-    ? "The model was called, and its reply was not passed on."
-    : "The model was never called.";
+    ? "The model had been called. The server told the proxy to hold back the reply, or what was left of it."
+    : "The server told the proxy not to call the model.";
   return `The server refused this call ${refused}. ${model}`;
 };
 

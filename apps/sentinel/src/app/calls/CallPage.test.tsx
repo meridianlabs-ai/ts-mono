@@ -459,7 +459,7 @@ describe("a call's page", () => {
     await renderPage("1");
 
     expect(within(summaryCard()).getByRole("note").textContent).toBe(
-      "The server refused this call because it couldn't read the request: system prompt content of a kind the server doesn't read (tool_addition). The model was never called."
+      "The server refused this call because it couldn't read the request: system prompt content of a kind the server doesn't read (tool_addition). The server told the proxy not to call the model."
     );
     expect(summary()).toContainEqual([
       "Reason",

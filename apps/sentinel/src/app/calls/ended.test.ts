@@ -121,7 +121,7 @@ describe("a call that failed", () => {
   it.each([
     [
       unreadable,
-      "The server refused this call because it couldn't read the request: system prompt content of a kind the server doesn't read (tool_addition). The model was never called.",
+      "The server refused this call because it couldn't read the request: system prompt content of a kind the server doesn't read (tool_addition). The server told the proxy not to call the model.",
     ],
     [
       refusedCall({
@@ -129,15 +129,15 @@ describe("a call that failed", () => {
         unreadable_code: "stream_incomplete",
         request_passed: true,
       }),
-      "The server refused this call because it couldn't read the reply: the reply's stream ended early. The model was called, and its reply was not passed on.",
+      "The server refused this call because it couldn't read the reply: the reply's stream ended early. The model had been called. The server told the proxy to hold back the reply, or what was left of it.",
     ],
     [
       refusedCall(),
-      "The server refused this call at its request: the server was already judging as many calls as it takes at once. The model was never called.",
+      "The server refused this call at its request: the server was already judging as many calls as it takes at once. The server told the proxy not to call the model.",
     ],
     [
       refusedCall({ reason: "judging_timeout", request_passed: true }),
-      "The server refused this call at its reply: the sentinel didn't finish judging it in time. The model was called, and its reply was not passed on.",
+      "The server refused this call at its reply: the sentinel didn't finish judging it in time. The model had been called. The server told the proxy to hold back the reply, or what was left of it.",
     ],
   ])("says plainly what happened to it", (call, said) => {
     expect(failureText(call)).toBe(said);
@@ -154,7 +154,7 @@ describe("a call that failed", () => {
 
   it("names each reason the Overview counts", () => {
     expect(reasonWords("unreadable", "body_not_json")).toBe(
-      "unreadable: the body is not JSON"
+      "unreadable: the body is not a JSON object"
     );
     expect(reasonWords("unreadable", null)).toBe("request or reply unreadable");
     expect(reasonWords("client_timeout", null)).toBe("client timed out");
