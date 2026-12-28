@@ -340,7 +340,7 @@ test("while a search hides the selection, the first shown result is selected and
 
   // With nothing shown, an arrow leaves a focused header its Enter.
   await search.fill("zzz");
-  await expect(page.getByText("No scan results match")).toBeVisible();
+  await expect(selected).toHaveCount(0);
   const header = page.getByRole("button", { name: "Result", exact: true });
   await header.focus();
   await page.keyboard.press("ArrowUp");

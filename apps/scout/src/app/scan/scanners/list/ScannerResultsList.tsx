@@ -152,15 +152,13 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
           activeElement.tagName === "SELECT");
 
       if (!isInputFocused) {
-        // Enter belongs to whatever has focus; the selection owns it only
-        // when the pane does, or nothing does.
+        // Plain Enter belongs to the focused control, or the list on pane or body.
         const listOwnsEnter =
           !activeElement ||
           activeElement === document.body ||
           activeElement === scroller;
         const step = (identifier: string | undefined) => {
-          // An arrow hands focus to the pane, even at an edge, so Enter opens
-          // the selection.
+          // An arrow, even at an edge, hands the pane focus so Enter opens it.
           if (!listOwnsEnter && selectedId) {
             scroller?.focus({ preventScroll: true });
           }
