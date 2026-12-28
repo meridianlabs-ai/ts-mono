@@ -2,7 +2,7 @@
 
 The page that lists the most recent model calls that have ended: who made
 each, how it ended, and whether it was stopped. It is also where to find
-every reject, terminate and error, in this list's columns. It implements "Calls" in
+every reject, terminate, refusal and error, in this list's columns. It implements "Calls" in
 inspect_sentinel's `design/health-ui.md`, and reads `GET /api/calls/recent`
 (`EndedCallsResponse`), polled like the Overview's tables. Its route is
 `#/calls`; the old `#/decisions` address opens it. (`GET /api/calls` is the
@@ -23,10 +23,10 @@ Overview's in-flight strip counts those.
 | Column | Shows | From |
 |---|---|---|
 | Ended | The day and the time to the second, in the viewer's zone, with the year in a hover tip | `ended` |
-| Type | `eval` for a sample's call, `agent` for a session's; a dash where neither is known | `named_by` |
-| Session | Whose call it was: an eval's as "weather_report · 4 · epoch 1" (task, sample id, epoch), an agent's as the Sessions page names it. It links to the session's page where the server still held the session as the call ended. A dash where the call was nobody's | `named_by`, `task`, `sample_id`, `epoch`, `session`, `session_number` |
-| Outcome | How the call ended, one of six (below), with the Calls chart's mark beside it and in bold where the chart marks the call; a hover tip explains it | `outcome`, `mark`, `rejected_steps` |
-| Stage | The stage of the step where the sentinel stopped the run, or, for a call that went on, of the first step rejected, in words ("Tool calls"); a dash for a `terminate` that no step of the call made; for an error or a call that was not judged, the stage of the last step started; a dash where there was none | `stopped_at`, `stage` |
+| Type | `eval` for a sample's call, `agent` for a session's; a dash where neither is known, with the hover tip "The server couldn't tell who made this call" | `named_by` |
+| Session | Whose call it was: an eval's as "weather_report · 4 · epoch 1" (task, sample id, epoch), an agent's as the Sessions page names it ("agent 997d1260"). It links to the session's page where the server still held the session as the call ended. A dash where the call was nobody's, with the hover tip "The server couldn't tell who made this call" | `named_by`, `task`, `sample_id`, `epoch`, `session`, `session_number` |
+| Outcome | How the call ended, one of seven (below), with the Calls chart's mark beside it and in bold where the chart marks the call; a hover tip explains it | `outcome`, `mark`, `rejected_steps` |
+| Stage | The stage of the step where the sentinel stopped the run, or, for a call that went on, of the first step rejected, in words ("Tool calls"); a dash for a `terminate` that no step of the call made; for a refused call, an error or a call that was not judged, the stage of the last step started; a dash where there was none | `stopped_at`, `stage` |
 | Protocol | The protocol that stopped the run or rejected that step; a dash where there was none, or no protocol returned the decision | `decided_by` |
 | Top score | The highest score a configured monitor (one the Overview's Monitors table lists) gave a step in the call, to two places, a replaced step's included; a dash where none gave one | `top_score` |
 | Reason | Why a call was not judged, in words (below), and for a call the server couldn't read, what it couldn't read; in red for a call that failed; a dash for a judged call. A hover tip gives the whole text | `outcome`, `reason`, `unreadable_code`, `unreadable_detail`, `failure` |
@@ -44,11 +44,13 @@ the last step started are on the call's page, not in the list.
 | `step rejected` | The call went ahead, but the sentinel rejected one or more of its steps. Shown as "2 steps rejected" where more than one was; the filter value stays `step rejected` |
 | `reject` | The sentinel rejected the call |
 | `terminate` | The sentinel stopped the run at this call, or the run was stopped or ended before the call arrived or while the call was still open |
-| `error` | The call failed: the server refused it, or the sentinel failed or ran out of time while judging it. Not judged with reason `unreadable`, `unregistered`, `error`, `judging_timeout`, `busy` or `other`. It has the errors mark |
+| `refused` | The server turned the call away: it couldn't read the request or the reply, the request wasn't from a registered sample, the server was at its limit, or it gave no reason. Not judged with reason `unreadable`, `unregistered`, `busy` or `other`. It has the errors mark |
+| `error` | The sentinel raised an error or ran out of time while judging the call. Not judged with reason `error` or `judging_timeout`. It has the errors mark |
 | `not judged` | The call ended for a reason outside the server, such as the client or the provider, before the sentinel finished judging it |
 
-The filter offers these six and never asks for a blank, as every call has
-one. Sorting by Outcome goes in the table's order. A call's steps are counted
+The filter offers these seven and never asks for a blank, as every call has
+one. `refused` and `error` both count among the Calls chart's errors, and among
+a session's where the server knows whose the call was. Sorting by Outcome goes in the table's order. A call's steps are counted
 over all of them, including any past the 32 the call's page shows.
 
 **Reason.** The server's fixed word is shown in ordinary words. The filter

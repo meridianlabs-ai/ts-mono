@@ -17,7 +17,6 @@ import {
   decisionText,
   keptTally,
   share,
-  STAGE_CAPTION,
   STAGE_TITLE,
   StageFacts,
   StageRow,
@@ -174,7 +173,7 @@ const Block: FC<{
   );
 };
 
-// One stage: its name, mark and caption at the left, and at the right its
+// One stage: its name and mark at the left, and at the right its
 // steps, or a sentence where it has none.
 const StageSection: FC<{ row: StageRow; longest: number | null }> = ({
   row,
@@ -183,7 +182,10 @@ const StageSection: FC<{ row: StageRow; longest: number | null }> = ({
   const id = useId();
   const several = row.steps.length > 1;
   return (
-    <section className={styles.stageRow} aria-labelledby={id}>
+    <section
+      className={clsx(styles.stageRow, row.unchecked && styles.unchecked)}
+      aria-labelledby={id}
+    >
       <div className={styles.side}>
         <Node decision={row.strongest} />
         <div className={styles.sideText}>
@@ -200,7 +202,6 @@ const StageSection: FC<{ row: StageRow; longest: number | null }> = ({
               </span>
             )}
           </div>
-          <p className={styles.caption}>{STAGE_CAPTION[row.stage]}</p>
         </div>
       </div>
       {row.empty !== null ? (

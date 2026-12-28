@@ -96,14 +96,14 @@ describe("the in-flight strip", () => {
     answer(IN_FLIGHT);
     await renderOverview();
     expect(value("Judging")).toBe("14 of 60");
-    expect(value("Running")).toBe("9");
+    expect(value("Generating")).toBe("9");
     expect(value("Human review")).toBe("2");
   });
 
   it("says in plain words what each label counts", async () => {
     answer(IN_FLIGHT);
     await renderOverview();
-    for (const label of ["Judging", "Running", "Human review"]) {
+    for (const label of ["Judging", "Generating", "Human review"]) {
       const term = within(strip()).getByText(label, { selector: "dt" });
       expect(term.getAttribute("title")).toMatch(/\w+: \w+/);
     }
@@ -152,7 +152,7 @@ describe("polling", () => {
     await renderOverview();
     expect(strip().getAttribute("aria-busy")).toBe("true");
     expect(meter()).toBeNull();
-    expect(value("Running")).toBe("");
+    expect(value("Generating")).toBe("");
   });
 
   it("updates the counts on each poll", async () => {
@@ -161,7 +161,7 @@ describe("polling", () => {
     expect(value("Judging")).toBe("14 of 60");
     await nextPoll();
     expect(value("Judging")).toBe("20 of 60");
-    expect(value("Running")).toBe("3");
+    expect(value("Generating")).toBe("3");
   });
 });
 
@@ -174,14 +174,14 @@ describe("when the counts can't be read", () => {
     ).toBeNull();
 
     await nextPoll();
-    expect(value("Running")).toBe("9");
+    expect(value("Generating")).toBe("9");
     expect(meter()).toBeTruthy();
     expect(within(strip()).getByText(/may be out of date/)).toBeTruthy();
     // one failed read of the card's doesn't turn the chip: the card says it
     expect(chip()).toBe("Serving");
 
     await nextPoll();
-    expect(value("Running")).toBe("1");
+    expect(value("Generating")).toBe("1");
     expect(within(strip()).queryByText(/may be out of date/)).toBeNull();
     expect(chip()).toBe("Serving");
   });
@@ -212,7 +212,7 @@ describe("when the counts can't be read", () => {
   it("shows dashes for an answer of the wrong shape", async () => {
     answer({ malformed: true });
     await renderOverview();
-    expect(value("Running")).toBe("—unknown");
+    expect(value("Generating")).toBe("—unknown");
     // one failed read of the card's doesn't turn the chip: the card says it
     expect(chip()).toBe("Serving");
   });
@@ -223,6 +223,6 @@ describe("when the counts can't be read", () => {
     server.use(http.get("*/api/status", () => HttpResponse.error()));
     await nextPoll();
     expect(chip()).toBe("Unreachable");
-    expect(value("Running")).toBe("9");
+    expect(value("Generating")).toBe("9");
   });
 });

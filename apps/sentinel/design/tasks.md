@@ -54,7 +54,7 @@ from the eval's side.
   Where `cut` is true the page says "The server shortened this text. This is
   the first part." A cut description in a list ends with "…".
 - **An eval's task name and eval id** are sent only where they look like
-  one. Where the server left the name out the page reads "task not shown",
+  one. Where the server left the name out the page reads "task name hidden",
   as the Sessions page does.
 - **A tasks file is named in the list, and its whole path is on the task's
   page.**
@@ -102,7 +102,7 @@ those registered by evals. A row opens its task.
 
 | Column | Shows |
 |---|---|
-| Task | The task's name, or "task not shown" |
+| Task | The task's name, or "task name hidden" |
 | Source | For a folder task, the name of the file the server loaded it from, such as "weather.yaml"; "eval" for an eval's. Hovering a value says what it means |
 | Description | The first 300 characters of what the task asks the agent to do; a dash where none was given |
 | Samples | How many samples the task has, or how many of them the eval runs |
@@ -134,7 +134,8 @@ an eval's. Under it, two cards, in the look of the Configuration page's:
   grid. Each says "none" where there is none. The card is as tall as
   what it holds.
 - **Samples:** the card's header holds the count and a search box, over a
-  line of column headings (#, Sample, Description, Input).
+  line of column headings (#, Sample, Description, Input). Description is
+  left out where no sample in the list has one.
 
 The page under the title block scrolls as one: the task's details scroll
 away, and the Samples header and column headings then stay at the top, over
@@ -144,7 +145,9 @@ the rows.
 
 A row shows a chevron, the sample's position in the task, its id, and the
 start of its description and of its input, each cut to three lines. Where a
-sample has no description, that column is empty. The server sends the first
+sample has no description, that column is empty; where no sample in the list
+has one, the column is left out, heading and cells, and Input takes the
+room. The server sends the first
 300 characters of each; for an input given as chat messages, the text of its
 first messages, a line each.
 
@@ -181,12 +184,12 @@ some text out, a line under them says so.
 
 A sample of an eval's task usually has a description, input and metadata
 only while the eval runs it (an eval that registers samples without saying
-which run they belong to leaves them until the registration expires). A line
-above the list says so. A sample that isn't running
-shows its position and id alone, in grey and with no chevron, and can't be
+which run they belong to leaves them until the registration expires). The
+card's header says how many have them (see "Search and count"). A sample
+that isn't running shows its position and id alone, in grey and with no chevron, and can't be
 opened. Where the eval finishes a sample that is open, its row stays open
-and says "The server usually has this sample's description, input and
-metadata only while the eval runs the sample." A folder task's sample the server has no
+and says "The server has this sample's description, input and metadata
+only while the eval runs the sample." A folder task's sample the server has no
 details for says "The server doesn't have this sample's description, input
 and metadata." A sample is asked for by its position, and an answer for
 another sample's id is never shown under this one's: it is a failed read,
@@ -207,7 +210,10 @@ task while the page is open, so it is still there on coming back to the task
 from another page; a reload clears it.
 
 The card's header says how many samples there are ("8 samples"), or
-"Showing 3 of 8 samples" while a search narrows them. The server lists the
+"Showing 3 of 8 samples" while a search narrows them. For an eval's task the
+plain count also says how many the server has details for, "40 samples ·
+details for 5", with the hover tip "The server has a sample's description,
+input and metadata while the eval runs the sample." The server lists the
 first 1,000; where the task has more, the header reads "First 1,000 of 5,000
 samples". The page's footer shows no count.
 

@@ -172,6 +172,8 @@ const open = async (path: string) => {
 
 const main = () => screen.getByRole("main");
 const name = () => within(main()).getByRole("heading", { level: 2 });
+// Which server's call is shown: both number it 3, so by the id in its hover.
+const callId = () => name().getAttribute("title");
 const unavailable = () => within(main()).queryByText(/is no longer available/);
 // The rows of a session's samples, without the heading row.
 const sampleRows = () =>
@@ -224,7 +226,7 @@ describe("a server that started again", () => {
   it("shows the new server's call at a number the page was reading from the old one when it was left", async () => {
     const the = serve();
     const router = await open("/calls/3");
-    expect(name().textContent).toBe("Call before-restart");
+    expect(callId()).toBe("Call before-restart");
     const letTheOldReadAnswer = the.holdNext("call");
     await advance(POLL_MS);
 
@@ -233,13 +235,13 @@ describe("a server that started again", () => {
     await settle();
     await router.navigate("/calls/3");
     await settle();
-    expect(name().textContent).toBe("Call after-restart");
+    expect(callId()).toBe("Call after-restart");
 
     letTheOldReadAnswer();
     await settle();
     await advance(POLL_MS);
 
-    expect(name().textContent).toBe("Call after-restart");
+    expect(callId()).toBe("Call after-restart");
     expect(unavailable()).toBeNull();
   });
 
@@ -291,7 +293,7 @@ describe("a server that started again", () => {
   it("loads each numbered address typed in by hand after the restart was seen", async () => {
     const the = serve();
     await openAtHash("#/calls/3");
-    expect(name().textContent).toBe("Call before-restart");
+    expect(callId()).toBe("Call before-restart");
     the.restart();
     await advance(POLL_MS);
     expect(unavailable()).toBeTruthy();
@@ -302,7 +304,7 @@ describe("a server that started again", () => {
 
     await typeAddress("#/calls/3");
     expect(unavailable()).toBeNull();
-    expect(name().textContent).toBe("Call after-restart");
+    expect(callId()).toBe("Call after-restart");
   });
 
   it("still has no record at a numbered page of the server before on coming back to it", async () => {

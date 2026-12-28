@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import type { CallStep, EndedCall } from "../../types/api-types";
 import { ConfigCard } from "../configuration/ConfigCard";
 import { Row, Rows } from "../configuration/Rows";
-import { Time, timeTip } from "../list/ListPage";
+import { Name, Time, timeTip } from "../list/ListPage";
 import { formatCount } from "../overview/calls";
 import { Mark } from "../overview/CallsChart";
 import marked from "../overview/Marked.module.css";
@@ -99,6 +99,11 @@ export const CallSummary: FC<{
               </span>
             </Row>
           )
+        )}
+        {call.call_id !== null && (
+          <Row label="Call id">
+            <Name>{call.call_id}</Name>
+          </Row>
         )}
         <Row label="Ended">
           <span title={timeTip(ended)}>

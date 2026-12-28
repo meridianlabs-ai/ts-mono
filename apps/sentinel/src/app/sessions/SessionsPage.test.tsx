@@ -145,7 +145,7 @@ describe("the Sessions page", () => {
         "Jun 1 15:45:07",
       ],
       [
-        "opening:997d1260",
+        "agent 997d1260",
         "idle",
         "agent",
         "—none",
@@ -159,7 +159,7 @@ describe("the Sessions page", () => {
         "Jun 1 15:44:30",
       ],
       [
-        "session:4be19c02",
+        "agent 4be19c02",
         "active",
         "agent",
         "—none",
@@ -208,10 +208,10 @@ describe("the Sessions page", () => {
     await renderPage();
 
     expect(cells(rows()[0]!).slice(0, 4)).toEqual([
-      "task not shown",
+      "task name hidden",
       "active",
       "eval",
-      "id not shown",
+      "id hidden",
     ]);
   });
 
@@ -235,7 +235,7 @@ describe("the Sessions page", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
-    expect(names()).toEqual(["weather_report", "session:4be19c02"]);
+    expect(names()).toEqual(["weather_report", "agent 4be19c02"]);
     expect(within(footer()).getByText("Showing 2 of 3 sessions")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
@@ -292,8 +292,8 @@ describe("the Sessions page", () => {
 
     expect(names()).toEqual([
       "weather_report",
-      "opening:997d1260",
-      "session:4be19c02",
+      "agent 997d1260",
+      "agent 4be19c02",
     ]);
     expect(cells(rows()[2]!)[5]).toBe("143");
   });

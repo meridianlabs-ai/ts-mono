@@ -24,9 +24,9 @@ export const Unnamed: FC<{ what: "task" | "id" }> = ({ what }) => (
 
 const Dot: FC = () => <span className={styles.dot}> · </span>;
 
-// An agent's session as the pages name it: "opening:997d1260", "session:4be19c02".
+// An agent's session as the pages name it: "agent 997d1260", "agent 4be19c02".
 const sessionName = (named: Pick<Named, "named_by" | "session">): string =>
-  `${named.named_by === "opening" ? "opening" : "session"}:${named.session ?? ""}`;
+  `agent ${named.session ?? ""}`;
 
 /**
  * Whose a row is, as text: what `RunName` shows, to sort and filter by.
@@ -36,8 +36,8 @@ export const runText = (named: Named): string | null => {
   if (named.named_by === null) return null;
   if (named.named_by !== "eval") return sessionName(named);
   return [
-    named.task ?? "task not shown",
-    named.sample_id ?? "id not shown",
+    named.task ?? "task name hidden",
+    named.sample_id ?? "id hidden",
     ...(named.epoch === null ? [] : [`epoch ${formatCount(named.epoch)}`]),
   ].join(" · ");
 };
@@ -48,7 +48,7 @@ export const client = (named: Named): string | null =>
 
 /**
  * Whose a row is. A sample: "weather_report · 4 · epoch 1", each part said to
- * be not shown where the server left it out. A session: "opening:997d1260".
+ * be hidden where the server left it out. A session: "agent 997d1260".
  * A dash where the server could not tell.
  */
 export const RunName: FC<{ named: Named }> = ({ named }) => {
@@ -65,7 +65,7 @@ export const RunName: FC<{ named: Named }> = ({ named }) => {
 
 /**
  * The session a call is of, by the call alone: an eval's task, said to be
- * not shown where the server left it out, or "opening:997d1260" for an
+ * hidden where the server left it out, or "agent 997d1260" for an
  * agent's. A dash where the server could not tell.
  */
 export const SessionOf: FC<{ named: Named }> = ({ named }) => {
@@ -78,7 +78,7 @@ export const SessionOf: FC<{ named: Named }> = ({ named }) => {
   );
 };
 
-/** A call's sample within its session: "4 · epoch 1", the id said to be not shown where the server left it out. */
+/** A call's sample within its session: "4 · epoch 1", the id said to be hidden where the server left it out. */
 export const SampleOf: FC<{ named: Named }> = ({ named }) => (
   <>
     {named.sample_id === null ? (
@@ -95,7 +95,7 @@ export const SampleOf: FC<{ named: Named }> = ({ named }) => (
   </>
 );
 
-/** The id of a sample's eval: a dash for a session, and said to be not shown where the server left it out. */
+/** The id of a sample's eval: a dash for a session, and said to be hidden where the server left it out. */
 export const EvalId: FC<{ named: Pick<Named, "named_by" | "eval_id"> }> = ({
   named,
 }) =>
@@ -108,13 +108,13 @@ export const EvalId: FC<{ named: Pick<Named, "named_by" | "eval_id"> }> = ({
   );
 
 /**
- * A session's name, as text: its task for an eval's, "opening:997d1260" for
- * an agent's. Null where the eval's task is not shown.
+ * A session's name, as text: its task for an eval's, "agent 997d1260" for
+ * an agent's. Null where the eval's task name is hidden.
  */
 export const sessionText = (session: SessionInfo): string | null =>
   session.kind === "eval" ? session.task : sessionName(session);
 
-/** A session's name: its task, said to be not shown where the server left it out. */
+/** A session's name: its task, said to be hidden where the server left it out. */
 export const SessionName: FC<{ session: SessionInfo }> = ({ session }) =>
   session.kind !== "eval" ? (
     sessionName(session)
@@ -124,9 +124,9 @@ export const SessionName: FC<{ session: SessionInfo }> = ({ session }) =>
     <Breakable text={session.task} />
   );
 
-const HIDDEN_TASK = "task not shown";
+const HIDDEN_TASK = "task name hidden";
 
-/** A session's name for the trail: its task, or that the task is not shown. */
+/** A session's name for the trail: its task, or that the task name is hidden. */
 export const sessionLabel = (session: SessionInfo): string =>
   sessionText(session) ?? HIDDEN_TASK;
 

@@ -24,10 +24,13 @@ const stepRejected = (rejected: number) =>
   });
 
 describe("how a call ended", () => {
-  it("is one of six outcomes", () => {
+  it("is one of seven outcomes", () => {
     expect(outcomeOf(sampleCall())).toBe("proceed");
     expect(outcomeOf(sessionCall())).toBe("reject");
-    expect(outcomeOf(refusedCall())).toBe("error");
+    expect(outcomeOf(refusedCall())).toBe("refused");
+    expect(outcomeOf(refusedCall({ reason: "judging_timeout" }))).toBe("error");
+    expect(outcomeOf(refusedCall({ reason: "error" }))).toBe("error");
+    expect(outcomeOf(refusedCall({ reason: "other" }))).toBe("refused");
     expect(outcomeOf(refusedCall({ reason: "cut_off", mark: null }))).toBe(
       "not judged"
     );
@@ -47,6 +50,7 @@ describe("how a call ended", () => {
   it("sorts from a call that continued to one that was not judged", () => {
     const calls = [
       refusedCall({ reason: "cut_off", mark: null }),
+      refusedCall({ reason: "error" }),
       refusedCall(),
       sessionCall({ outcome: "terminate", mark: "terminate" }),
       sessionCall(),
@@ -62,6 +66,7 @@ describe("how a call ended", () => {
       "step rejected",
       "reject",
       "terminate",
+      "refused",
       "error",
       "not judged",
     ]);
@@ -145,7 +150,11 @@ describe("a call that failed", () => {
     ],
     [
       refusedCall({ reason: "judging_timeout", request_passed: true }),
-      "The server refused this call at its reply: the sentinel didn't finish judging it in time. The model had been called. The server told the proxy to hold back the reply, or what was left of it.",
+      "The sentinel didn't finish judging this call's reply in time. The model had been called. The server told the proxy to hold back the reply, or what was left of it.",
+    ],
+    [
+      refusedCall({ reason: "error" }),
+      "The sentinel raised an error while judging this call's request. The server told the proxy not to call the model.",
     ],
   ])("says plainly what happened to it", (call, said) => {
     expect(failureText(call)).toBe(said);

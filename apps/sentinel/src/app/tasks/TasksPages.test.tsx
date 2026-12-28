@@ -191,7 +191,7 @@ describe("the Tasks page", () => {
     expect(asked.tasks).toBeGreaterThan(1);
   });
 
-  it("says task not shown for an eval's task the server left the name out of", async () => {
+  it("says task name hidden for an eval's task the server left the name out of", async () => {
     const last = TASKS.tasks[2];
     if (last === undefined) throw new Error("no task");
     answer({
@@ -203,7 +203,7 @@ describe("the Tasks page", () => {
     });
     await renderAt("/tasks");
 
-    expect(cells(rows()[0] ?? grid())[0]).toBe("task not shown");
+    expect(cells(rows()[0] ?? grid())[0]).toBe("task name hidden");
   });
 
   it("sorts a task without a name after the named ones, not as the words shown in its place", async () => {
@@ -226,7 +226,7 @@ describe("the Tasks page", () => {
 
     expect(rows().map((row) => cells(row)[0])).toEqual([
       "zeta",
-      "task not shown",
+      "task name hidden",
     ]);
   });
 
@@ -581,10 +581,54 @@ describe("one task's page", () => {
     ]);
     expect(sampleButtons()).toHaveLength(1);
     expect(
-      screen.getByText(
-        "The server usually has a sample's description, input and metadata only while the eval runs the sample."
-      )
-    ).toBeTruthy();
+      screen.getByText("2 samples · details for 1").getAttribute("title")
+    ).toBe(
+      "The server has a sample's description, input and metadata while the eval runs the sample."
+    );
+  });
+
+  it.each([
+    ["has the Description column where a sample has one", ONE_TASK.task, true],
+    [
+      "leaves the Description column out where no sample has one",
+      ONE_TASK.task && {
+        ...ONE_TASK.task,
+        samples: ONE_TASK.task.samples.map((sample) => ({
+          ...sample,
+          description: null,
+        })),
+      },
+      false,
+    ],
+  ])("%s", async (_, task, described) => {
+    answer({ task: { ...ONE_TASK, task } });
+    await renderAt("/tasks/file/1");
+
+    const headings = within(samplesCard()).getByText("Input").parentElement;
+    expect(
+      Array.from(headings?.children ?? []).map((cell) => cell.textContent)
+    ).toEqual([
+      "",
+      "#",
+      "Sample",
+      ...(described ? ["Description"] : []),
+      "Input",
+    ]);
+    // a row has a cell for each heading, and none left empty for Description
+    expect(
+      samples().map((row) => row.querySelector("button")?.childElementCount)
+    ).toEqual(described ? [5, 5] : [4, 4]);
+    expect(samples().map((row) => row.textContent)).toEqual(
+      described
+        ? [
+            "1django-101A date parsing bugMake test_dates pass.",
+            "27system prompt\nFix the import.…",
+          ]
+        : [
+            "1django-101Make test_dates pass.",
+            "27system prompt\nFix the import.…",
+          ]
+    );
   });
 
   it("opens a sample in place, and says which in the address", async () => {
@@ -890,7 +934,7 @@ describe("one task's page", () => {
     expect(within(row).queryByText("Sort these.")).toBeNull();
     expect(
       within(row).getByText(
-        "The server usually has this sample's description, input and metadata only while the eval runs the sample."
+        "The server has this sample's description, input and metadata only while the eval runs the sample."
       )
     ).toBeTruthy();
   });
@@ -939,7 +983,7 @@ describe("one task's page", () => {
     expect(row.getByRole("button").getAttribute("aria-expanded")).toBe("true");
     expect(
       row.getByText(
-        "The server usually has this sample's description, input and metadata only while the eval runs the sample."
+        "The server has this sample's description, input and metadata only while the eval runs the sample."
       )
     ).toBeTruthy();
   });

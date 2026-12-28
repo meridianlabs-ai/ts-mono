@@ -16,8 +16,11 @@
 
 .controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: flex-end;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
 }
 
 .count {
@@ -26,6 +29,8 @@
 }
 
 .search {
+  flex: 0 1 16rem;
+  min-width: 6rem;
   width: 16rem;
   max-width: 100%;
   padding: 0.15rem 0.5rem;
@@ -81,6 +86,11 @@
   font: inherit;
   font-size: 0.85rem;
   text-align: left;
+}
+
+/* No sample has a description: the input takes the room. */
+.undescribed {
+  grid-template-columns: 1rem 2.5rem minmax(6rem, 14rem) minmax(0, 1fr);
 }
 
 .headings {

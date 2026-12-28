@@ -192,7 +192,7 @@ describe("a session's page", () => {
     answer(AGENT_SESSION);
     await renderPage("2");
 
-    expect(name().textContent).toBe("opening:997d1260");
+    expect(name().textContent).toBe("agent 997d1260");
     expect(about()).toBe(
       "Agent session · started Jun 1 15:00:00 · last call Jun 1 15:44:30"
     );

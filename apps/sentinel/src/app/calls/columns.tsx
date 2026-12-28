@@ -78,6 +78,8 @@ const WHEN: ListColumn<EndedCall> = {
   width: 130,
 };
 
+const UNKNOWN_CALLER = "The server couldn't tell who made this call";
+
 // Whose the call was: left out of a list of one sample's calls.
 const whose = (linked: boolean): ListColumn<EndedCall>[] => [
   {
@@ -86,6 +88,7 @@ const whose = (linked: boolean): ListColumn<EndedCall>[] => [
     kind: "text",
     value: client,
     cell: (call) => client(call) ?? <Missing />,
+    tip: (call) => (client(call) === null ? UNKNOWN_CALLER : undefined),
     choices: CLIENTS,
     width: 80,
   },
@@ -97,7 +100,7 @@ const whose = (linked: boolean): ListColumn<EndedCall>[] => [
     kind: "text",
     value: runText,
     cell: (call) => <Whose call={call} linked={linked} />,
-    tip: (call) => runText(call) ?? undefined,
+    tip: (call) => runText(call) ?? UNKNOWN_CALLER,
     width: 170,
     grow: 2,
   },

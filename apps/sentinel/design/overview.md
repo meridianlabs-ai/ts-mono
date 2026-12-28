@@ -20,7 +20,7 @@ One bordered row of three cells, read from `GET /api/in-flight`
 | Cell         | Shows                      | Means                                                                                   |
 | ------------ | -------------------------- | --------------------------------------------------------------------------------------- |
 | Judging      | A bar and "14 of 60"       | Places taken by calls being judged, against the `max_agent_calls` limit. Up to three tries of one call sent at once share a place                  |
-| Running      | A count                    | Tries sent to the model provider whose reply hasn't finished coming back                |
+| Generating   | A count                    | Tries sent to the model provider whose reply hasn't finished coming back                |
 | Human review | A count                    | Calls waiting for a person to decide                                                    |
 
 Each label's tooltip gives the server's state name and that meaning.
@@ -35,7 +35,7 @@ Each label's tooltip gives the server's state name and that meaning.
   says "at the limit" or "over the limit".
 - **Human review** is the one count a person acts on. When it is above zero
   its cell is tinted blue; at zero its count is grey.
-- **Running** can exceed Judging: a call its client sends three times at
+- **Generating** can exceed Judging: a call its client sends three times at
   once is three tries here but one place in Judging.
 - **Narrow screens.** The cells wrap; Judging keeps a whole row.
 

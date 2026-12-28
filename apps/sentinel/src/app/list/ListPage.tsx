@@ -392,7 +392,7 @@ export const NotShown = ({
   why: string;
 }): ReactElement => (
   <span className={styles.notShown} title={why}>
-    {what} not shown
+    {what === "task" ? "task name" : what} hidden
   </span>
 );
 

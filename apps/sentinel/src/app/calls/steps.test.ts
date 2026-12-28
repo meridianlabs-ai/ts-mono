@@ -97,6 +97,25 @@ describe("callStages", () => {
   });
 });
 
+describe("a stage the sentinel isn't set up to check", () => {
+  it("is set back only where it has no steps and the checked stages are known", () => {
+    const set = (checked: ReadonlySet<Stage> | null) =>
+      callStages([callStep({ stage: "model_output" })], {
+        ...facts(),
+        checked,
+      }).stages.map((row) => row.unchecked);
+
+    // tool results, model input, model output, tool calls
+    expect(set(new Set<Stage>(["model_input"]))).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
+    expect(set(null)).toEqual([false, false, false, false]);
+  });
+});
+
 describe("emptyStage", () => {
   const reason: EndedCall["reason"] = "judging_timeout";
 
@@ -104,7 +123,7 @@ describe("emptyStage", () => {
     [string, Stage, Parameters<typeof callStep>[0][], StageFacts, string]
   >([
     [
-      "a stage the sentinel doesn't judge, whatever else is so",
+      "a stage the sentinel isn't set up to check, whatever else is so",
       "model_output",
       [{}],
       facts(
@@ -113,7 +132,7 @@ describe("emptyStage", () => {
           checked: new Set<Stage>(["model_input"]),
         }
       ),
-      "The sentinel doesn't judge replies.",
+      "The sentinel isn't set up to check this stage.",
     ],
     [
       "a stage after the one the run was stopped at",

@@ -137,7 +137,7 @@ describe("the Calls page", () => {
       [
         "Jun 1 15:44:30",
         "agent",
-        "opening:997d1260",
+        "agent 997d1260",
         "reject",
         "Tool calls",
         "gate",
@@ -149,7 +149,7 @@ describe("the Calls page", () => {
       [
         "Jun 1 15:44:02",
         "agent",
-        "session:4be19c02",
+        "agent 4be19c02",
         "terminate",
         "Model input",
         "—none",
@@ -162,7 +162,7 @@ describe("the Calls page", () => {
         "May 30 13:30:00",
         "—none",
         "—none",
-        "error",
+        "refused",
         "—none",
         "—none",
         "—none",
@@ -206,6 +206,15 @@ describe("the Calls page", () => {
         (row) => within(row).queryByRole("link")?.getAttribute("href") ?? null
       )
     ).toEqual(["/sessions/3", "/sessions/2", null, null]);
+    // a dash for who made the call says why, and a name has no such hover
+    expect(
+      rows().map(
+        (row) =>
+          within(row).queryAllByTitle(
+            "The server couldn't tell who made this call"
+          ).length
+      )
+    ).toEqual([0, 0, 0, 2]);
     expect(rows().map((row) => row.getAttribute("href"))).toEqual([
       null,
       null,
@@ -275,7 +284,7 @@ describe("the Calls page", () => {
     expect(row && cells(row)).toEqual([
       "Jun 1 15:45:07",
       "eval",
-      "task not shown · id not shown · epoch 1",
+      "task name hidden · id hidden · epoch 1",
       "proceed",
       "—none",
       "—none",
@@ -315,8 +324,8 @@ describe("the Calls page", () => {
       ["step rejected", "Tool calls", "gate"],
       ["2 steps rejected", "Tool calls", "gate"],
       ["reject", "Tool calls", "gate"],
-      // for an error, the last step started
-      ["error", "Model input", "—none"],
+      // for a refused call, the last step started
+      ["refused", "Model input", "—none"],
       ["not judged", "—none", "—none"],
       ["proceed", "—none", "—none"],
     ]);
@@ -347,6 +356,7 @@ describe("the Calls page", () => {
   it("sorts by outcome from a call that continued to one not judged", async () => {
     answer(
       holding([
+        refusedCall({ number: 11, reason: "judging_timeout" }),
         refusedCall(),
         sessionCall({ outcome: "terminate", mark: "terminate" }),
         sampleCall(),
@@ -364,8 +374,12 @@ describe("the Calls page", () => {
       "proceed",
       "reject",
       "terminate",
+      "refused",
       "error",
     ]);
+
+    filterOutcome("refused");
+    expect(rows().map((row) => cells(row)[3])).toEqual(["refused"]);
   });
 
   it("has its sort and filters as they were left on coming back from a call's page or another tab", async () => {
@@ -383,7 +397,7 @@ describe("the Calls page", () => {
         .getAllByRole("columnheader")
         .find((cell) => cell.textContent.trim() === "Outcome");
     const outcomes = () => rows().map((row) => cells(row)[3]);
-    const sorted = ["proceed", "reject", "terminate", "error"];
+    const sorted = ["proceed", "reject", "terminate", "refused"];
 
     fireEvent.click(
       within(outcome()!).getByRole("button", { name: "Outcome" })
@@ -424,7 +438,7 @@ describe("the Calls page", () => {
 
     expect(rows().map((row) => [cells(row)[3], cells(row)[7]])).toEqual([
       ["error", "judging timed out"],
-      ["error", "no reason given"],
+      ["refused", "no reason given"],
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Filter Reason" }));

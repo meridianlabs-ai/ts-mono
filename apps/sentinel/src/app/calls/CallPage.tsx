@@ -10,7 +10,7 @@ import {
   NotHeld,
   When,
 } from "../list/Detail";
-import { formatDuration } from "../overview/calls";
+import { formatCount, formatDuration } from "../overview/calls";
 import { Mark } from "../overview/CallsChart";
 import marked from "../overview/Marked.module.css";
 import { Missing } from "../overview/OverviewTable";
@@ -136,7 +136,7 @@ const Held: FC<{ number: number }> = ({ number }) => {
   if (call === null) return <Gone />;
   return (
     <Detail
-      name={call.call_id === null ? "Call" : `Call ${call.call_id}`}
+      name={`Call ${formatCount(call.number)}`}
       tip={call.call_id === null ? undefined : `Call ${call.call_id}`}
       kind={kindOf(call)}
       id={call.named_by === null ? undefined : <Whose call={call} />}
