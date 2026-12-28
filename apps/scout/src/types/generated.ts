@@ -1774,6 +1774,8 @@ export interface components {
             max_tokens?: number | null;
             /** Max Tool Output */
             max_tool_output?: number | null;
+            /** Max Transient Retries */
+            max_transient_retries?: number | null;
             /** Modalities */
             modalities?: ("image" | components["schemas"]["ImageOutput"])[] | null;
             /** Num Choices */
@@ -1865,6 +1867,8 @@ export interface components {
             max_tokens?: number | null;
             /** Max Tool Output */
             max_tool_output?: number | null;
+            /** Max Transient Retries */
+            max_transient_retries?: number | null;
             /** Modalities */
             modalities?: ("image" | components["schemas"]["ImageOutput"])[] | null;
             /** Num Choices */
@@ -2153,7 +2157,7 @@ export interface components {
             /** Anyof */
             anyOf?: components["schemas"]["JSONSchema-Input"][] | null;
             /** Default */
-            default: unknown;
+            default?: unknown;
             /** Description */
             description?: string | null;
             /** Enum */
@@ -2196,7 +2200,7 @@ export interface components {
             /** Anyof */
             anyOf?: components["schemas"]["JSONSchema-Output"][] | null;
             /** Default */
-            default: unknown;
+            default?: unknown;
             /** Description */
             description?: string | null;
             /** Enum */
@@ -3104,7 +3108,7 @@ export interface components {
          */
         SandboxEnvironmentSpec: {
             /** Config */
-            config: unknown;
+            config?: unknown;
             /** Type */
             type: string;
         };
@@ -4176,7 +4180,7 @@ export interface components {
             /** Pending */
             pending?: boolean | null;
             /** Result */
-            result: unknown;
+            result?: unknown;
             /** Span Id */
             span_id?: string | null;
             /** Timestamp */
