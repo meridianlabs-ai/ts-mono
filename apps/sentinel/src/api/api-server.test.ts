@@ -1081,7 +1081,9 @@ describe("apiServer", () => {
   it("rejects more calls than the server says have ended, or than it holds", async () => {
     for (const body of [
       { ...ENDED_CALLS, total: 3 },
-      { ...ENDED_CALLS, capacity: 3 },
+      // the latest, and as many older ones the sentinel stopped
+      { ...ENDED_CALLS, capacity: 1 },
+      { ...ENDED_CALLS, stopped_total: 5 },
     ]) {
       server.use(http.get("*/api/calls/recent", () => HttpResponse.json(body)));
       await expect(apiServer().getEndedCalls()).rejects.toBeInstanceOf(

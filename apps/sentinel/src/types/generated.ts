@@ -524,6 +524,8 @@ export interface components {
             capacity: number;
             /** Total */
             total: number;
+            /** Stopped Total */
+            stopped_total: number;
             /** Calls */
             calls: components["schemas"]["EndedCall"][];
         };

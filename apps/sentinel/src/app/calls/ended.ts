@@ -4,13 +4,33 @@ import type {
   UnreadableCode,
 } from "../../types/api-types";
 import type { Tally } from "../list/ListPage";
+import { formatCount, plural } from "../overview/calls";
 import { heldTally as held } from "../overview/marked";
 
 import { STAGE_NAME } from "./steps";
 
-/** Said where older calls have made way: "Latest 500 of 1,234 calls". */
-export const heldTally = (kept: number, total: number): Tally | undefined =>
-  held(kept, total, "call");
+const STOPPED_TIP =
+  "The server keeps the most recent calls, and for longer the most recent calls the sentinel rejected, rejected a check of or stopped the run at. Older ones are in the record log, if the server writes one.";
+
+/**
+ * Said where older calls have made way: "Latest 500 of 1,234 calls". The
+ * server also keeps, for longer, the calls the sentinel stopped, and lists
+ * those after the latest: "Latest 500 of 1,234 calls, and 37 older ones the
+ * sentinel rejected or stopped".
+ */
+export const heldTally = (
+  kept: number,
+  total: number,
+  capacity: number
+): Tally | undefined => {
+  const latest = Math.min(total, capacity);
+  const older = kept - latest;
+  if (older <= 0) return held(kept, total, "call");
+  return {
+    text: `Latest ${formatCount(latest)} of ${plural(total, "call")}, and ${formatCount(older)} older ${older === 1 ? "one" : "ones"} the sentinel rejected or stopped`,
+    tip: STOPPED_TIP,
+  };
+};
 
 /** How a call ended, as the lists and the call's page say it. */
 export type Outcome =
