@@ -41,7 +41,7 @@ the last step started are on the call's page, not in the list.
 | Outcome | Means |
 |---|---|
 | `proceed` | The call went ahead |
-| `step rejected` | The call went ahead, but the sentinel rejected one or more of its steps. Shown as "2 steps rejected" where more than one was; the filter value stays `step rejected` |
+| `step rejected` | The call went ahead, but the sentinel rejected one or more of its steps. Shown as "2 checks rejected" where more than one was; the filter value stays `step rejected` |
 | `reject` | The sentinel rejected the call |
 | `terminate` | The sentinel stopped the run at this call, or the run was stopped or ended before the call arrived or while the call was still open |
 | `refused` | The server turned the call away: it couldn't read the request or the reply, the request wasn't from a registered sample, the server was at its limit, or it gave no reason. Not judged with reason `unreadable`, `unregistered`, `busy` or `other`. It has the errors mark |

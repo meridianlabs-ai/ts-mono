@@ -239,7 +239,7 @@ monitors, and this table is where its work shows.
 A row for each stage the sentinel checks, in the order a call passes them
 and a call's page lists them, whatever order the server sends: "Tool
 results", "Model input", "Model output", "Tool calls", as every page names
-a stage. The columns: Steps (how many steps the sentinel judged at the
+a stage. The columns: Checks (how many steps the sentinel judged at the
 stage), then Proceed, Modify, Reject and Terminate, the sentinel's own
 names for what it decided, then p50 and p95 of the time to judge a step.
 The Reject and Terminate headers carry the Calls chart's marks, and a
@@ -247,7 +247,7 @@ reject or terminate count above zero is bold. Pointing at the card's title
 says "Counted since the server started; these do not follow the Calls
 chart's window." Each header has a hover tip in plain words. A call has
 several steps, so the counts don't add up to the chart's calls, and the
-Steps tip says so.
+Checks tip says so.
 
 A sentinel that judges no stage says "This sentinel judges no stage of a
 call." Before the first answer the card shows two placeholder

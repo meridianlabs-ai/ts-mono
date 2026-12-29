@@ -174,21 +174,21 @@ describe("emptyStage", () => {
       "tool_call",
       [{}],
       facts({ outcome: "reject" }),
-      "No steps here.",
+      "No checks here.",
     ],
     [
       "the reply, where nothing says why",
       "model_output",
       [{}, { stage: "tool_call" }],
       facts(),
-      "No steps here.",
+      "No checks here.",
     ],
     [
       "a stage after the last step shown, where more were started",
       "tool_call",
       [{}],
       facts({}, { cut: true }),
-      "The server kept only this call's first step, and it isn't at this stage.",
+      "This page shows only this call's first check, and it isn't at this stage.",
     ],
     [
       "a stage before a step shown, where more were started",
@@ -202,7 +202,7 @@ describe("emptyStage", () => {
       "tool_result",
       [{}],
       facts({}, { checked: null }),
-      "No steps here.",
+      "No checks here.",
     ],
     [
       "a stage after the one the run was stopped at, where what the sentinel checks isn't known",
@@ -212,21 +212,21 @@ describe("emptyStage", () => {
         { outcome: "terminate", stopped_at: "model_input" },
         { checked: null }
       ),
-      "No steps here.",
+      "No checks here.",
     ],
     [
       "a stage judging timed out before, where what the sentinel checks isn't known",
       "model_output",
       [{ judged: false, action: null }],
       facts({ outcome: null, reason, stage: "model_input" }, { checked: null }),
-      "No steps here.",
+      "No checks here.",
     ],
     [
       "a stage after the last step shown, where what the sentinel checks isn't known",
       "tool_call",
       [{}],
       facts({}, { cut: true, checked: null }),
-      "No steps here.",
+      "No checks here.",
     ],
   ])("says of %s", (_, stage, steps, given, text) => {
     expect(
@@ -251,19 +251,19 @@ describe("keptNote", () => {
       "that the steps are the first of more",
       40,
       [{}, {}],
-      "The server kept the first 2 of this call's 40 steps. The counts and scores cover only those steps.",
+      "This page shows only the first 2 of this call's 40 checks. The sentinel still made the other 38, but the counts and scores here leave them out.",
     ],
     [
       "that a step has as many monitors as the server keeps",
       1,
       [{ monitors: twenty }],
-      "The server kept 20 monitor results for one step. It may have omitted others.",
+      "A check shows at most 20 monitor results, so a check here may have had more.",
     ],
     [
       "both",
       3,
       [{ monitors: twenty }],
-      "The server kept the first 1 of this call's 3 steps. The counts and scores cover only those steps. The server kept 20 monitor results for one step. It may have omitted others.",
+      "This page shows only the first 1 of this call's 3 checks. The sentinel still made the other 2, but the counts and scores here leave them out. A check shows at most 20 monitor results, so a check here may have had more.",
     ],
   ])("says %s", (_, begun, steps, text) => {
     expect(

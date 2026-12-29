@@ -33,10 +33,10 @@ import { outcomeText, reasonText } from "./ended";
  */
 export const noSteps = (call: EndedCall, begun: number): string =>
   call.outcome !== "terminate" || begun > 0 || call.named_by === null
-    ? "This call has no steps."
+    ? "This call has no checks."
     : call.named_by === "eval"
-      ? "The attempt or sample ended before the sentinel judged any step of this call."
-      : "The sentinel stopped the run before it judged any step of this call.";
+      ? "The attempt or sample ended before the sentinel made any check on this call."
+      : "The sentinel stopped the run before it made any check on this call.";
 
 const Gone: FC = () => <NotHeld title="Call" what="call" whats="calls" />;
 

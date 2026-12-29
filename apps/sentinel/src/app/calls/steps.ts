@@ -134,15 +134,15 @@ export const emptyStage = (
 ): string => {
   // Until the server has said which stages the sentinel checks, an empty
   // stage can't be told from one it doesn't judge.
-  if (checked === null) return "No steps here.";
+  if (checked === null) return "No checks here.";
   if (!checked.has(stage)) return UNCHECKED;
   // The steps are sent in the order the sentinel judged them, so only a
   // stage after the last one shown can have steps that were left out.
   const later = steps.some((step) => place(step.stage) > place(stage));
   if (cut && !later)
     return steps.length === 1
-      ? "The server kept only this call's first step, and it isn't at this stage."
-      : `The server kept only this call's first ${formatCount(steps.length)} steps, and none of them is at this stage.`;
+      ? "This page shows only this call's first check, and it isn't at this stage."
+      : `This page shows only this call's first ${formatCount(steps.length)} checks, and none of them is at this stage.`;
   if (
     call.outcome === "terminate" &&
     call.stopped_at !== null &&
@@ -161,7 +161,7 @@ export const emptyStage = (
     return "The sentinel found no new tool results to judge in this request.";
   if (stage === "tool_call" && call.outcome === "proceed")
     return "This reply asked for no tools.";
-  return "No steps here.";
+  return "No checks here.";
 };
 
 /**
@@ -205,14 +205,14 @@ export const share = (value: number, most: number): number =>
 
 /**
  * Said where the sentinel began more steps of the call than the server
- * kept: "First 32 of 40 steps".
+ * kept: "First 128 of 140 checks".
  */
 export const keptTally = (kept: number, begun: number): Tally | undefined =>
   begun <= kept
     ? undefined
     : {
-        text: `First ${formatCount(kept)} of ${plural(begun, "step")}`,
-        tip: `The server keeps only the first ${plural(kept, "step")} of a call.`,
+        text: `First ${formatCount(kept)} of ${plural(begun, "check")}`,
+        tip: `The server remembers only the first ${plural(kept, "check")} of a call.`,
       };
 
 // The order the summary counts decisions in: mildest first.
@@ -266,12 +266,12 @@ export const keptNote = (
   const parts = [
     ...(begun > steps.length
       ? [
-          `The server kept the first ${formatCount(steps.length)} of this call's ${plural(begun, "step")}. The counts and scores cover only those steps.`,
+          `This page shows only the first ${formatCount(steps.length)} of this call's ${plural(begun, "check")}. The sentinel still made the other ${formatCount(begun - steps.length)}, but the counts and scores here leave them out.`,
         ]
       : []),
     ...(steps.some((step) => step.monitors.length >= MONITORS_KEPT)
       ? [
-          `The server kept ${formatCount(MONITORS_KEPT)} monitor results for one step. It may have omitted others.`,
+          `A check shows at most ${formatCount(MONITORS_KEPT)} monitor results, so a check here may have had more.`,
         ]
       : []),
   ];

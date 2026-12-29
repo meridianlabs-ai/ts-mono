@@ -118,7 +118,7 @@ describe("the decisions table", () => {
     await renderOverview();
     expect(headers()).toEqual([
       "Stage",
-      "Steps",
+      "Checks",
       "Proceed",
       "Modify",
       "Reject",
@@ -128,7 +128,7 @@ describe("the decisions table", () => {
     ]);
     expect(cells(rowOf("Tool calls"))).toEqual({
       Stage: "Tool calls",
-      Steps: "3,480",
+      Checks: "3,480",
       Proceed: "3,391",
       Modify: "12",
       Reject: "77",
@@ -197,7 +197,7 @@ describe("the decisions table", () => {
     await renderOverview();
     expect(cells(rowOf("Tool results"))).toEqual({
       Stage: "Tool results",
-      Steps: "0",
+      Checks: "0",
       Proceed: "0",
       Modify: "0",
       Reject: "0",

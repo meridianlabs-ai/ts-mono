@@ -145,7 +145,7 @@ export const CallSummary: FC<{
             <ProtocolLink protocol={call.decided_by} />
           </Row>
         )}
-        {counted !== null && <Row label="Steps">{counted}</Row>}
+        {counted !== null && <Row label="Checks">{counted}</Row>}
         {scores.length > 0 && (
           <Row label="Highest monitor scores" stacked>
             <ul className={styles.scores} aria-label="Highest monitor scores">

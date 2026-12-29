@@ -92,7 +92,7 @@ const renderPage = async (id: string) => {
 };
 
 const main = () => screen.getByRole("main");
-const path = () => within(main()).getByRole("region", { name: "Steps" });
+const path = () => within(main()).getByRole("region", { name: "Checks" });
 // The four stages, each a region named by its heading.
 const stages = () => within(path()).getAllByRole("region");
 const stageOf = (name: string) => within(path()).getByRole("region", { name });
@@ -299,7 +299,7 @@ describe("a call's page", () => {
       ["Outcome", "reject"],
       ["Judging time", "450ms"],
     ]);
-    expect(count()?.textContent).toBe("3 steps");
+    expect(count()?.textContent).toBe("3 checks");
     expect(shown()).toEqual([
       [
         "Tool results",
@@ -319,7 +319,7 @@ describe("a call's page", () => {
       ["Outcome", "reject"],
       ["Rejected at", "Tool calls"],
       ["Protocol", "gate"],
-      ["Steps", "2 proceed · 1 reject"],
+      ["Checks", "2 proceed · 1 reject"],
       ["Highest monitor scores", "gate/suspicion0.90"],
     ]);
     expect(
@@ -427,7 +427,7 @@ describe("a call's page", () => {
     await renderPage("4");
 
     expect(figures()).toEqual([
-      ["Outcome", "2 steps rejected"],
+      ["Outcome", "2 checks rejected"],
       ["Judging time", "2.4s"],
     ]);
   });
@@ -442,7 +442,7 @@ describe("a call's page", () => {
       ["Judging time", "—none"],
     ]);
     expect(count()).toBeNull();
-    expect(within(path()).getByText("This call has no steps.")).toBeTruthy();
+    expect(within(path()).getByText("This call has no checks.")).toBeTruthy();
     // rows with nothing to say are left out
     expect(summary()).toEqual([
       ["Call id", "exch-12"],
@@ -477,17 +477,17 @@ describe("a call's page", () => {
     [
       "an eval's sample had ended",
       sampleCall(STOPPED),
-      "The attempt or sample ended before the sentinel judged any step of this call.",
+      "The attempt or sample ended before the sentinel made any check on this call.",
     ],
     [
       "an agent's run was stopped",
       sessionCall(STOPPED),
-      "The sentinel stopped the run before it judged any step of this call.",
+      "The sentinel stopped the run before it made any check on this call.",
     ],
     [
       "nothing says whose it was",
       refusedCall(STOPPED),
-      "This call has no steps.",
+      "This call has no checks.",
     ],
   ])(
     "says why a call ended as a terminate with no steps where %s",
@@ -578,9 +578,9 @@ describe("a call's page", () => {
       ["2", "reject", "protocol gate"],
       ["3", "proceed", "Judging time300ms"],
     ]);
-    expect(within(stageOf("Tool calls")).getByTitle("3 steps")).toBeTruthy();
-    expect(within(stageOf("Tool results")).queryByTitle(/steps$/)).toBeNull();
-    expect(count()?.textContent).toBe("5 steps");
+    expect(within(stageOf("Tool calls")).getByTitle("3 checks")).toBeTruthy();
+    expect(within(stageOf("Tool results")).queryByTitle(/checks$/)).toBeNull();
+    expect(count()?.textContent).toBe("5 checks");
   });
 
   it("says where the sentinel stopped the run, for a call that ended as a terminate", async () => {
@@ -714,10 +714,10 @@ describe("a call's page", () => {
     await renderPage("3");
 
     expect(shown().map((row) => row[1])).toEqual([
-      "No steps here.",
+      "No checks here.",
       "proceed Judging time300ms",
-      "No steps here.",
-      "No steps here.",
+      "No checks here.",
+      "No checks here.",
     ]);
   });
 
@@ -736,14 +736,14 @@ describe("a call's page", () => {
   it("says in the summary that its counts are of the steps the server kept, where the call had more", async () => {
     answer(CALL);
     await renderPage("3");
-    expect(summaryCard().textContent).not.toContain("The server kept");
+    expect(summaryCard().textContent).not.toContain("This page shows only");
     cleanup();
 
     answer({ ...CALL, steps_begun: 40 });
     await renderPage("3");
     expect(
       within(summaryCard()).getByText(
-        "The server kept the first 3 of this call's 40 steps. The counts and scores cover only those steps."
+        "This page shows only the first 3 of this call's 40 checks. The sentinel still made the other 37, but the counts and scores here leave them out."
       )
     ).toBeTruthy();
   });
@@ -831,7 +831,7 @@ describe("a call's page", () => {
     answer({ ...CALL, steps_begun: 40 });
     await renderPage("3");
 
-    expect(count()?.textContent).toBe("First 3 of 40 steps");
+    expect(count()?.textContent).toBe("First 3 of 40 checks");
 
     expect(within(path()).queryByText(/are shown/)).toBeNull();
   });
@@ -961,7 +961,7 @@ describe("a call's page", () => {
     async (_, listFirst) => {
       const noSteps = (): void =>
         expect(
-          within(main()).queryByRole("region", { name: "Steps" })
+          within(main()).queryByRole("region", { name: "Checks" })
         ).toBeNull();
       const restarted = "2026-06-01T11:00:00Z";
       let lists = 0;
@@ -1085,7 +1085,7 @@ describe("a call's page", () => {
     expect(all()).toHaveLength(3);
     expect(
       within(path()).getByText(
-        "These steps may be out of date: the last update failed."
+        "These checks may be out of date: the last update failed."
       )
     ).toBeTruthy();
   });
