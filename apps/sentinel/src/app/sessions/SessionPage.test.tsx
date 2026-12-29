@@ -299,17 +299,17 @@ describe("a session's page", () => {
     expect(router.state.location.pathname).toBe("/sessions/2");
   });
 
-  it("says in the footer that its calls are the latest of the session's, with why in a tip", async () => {
+  it("says in the footer how many of the session's calls are listed, with why in a tip", async () => {
     answer(AGENT_SESSION);
     await renderPage("2");
 
     const said = within(screen.getByRole("contentinfo")).getByText(
-      "Latest 2 of this session's 57 calls"
+      "2 of this session's 57 calls"
     );
     expect(said.title).toBe(
-      "The server keeps the most recent calls across all sessions. Older ones are in the record log, if the server writes one."
+      "The server keeps the most recent calls across all sessions, and keeps the ones the sentinel rejected or stopped for longer. Others are in the record log, if the server writes one."
     );
-    expect(count()?.textContent).toBe("Latest 2 of this session's 57 calls");
+    expect(count()?.textContent).toBe("2 of this session's 57 calls");
   });
 
   it("says nothing of what is in progress, or of how sessions are told apart", async () => {

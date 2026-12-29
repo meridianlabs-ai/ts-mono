@@ -19,10 +19,15 @@ export const latestOf = (
 const TOGETHER = (whats: string): string =>
   `The server keeps the most recent ${whats} across all sessions. Older ones are in the record log, if the server writes one.`;
 
+const CALLS_TOGETHER =
+  "The server keeps the most recent calls across all sessions, and keeps the ones the sentinel rejected or stopped for longer. Others are in the record log, if the server writes one.";
+
 /**
  * Said on the page of a session or a sample that has had more rows than the
- * server still holds: "Latest 50 of this session's 58 calls". Nothing where
- * the server holds them all.
+ * server still holds: "Latest 4 of this session's 6 samples". Calls are not
+ * said to be the latest, "50 of this session's 58 calls": the server holds
+ * the calls the sentinel stopped for longer, so an older one can be listed
+ * where a later one is not. Nothing where the server holds them all.
  */
 export const latestOfOwn = (
   held: number,
@@ -31,9 +36,8 @@ export const latestOfOwn = (
   one: "sample" | "call"
 ): Tally | undefined => {
   if (total <= held) return undefined;
-  const whats = `${one}s`;
-  return {
-    text: `Latest ${formatCount(held)} of this ${owner}'s ${plural(total, one)}`,
-    tip: TOGETHER(whats),
-  };
+  const of = `${formatCount(held)} of this ${owner}'s ${plural(total, one)}`;
+  return one === "call"
+    ? { text: of, tip: CALLS_TOGETHER }
+    : { text: `Latest ${of}`, tip: TOGETHER(`${one}s`) };
 };

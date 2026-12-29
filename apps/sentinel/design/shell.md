@@ -178,7 +178,7 @@ its own header ("5 checks", or "First 128 of 140 checks"; see `call.md`).
 | Every row the server has is listed | "212 sessions", "1 call" |
 | A filter hides some | "Showing 40 of 500 calls", and a "Clear filters" button while a column is filtered. The button is never shown without the count beside it |
 | The server has had more than it keeps | "Latest 500 of 1,912 calls" |
-| A session's or a sample's page, where the server has had more of its rows than it keeps | "Latest 50 of this session's 58 calls" |
+| A session's or a sample's page, where the server has had more of its rows than it keeps | "50 of this session's 58 calls" |
 | An eval's session, where the server says how many runs it is to make | "6 of 40 sample runs" |
 | An eval's session, where the server's count of its samples may hold a run twice | "4 samples listed" |
 
