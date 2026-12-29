@@ -205,7 +205,7 @@ export const share = (value: number, most: number): number =>
 
 /**
  * Said where the sentinel began more steps of the call than the server
- * kept: "First 32 of 40 checks".
+ * kept: "First 128 of 140 checks".
  */
 export const keptTally = (kept: number, begun: number): Tally | undefined =>
   begun <= kept

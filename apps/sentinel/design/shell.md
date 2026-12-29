@@ -171,7 +171,7 @@ A list is `list/ListPage.tsx`, top to bottom:
 The left side of the footer holds exactly one thing: how many rows the grid
 in view has. Overview and Configuration have no grid and say nothing there.
 A call's page has none either: its Checks card says how many steps it has in
-its own header ("5 checks", or "First 32 of 40 checks"; see `call.md`).
+its own header ("5 checks", or "First 128 of 140 checks"; see `call.md`).
 
 | Case | Reads |
 |---|---|

@@ -94,7 +94,7 @@ that holds:
 | When | Sentence |
 |---|---|
 | The sentinel's configuration checks nothing at the stage (`/api/decisions` has no row for it) | "The sentinel isn't set up to check this stage." |
-| The sentinel started more steps than are shown, and no step of a later stage is shown | "This page shows only this call's first 32 checks, and none of them is at this stage." |
+| The sentinel started more steps than are shown, and no step of a later stage is shown | "This page shows only this call's first 128 checks, and none of them is at this stage." |
 | The call ended as a `terminate` at an earlier stage (`stopped_at`) | "The sentinel stopped the run before it judged the reply." ("the request", "any tool call") |
 | The call wasn't judged, and the last step started was of an earlier stage (`stage`) | "Judging timed out before the sentinel judged the reply." for `judging_timeout`; otherwise "The call ended before the sentinel judged the reply." |
 | Tool results, where the call was judged or a later stage has a step | "The sentinel found no new tool results to judge in this request." A result is judged once, in the first request that carries it, so "new". The sentence says what the sentinel found, not what the request held: the server skips a result it can't match to its tool call |
@@ -105,9 +105,9 @@ A stage the sentinel isn't set up to check is drawn set back, so the stages
 it does check stand out: its name is grey and not bold, its mark is a
 dotted ring, and its sentence is in italics.
 
-**How many.** The server keeps the first 32 steps of a call and the first
+**How many.** The server keeps the first 128 steps of a call and the first
 20 monitors of a step. The Checks card's header says how many steps are
-shown: "5 checks", or "First 32 of 40 checks" where the sentinel started more.
+shown: "5 checks", or "First 128 of 140 checks" where the sentinel started more.
 A call with no steps has no count, and the card says why in a sentence.
 
 **The Summary card** says what is known of the call in rows of a label and
@@ -166,12 +166,12 @@ Each says "request" or "reply" by where the call failed.
 | Checks | The steps counted by decision, in the sentinel's names: "3 proceed · 1 reject". A step that wasn't judged is counted as "not judged" and a step of a replaced reply as "replaced", and as nothing else | `steps` |
 | Highest monitor scores | Each monitor's highest score at any step of the call that wasn't replaced: its name, a bar from 0 to 1 and the score, highest first | `steps[].monitors` |
 
-The server keeps a call's first 32 steps and a step's first 20 monitors.
+The server keeps a call's first 128 steps and a step's first 20 monitors.
 The limit is on what the server remembers for this page, so that its
 memory stays small however long a call is. It is not a limit on judging:
 the sentinel judges every step. Where the call had more steps, the card
-says so under its rows ("This page shows only the first 32 of this call's
-40 checks. The sentinel still made the other 8, but the counts and scores
+says so under its rows ("This page shows only the first 128 of this call's
+140 checks. The sentinel still made the other 12, but the counts and scores
 here leave them out."), since Steps and Highest monitor scores count only
 what was kept. The server doesn't say how many monitors a step ran, so where
 a step has 20 the card says what it can: "A check shows at most 20 monitor
