@@ -15,7 +15,7 @@ export const heldTally = (kept: number, total: number): Tally | undefined =>
 /** How a call ended, as the lists and the call's page say it. */
 export type Outcome =
   | "proceed"
-  | "step rejected"
+  | "check rejected"
   | "reject"
   | "terminate"
   | "refused"
@@ -26,8 +26,8 @@ export type Outcome =
 // list sorts them in.
 const OUTCOME_HELP: Record<Outcome, string> = {
   proceed: "The call went ahead",
-  "step rejected":
-    "The call went ahead, but the sentinel rejected one or more of its steps",
+  "check rejected":
+    "The call went ahead, but the sentinel rejected one or more of its checks",
   reject: "The sentinel rejected the call",
   terminate:
     "The sentinel stopped the run at this call, or the run was stopped or ended before the call arrived or while the call was still open",
@@ -42,7 +42,7 @@ const OUTCOME_HELP: Record<Outcome, string> = {
 /** The ways a call ends, to pick from in the column's filter. */
 export const OUTCOMES: readonly Outcome[] = [
   "proceed",
-  "step rejected",
+  "check rejected",
   "reject",
   "terminate",
   "refused",
@@ -65,7 +65,7 @@ export const outcomeOf = (call: EndedCall): Outcome => {
       ? "error"
       : "refused";
   }
-  return call.mark === "reject" ? "step rejected" : "proceed";
+  return call.mark === "reject" ? "check rejected" : "proceed";
 };
 
 /** Where an outcome comes when a list is sorted by it. */
@@ -78,8 +78,8 @@ export const outcomeOrder = (call: EndedCall): number =>
  */
 export const outcomeText = (call: EndedCall): string => {
   const outcome = outcomeOf(call);
-  return outcome === "step rejected" && call.rejected_steps > 1
-    ? `${call.rejected_steps} steps rejected`
+  return outcome === "check rejected" && call.rejected_steps > 1
+    ? `${call.rejected_steps} checks rejected`
     : outcome;
 };
 

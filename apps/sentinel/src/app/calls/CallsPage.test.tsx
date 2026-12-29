@@ -321,8 +321,8 @@ describe("the Calls page", () => {
     await renderPage();
 
     expect(rows().map((row) => cells(row).slice(3, 6))).toEqual([
-      ["step rejected", "Tool calls", "gate"],
-      ["2 steps rejected", "Tool calls", "gate"],
+      ["check rejected", "Tool calls", "gate"],
+      ["2 checks rejected", "Tool calls", "gate"],
       ["reject", "Tool calls", "gate"],
       // for a refused call, the last step started
       ["refused", "Model input", "—none"],
@@ -331,10 +331,10 @@ describe("the Calls page", () => {
     ]);
 
     // one or many, a call that continued past rejected steps is one choice
-    filterOutcome("step rejected");
+    filterOutcome("check rejected");
     expect(rows().map((row) => cells(row)[3])).toEqual([
-      "step rejected",
-      "2 steps rejected",
+      "check rejected",
+      "2 checks rejected",
     ]);
     expect(within(footer()).getByText("Showing 2 of 6 calls")).toBeTruthy();
     expect(within(footer()).queryByRole("group", { name: "Show" })).toBeNull();

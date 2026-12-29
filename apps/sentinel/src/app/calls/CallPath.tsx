@@ -134,7 +134,7 @@ export const ProtocolLink: FC<{ protocol: string }> = ({ protocol }) => (
 );
 
 const REPLACED_TIP =
-  "A later reply replaced this one, so this step doesn't count toward the call's outcome.";
+  "A later reply replaced this one, so this check doesn't count toward the call's outcome.";
 
 const Block: FC<{
   step: CallStep;
@@ -196,7 +196,7 @@ const StageSection: FC<{ row: StageRow; longest: number | null }> = ({
             {several && (
               <span
                 className={styles.several}
-                title={`${formatCount(row.steps.length)} steps`}
+                title={`${formatCount(row.steps.length)} checks`}
               >
                 {formatCount(row.steps.length)}
               </span>
@@ -227,7 +227,7 @@ const Count: FC<{ kept: number; begun: number }> = ({ kept, begun }) => {
   const tally = keptTally(kept, begun);
   return (
     <span className={styles.count} title={tally?.tip}>
-      {tally?.text ?? plural(kept, "step")}
+      {tally?.text ?? plural(kept, "check")}
     </span>
   );
 };
@@ -255,13 +255,13 @@ export const CallPath: FC<{
   });
   return (
     <ConfigCard
-      title="Steps"
+      title="Checks"
       heading="h3"
       className={styles.card}
       control={steps.length > 0 && <Count kept={steps.length} begun={begun} />}
     >
       <div className={clsx(styles.path, failing && styles.stale)}>
-        {failing && steps.length > 0 && <StaleNote what="steps" />}
+        {failing && steps.length > 0 && <StaleNote what="checks" />}
         {steps.length === 0 ? (
           <p className={styles.none}>{none}</p>
         ) : (

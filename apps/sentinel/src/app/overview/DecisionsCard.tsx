@@ -20,13 +20,13 @@ import table from "./Tables.module.css";
 
 const HELP = {
   steps:
-    "Steps the sentinel judged at the stage: a request, a reply, one tool call or one tool result. A call has several, so these do not add up to the chart's calls",
-  proceed: "Steps the sentinel let continue unchanged",
-  modify: "Steps the sentinel modified, then let continue",
-  reject: "Steps the sentinel rejected",
-  terminate: "Steps where the sentinel stopped the sample or session",
-  p50: "Median time to judge a step",
-  p95: "95th percentile time to judge a step",
+    "Checks the sentinel made at the stage: a request, a reply, one tool call or one tool result. A call has several, so these do not add up to the chart's calls",
+  proceed: "Checks the sentinel let continue unchanged",
+  modify: "Checks the sentinel modified, then let continue",
+  reject: "Checks the sentinel rejected",
+  terminate: "Checks where the sentinel stopped the sample or session",
+  p50: "Median time a check took",
+  p95: "95th percentile time a check took",
 };
 
 // The stages in the order the sentinel checks them within a call, as the
@@ -96,7 +96,7 @@ const DecisionsTable: FC<DecisionsTableProps> = ({ data, stale }) => (
           Stage
         </th>
         <th scope="col" className={table.num}>
-          <abbr title={HELP.steps}>Steps</abbr>
+          <abbr title={HELP.steps}>Checks</abbr>
         </th>
         <th scope="col" className={table.num}>
           <abbr title={HELP.proceed}>Proceed</abbr>

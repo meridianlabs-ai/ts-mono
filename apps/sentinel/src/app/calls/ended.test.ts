@@ -37,13 +37,13 @@ describe("how a call ended", () => {
     expect(
       outcomeOf(sessionCall({ outcome: "terminate", mark: "terminate" }))
     ).toBe("terminate");
-    expect(outcomeOf(stepRejected(1))).toBe("step rejected");
+    expect(outcomeOf(stepRejected(1))).toBe("check rejected");
   });
 
   it("counts the rejected steps of a call that continued where more than one", () => {
-    expect(outcomeText(stepRejected(1))).toBe("step rejected");
-    expect(outcomeText(stepRejected(2))).toBe("2 steps rejected");
-    expect(outcomeOf(stepRejected(2))).toBe("step rejected");
+    expect(outcomeText(stepRejected(1))).toBe("check rejected");
+    expect(outcomeText(stepRejected(2))).toBe("2 checks rejected");
+    expect(outcomeOf(stepRejected(2))).toBe("check rejected");
     expect(outcomeText(sessionCall({ rejected_steps: 2 }))).toBe("reject");
   });
 
@@ -63,7 +63,7 @@ describe("how a call ended", () => {
         .map(outcomeOf)
     ).toEqual([
       "proceed",
-      "step rejected",
+      "check rejected",
       "reject",
       "terminate",
       "refused",

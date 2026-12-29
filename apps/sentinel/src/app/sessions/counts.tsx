@@ -27,7 +27,7 @@ export const countColumns = <Row extends Counted>(help: {
   },
   {
     header: "Rejects",
-    help: "Calls the sentinel rejected, and calls it let go ahead with one or more steps rejected. A call where the sentinel stopped the run counts under Terminates only.",
+    help: "Calls the sentinel rejected, and calls it let go ahead with one or more checks rejected. A call where the sentinel stopped the run counts under Terminates only.",
     kind: "number",
     value: (row) => row.rejected,
     cell: (row) => <Figure value={row.rejected} />,

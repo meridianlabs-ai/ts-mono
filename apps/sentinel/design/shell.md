@@ -170,8 +170,8 @@ A list is `list/ListPage.tsx`, top to bottom:
 
 The left side of the footer holds exactly one thing: how many rows the grid
 in view has. Overview and Configuration have no grid and say nothing there.
-A call's page has none either: its Steps card says how many steps it has in
-its own header ("5 steps", or "First 32 of 40 steps"; see `call.md`).
+A call's page has none either: its Checks card says how many steps it has in
+its own header ("5 checks", or "First 32 of 40 checks"; see `call.md`).
 
 | Case | Reads |
 |---|---|
@@ -213,7 +213,7 @@ The page of one session, sample or call starts with one row
 - **Right:** the headline figures, each a small label over a larger value.
   A session: Calls, Rejects, Terminates, Errors. A sample: State first, then
   the same four. A call: Outcome, in the Calls page's words and with the
-  same mark ("2 steps rejected"; with the reason beside it where the call
+  same mark ("2 checks rejected"; with the reason beside it where the call
   was not judged, "refused · server busy"), and Judging time. A count of
   rejects, terminates or errors has the Calls chart's mark and colour only
   where it is not zero; a zero is muted.
