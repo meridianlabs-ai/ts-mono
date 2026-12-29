@@ -232,11 +232,11 @@ describe("a sample's page", () => {
     expect(router.state.location.pathname).toBe("/sessions/samples/5");
   });
 
-  it("says in the footer that its calls are the latest of the sample's", async () => {
+  it("says in the footer how many of the sample's calls are listed", async () => {
     answer(SAMPLE);
     await renderPage("5");
 
-    expect(count()?.textContent).toBe("Latest 2 of this sample's 12 calls");
+    expect(count()?.textContent).toBe("2 of this sample's 12 calls");
   });
 
   it("tells a screen reader no order of its calls once the reader has sorted them", async () => {

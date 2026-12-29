@@ -218,7 +218,7 @@ Session: every call listed is this sample's, and the trail says whose that
 is. A call's row opens the call's page, which says which attempt it was
 made in, and is a link to it.
 
-**How many.** The footer reads "12 calls", or "Latest 2 of this sample's 12
+**How many.** The footer reads "12 calls", or "2 of this sample's 12
 calls" where the server holds fewer of them than the sample has had.
 
 **A sample no longer available** is said as a session's is, with the trail

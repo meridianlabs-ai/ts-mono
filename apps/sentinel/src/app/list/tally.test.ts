@@ -10,13 +10,13 @@ describe("the count where the server has had more than it keeps", () => {
     });
   });
 
-  it("says the latest of a session's own, and why in the tip", () => {
+  it("says how many of a session's own are listed, and why in the tip", () => {
     expect(latestOfOwn(50, 58, "session", "call")).toEqual({
-      text: "Latest 50 of this session's 58 calls",
-      tip: "The server keeps the most recent calls across all sessions. Older ones are in the record log, if the server writes one.",
+      text: "50 of this session's 58 calls",
+      tip: "The server keeps the most recent calls across all sessions, and keeps the ones the sentinel rejected or stopped for longer. Others are in the record log, if the server writes one.",
     });
     expect(latestOfOwn(1, 3, "sample", "call")?.text).toBe(
-      "Latest 1 of this sample's 3 calls"
+      "1 of this sample's 3 calls"
     );
   });
 
