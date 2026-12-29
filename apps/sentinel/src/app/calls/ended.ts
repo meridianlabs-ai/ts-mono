@@ -215,8 +215,8 @@ export const failureText = (call: EndedCall): string | null => {
   // a reply to a request the server doesn't hold says nothing of the model
   if (call.unreadable_code === "unknown_request") return said;
   const model = call.request_passed
-    ? "The model had been called. The server told the proxy to hold back the reply, or what was left of it."
-    : "The server told the proxy not to call the model.";
+    ? "The model was called, but its reply was held back."
+    : "The model was not called.";
   return `${said} ${model}`;
 };
 

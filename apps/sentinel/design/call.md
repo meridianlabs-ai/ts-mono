@@ -112,28 +112,26 @@ a value. A row with nothing to say is left out.
 For a call that failed (`failure`), the card starts with a note in red, over
 the rows. It says that the server refused the call, or that the sentinel
 failed while judging it, at its request or its reply (`request_passed`),
-why, and what the server told the proxy to do. That is
-all the server knows: a LiteLLM guardrail set to `fail_open` sends on a
-request the server refused, and a reply released early has already reached
-the client in part.
+why, and whether the model was called. The note says what the server told
+the proxy to do, in plain words; the server can't see what the proxy then
+did. A LiteLLM guardrail set to `fail_open` sends on a request the server
+refused, and a reply released early has already reached the client in part.
 
 - A request the server couldn't read: "The server refused this call because
   it couldn't read the request: system prompt content of a kind the server
-  doesn't read (image). The server told the proxy not to call the model."
+  doesn't read (image). The model was not called."
 - A reply it couldn't read: "The server refused this call because it couldn't
-  read the reply: the reply's stream ended early. The model had been called.
-  The server told the proxy to hold back the reply, or what was left of it."
+  read the reply: the reply's stream ended early. The model was called, but
+  its reply was held back."
 - An error the sentinel raised: "The sentinel raised an error while judging
-  this call's request. The server told the proxy not to call the model."
-  ("this call's reply" where the request had passed.)
+  this call's request. The model was not called." ("this call's reply"
+  where the request had passed.)
 - Judging that ran out of time: "The sentinel didn't finish judging this
-  call's reply in time. The model had been called. The server told the
-  proxy to hold back the reply, or what was left of it." ("this call's
-  request" where the request hadn't passed.)
+  call's reply in time. The model was called, but its reply was held back."
+  ("this call's request" where the request hadn't passed.)
 - Any other failure names where the call was refused and gives the reason:
   "The server refused this call at its request: the server was already
-  judging as many calls as it takes at once. The server told the proxy not
-  to call the model."
+  judging as many calls as it takes at once. The model was not called."
 
 A reply to a request the server doesn't hold (`unknown_request`) gets the
 first sentence only: the server can't say what became of a request it never

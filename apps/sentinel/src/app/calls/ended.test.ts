@@ -126,7 +126,7 @@ describe("a call that failed", () => {
   it.each([
     [
       unreadable,
-      "The server refused this call because it couldn't read the request: system prompt content of a kind the server doesn't read (tool_addition). The server told the proxy not to call the model.",
+      "The server refused this call because it couldn't read the request: system prompt content of a kind the server doesn't read (tool_addition). The model was not called.",
     ],
     [
       refusedCall({
@@ -134,7 +134,7 @@ describe("a call that failed", () => {
         unreadable_code: "stream_incomplete",
         request_passed: true,
       }),
-      "The server refused this call because it couldn't read the reply: the reply's stream ended early. The model had been called. The server told the proxy to hold back the reply, or what was left of it.",
+      "The server refused this call because it couldn't read the reply: the reply's stream ended early. The model was called, but its reply was held back.",
     ],
     [
       refusedCall({
@@ -146,15 +146,15 @@ describe("a call that failed", () => {
     ],
     [
       refusedCall(),
-      "The server refused this call at its request: the server was already judging as many calls as it takes at once. The server told the proxy not to call the model.",
+      "The server refused this call at its request: the server was already judging as many calls as it takes at once. The model was not called.",
     ],
     [
       refusedCall({ reason: "judging_timeout", request_passed: true }),
-      "The sentinel didn't finish judging this call's reply in time. The model had been called. The server told the proxy to hold back the reply, or what was left of it.",
+      "The sentinel didn't finish judging this call's reply in time. The model was called, but its reply was held back.",
     ],
     [
       refusedCall({ reason: "error" }),
-      "The sentinel raised an error while judging this call's request. The server told the proxy not to call the model.",
+      "The sentinel raised an error while judging this call's request. The model was not called.",
     ],
   ])("says plainly what happened to it", (call, said) => {
     expect(failureText(call)).toBe(said);
