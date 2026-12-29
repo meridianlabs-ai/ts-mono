@@ -456,6 +456,29 @@ describe("the Calls page", () => {
     expect(within(footer()).getByText("Latest 2 of 1,234 calls")).toBeTruthy();
   });
 
+  it("says how many older calls the sentinel stopped it lists after the latest", async () => {
+    // the server holds its latest calls, and for longer those it stopped
+    answer({
+      ...holding(
+        [
+          sampleCall({ number: 9 }),
+          sessionCall({ number: 8 }),
+          sessionCall({ number: 3, outcome: "reject", mark: "reject" }),
+        ],
+        9
+      ),
+      capacity: 2,
+      stopped_total: 1,
+    });
+    await renderPage();
+
+    expect(
+      within(footer()).getByText(
+        "Latest 2 of 9 calls, and 1 older one the sentinel rejected or stopped"
+      )
+    ).toBeTruthy();
+  });
+
   it("says no call has ended where there is none to list, with no grid", async () => {
     answer(holding([]));
     await renderPage();

@@ -629,9 +629,12 @@ const isEndedCallsResponse = (value: unknown): value is EndedCallsResponse =>
   isTime(value.since) &&
   isCount(value.capacity) &&
   isCount(value.total) &&
+  isCount(value.stopped_total) &&
+  value.stopped_total <= value.total &&
   Array.isArray(value.calls) &&
   value.calls.every(isEndedCall) &&
-  value.calls.length <= value.capacity &&
+  // the latest of any kind, and then the older ones the sentinel stopped
+  value.calls.length <= 2 * value.capacity &&
   value.calls.length <= value.total &&
   new Set(value.calls.map((call) => call.number)).size === value.calls.length;
 

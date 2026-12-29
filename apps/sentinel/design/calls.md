@@ -114,9 +114,17 @@ output", "Tool calls"), as every page names it. Type, Outcome, Stage and Reason 
 from in their filters. The row opens the call's page, whose path has each
 step, who decided it and every monitor's score.
 
-**How many.** The server holds 500 at most. Where more have ended, the
-footer reads "Latest 500 of 1,912 calls"; otherwise "212 calls", and
-"Showing 40 of 500 calls" while a filter hides some.
+**How many.** The server holds the latest 500 calls of any kind. On a busy
+server those turn over in minutes, so it also holds, for longer, the latest
+500 calls the sentinel stopped: calls it rejected, calls it let go ahead
+with a check rejected, and calls it ended the run at. Calls that failed are
+not held longer: a server that fails many would fill the list with them,
+and Overview counts them by reason. The older stopped calls are listed
+after the latest, in the same grid. Where more have ended than are held,
+the footer reads "Latest 500 of 1,912 calls", or "Latest 500 of 1,912
+calls, and 37 older ones the sentinel rejected or stopped" where older
+stopped calls are listed too; otherwise "212 calls", and "Showing 40 of 500
+calls" while a filter hides some.
 
 The server sends nothing a call held: no message, model name, tool call or
 its id, explanation or exception. Why a call couldn't be read is a code and

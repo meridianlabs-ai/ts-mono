@@ -651,6 +651,7 @@ export const ENDED_CALLS = {
   since: "2026-06-01T08:00:00Z",
   capacity: 500,
   total: 4,
+  stopped_total: 0,
   calls: [
     sampleCall(),
     sessionCall(),

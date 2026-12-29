@@ -34,7 +34,7 @@ export const CallsPage: FC = () => {
       none="No calls have ended since the server started."
       what="calls"
       one="call"
-      tally={data && heldTally(data.calls.length, data.total)}
+      tally={data && heldTally(data.calls.length, data.total, data.capacity)}
     />
   );
 };
