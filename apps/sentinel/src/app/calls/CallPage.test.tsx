@@ -736,14 +736,14 @@ describe("a call's page", () => {
   it("says in the summary that its counts are of the steps the server kept, where the call had more", async () => {
     answer(CALL);
     await renderPage("3");
-    expect(summaryCard().textContent).not.toContain("The server kept");
+    expect(summaryCard().textContent).not.toContain("This page shows only");
     cleanup();
 
     answer({ ...CALL, steps_begun: 40 });
     await renderPage("3");
     expect(
       within(summaryCard()).getByText(
-        "The server kept the first 3 of this call's 40 steps. The counts and scores cover only those steps."
+        "This page shows only the first 3 of this call's 40 steps. The sentinel still handled the other 37, but the counts and scores here leave them out."
       )
     ).toBeTruthy();
   });

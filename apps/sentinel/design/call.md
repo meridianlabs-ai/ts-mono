@@ -90,7 +90,7 @@ that holds:
 | When | Sentence |
 |---|---|
 | The sentinel's configuration checks nothing at the stage (`/api/decisions` has no row for it) | "The sentinel isn't set up to check this stage." |
-| The sentinel started more steps than are shown, and no step of a later stage is shown | "The server kept only this call's first 32 steps, and none of them is at this stage." |
+| The sentinel started more steps than are shown, and no step of a later stage is shown | "This page shows only this call's first 32 steps, and none of them is at this stage." |
 | The call ended as a `terminate` at an earlier stage (`stopped_at`) | "The sentinel stopped the run before it judged the reply." ("the request", "any tool call") |
 | The call wasn't judged, and the last step started was of an earlier stage (`stage`) | "Judging timed out before the sentinel judged the reply." for `judging_timeout`; otherwise "The call ended before the sentinel judged the reply." |
 | Tool results, where the call was judged or a later stage has a step | "The sentinel found no new tool results to judge in this request." A result is judged once, in the first request that carries it, so "new". The sentence says what the sentinel found, not what the request held: the server skips a result it can't match to its tool call |
@@ -163,12 +163,15 @@ Each says "request" or "reply" by where the call failed.
 | Highest monitor scores | Each monitor's highest score at any step of the call that wasn't replaced: its name, a bar from 0 to 1 and the score, highest first | `steps[].monitors` |
 
 The server keeps a call's first 32 steps and a step's first 20 monitors.
-Where the call had more steps, the card says so under its rows ("The server
-kept the first 32 of this call's 40 steps. The counts and scores cover
-only those steps."), since Steps and Highest monitor scores count only what
-was kept. The server doesn't say how many monitors a step ran, so where a
-step has 20 the card says what it can: "The server kept 20 monitor results
-for one step. It may have omitted others."
+The limit is on what the server remembers for this page, so that its
+memory stays small however long a call is. It is not a limit on judging:
+the sentinel judges every step. Where the call had more steps, the card
+says so under its rows ("This page shows only the first 32 of this call's
+40 steps. The sentinel still handled the other 8, but the counts and scores
+here leave them out."), since Steps and Highest monitor scores count only
+what was kept. The server doesn't say how many monitors a step ran, so where
+a step has 20 the card says what it can: "A step shows at most 20 monitor
+results, so a step here may have had more."
 
 The judging time is in the title block alone.
 

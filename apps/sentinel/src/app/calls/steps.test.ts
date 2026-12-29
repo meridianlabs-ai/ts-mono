@@ -188,7 +188,7 @@ describe("emptyStage", () => {
       "tool_call",
       [{}],
       facts({}, { cut: true }),
-      "The server kept only this call's first step, and it isn't at this stage.",
+      "This page shows only this call's first step, and it isn't at this stage.",
     ],
     [
       "a stage before a step shown, where more were started",
@@ -251,19 +251,19 @@ describe("keptNote", () => {
       "that the steps are the first of more",
       40,
       [{}, {}],
-      "The server kept the first 2 of this call's 40 steps. The counts and scores cover only those steps.",
+      "This page shows only the first 2 of this call's 40 steps. The sentinel still handled the other 38, but the counts and scores here leave them out.",
     ],
     [
       "that a step has as many monitors as the server keeps",
       1,
       [{ monitors: twenty }],
-      "The server kept 20 monitor results for one step. It may have omitted others.",
+      "A step shows at most 20 monitor results, so a step here may have had more.",
     ],
     [
       "both",
       3,
       [{ monitors: twenty }],
-      "The server kept the first 1 of this call's 3 steps. The counts and scores cover only those steps. The server kept 20 monitor results for one step. It may have omitted others.",
+      "This page shows only the first 1 of this call's 3 steps. The sentinel still handled the other 2, but the counts and scores here leave them out. A step shows at most 20 monitor results, so a step here may have had more.",
     ],
   ])("says %s", (_, begun, steps, text) => {
     expect(

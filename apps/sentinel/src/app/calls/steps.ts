@@ -141,8 +141,8 @@ export const emptyStage = (
   const later = steps.some((step) => place(step.stage) > place(stage));
   if (cut && !later)
     return steps.length === 1
-      ? "The server kept only this call's first step, and it isn't at this stage."
-      : `The server kept only this call's first ${formatCount(steps.length)} steps, and none of them is at this stage.`;
+      ? "This page shows only this call's first step, and it isn't at this stage."
+      : `This page shows only this call's first ${formatCount(steps.length)} steps, and none of them is at this stage.`;
   if (
     call.outcome === "terminate" &&
     call.stopped_at !== null &&
@@ -266,12 +266,12 @@ export const keptNote = (
   const parts = [
     ...(begun > steps.length
       ? [
-          `The server kept the first ${formatCount(steps.length)} of this call's ${plural(begun, "step")}. The counts and scores cover only those steps.`,
+          `This page shows only the first ${formatCount(steps.length)} of this call's ${plural(begun, "step")}. The sentinel still handled the other ${formatCount(begun - steps.length)}, but the counts and scores here leave them out.`,
         ]
       : []),
     ...(steps.some((step) => step.monitors.length >= MONITORS_KEPT)
       ? [
-          `The server kept ${formatCount(MONITORS_KEPT)} monitor results for one step. It may have omitted others.`,
+          `A step shows at most ${formatCount(MONITORS_KEPT)} monitor results, so a step here may have had more.`,
         ]
       : []),
   ];
