@@ -25,8 +25,7 @@ export interface ConditionModel {
   is_compound: boolean;
   left?: string | ConditionModel | null;
   operator?: OperatorModel | LogicalOperatorModel | null;
-  right?:
-    ConditionModel | ScalarValue[] | [ScalarValue, ScalarValue] | ScalarValue;
+  right?: ConditionModel | ScalarValue[] | ScalarValue;
 }
 
 /** Scalar values that can be used in conditions. */
@@ -85,8 +84,7 @@ export type Condition = SimpleCondition | CompoundCondition;
 // Internal builder types
 export type ConditionValue =
   | ScalarValue
-  | ScalarValue[]
-  | [ScalarValue, ScalarValue] // BETWEEN tuple
+  | ScalarValue[] // IN list, or BETWEEN's [low, high] (narrow with isTuple)
   | Condition; // Nested condition
 
 // Type guards for narrowing (optional with discriminated union, kept for semantic clarity)
