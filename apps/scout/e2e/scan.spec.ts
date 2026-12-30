@@ -287,6 +287,9 @@ test("Enter on a keyboard-focused tab or row acts on it alone, and after a mouse
   await expect(resultTab).toBeVisible();
   await page.goBack();
   await page.getByRole("button", { name: "dataframe", exact: true }).click();
+  // The dataframe shows no row selected, so Enter opens nothing there.
+  await expect(page.getByRole("grid")).toBeVisible();
+  await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "list", exact: true }).click();
   await expect(selected).toContainText("a01 explanation");
   await page.keyboard.press("Enter");
