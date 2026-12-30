@@ -29,43 +29,80 @@ import { filterNullValues, ownField } from "./configUtils";
 import { useBatchConfig, useNestedConfig } from "./hooks/useNestedConfig";
 import styles from "./SettingsContent.module.css";
 
-// Constants for select options
-const LOG_LEVELS = [
-  "debug",
-  "http",
-  "sandbox",
-  "info",
-  "warning",
-  "error",
-  "critical",
-  "notset",
-] as const;
+// Maps each member of a generated string union to itself so TypeScript fails
+// if a schema update adds or removes an option without updating the select list.
+const exhaustiveOptions = <T extends string>(map: {
+  [K in T]: K;
+}): readonly T[] => Object.values<T>(map);
 
-const VERBOSITY_OPTIONS = ["low", "medium", "high"] as const;
-const EFFORT_OPTIONS = ["low", "medium", "high"] as const;
-const REASONING_EFFORT_OPTIONS = [
-  "none",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-] as const;
-const REASONING_SUMMARY_OPTIONS = [
-  "none",
-  "concise",
-  "detailed",
-  "auto",
-] as const;
-const REASONING_HISTORY_OPTIONS = ["none", "all", "last", "auto"] as const;
+const LOG_LEVELS = exhaustiveOptions<
+  NonNullable<ProjectConfigInput["log_level"]>
+>({
+  debug: "debug",
+  http: "http",
+  sandbox: "sandbox",
+  info: "info",
+  warning: "warning",
+  error: "error",
+  critical: "critical",
+  notset: "notset",
+});
 
-// Cache expiry validation: must be a number followed by M, H, D, or W
-const CACHE_EXPIRY_PATTERN = /^\d+[MHDWmhdw]$/;
+const VERBOSITY_OPTIONS = exhaustiveOptions<
+  NonNullable<GenerateConfigInput["verbosity"]>
+>({
+  low: "low",
+  medium: "medium",
+  high: "high",
+});
+
+const EFFORT_OPTIONS = exhaustiveOptions<
+  NonNullable<GenerateConfigInput["effort"]>
+>({
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "xhigh",
+  max: "max",
+});
+
+const REASONING_EFFORT_OPTIONS = exhaustiveOptions<
+  NonNullable<GenerateConfigInput["reasoning_effort"]>
+>({
+  none: "none",
+  minimal: "minimal",
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "xhigh",
+  max: "max",
+});
+
+const REASONING_SUMMARY_OPTIONS = exhaustiveOptions<
+  NonNullable<GenerateConfigInput["reasoning_summary"]>
+>({
+  none: "none",
+  concise: "concise",
+  detailed: "detailed",
+  auto: "auto",
+});
+
+const REASONING_HISTORY_OPTIONS = exhaustiveOptions<
+  NonNullable<GenerateConfigInput["reasoning_history"]>
+>({
+  none: "none",
+  all: "all",
+  last: "last",
+  auto: "auto",
+});
+
+// Same case-sensitive units as inspect_ai.model._cache._parse_expiry (digits only).
+const CACHE_EXPIRY_PATTERN = /^\d+[smhDWMY]$/;
 
 function validateCacheExpiry(value: string | null): string | null {
   if (!value) return null; // Empty is valid (will use default)
   if (CACHE_EXPIRY_PATTERN.test(value)) return null;
-  return "Invalid format. Use a number followed by M, H, D, or W (e.g., 30M, 24H, 7D, 1W)";
+  return "Invalid format. Use a number followed by s, m, h, D, W, M, or Y (e.g., 30m, 24h, 7D, 1W, 1M, 1Y)";
 }
 
 export interface SettingsContentProps {
@@ -529,7 +566,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
         <SelectField
           id="field-effort"
           label="Effort"
-          helper="Response thoroughness (Claude Opus 4.5 only)"
+          helper="Response thoroughness (varies by model; max requires Claude Opus 4.6+, xhigh requires Opus 4.7+)"
           value={generateConfig.effort}
           options={EFFORT_OPTIONS}
           onChange={(v) => updateGenerateConfig({ effort: v })}
@@ -603,7 +640,7 @@ export const SettingsContent: FC<SettingsContentProps> = ({
             <TextField
               id="field-cache-expiry"
               label="Expiry"
-              helper="Cache expiration. Use a number followed by: M (minutes), H (hours), D (days), or W (weeks)."
+              helper="Cache expiration (case-sensitive). Use a number followed by: s (seconds), m (minutes), h (hours), D (days), W (weeks), M (months), or Y (years)."
               value={cache.config.expiry}
               onChange={(v) => cache.updateConfig({ expiry: v })}
               placeholder="1W (default)"
