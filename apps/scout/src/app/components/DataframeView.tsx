@@ -203,8 +203,6 @@ export const DataframeView: FC<DataframeViewProps> = ({
     if (!rows.length) return;
     if (event.key === "Enter") {
       if (target instanceof HTMLElement && target.closest("button")) return;
-      // Only a row the grid shows as selected opens.
-      if (selectedRow === undefined) return;
       event.preventDefault();
       activate(selectedIndex);
       return;

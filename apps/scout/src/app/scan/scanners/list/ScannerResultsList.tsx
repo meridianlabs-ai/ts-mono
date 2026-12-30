@@ -13,7 +13,7 @@ import {
 import { openRouteInNewTab } from "@tsmono/react/routing";
 import { VirtualList } from "@tsmono/react/virtual";
 import type { VirtualListHandle } from "@tsmono/react/virtual";
-import { isRecord, valueAsString } from "@tsmono/util";
+import { isEditableTarget, isRecord, valueAsString } from "@tsmono/util";
 
 import { useLoggingNavigate } from "../../../../debugging/navigationDebugging";
 import { scanResultRoute } from "../../../../router/url";
@@ -143,15 +143,9 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     document,
     "keydown",
     (e) => {
-      // Don't handle keyboard events if focus is on an input, textarea, or select element
+      // Keys typed into a field stay with it.
       const activeElement = document.activeElement;
-      const isInputFocused =
-        activeElement &&
-        (activeElement.tagName === "INPUT" ||
-          activeElement.tagName === "TEXTAREA" ||
-          activeElement.tagName === "SELECT");
-
-      if (!isInputFocused) {
+      if (!isEditableTarget(activeElement)) {
         // Plain Enter belongs to the focused control, or the list on pane or body.
         const listOwnsEnter =
           !activeElement ||
