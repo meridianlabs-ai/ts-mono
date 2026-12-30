@@ -243,6 +243,18 @@ test("a scanner switched in the sidebar or the URL shows the picked result, or e
   await expect(selected).toContainText("b01 explanation");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/b01/);
+  await expect(resultTab).toBeVisible();
+
+  // And a click on Forward that lands on a list.
+  await page.goBack();
+  await page.goto(scanResultsRoute("alpha"));
+  await expect(selected).toContainText("a01 explanation");
+  await page.goBack();
+  await expect(selected).toContainText("b01 explanation");
+  await page.getByRole("button", { name: "Forward", exact: true }).click();
+  await expect(selected).toContainText("a01 explanation");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/a01/);
   // Let the mocked result page load before the mocks go away.
   await expect(resultTab).toBeVisible();
 });

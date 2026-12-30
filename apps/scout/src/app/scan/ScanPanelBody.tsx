@@ -199,9 +199,8 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
           id={kTabIdInfo}
           selected={selectedTab === kTabIdInfo}
           title="Info"
-          onSelected={(e) => {
+          onSelected={() => {
             handleTabChange(kTabIdInfo);
-            releaseClickFocus(e);
           }}
         >
           <ScanInfo selectedScan={selectedScan} />
@@ -210,9 +209,8 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
           id={kTabIdJson}
           selected={selectedTab === kTabIdJson}
           title="JSON"
-          onSelected={(e) => {
+          onSelected={() => {
             handleTabChange(kTabIdJson);
-            releaseClickFocus(e);
           }}
           scrollable={true}
         >
