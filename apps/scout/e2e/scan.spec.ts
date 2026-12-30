@@ -210,9 +210,11 @@ test("a scanner switched in the sidebar or the URL shows the picked result, or e
   await expect(selected).toContainText("a01 explanation");
 
   // Enter on a keyboard-focused scanner switches to it rather than opening the result.
-  await page.getByRole("button", { name: "beta" }).focus();
+  const betaButton = page.getByRole("button", { name: "beta" });
+  await betaButton.focus();
   await page.keyboard.press("Enter");
   await expect(selected).toContainText("b02 explanation");
+  await expect(betaButton).toBeFocused();
   await expect(page).toHaveURL(/scanner=beta/);
   await page.getByRole("button", { name: /^alpha/ }).focus();
   await page.keyboard.press("Enter");
@@ -223,11 +225,29 @@ test("a scanner switched in the sidebar or the URL shows the picked result, or e
   await page.keyboard.press("Enter");
   await expect(selected).toHaveCount(0);
   await expect(page).toHaveURL(/a01/);
+  // Only the result page has a Result tab.
+  const resultTab = page.getByRole("tab", { name: "Result", exact: true });
+  await expect(resultTab).toBeVisible();
+  await page.goBack();
+
+  // A mouse click on a scanner leaves Enter with the list.
+  await betaButton.click();
+  await expect(selected).toContainText("b01 explanation");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/b01/);
+  await expect(resultTab).toBeVisible();
+
+  // So does a click on the project bar's Back: Enter reopens the result
+  // rather than going back again.
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(selected).toContainText("b01 explanation");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/b01/);
   // Let the mocked result page load before the mocks go away.
-  await expect(page.getByText("a01 explanation")).toBeVisible();
+  await expect(resultTab).toBeVisible();
 });
 
-test("Enter on a keyboard-focused tab or row acts on it alone; after Back, the keys drive the list again", async ({
+test("Enter on a keyboard-focused tab or row acts on it alone, and after a mouse click on a tab or the view switch opens the result", async ({
   page,
   network,
 }) => {
@@ -240,22 +260,35 @@ test("Enter on a keyboard-focused tab or row acts on it alone; after Back, the k
   await infoTab.focus();
   await page.keyboard.press("Enter");
   await expect(infoTab).toHaveAttribute("aria-selected", "true");
+  await expect(infoTab).toBeFocused();
   await expect(page).not.toHaveURL(/a01/);
 
+  // A mouse click on a tab, or on the list/dataframe switch, leaves Enter
+  // with the list.
   const resultsTab = page.getByRole("tab", { name: "Results" });
   await resultsTab.click();
   await expect(selected).toContainText("a01 explanation");
+  const listUrl = page.url();
+  const resultTab = page.getByRole("tab", { name: "Result", exact: true });
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/a01/);
+  await expect(resultTab).toBeVisible();
+  await page.goBack();
+  await page.getByRole("button", { name: "dataframe", exact: true }).click();
+  await page.getByRole("button", { name: "list", exact: true }).click();
+  await expect(selected).toContainText("a01 explanation");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/a01/);
+  await expect(resultTab).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(listUrl);
 
   // A focused row opens itself, once: Back returns straight to the list.
-  const listUrl = page.url();
   const a03 = page.getByRole("button", { name: /a03 explanation/ });
   await a03.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/a03/);
-  // Only the result page has a Result tab.
-  await expect(
-    page.getByRole("tab", { name: "Result", exact: true })
-  ).toBeVisible();
+  await expect(resultTab).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(listUrl);
   await expect(selected).toContainText("a03 explanation");

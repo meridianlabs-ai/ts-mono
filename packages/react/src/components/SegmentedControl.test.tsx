@@ -59,7 +59,7 @@ describe("SegmentedControl links", () => {
     const { onSegmentChange } = renderControl(linked);
     const folders = screen.getByRole("link", { name: "Folders" });
     expect(click(folders, { button: 0 })).toBe(true);
-    expect(onSegmentChange).toHaveBeenCalledWith("logs", 1);
+    expect(onSegmentChange).toHaveBeenCalledWith("logs", 1, expect.anything());
   });
 
   it("leaves cmd/ctrl-click to the browser", () => {

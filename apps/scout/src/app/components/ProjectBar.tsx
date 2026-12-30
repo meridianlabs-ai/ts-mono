@@ -9,6 +9,7 @@ import { getActivityByRoute } from "../../router/activities";
 import { ThemeToggleControl } from "../../theme/ThemeToggleControl";
 import { AppConfig } from "../../types/api-types";
 import { appAliasedPath } from "../server/useAppConfig";
+import { releaseClickFocus } from "../utils/clickFocus";
 
 import styles from "./ProjectBar.module.css";
 
@@ -28,7 +29,10 @@ export const ProjectBar: FC<ProjectBarProps> = ({ config }) => {
           <button
             type="button"
             className={clsx(styles.navButton, styles.historyButton)}
-            onClick={() => navigate(-1)}
+            onClick={(e) => {
+              navigate(-1);
+              releaseClickFocus(e);
+            }}
             aria-label="Back"
             title="Back"
           >
@@ -37,7 +41,10 @@ export const ProjectBar: FC<ProjectBarProps> = ({ config }) => {
           <button
             type="button"
             className={clsx(styles.navButton, styles.historyButton)}
-            onClick={() => navigate(1)}
+            onClick={(e) => {
+              navigate(1);
+              releaseClickFocus(e);
+            }}
             aria-label="Forward"
             title="Forward"
           >
