@@ -2660,7 +2660,7 @@ export interface components {
             /** Anyof */
             anyOf?: components["schemas"]["JSONSchema"][] | null;
             /** Default */
-            default: unknown;
+            default?: unknown;
             /** Description */
             description?: string | null;
             /** Enum */
@@ -3484,7 +3484,7 @@ export interface components {
          */
         SandboxEnvironmentSpec: {
             /** Config */
-            config: unknown;
+            config?: unknown;
             /** Type */
             type: string;
         };
@@ -4358,7 +4358,7 @@ export interface components {
             /** Pending */
             pending?: boolean | null;
             /** Result */
-            result: unknown;
+            result?: unknown;
             /** Span Id */
             span_id?: string | null;
             /** Timestamp */
