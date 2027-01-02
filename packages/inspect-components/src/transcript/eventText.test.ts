@@ -12,6 +12,7 @@ import {
   testInputEvent,
   testInterruptEvent,
   testLoggerEvent,
+  testMessageEvent,
   testModelEvent,
   testModelOutput,
   testSampleInitEvent,
@@ -32,6 +33,7 @@ import {
   testSystemMessage,
   testToolCall,
   testToolEvent,
+  testToolMessage,
   testUserMessage,
 } from "@tsmono/inspect-common/testing";
 import type {
@@ -124,6 +126,52 @@ describe("eventsToMarkdown", () => {
       testToolEvent({ function: "bash", arguments: { cmd: "ls" } }),
     ]);
     expect(out).toContain("## Tool: bash");
+  });
+
+  it("includes the role in a message event's heading", () => {
+    const out = eventsToMarkdown([
+      testMessageEvent({
+        message: testUserMessage({ content: "Any update?" }),
+      }),
+    ]);
+    expect(out).toBe("## Message: user\n\n**User:** Any update?");
+  });
+
+  it("quotes a multi-line message event so its Markdown still renders", () => {
+    const out = eventsToMarkdown([
+      testMessageEvent({
+        message: testUserMessage({
+          content: "Any update?\n\n- **one**\n- two",
+        }),
+      }),
+    ]);
+    expect(out).toBe(
+      "## Message: user\n\n**User**\n\n> Any update?\n> \n> - **one**\n> - two"
+    );
+  });
+
+  it("fences a multi-line tool message event so it renders verbatim", () => {
+    const out = eventsToMarkdown([
+      testMessageEvent({
+        message: testToolMessage({ content: "# not a heading\n- not a list" }),
+      }),
+    ]);
+    expect(out).toBe(
+      "## Message: tool\n\n**Tool**\n\n```\n# not a heading\n- not a list\n```"
+    );
+  });
+
+  it("includes a failed tool message event's error", () => {
+    const out = eventsToMarkdown([
+      testMessageEvent({
+        message: testToolMessage({
+          content: "",
+          function: "bash",
+          error: { type: "timeout", message: "Command TIMEDOUT" },
+        }),
+      }),
+    ]);
+    expect(out).toContain("Command TIMEDOUT");
   });
 
   it("puts code-like single-line fields in inline code", () => {
@@ -1065,6 +1113,28 @@ describe("eventSearchText", () => {
       makeNode(testInfoEvent({ source: null, data: "startup complete" }))
     );
     expect(texts).toContain("startup complete");
+  });
+
+  test("message: includes the message text under its role", () => {
+    const fields = extractEventFields(
+      testMessageEvent({ message: testUserMessage({ content: "Any update?" }) })
+    );
+    expect(fields).toEqual([["user", "Any update?"]]);
+  });
+
+  test("message: includes a failed tool message's error", () => {
+    const texts = eventSearchText(
+      makeNode(
+        testMessageEvent({
+          message: testToolMessage({
+            content: "",
+            function: "bash",
+            error: { type: "timeout", message: "Command TIMEDOUT" },
+          }),
+        })
+      )
+    );
+    expect(texts).toContain("Command TIMEDOUT");
   });
 
   test("span_begin: includes name and type as separate values", () => {

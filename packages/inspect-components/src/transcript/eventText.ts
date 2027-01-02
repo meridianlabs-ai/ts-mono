@@ -231,6 +231,24 @@ export const extractEventFields = (
       break;
     }
 
+    case "message": {
+      const message = event.message;
+      for (const text of contentTexts(message.content)) {
+        fields.push([message.role, text]);
+      }
+      if (message.role === "tool" && message.error) {
+        fields.push(["error", message.error.message]);
+      }
+      // Unlike a model call's, this panel draws a call even when a tool event
+      // shows it too.
+      if (find && message.role === "assistant") {
+        for (const call of message.tool_calls ?? []) {
+          fields.push(...drawnCall(call).fields);
+        }
+      }
+      break;
+    }
+
     case "error": {
       const errorEvent = event;
       if (errorEvent.error.message) {
@@ -593,7 +611,11 @@ export const eventsToMarkdown = (events: readonly EventType[]): string => {
       const body = fields
         .map(([key, value]) => {
           const label = titleCase(key);
-          const prose = kProseFields.has(key);
+          // A message event's fields are keyed by role, not by a prose field name.
+          const prose =
+            event.event === "message"
+              ? event.message.role !== "tool"
+              : kProseFields.has(key);
           if (value.includes("\n")) {
             return `**${label}**\n\n${prose ? quoted(value) : fenced(value)}`;
           }

@@ -69,6 +69,8 @@ export const eventTitle = (event: EventType): string => {
       }
       return `Tool: ${title}`;
     }
+    case "message":
+      return `Message: ${event.message.role}`;
     case "error":
       return "Error";
     case "logger":

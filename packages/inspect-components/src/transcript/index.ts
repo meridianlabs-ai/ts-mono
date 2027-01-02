@@ -167,6 +167,7 @@ export { InfoEventView } from "./InfoEventView";
 export { InputEventView } from "./InputEventView";
 export { InterruptEventView } from "./InterruptEventView";
 export { LoggerEventView } from "./LoggerEventView";
+export { MessageEventView } from "./MessageEventView";
 export { ModelEventView } from "./ModelEventView";
 export { SampleInitEventView } from "./SampleInitEventView";
 export { SampleLimitEventView } from "./SampleLimitEventView";

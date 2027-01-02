@@ -4,8 +4,10 @@ import {
   testAssistantMessage,
   testChatCompletionChoice,
   testInfoEvent,
+  testMessageEvent,
   testModelEvent,
   testModelOutput,
+  testUserMessage,
 } from "@tsmono/inspect-common/testing";
 import type { Event } from "@tsmono/inspect-common/types";
 
@@ -74,4 +76,11 @@ describe("buildScanReferencePreviews", () => {
       expect(previewFor([event], id, "message")).toBeTypeOf("function");
     }
   );
+
+  it("previews a message event's message", () => {
+    const event = testMessageEvent({
+      message: testUserMessage({ id: "cited" }),
+    });
+    expect(previewFor([event], "cited", "message")).toBeTypeOf("function");
+  });
 });

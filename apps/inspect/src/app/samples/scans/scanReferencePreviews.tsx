@@ -79,6 +79,8 @@ export function buildScanReferencePreviews(
       for (const choice of event.output.choices) {
         addMessage(choice.message);
       }
+    } else if (event.event === "message") {
+      addMessage(event.message);
     }
   }
 

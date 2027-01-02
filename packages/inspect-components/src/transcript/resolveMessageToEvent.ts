@@ -193,6 +193,7 @@ function walkContentForEvent(
 const PRIORITY_MODEL_OUTPUT = 1;
 const PRIORITY_AGENT_CARD_RESULT = 2;
 const PRIORITY_TOOL_MESSAGE_ID = 3;
+const PRIORITY_MESSAGE_EVENT = 3;
 const PRIORITY_TOOL_CALL_BRIDGE = 3.5;
 const PRIORITY_MODEL_INPUT = 4;
 
@@ -381,6 +382,18 @@ function matchEvent(
       // Priority 3: Regular ToolEvent.message_id match
       matches.push({
         priority: PRIORITY_TOOL_MESSAGE_ID,
+        eventId: uuid,
+        agentSpanId: agentContext,
+      });
+    }
+  } else if (event.event === "message") {
+    const uuid = event.uuid;
+    if (!uuid) return matches;
+
+    // Priority 3: MessageEvent.message match
+    if (event.message.id === messageId) {
+      matches.push({
+        priority: PRIORITY_MESSAGE_EVENT,
         eventId: uuid,
         agentSpanId: agentContext,
       });

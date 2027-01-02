@@ -98,6 +98,7 @@ export const iconClasses = {
   matchCase: "codicon codicon-case-sensitive",
   matchRegex: "codicon codicon-regex",
   matchWholeWord: "codicon codicon-whole-word",
+  message: "bi bi-chat-left-text",
   metrics: "bi bi-clipboard-data",
   model: "bi bi-grid-3x3-gap",
   move: "bi bi-box-arrow-right",

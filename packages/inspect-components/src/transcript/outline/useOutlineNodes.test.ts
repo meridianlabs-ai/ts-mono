@@ -9,6 +9,7 @@ import {
   testInfoEvent,
   testInputEvent,
   testLoggerEvent,
+  testMessageEvent,
   testModelEvent,
   testSandboxEvent,
   testScoreEvent,
@@ -37,6 +38,7 @@ import { buildOutlineNodeList, useOutlineNodes } from "./useOutlineNodes";
 const kRemovedEventBuilders = {
   logger: testLoggerEvent,
   info: testInfoEvent,
+  message: testMessageEvent,
   communication: testCommunicationEvent,
   swarm: testSwarmEvent,
   state: testStateEvent,
@@ -73,6 +75,7 @@ describe("buildOutlineNodeList", () => {
   const removedEventTypes = [
     "logger",
     "info",
+    "message",
     "communication",
     "swarm",
     "state",

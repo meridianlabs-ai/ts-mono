@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   testAssistantMessage,
   testChatCompletionChoice,
+  testMessageEvent,
   testModelEvent,
   testModelOutput,
   testToolEvent,
@@ -58,6 +59,10 @@ describe("scopeMessageLabels", () => {
     {
       desc: "tool event message_id",
       events: [toolEvent("t1", "m1")],
+    },
+    {
+      desc: "message event's message",
+      events: [testMessageEvent({ message: testUserMessage({ id: "m1" }) })],
     },
   ])("keeps labels for a $desc, drops absent ones", ({ events }) => {
     expect(scopeMessageLabels(events, { m1: "A", absent: "B" })).toEqual({

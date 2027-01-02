@@ -49,6 +49,7 @@ export const removeStepSpanNameVisitor = (name: string) => {
 export const outlineFilterVisitors = () => [
   removeNodeVisitor("logger"),
   removeNodeVisitor("info"),
+  removeNodeVisitor("message"),
   removeNodeVisitor("communication"),
   removeNodeVisitor("swarm"),
   removeNodeVisitor("state"),
@@ -134,6 +135,7 @@ export const makeTurns = (eventNodes: EventNode[]): EventNode[] => {
   const kTurnPassthroughEvents = new Set([
     "logger",
     "info",
+    "message",
     "communication",
     "swarm",
   ]);

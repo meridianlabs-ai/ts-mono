@@ -6,6 +6,7 @@ import {
   testAssistantMessage,
   testChatCompletionChoice,
   testInfoEvent,
+  testMessageEvent,
   testModelEvent,
   testModelOutput,
   testSystemMessage,
@@ -315,6 +316,15 @@ describe("findAllMatches: what model call and tool panels draw", () => {
     const events = [first, second];
     expect(matchedEvents(events, "persimmon")).toEqual(["m1"]);
     expect(matchedEvents(events, "quince")).toEqual(["m2"]);
+  });
+
+  it("counts a message event's tool call, which its panel always draws", () => {
+    const message = testMessageEvent({ uuid: "m1", message: step });
+    expect(matchedEvents([message], "persimmon")).toEqual(["m1"]);
+    expect(matchedEvents([message, toolRun], "persimmon")).toEqual([
+      "m1",
+      "t1",
+    ]);
   });
 
   it("skips a tool event's argument name, which its panel doesn't draw", () => {

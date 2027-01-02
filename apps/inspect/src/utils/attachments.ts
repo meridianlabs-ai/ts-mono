@@ -256,6 +256,8 @@ const eventWalks: Readonly<Record<string, Walk>> = {
   subtask: fields({ events: nestedEvents }),
   // walk_tool_event
   tool: fields({ arguments: json, result: toolResult, events: nestedEvents }),
+  // walk_message_event
+  message: fields({ message }),
   // walk_info_event
   info: fields({ data: json }),
   // walk_communication_event
