@@ -1187,6 +1187,68 @@ describe("normalizeEvalSample invalidation", () => {
     });
   });
 
+  it.each([
+    ["null", null],
+    ["a string", "x"],
+    ["an array", ["x"]],
+  ])("replaces metadata that is %s with an empty record", (_, metadata) => {
+    const sample = normalizeEvalSample({
+      id: 1,
+      epoch: 1,
+      invalidation: { author: "me", timestamp: "t", reason: "r", metadata },
+    });
+    expect(sample.invalidation).toEqual({
+      author: "me",
+      timestamp: "t",
+      reason: "r",
+      metadata: {},
+    });
+  });
+
+  it("keeps well-formed provenance fields", () => {
+    const sample = normalizeEvalSample({
+      id: 1,
+      epoch: 1,
+      invalidation: {
+        author: "me",
+        timestamp: "2026-01-01T00:00:00Z",
+        reason: "leaked",
+        metadata: { k: "v" },
+      },
+    });
+    expect(sample.invalidation).toEqual({
+      author: "me",
+      timestamp: "2026-01-01T00:00:00Z",
+      reason: "leaked",
+      metadata: { k: "v" },
+    });
+  });
+
+  it.each([
+    ["author", null],
+    ["author", 42],
+    ["timestamp", null],
+    ["timestamp", 42],
+  ])(
+    "replaces %s %s with an empty string, keeping the rest",
+    (field, value) => {
+      // A fresh record per call, so the expected value shares no objects
+      // with the input that the normalizer could change in place.
+      const valid = () => ({
+        author: "me",
+        timestamp: "t",
+        reason: "r",
+        metadata: { k: "v" },
+      });
+      const sample = normalizeEvalSample({
+        id: 1,
+        epoch: 1,
+        invalidation: { ...valid(), [field]: value },
+      });
+      expect(sample.invalidation).toEqual({ ...valid(), [field]: "" });
+    }
+  );
+
   it("drops an invalidation that isn't an object", () => {
     expect(
       normalizeEvalSample({ id: 1, epoch: 1, invalidation: true }).invalidation
