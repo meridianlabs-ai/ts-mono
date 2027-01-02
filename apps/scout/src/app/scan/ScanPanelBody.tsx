@@ -16,6 +16,7 @@ import { Status } from "../../types/api-types";
 import { useSelectedScanDataframe } from "../hooks/useSelectedScanDataframe";
 import { useSelectedScanner } from "../hooks/useSelectedScanner";
 import { useVisibleScannerResults } from "../hooks/useVisibleScannerResults";
+import { releaseClickFocus } from "../utils/clickFocus";
 
 import { ScanInfo } from "./info/ScanInfo";
 import { DataframeGridApiProvider } from "./scanners/dataframe/DataframeGridApiContext";
@@ -161,8 +162,9 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
             label: kSegmentDataframe,
           },
         ]}
-        onSegmentChange={(segmentId: string) => {
+        onSegmentChange={(segmentId, _index, e) => {
           setSelectedResultsView(segmentId);
+          releaseClickFocus(e);
         }}
       />
     );
@@ -182,8 +184,9 @@ export const ScanPanelBody: React.FC<{ selectedScan: Status }> = ({
           id={kTabIdScans}
           selected={selectedTab === kTabIdScans}
           title="Results"
-          onSelected={() => {
+          onSelected={(e) => {
             handleTabChange(kTabIdScans);
+            releaseClickFocus(e);
           }}
         >
           <ScannerPanel

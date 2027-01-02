@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FC, useCallback } from "react";
+import { FC, MouseEvent, useCallback } from "react";
 
 import { Icon, IconName } from "../icons";
 
@@ -22,7 +22,11 @@ export interface SegmentedControlProps {
   id?: string;
   segments: Segment[];
   selectedId: string;
-  onSegmentChange: (segmentId: string, index: number) => void;
+  onSegmentChange: (
+    segmentId: string,
+    index: number,
+    e: MouseEvent<HTMLElement>
+  ) => void;
   /**
    * Render icon-only segments. The label still flows to `aria-label` /
    * `title` so screen readers and tooltips work, but the visible
@@ -40,8 +44,8 @@ export const SegmentedControl: FC<SegmentedControlProps> = ({
   compact = false,
 }) => {
   const handleSegmentClick = useCallback(
-    (segmentId: string, index: number) => {
-      onSegmentChange(segmentId, index);
+    (segmentId: string, index: number, e: MouseEvent<HTMLElement>) => {
+      onSegmentChange(segmentId, index, e);
     },
     [onSegmentChange]
   );
@@ -70,8 +74,8 @@ export const SegmentedControl: FC<SegmentedControlProps> = ({
             key={segment.id}
             href={href}
             className={className}
-            onClick={inAppLinkClick(() =>
-              handleSegmentClick(segment.id, index)
+            onClick={inAppLinkClick((e) =>
+              handleSegmentClick(segment.id, index, e)
             )}
             aria-current={selected ? "page" : undefined}
             aria-label={compact ? segment.label : undefined}
@@ -84,7 +88,7 @@ export const SegmentedControl: FC<SegmentedControlProps> = ({
             type="button"
             key={segment.id}
             className={className}
-            onClick={() => handleSegmentClick(segment.id, index)}
+            onClick={(e) => handleSegmentClick(segment.id, index, e)}
             disabled={segment.disabled}
             aria-pressed={selected}
             aria-label={compact ? segment.label : undefined}

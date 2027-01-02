@@ -13,7 +13,7 @@ import {
 import { openRouteInNewTab } from "@tsmono/react/routing";
 import { VirtualList } from "@tsmono/react/virtual";
 import type { VirtualListHandle } from "@tsmono/react/virtual";
-import { isRecord, valueAsString } from "@tsmono/util";
+import { isEditableTarget, isRecord, valueAsString } from "@tsmono/util";
 
 import { useLoggingNavigate } from "../../../../debugging/navigationDebugging";
 import { scanResultRoute } from "../../../../router/url";
@@ -143,27 +143,23 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
     document,
     "keydown",
     (e) => {
-      // Don't handle keyboard events if focus is on an input, textarea, or select element
+      // Keys typed into a field stay with it.
       const activeElement = document.activeElement;
-      const isInputFocused =
-        activeElement &&
-        (activeElement.tagName === "INPUT" ||
-          activeElement.tagName === "TEXTAREA" ||
-          activeElement.tagName === "SELECT");
-
-      if (!isInputFocused) {
-        // A button in the list itself: a column header's sort.
-        const listButton =
-          e.target instanceof HTMLButtonElement && scroller?.contains(e.target)
-            ? e.target
-            : null;
+      if (!isEditableTarget(activeElement)) {
+        // Plain Enter belongs to the focused control, or the list on pane or body.
+        const listOwnsEnter =
+          !activeElement ||
+          activeElement === document.body ||
+          activeElement === scroller;
         const step = (identifier: string | undefined) => {
+          // An arrow, even at an edge, hands the pane focus so Enter opens it.
+          if (!listOwnsEnter && selectedId) {
+            scroller?.focus({ preventScroll: true });
+          }
           if (!identifier) return;
           e.preventDefault();
           // Against the stored pick, so a key that picks the fallback keeps it.
           if (identifier === selectedScanResult) return;
-          // Stepping off a header hands focus to the pane, so Enter opens the result.
-          if (listButton) scroller?.focus({ preventScroll: true });
           setSelectedScanResult(identifier);
         };
         const jump = e.metaKey || e.ctrlKey;
@@ -185,11 +181,10 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
                 ? filteredSummaries[currentIndex + 1]?.identifier
                 : undefined
           );
-        } else if (e.key === "Enter") {
-          // Cmd/Ctrl+Enter still opens the result in a new tab.
-          if (listButton && !(e.metaKey || e.ctrlKey)) return;
+        } else if (e.key === "Enter" && (listOwnsEnter || jump)) {
+          // Cmd/Ctrl+Enter opens the selection in a new tab from anywhere.
           e.preventDefault();
-          handleEnter(e.metaKey || e.ctrlKey);
+          handleEnter(jump);
         }
       }
     },
@@ -262,7 +257,7 @@ export const ScannerResultsList: FC<ScannerResultsListProps> = ({
   return (
     <div
       ref={setScroller}
-      // Focusable, to take focus from a sort header after a mouse sort or a step.
+      // Focusable, to take focus after a mouse sort or an arrow step.
       tabIndex={-1}
       className={clsx(styles.container)}
       // Find reads this to keep matches out from under the sticky header.

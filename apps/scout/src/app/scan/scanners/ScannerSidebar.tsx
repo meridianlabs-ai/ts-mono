@@ -11,6 +11,7 @@ import { formatPercent, formatPrettyDecimal, getOwn } from "@tsmono/util";
 import { updateScannerParam } from "../../../router/url";
 import { Status, ValidationResults } from "../../../types/api-types";
 import { useSelectedScanner } from "../../hooks/useSelectedScanner";
+import { releaseClickFocus } from "../../utils/clickFocus";
 
 import styles from "./ScannerSidebar.module.css";
 
@@ -64,8 +65,9 @@ const ScanResultsRow: FC<{ index: number; entry: ScanResultsOutlineEntry }> = ({
       )}
       key={index}
       aria-current={selectedScanner === entry.title ? "true" : undefined}
-      onClick={() => {
+      onClick={(e) => {
         handleClick(entry.title);
+        releaseClickFocus(e);
       }}
     >
       <div className={clsx(styles.titleBlock)}>
