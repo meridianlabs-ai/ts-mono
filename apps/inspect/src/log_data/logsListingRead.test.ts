@@ -14,16 +14,17 @@ import {
   testEvalResults,
   testEvalScore,
 } from "@tsmono/inspect-common/testing";
-import { isRecord } from "@tsmono/util";
+import { expectDefined, isRecord } from "@tsmono/util";
 
 import { applyListingQuery } from "../app/log-list/listing/applyListingQuery";
 import { createListingPlan } from "../app/log-list/listing/planner";
 import type { Log, LogPreview } from "../client/api/types";
 import { DB_NAME } from "../client/database/schema";
 import { OpenDatabase } from "../client/database/service";
+import { startTestApp } from "../test/testApp";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
-import { fetchEngine } from "./fetchEngine";
+import { engineFor, releaseEngine } from "./engineSession";
 import { computeLogsWithRetried, type LogListingRow } from "./logListing";
 import { applyListing, writeDetails } from "./logsContent";
 import {
@@ -182,11 +183,13 @@ describe("readLogsOverview", () => {
   let databaseService: OpenDatabase;
 
   beforeEach(async () => {
+    startTestApp({ logDir: "/test/logs", singleFileMode: false });
     databaseService = await acquireDatabase();
   });
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    releaseEngine();
     await releaseDatabase();
     await Dexie.delete(DB_NAME);
   });
@@ -310,9 +313,22 @@ describe("readLogsOverview", () => {
     expect(overview.hasSampleLimits).toBe(false);
   });
 
+  test("reads a dir the config has left as not synced, without an error", async () => {
+    startTestApp({ logDir: "/elsewhere", singleFileMode: false });
+
+    const overview = await readLogsOverview("/test/logs", {
+      showRetriedLogs: false,
+      isCandidate: () => true,
+    });
+
+    expect(overview.synced).toBe(false);
+  });
+
   test("says whether the session had synced when its scan began", async () => {
     const view = { showRetriedLogs: false, isCandidate: () => true };
-    const synced = vi.spyOn(fetchEngine, "synced").mockReturnValue(false);
+    const synced = vi
+      .spyOn(expectDefined(engineFor("/test/logs"), "engine"), "synced")
+      .mockReturnValue(false);
 
     const beganBefore = readLogsOverview("/test/logs", view);
     synced.mockReturnValue(true);

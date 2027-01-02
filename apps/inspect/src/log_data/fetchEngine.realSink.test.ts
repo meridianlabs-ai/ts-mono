@@ -41,15 +41,28 @@ const listingServer = (initial: LogHandle[]) => {
 };
 
 let db: OpenDatabase;
-let engine: FetchEngine;
+const engines: FetchEngine[] = [];
+
+/** A session's engine over the real database, and the real sink unless given one. */
+const startEngine = (
+  api: ClientAPI,
+  logDir: string,
+  sink = createLogsContentSink(() => Promise.resolve(db), logDir)
+): FetchEngine => {
+  const engine = new FetchEngine(
+    { api, database: db, sink, logDir },
+    { flushDelayMs: 0, statsDelayMs: 0 }
+  );
+  engines.push(engine);
+  return engine;
+};
 
 beforeEach(async () => {
   db = await OpenDatabase.open();
-  engine = new FetchEngine({ flushDelayMs: 0, statsDelayMs: 0 });
 });
 
 afterEach(async () => {
-  engine.stop();
+  engines.splice(0).forEach((engine) => engine.stop());
   queryClient.clear();
   db.close();
   await Dexie.delete(DB_NAME);
@@ -65,15 +78,9 @@ describe("FetchEngine against the real sink", () => {
       kept,
       { name: "/logs/b.eval", mtime: 20 },
     ]);
-    const session = () =>
-      engine.start({
-        api,
-        database: db,
-        sink: createLogsContentSink(db, logDir),
-        logDir,
-      });
+    const session = () => startEngine(api, logDir);
 
-    await session();
+    let engine = session();
     await syncListing(api, engine);
     const headerTask = details(kept.name).eval.task;
     await vi.waitFor(async () =>
@@ -85,16 +92,13 @@ describe("FetchEngine against the real sink", () => {
     // `mv` keeps the mtime, so neither the count nor the newest mtime moves.
     dir.files = [kept, { name: "/logs/archive/b.eval", mtime: 20 }];
 
-    await session();
+    engine = session();
     await syncListing(api, engine);
 
     const expected = ["/logs/a.eval", "/logs/archive/b.eval"];
-    expect(
-      engine
-        .listing()
-        .map((row) => row.name)
-        .sort()
-    ).toEqual(expected);
+    expect((await engine.listing()).map((row) => row.name).sort()).toEqual(
+      expected
+    );
     const stored = await db.readLogs({ prefix: logDir });
     expect(stored?.map((row) => row.name).sort()).toEqual(expected);
     // The unchanged log keeps what its header said.
@@ -112,20 +116,14 @@ describe("FetchEngine against the real sink", () => {
       kept,
       { name: "/logs/b.eval", mtime: 20 },
     ]);
-    const session = () =>
-      engine.start({
-        api,
-        database: db,
-        sink: createLogsContentSink(db, logDir),
-        logDir,
-      });
-    await session();
+    const session = () => startEngine(api, logDir);
+    let engine = session();
     await syncListing(api, engine);
     engine.stop();
     queryClient.clear();
     // A full listing, as a new session's first sync gets: one gone, one new.
     dir.files = [kept, { name: "/logs/c.eval", mtime: 30 }];
-    await session();
+    engine = session();
     const reads: Promise<number>[] = [];
     const stop = db.onLogRowsChanged(() => {
       reads.push(
@@ -177,12 +175,7 @@ describe("FetchEngine against the real sink", () => {
       }
       return readLogs(scope);
     });
-    await engine.start({
-      api,
-      database: db,
-      sink: createLogsContentSink(db, logDir),
-      logDir,
-    });
+    const engine = startEngine(api, logDir);
     await syncListing(api, engine);
     await vi.waitFor(() => expect(reads).toHaveLength(1));
 
@@ -204,12 +197,7 @@ describe("FetchEngine against the real sink", () => {
     const logDir = "/logs";
     const kept = { name: "/logs/a.eval", mtime: 10, task: "from-file-name" };
     const { dir, api } = listingServer([kept]);
-    await engine.start({
-      api,
-      database: db,
-      sink: createLogsContentSink(db, logDir),
-      logDir,
-    });
+    const engine = startEngine(api, logDir);
     await syncListing(api, engine);
     const headerTask = details(kept.name).eval.task;
     await vi.waitFor(async () =>
@@ -256,22 +244,17 @@ describe("FetchEngine against the real sink", () => {
           )
         ),
     });
-    const sink = createLogsContentSink(db, logDir);
+    const sink = createLogsContentSink(() => Promise.resolve(db), logDir);
     const written: string[] = [];
     const writes: Promise<unknown>[] = [];
-    await engine.start({
-      api,
-      database: db,
-      sink: {
-        ...sink,
-        writeDetails: (payloads) => {
-          written.push(...Object.values(payloads).map((d) => d.eval.task));
-          const write = sink.writeDetails(payloads);
-          writes.push(write);
-          return write;
-        },
+    const engine = startEngine(api, logDir, {
+      ...sink,
+      writeDetails: (payloads) => {
+        written.push(...Object.values(payloads).map((d) => d.eval.task));
+        const write = sink.writeDetails(payloads);
+        writes.push(write);
+        return write;
       },
-      logDir,
     });
 
     await syncListing(api, engine);

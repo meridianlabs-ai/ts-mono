@@ -1,5 +1,6 @@
 import { createLogger } from "@tsmono/util";
 
+import { getAppConfig } from "../app_config";
 import { OpenDatabase } from "../client/database";
 
 import {
@@ -15,20 +16,11 @@ let current: OpenDatabase | null = null;
 let stopListening: (() => void) | undefined;
 let opening: Promise<OpenDatabase> | null = null;
 
-const awaitedOpen = () => {
-  let announce: (db: OpenDatabase) => void = () => {};
-  const database = new Promise<OpenDatabase>((resolve) => {
-    announce = resolve;
-  });
-  return { database, announce };
-};
-let opened = awaitedOpen();
-
 /**
  * Open the app database once and share the handle; concurrent callers
  * coalesce onto the in-flight open, and a failed open clears it so the next
- * acquisition retries (activation relies on this — see `engineReady`).
- * The first acquisition decides where the session's database lives.
+ * acquisition retries. The first acquisition decides where the session's
+ * database lives.
  */
 export async function acquireDatabase(
   { inMemory }: { inMemory: boolean } = { inMemory: false }
@@ -44,7 +36,6 @@ export async function acquireDatabase(
     (db) => {
       current = db;
       opening = null;
-      opened.announce(db);
       const stops = [
         db.onLogRowsChanged(logRowsChanged),
         db.onSampleSummariesChanged(sampleRowsChanged),
@@ -75,11 +66,12 @@ export async function acquireDatabase(
 }
 
 /**
- * The session's database, once activation has opened it. Readers wait here
- * and never open one themselves: only activation knows where the session's
- * database lives. A failed open leaves them waiting for the retry.
+ * The session's database, opened at the first ask: in memory for a
+ * single-file session, IndexedDB otherwise. What the engine and every reader
+ * below the config gate use.
  */
-export const sessionDatabase = (): Promise<OpenDatabase> => opened.database;
+export const sessionDatabase = async (): Promise<OpenDatabase> =>
+  current ?? acquireDatabase({ inMemory: getAppConfig().singleFileMode });
 
 /**
  * Close and forget the shared handle, so the next `acquireDatabase` opens a
@@ -94,5 +86,4 @@ export const releaseDatabase = async (): Promise<void> => {
   db?.close();
   current = null;
   opening = null;
-  opened = awaitedOpen();
 };

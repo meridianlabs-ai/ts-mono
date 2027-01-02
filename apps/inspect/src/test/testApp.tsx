@@ -10,7 +10,7 @@ import { AppProviders } from "../app/AppProviders";
 import { CurrentSelectionProvider } from "../app/routing/currentSelection";
 import { testClientAPI } from "../client/api/testClientApi";
 import { DB_NAME } from "../client/database";
-import { FetchEngineController, releaseDatabase } from "../log_data";
+import { releaseDatabase, releaseEngine } from "../log_data";
 import { queryClient } from "../state/queryClient";
 import { initializeStore } from "../state/store";
 
@@ -42,10 +42,10 @@ export const startTestApp = (overrides: Partial<AppConfig> = {}): AppConfig => {
   return config;
 };
 
-/** Drop everything the viewer cached or stored: the query cache, the
- *  shared database handle, and the database. Unmount first (`cleanup()`):
- *  that stops the fetch engine. */
+/** Drop everything the viewer cached or stored: the fetch engine, the query
+ *  cache, the shared database handle, and the database. */
 export const stopTestApp = async (): Promise<void> => {
+  releaseEngine();
   queryClient.clear();
   await releaseDatabase();
   await Dexie.delete(DB_NAME);
@@ -53,15 +53,14 @@ export const stopTestApp = async (): Promise<void> => {
 
 /**
  * What the app renders below the config gate, for a subtree under test: the
- * query client, the fetch engine, and — given a `path` — a router at that
- * path with the route-derived selection.
+ * query client and — given a `path` — a router at that path with the
+ * route-derived selection.
  */
 export const TestApp: FC<{ path?: string; children: ReactNode }> = ({
   path,
   children,
 }) => (
   <QueryClientProvider client={queryClient}>
-    <FetchEngineController />
     <AppProviders>
       {path === undefined ? (
         children

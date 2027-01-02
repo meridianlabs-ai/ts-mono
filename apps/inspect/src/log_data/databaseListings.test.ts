@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DB_NAME } from "../client/database/schema";
 import { OpenDatabase } from "../client/database/service";
 import { queryClient } from "../state/queryClient";
+import { startTestApp } from "../test/testApp";
 
 import { acquireDatabase, releaseDatabase } from "./databaseInstance";
 import {
@@ -300,7 +301,7 @@ describe("a mounted log list", () => {
   test("never shows a sync's deletes without its inserts", async () => {
     // Two logs, one replaced: a list that saw the delete alone would count
     // one log, which the index route treats as "open it".
-    const sink = createLogsContentSink(db, logDir);
+    const sink = createLogsContentSink(() => Promise.resolve(db), logDir);
     const [kept, gone] = [handles[0], handles[1]];
     await sink.applyListing(
       listingChange({ deleted: handles.slice(2).map((handle) => handle.name) })
@@ -358,11 +359,10 @@ describe("a mounted log list", () => {
     unmount();
   });
 
-  test("shows a session's stored rows when it was mounted before the database opened", async () => {
+  test("shows a session's stored rows when its read is what opens the database", async () => {
     await releaseDatabase();
+    startTestApp({ logDir, singleFileMode: false });
     const { rows, unmount } = mountListing();
-
-    db = await acquireDatabase();
 
     await vi.waitFor(() => expect(rows.at(-1)).toBe(names.length));
     unmount();

@@ -18,9 +18,8 @@ const apiWith = (response: LogFilesResponse): ClientAPI =>
 const targetWith = (local: LogHandle[], synced = true) => {
   const applied: ListingUpdate[] = [];
   const target: ListingTarget = {
-    listing: () => local,
+    listing: () => Promise.resolve(local),
     synced: () => synced,
-    epoch: () => 7,
     applyListing: (update) => {
       applied.push(update);
       return Promise.resolve(update.listing);
@@ -46,7 +45,6 @@ describe("syncListing", () => {
         deleted: [],
         complete: true,
         persistListing: true,
-        epoch: 7,
       },
     ]);
   });
@@ -111,7 +109,6 @@ describe("syncListing", () => {
         deleted: ["b.eval"],
         complete: true,
         persistListing: true,
-        epoch: 7,
       },
     ]);
   });
@@ -134,7 +131,6 @@ describe("syncListing", () => {
         invalidated: [],
         deleted: [],
         persistListing: false,
-        epoch: 7,
       },
     ]);
   });

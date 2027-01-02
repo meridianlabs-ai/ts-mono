@@ -48,7 +48,7 @@ pending samples, completion handoff, invalidation, and recovery.
 - App/bootstrap configuration: `apps/inspect/src/app_config/` and composition
   in `apps/inspect/src/app/App.tsx`.
 - Acquisition owner: `apps/inspect/src/log_data/`, especially
-  `FetchEngineController.tsx`, `replicationControl.ts`, `fetchEngine.ts`,
+  `engineSession.ts`, `fetchEngine.ts`,
   `listingSync.ts`, `sampleData.ts`, `sampleStream.ts`, `pendingSamples.ts`,
   `sampleMessages.ts`, and `imperativeLogData.ts`.
 - Transport/normalization: `apps/inspect/src/client/api/`,

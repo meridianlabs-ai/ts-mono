@@ -288,7 +288,7 @@ single-file session has always shown (the default scorer is the first one
 met).
 `MemoryDatabase` returns its stored records without copying them, so
 nothing may change a record in place. A single-file session's fetch engine
-is started without the database, having nothing from an earlier visit to
+is made without the database, having nothing from an earlier visit to
 read through to; the sink writes to it and the listings read it.
 With no listing sync to prune it, the in-memory database drops a log once
 the query cache no longer holds that log's entry

@@ -1,5 +1,6 @@
-import { fetchEngine } from "./fetchEngine";
-import { fetchLog } from "./replicationControl";
+import { getAppConfig } from "../app_config";
+
+import { engineFor, fetchLog } from "./engineSession";
 import { invalidateLogListing } from "./useLogsSync";
 
 /**
@@ -7,8 +8,8 @@ import { invalidateLogListing } from "./useLogsSync";
  * set of non-hook entry points consumed outside `log_data`. Membership test:
  * a verb belongs here iff a human or external event issues it (*invalidate*
  * verbs, user commands); a verb another layer needs to run a mechanism is a
- * mis-homed mechanism. There is no *initialize* verb — the subsystem wires
- * itself lazily on first activation, reading the api from app_config.
+ * mis-homed mechanism. There is no *initialize* verb — the subsystem makes
+ * a dir's engine at its first use, reading the api from app_config.
  * Everything else consumers do is declarative hook subscription (see
  * apps/inspect/design/domain-ownership.md). Every verb is fire-and-forget —
  * consequences are observed through the data hooks, never awaited. Growing
@@ -37,7 +38,7 @@ export const imperativeLogData: ImperativeLogData = {
   },
   invalidateLogListing,
   clearData: () => {
-    fetchEngine.clearData();
+    engineFor(getAppConfig().logDir)?.clearData();
     invalidateLogListing();
   },
 };

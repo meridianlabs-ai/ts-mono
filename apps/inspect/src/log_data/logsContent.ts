@@ -276,15 +276,16 @@ export const clearAll = async (
 
 /**
  * The seam as a fetch-engine sink: the write surface bound to a directory and
- * its database. Built at the composition root so the engine stays
- * framework-free (it sees callbacks, not this react-query-backed module).
+ * its database, which each write waits on `open` for. Built at the
+ * composition root so the engine stays framework-free (it sees callbacks,
+ * not this react-query-backed module).
  */
 export const createLogsContentSink = (
-  db: OpenDatabase,
+  open: () => Promise<OpenDatabase>,
   logDir: string
 ): LogsContentSink => ({
-  applyListing: (change) => applyListing(db, logDir, change),
-  writePreviews: (previews) => db.writeLogPreviews(previews),
-  writeDetails: (details) => writeDetails(db, logDir, details),
-  clearAll: () => clearAll(db, logDir),
+  applyListing: async (change) => applyListing(await open(), logDir, change),
+  writePreviews: async (previews) => (await open()).writeLogPreviews(previews),
+  writeDetails: async (details) => writeDetails(await open(), logDir, details),
+  clearAll: async () => clearAll(await open(), logDir),
 });

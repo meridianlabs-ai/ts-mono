@@ -388,7 +388,10 @@ describe("the keyed writes", () => {
   test("the sink stores the previews the engine hands it", async () => {
     const name = "file:///logs/a.eval";
 
-    await createLogsContentSink(db, "file:///logs").writePreviews({
+    await createLogsContentSink(
+      () => Promise.resolve(db),
+      "file:///logs"
+    ).writePreviews({
       [name]: testLogPreview(),
     });
 

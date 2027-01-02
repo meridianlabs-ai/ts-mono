@@ -155,9 +155,10 @@ export {
   scorerMapsEqual,
   scorerMetricKey,
 } from "./scoreSchema";
-export { FetchEngineController } from "./FetchEngineController";
 export { useDatabaseStats, useLastSyncedAt } from "./useFetchEngineStatus";
 export { useLogsSync } from "./useLogsSync";
 // Test teardown only: tests reuse one module instance across cases, so they
-// release the shared database handle between them. The app never does.
+// release the shared database handle and the engine between them. The app
+// never does.
 export { releaseDatabase } from "./databaseInstance";
+export { releaseEngine } from "./engineSession";
