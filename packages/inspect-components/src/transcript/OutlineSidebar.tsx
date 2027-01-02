@@ -17,6 +17,7 @@ import {
 import { StickyScroll } from "@tsmono/react/components";
 import { Icon } from "@tsmono/react/icons";
 
+import { usePendingOutlineLink } from "./hooks/usePendingOutlineLink";
 import { TranscriptOutline } from "./outline/TranscriptOutline";
 import {
   outlineCollapseState,
@@ -64,6 +65,10 @@ export interface OutlineSidebarProps {
   offsetTop: number;
   collapseState?: TranscriptCollapseState;
   getEventUrl?: (eventId: string) => string | undefined;
+  /** The deep-linked event, selected like an outline click when it changes. */
+  linkedEventId?: string | null;
+  /** Maps an event to the transcript row that renders it inline, if any. */
+  rowEventId?: (eventId: string) => string;
 }
 
 export const OutlineSidebar: FC<OutlineSidebarProps> = ({
@@ -81,6 +86,8 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
   offsetTop,
   collapseState,
   getEventUrl,
+  linkedEventId,
+  rowEventId,
 }) => {
   // Capture the outline's own scroll container (the StickyScroll div, which
   // has overflow-y:auto) into state so the outline's virtual list can use it
@@ -92,6 +99,10 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
     null
   );
   const { scrollRef: externalScrollRef } = outline;
+  const { pendingLinkId, onLinkSelected } = usePendingOutlineLink(
+    linkedEventId,
+    !!outline.collapsed
+  );
   const handleOutlineScrollRef = useCallback(
     (el: HTMLDivElement | null) => {
       setOutlineScrollEl(el);
@@ -153,6 +164,9 @@ export const OutlineSidebar: FC<OutlineSidebarProps> = ({
               collapse={collapse}
               selectedOutlineId={outline.selectedId}
               setSelectedOutlineId={outline.setSelectedId}
+              linkedEventId={pendingLinkId}
+              onLinkSelected={onLinkSelected}
+              rowEventId={rowEventId}
               getEventUrl={getEventUrl}
               renderLink={outline.renderLink}
               onNavigateToEvent={outline.onNavigateToEvent}

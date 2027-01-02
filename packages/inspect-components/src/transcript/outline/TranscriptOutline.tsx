@@ -69,6 +69,12 @@ interface TranscriptOutlineProps {
   selectedOutlineId?: string | null;
   /** Set the selected outline node ID. */
   setSelectedOutlineId?: (id: string) => void;
+  /** The deep-linked event, selected like an outline click when it changes. */
+  linkedEventId?: string | null;
+  /** Called once the linked event is selected. */
+  onLinkSelected?: (id: string) => void;
+  /** Maps an event to the transcript row that renders it inline, if any. */
+  rowEventId?: (eventId: string) => string;
   /** Optional custom link renderer for deep linking (replaces react-router Link). */
   renderLink?: (url: string, children: React.ReactNode) => React.ReactNode;
 }
@@ -119,6 +125,9 @@ export const TranscriptOutline: FC<TranscriptOutlineProps> = ({
   collapse,
   selectedOutlineId,
   setSelectedOutlineId,
+  linkedEventId,
+  onLinkSelected,
+  rowEventId,
   renderLink,
 }) => {
   const id = kTranscriptOutlineListKey;
@@ -145,6 +154,9 @@ export const TranscriptOutline: FC<TranscriptOutlineProps> = ({
     scrollRef,
     scrollTrackOffset,
     setSelectedOutlineId,
+    linkedEventId,
+    onLinkSelected,
+    rowEventId,
   });
 
   const hasOutlineNodes = outlineNodeList.length > 0;
