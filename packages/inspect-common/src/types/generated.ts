@@ -2703,8 +2703,8 @@ export interface components {
             op: "remove" | "add" | "replace" | "move" | "test" | "copy";
             /** Path */
             path: string;
-            replaced: components["schemas"]["JsonValue"];
-            value: components["schemas"]["JsonValue"];
+            replaced?: components["schemas"]["JsonValue"] | null;
+            value?: components["schemas"]["JsonValue"] | null;
         };
         JsonValue: JsonValue;
         /**
