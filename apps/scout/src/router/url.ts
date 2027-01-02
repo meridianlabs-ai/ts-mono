@@ -17,8 +17,8 @@ export const kTranscriptDetailRouteUrlPattern =
 export const kTranscriptEventDetailRoute =
   "/transcripts/:transcriptsDir/:transcriptId/event";
 
-// Regex pattern for valid scan IDs (22 characters: alphanumeric, underscore, dot, or dash)
-export const kScanIdPattern = /scan_id=[a-zA-Z0-9_.-]{22}$/;
+// Online scans use caller-supplied eval set IDs, which can be any length.
+export const kScanIdPattern = /(?:^|\/)scan_id=[^/]+$/;
 
 // Query parameter constants
 export const kScannerQueryParam = "scanner";
@@ -132,17 +132,8 @@ export const transcriptEventDetailRoute = (
   return `/transcripts/${encodedDir}/${transcriptId}/event?event=${encodeURIComponent(eventId)}`;
 };
 
-/**
- * Validates if a path matches the scan_id pattern.
- * The path must end with scan_id=[22 characters of alphanumeric, underscore, dot, or dash]
- *
- * @param path - The path to validate
- * @returns true if the path is valid, false otherwise
- */
-export const isValidScanPath = (path: string): boolean => {
-  path = path.startsWith("/") ? path : "/" + path;
-  return kScanIdPattern.test(path);
-};
+export const isValidScanPath = (path: string): boolean =>
+  kScanIdPattern.test(path);
 
 export const isValidTranscriptPath = (path: string): boolean => {
   return kTranscriptDetailRouteUrlPattern.test(path);
@@ -204,36 +195,21 @@ export const parseScanParams = (
     : { scansDir, relativePath, scanPath, scanResultUuid };
 };
 
-// Extracts the scanPath and scanResultUuid from a full path.
-// const { scanPath, scanResultUuid } = parseScanResultPath("old_scans/scan_id=3oUGqQCpPQ9WSNPV4oy7Fe/8B90F1605892");
-//   scanPath: "old_scans/scan_id=3oUGqQCpPQ9WSNPV4oy7Fe"
-//   scanResultUuid: "8B90F1605892"
-//
 export const parseScanResultPath = (
   fullPath: string
 ): { scanPath: string; scanResultUuid?: string } => {
-  // Find the scan_id pattern in the path
-  const scanIdMatch = fullPath.match(/scan_id=[a-zA-Z0-9_.-]{22}/);
-
-  if (!scanIdMatch || scanIdMatch.index === undefined) {
-    // No valid scan_id found
+  const separator = fullPath.lastIndexOf("/");
+  if (separator < 0 || isValidScanPath(fullPath)) {
     return { scanPath: fullPath };
   }
 
-  // Extract everything up to and including the scan_id
-  const scanIdEndIndex = scanIdMatch.index + scanIdMatch[0].length;
-  const scanPath = fullPath.slice(0, scanIdEndIndex);
-  const remainingPath = fullPath.slice(scanIdEndIndex);
-
-  // Check if there's a scan result UUID after the scan_id
-  if (remainingPath && remainingPath.length > 1) {
-    const scanResultUuid = remainingPath.startsWith("/")
-      ? remainingPath.slice(1)
-      : remainingPath;
-    return { scanPath, scanResultUuid };
+  const scanPath = fullPath.slice(0, separator);
+  if (!isValidScanPath(scanPath)) {
+    return { scanPath: fullPath };
   }
 
-  return { scanPath };
+  const scanResultUuid = fullPath.slice(separator + 1);
+  return scanResultUuid ? { scanPath, scanResultUuid } : { scanPath };
 };
 
 // Updates the scanner parameter in URL search params.

@@ -18,7 +18,7 @@ import {
 } from "./fixtures/test-data";
 
 const SCANS_DIR = "/home/test/project/.scans";
-const SCAN_ID = "aBcDeFgHiJkLmNoPqRsTuV";
+const SCAN_ID = "online-scan-check-zy4zq8m2k7x1p9wd";
 const SCAN_LOCATION = `${SCANS_DIR}/scan_id=${SCAN_ID}`;
 const SCAN_RELATIVE_PATH = `scan_id=${SCAN_ID}`;
 
