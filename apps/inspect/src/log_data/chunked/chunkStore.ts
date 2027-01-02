@@ -174,6 +174,17 @@ export class SequenceReader<T> {
         .then((bytes) => {
           // jsonParse: chunks can hold NaN/Infinity constants, which strict JSON.parse rejects
           const items = jsonParse<T[]>(decoder.decode(bytes));
+          if (!Array.isArray(items)) {
+            throw new Error(
+              `Invalid chunked sample: ${name} must contain an array`
+            );
+          }
+          const end = this.starts[chunkIdx + 1] ?? this.count;
+          if (end !== undefined && items.length !== end - start) {
+            throw new Error(
+              `Invalid chunked sample: ${name} length disagrees with its sequence bounds`
+            );
+          }
           log.debug(`parse ${name}: ${items.length} items`);
           return items;
         })

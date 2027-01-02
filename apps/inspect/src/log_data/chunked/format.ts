@@ -73,6 +73,7 @@ export const classifySampleShape = (
  * Chunk start indexes for a sequence, recovered from central-directory
  * entry names. Ascending; empty sequences have no chunk entries at all.
  * Non-numeric stems are skipped (`events/` also holds `stats.json`).
+ * Throws on an unsafe or duplicate start, or a first start other than 0.
  */
 export const sequenceChunkStarts = (
   entryNames: ReadonlySet<string>,
@@ -86,11 +87,26 @@ export const sequenceChunkStarts = (
     if (name.startsWith(prefix) && name.endsWith(".json")) {
       const stem = name.slice(prefix.length, -".json".length);
       if (/^\d+$/.test(stem)) {
-        starts.push(Number(stem));
+        const start = Number(stem);
+        if (!Number.isSafeInteger(start)) {
+          throw new Error(
+            `Invalid chunked sample: unsafe chunk start in ${name}`
+          );
+        }
+        starts.push(start);
       }
     }
   }
-  return starts.sort((a, b) => a - b);
+  starts.sort((a, b) => a - b);
+  if (starts.length > 0 && starts[0] !== 0) {
+    throw new Error(`Invalid chunked sample: ${sequence} must start at zero`);
+  }
+  if (starts.some((start, i) => i > 0 && start === starts[i - 1])) {
+    throw new Error(
+      `Invalid chunked sample: duplicate ${sequence} chunk starts`
+    );
+  }
+  return starts;
 };
 
 /**
