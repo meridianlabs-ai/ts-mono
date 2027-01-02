@@ -2,9 +2,13 @@ import type { NetworkFixture } from "@msw/playwright";
 import { from } from "arquero";
 import { http, HttpResponse } from "msw";
 
+import {
+  testModelEvent,
+  testUserMessage,
+} from "@tsmono/inspect-common/testing";
 import { encodeBase64Url } from "@tsmono/util";
 
-import type { Status } from "../src/types/api-types";
+import type { ScannerInputResponse, Status } from "../src/types/api-types";
 
 import { expect, test } from "./fixtures/app";
 import { createStatus } from "./fixtures/test-data";
@@ -54,6 +58,22 @@ function mockRegressionScan(network: NetworkFixture): void {
     ),
     http.get("*/api/v2/scans/:dir/:scanPath/regression", () =>
       HttpResponse.arrayBuffer(Uint8Array.from(rows.toArrowIPC()).buffer)
+    ),
+    http.get(
+      "*/api/v2/scans/:dir/:scanPath/regression/:uuid",
+      ({ request }) => {
+        const columns = new URL(request.url).searchParams.getAll("column");
+        return HttpResponse.json<ScannerInputResponse>({
+          input_type: "events",
+          input: [testModelEvent({ input_refs: [[0, 1]] })],
+          input_data: columns.includes("input_data")
+            ? {
+                messages: [testUserMessage({ content: "Pooled input" })],
+                calls: [],
+              }
+            : null,
+        });
+      }
     )
   );
 }
@@ -63,7 +83,14 @@ test("scanner dataframe loads Arrow data, updates its footer, and opens the righ
   network,
 }) => {
   mockRegressionScan(network);
+  const listing = page.waitForRequest(/\/regression(?:\?|$)/);
   await page.goto(SCAN_URL);
+  const excluded = new URL((await listing).url()).searchParams.getAll(
+    "exclude_column"
+  );
+  expect(excluded).toEqual(
+    expect.arrayContaining(["input", "input_data", "scan_events"])
+  );
   await page.getByRole("button", { name: /dataframe/ }).click();
   const grid = page.getByRole("grid", { name: "Scanner results" });
   await expect(
@@ -93,6 +120,7 @@ test("scanner dataframe loads Arrow data, updates its footer, and opens the righ
     .getByRole("gridcell", { name: "transcript-b", exact: true })
     .dblclick();
   await expect(page).toHaveURL(/\/result-b\?/);
+  await expect(page.getByText("Pooled input", { exact: true })).toBeVisible();
 });
 
 test("Cmd/Ctrl+Enter in the scanner results list opens the result in a new tab", async ({
